@@ -239,27 +239,37 @@ export function applyId3Patch(
   }
   if (patch.lyrics !== undefined) {
     const lyrics = normalizeLyrics(patch.lyrics) ?? [];
-    // A single entry may carry both forms. Text-only entries remove SYLT and
-    // synchronized-only entries remove USLT, because a lyrics patch replaces
-    // the complete lyrics value.
-    replace(
-      'USLT',
-      lyrics
-        .filter(entry => entry.text !== undefined || entry.syncText.length === 0)
-        .map(entry => ({ language: entry.language, descriptor: entry.descriptor, text: entry.text ?? '' }))
-    );
-    replace(
-      'SYLT',
-      lyrics
-        .filter(entry => entry.syncText.length > 0)
-        .map(entry => ({
-          language: entry.language,
-          descriptor: entry.descriptor,
-          contentType: entry.contentType ?? 1,
-          timeStampFormat: entry.timeStampFormat ?? 2,
-          syncText: entry.syncText
-        }))
-    );
+    const replacementFrames: Frame[] = [];
+    for (const entry of lyrics) {
+      // An empty SYLT still carries its timestamp format in common.lyrics.
+      const synchronized = entry.syncText.length > 0 || entry.timeStampFormat === 1 || entry.timeStampFormat === 2;
+      if (entry.text !== undefined || !synchronized) {
+        replacementFrames.push(
+          ...makeFrames('USLT', {
+            language: entry.language,
+            descriptor: entry.descriptor,
+            text: entry.text ?? ''
+          })
+        );
+      }
+      if (synchronized) {
+        replacementFrames.push(
+          ...makeFrames('SYLT', {
+            language: entry.language,
+            descriptor: entry.descriptor,
+            contentType: entry.contentType ?? 1,
+            timeStampFormat: entry.timeStampFormat ?? 2,
+            syncText: entry.syncText
+          })
+        );
+      }
+    }
+    // Replace both forms together so interleaved common entries keep their order.
+    // A combined entry emits USLT followed by SYLT, while unrelated frames stay intact.
+    const index = frames.findIndex(frame => frame.id === 'USLT' || frame.id === 'SYLT');
+    replace('USLT', null);
+    replace('SYLT', null);
+    frames.splice(index < 0 ? frames.length : index, 0, ...replacementFrames);
   }
   if (patch.picture !== undefined) {
     replace('APIC', validatePictures(patch.picture));

@@ -41,7 +41,7 @@ export const fullCommon = {
       descriptor: 'Lyrics',
       text: 'Words',
       contentType: 1,
-      timeStampFormat: 2,
+      timeStampFormat: 0,
       syncText: []
     }
   ],
