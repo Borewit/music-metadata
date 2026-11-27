@@ -61,7 +61,8 @@ describe('WAV ID3v2.4 writing', () => {
       picture: [{ format: 'image/png', type: 'Cover (front)', data: Buffer.from('image') }],
       native: { 'TXXX:PRIVATE': 'keep' }
     };
-    const output = await updateBuffer(source, patch, { padding: 0 });
+    const output = await updateBuffer(source, patch);
+    expect(output).toEqual(await updateBuffer(source, patch, { padding: 0 }));
     const metadata = await parseBuffer(output, { mimeType: 'audio/wav' });
     expect(metadata.common.title).toBe('音楽');
     expect(Buffer.from(metadata.common.picture![0]!.data)).toEqual(Buffer.from('image'));
@@ -76,7 +77,7 @@ describe('WAV ID3v2.4 writing', () => {
     expect(chunks(output).find(c => c.id === 'id3 ')!.data[3]).toBe(4);
     expect(Buffer.from(output).subarray(-7).toString()).toBe('trailer');
     expect(input).toEqual(original);
-    expect(await updateBuffer(output, patch, { padding: 0 })).toEqual(output);
+    expect(await updateBuffer(output, patch)).toEqual(output);
     const deleted = await updateBuffer(output, { title: null, lyrics: null, picture: null });
     const after = await parseBuffer(deleted, { mimeType: 'audio/wav' });
     expect(after.common.title).toBeUndefined();

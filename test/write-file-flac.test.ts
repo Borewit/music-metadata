@@ -364,6 +364,15 @@ describe('FLAC writing', () => {
     expect(inputBlocks.length).toBe(outputBlocks.length);
   });
 
+  it.each([0, 4096])('writes without padding by default (existing padding: %i)', async padding => {
+    const input = makeFlac({ padding });
+    const output = await updateBuffer(input, { title: 'No padding' });
+    expect(extractBlocks(output).some(block => block.type === BlockType.PADDING)).toBe(false);
+    expect(extractAudio(output)).toEqual(extractAudio(input));
+    expect((await readTags(output)).common.title).toBe('No padding');
+    expect(await updateBuffer(output, { title: 'No padding' })).toEqual(output);
+  });
+
   it('removes padding when padding is zero', async () => {
     const input = makeFlac({ padding: 4096 });
     const output = await updateBuffer(input, { title: 'No padding' }, { padding: 0 });
@@ -392,6 +401,7 @@ describe('FLAC file updates', () => {
 
     expect(result.format).toBe('flac');
     expect(result.atomic).toBe(true);
+    expect(result.paddingBytes).toBe(0);
     const metadata = await readTags(filePath);
     expect(metadata.common.title).toBe('New');
     expect(metadata.common.artist).toBe('Someone');

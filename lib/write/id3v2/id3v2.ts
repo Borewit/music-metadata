@@ -219,7 +219,7 @@ export async function buildId3Update(
 
   const encoded = frames.map(encodeFrame);
   const length = encoded.reduce((sum, frame) => sum + frame.length, 0);
-  const padding = options.padding ?? 8192;
+  const padding = options.padding ?? 0;
   if (!Number.isSafeInteger(padding) || padding < 0) {
     throw new InvalidPatchError('padding must be a non-negative integer');
   }

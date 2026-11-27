@@ -252,8 +252,8 @@ export interface WriteOptions {
   /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. */
   stripFlacId3?: boolean;
   /**
-   * Target amount of padding to keep or add, in bytes. Defaults to 8192.
-   * ASF adds a Padding Object; an omitted option retains at least 8192 bytes on an edit.
+   * Target amount of padding to keep or add, in bytes. Defaults to 0.
+   * ASF adds a Padding Object when padding is greater than 0.
    * MP4, Ogg Vorbis/Opus and APEv2 do not add padding and reject this option.
    */
   padding?: PaddingOption;
