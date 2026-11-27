@@ -159,7 +159,7 @@ export interface ICommonTagsResult {
    */
   composers?: string[];
   /**
-   * Synchronized lyrics
+   * Unsynchronized and synchronized lyrics, in source order within the selected tag format.
    */
   lyrics?: ILyricsTag[];
   /**

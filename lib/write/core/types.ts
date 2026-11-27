@@ -82,8 +82,9 @@ export interface LyricsEntry {
   /** ID3 `SYLT` content type from 0 to 8. Defaults to lyrics (`1`) for ID3 output. */
   contentType?: number;
   /**
-   * ID3 `SYLT` timestamp format. Defaults to milliseconds (`2`) for ID3 output. FLAC LRC output requires milliseconds (`2`);
-   * MP4 ignores it.
+   * ID3 `SYLT` timestamp format. Defaults to milliseconds (`2`) for ID3 output.
+   * A value of `1` or `2` preserves an empty ID3 synchronized entry even when `syncText` is empty or omitted.
+   * FLAC LRC output requires milliseconds (`2`); MP4 ignores it.
    */
   timeStampFormat?: number;
   /**
@@ -104,6 +105,8 @@ export interface LyricsEntry {
  * On MP3/ADTS AAC/WAV, text-only input removes existing `SYLT` frames and synchronized
  * input removes existing `USLT` frames. Use an entry containing both `text` and
  * `syncText` to keep both representations.
+ * ID3 writing preserves the order of reader-produced lyrics entries, including empty synchronized entries.
+ * A combined entry is written as `USLT` followed by `SYLT` and reads back as two common entries.
  *
  * Reading FLAC LRC text through `music-metadata` and writing it back normalizes
  * timestamps (for example `[00:01.25]` becomes `[00:01.250]`). Use the native
