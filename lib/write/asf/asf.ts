@@ -176,7 +176,7 @@ export async function buildAsfUpdate(
     }
   }
   const needed = 30 + retained.reduce((sum, obj) => sum + objectSize(obj), 0);
-  paddingBytes = options.padding ?? Math.max(8192, oldSize - needed - 24);
+  paddingBytes = options.padding ?? 0;
   const size = needed + (paddingBytes ? 24 + paddingBytes : 0);
   const objectCount = retained.length + (paddingBytes ? 1 : 0);
   const totalObjects = objectCount + retained.reduce((sum, object) => sum + (object.children?.length ?? 0), 0);

@@ -159,6 +159,32 @@ for (const frame of [
 }
 
 describe('ID3v2.4 metadata transfer', () => {
+  it.each([0, 4096])('writes without padding by default (existing padding: %i)', async padding => {
+    const source = tag(Buffer.concat([...makeFrames('TIT2', 'Old').map(encodeFrame), Buffer.alloc(padding)]));
+    const output = await updateBuffer(source, { title: 'New' });
+    const frameLength = makeFrames('TIT2', 'New')
+      .map(encodeFrame)
+      .reduce((sum, frame) => sum + frame.length, 0);
+    expect(audioOffset(output)).toBe(10 + frameLength);
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(payload);
+    expect((await parseBuffer(output)).common.title).toBe('New');
+    expect(await updateBuffer(output, { title: 'New' })).toEqual(output);
+
+    const padded = await updateBuffer(output, { title: 'New' }, { padding: 128 });
+    expect(audioOffset(padded)).toBe(10 + frameLength + 128);
+    expect(Buffer.from(padded.subarray(audioOffset(padded)))).toEqual(payload);
+    expect(await updateBuffer(padded, { title: 'New' })).toEqual(output);
+  });
+
+  it.each([true, false])('reports zero default padding with atomic=%s', async atomic => {
+    await withCopy(async target => {
+      const result = await updateFile(target, { title: 'New' }, { atomic });
+      expect(result.paddingBytes).toBe(0);
+      expect(result.atomic).toBe(atomic);
+      expect((await parseFile(target)).common.title).toBe('New');
+    });
+  });
+
   it('uses a recovered plain POPM frame length during replacement', async () => {
     const source = 'x'.repeat(130);
     const [frame] = makeFrames('POPM', { email: source, rating: 0, counter: 42 });
@@ -822,6 +848,7 @@ describe('ADTS AAC ID3v2.4 writing', () => {
         );
         expect(planned.format).toBe('aac');
         expect(planned.atomic).toBe(atomic);
+        expect(planned.paddingBytes).toBe(0);
         expect(await readFile(target)).toEqual(bare);
         expect(await readdir(temporary)).toEqual(['audio.bin']);
 

@@ -13,7 +13,7 @@ import { serializePicture } from './picture.js';
 export const FLAC_MARKER = 'fLaC';
 const FLAC_MARKER_BYTES = Uint8Array.of(0x66, 0x4c, 0x61, 0x43);
 export const DEFAULT_VENDOR = 'music-metadata';
-export const DEFAULT_PADDING = 8192;
+export const DEFAULT_PADDING = 0;
 
 export { BLOCK_TYPE };
 
