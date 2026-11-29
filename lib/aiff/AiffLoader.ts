@@ -2,7 +2,7 @@ import type { IParserLoader } from '../ParserFactory.js';
 
 export const aiffParserLoader: IParserLoader = {
   parserType: 'aiff',
-  extensions: ['.aif', 'aiff', 'aifc'],
+  extensions: ['.aif', '.aiff', '.aifc'],
   mimeTypes: ['audio/aiff', 'audio/aif', 'audio/aifc', 'application/aiff'],
 
   async load() {
