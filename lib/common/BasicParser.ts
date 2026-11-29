@@ -2,7 +2,7 @@ import type { IGetToken } from '@tokenizer/token';
 import type { ITokenizer } from 'strtok3';
 
 import type { ITokenParser } from '../ParserFactory.js';
-import type { IOptions } from '../type.js';
+import type { IPrivateOptions } from '../type.js';
 import { getMaxMemoryAllocation, readToken } from './Allocation.js';
 import type { INativeMetadataCollector } from './MetadataCollector.js';
 
@@ -11,15 +11,15 @@ export abstract class BasicParser implements ITokenParser {
 
   protected readonly tokenizer: ITokenizer;
 
-  protected readonly options: IOptions;
+  protected readonly options: IPrivateOptions;
 
   /**
    * Initialize parser with output (metadata), input (tokenizer) & parsing options (options).
    * @param {INativeMetadataCollector} metadata Output
    * @param {ITokenizer} tokenizer Input
-   * @param {IOptions} options Parsing options
+   * @param {IPrivateOptions} options Parsing options
    */
-  constructor(metadata: INativeMetadataCollector, tokenizer: ITokenizer, options: IOptions) {
+  constructor(metadata: INativeMetadataCollector, tokenizer: ITokenizer, options: IPrivateOptions) {
     getMaxMemoryAllocation(options);
     this.metadata = metadata;
     this.tokenizer = tokenizer;

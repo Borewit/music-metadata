@@ -12,9 +12,10 @@ import {
   type IRandomAccessTokenizer,
   type ITokenizer
 } from 'strtok3';
-import { APEv2Parser } from './apev2/APEv2Parser.js';
+import { TagFooter } from './apev2/APEv2Token.js';
 import { getTokenizerOptions } from './common/Allocation.js';
-import { hasID3v1Header } from './id3v1/ID3v1Parser.js';
+import { apeTagPreamble } from './common/MediaFileType.js';
+import { id3v1TagLength, isID3v1Header } from './id3v1/ID3v1Parser.js';
 import { getLyricsHeaderLength } from './lyrics3/Lyrics3.js';
 import { ParserFactory } from './ParserFactory.js';
 import type { IAudioMetadata, IOptions, IPicture, IPrivateOptions } from './type.js';
@@ -167,14 +168,37 @@ export function selectCover(pictures?: IPicture[]): IPicture | null {
 }
 
 export async function scanAppendingHeaders(tokenizer: IRandomAccessTokenizer, options: IPrivateOptions = {}) {
-  let apeOffset = tokenizer.fileInfo.size;
-  if (await hasID3v1Header(tokenizer)) {
-    apeOffset -= 128;
-    const lyricsLen = await getLyricsHeaderLength(tokenizer);
-    apeOffset -= lyricsLen;
+  const size = tokenizer.fileInfo.size;
+  options.hasID3v1 = false;
+  options.apeHeader = undefined;
+  if (size <= TagFooter.len) {
+    return;
   }
 
-  options.apeHeader = await APEv2Parser.findApeFooterOffset(tokenizer, apeOffset);
+  // One peek covers an APE footer at EOF as well as the trailers immediately before ID3v1.
+  const tail = new Uint8Array(Math.min(size, id3v1TagLength + TagFooter.len));
+  const start = size - tail.length;
+  await tokenizer.peekBuffer(tail, { position: start });
+  const id3Offset = tail.length - id3v1TagLength;
+  options.hasID3v1 = id3Offset >= 0 && isID3v1Header(tail, id3Offset);
+  const apeEnd = options.hasID3v1 ? size - id3v1TagLength - getLyricsHeaderLength(tail.subarray(0, id3Offset)) : size;
+  if (Number.isNaN(apeEnd) || apeEnd <= TagFooter.len) {
+    return;
+  }
+
+  const position = apeEnd - TagFooter.len;
+  let footerBytes = tail;
+  let offset = position - start;
+  if (offset < 0 || apeEnd > size) {
+    // Lyrics3 can move the APE footer outside the initial window.
+    footerBytes = new Uint8Array(TagFooter.len);
+    await tokenizer.peekBuffer(footerBytes, { position });
+    offset = 0;
+  }
+  const footer = TagFooter.get(footerBytes, offset);
+  if (footer.ID === apeTagPreamble) {
+    options.apeHeader = { footer, offset: footer.flags.isHeader ? apeEnd : apeEnd - footer.size };
+  }
 }
 
 /**

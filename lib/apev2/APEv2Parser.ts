@@ -1,6 +1,5 @@
 import { textDecode } from '@borewit/text-codec';
 import initDebug from 'debug';
-import type { IRandomAccessTokenizer } from 'strtok3';
 import * as strtok3 from 'strtok3';
 import { StringType } from 'token-types';
 import { getMaxMetadataEntries, getTokenizerOptions, readBuffer } from '../common/Allocation.js';
@@ -9,7 +8,7 @@ import { apeTagPreamble } from '../common/MediaFileType.js';
 import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
-import type { IApeHeader, IOptions } from '../type.js';
+import type { IOptions } from '../type.js';
 import {
   DataType,
   DescriptorParser,
@@ -53,38 +52,6 @@ export class APEv2Parser extends BasicParser {
     let duration = ah.totalFrames > 1 ? ah.blocksPerFrame * (ah.totalFrames - 1) : 0;
     duration += ah.finalFrameBlocks;
     return duration / ah.sampleRate;
-  }
-
-  /**
-   * Calculates the APEv1 / APEv2 first field offset
-   * @param tokenizer
-   * @param offset
-   */
-  public static async findApeFooterOffset(
-    tokenizer: IRandomAccessTokenizer,
-    offset: number
-  ): Promise<IApeHeader | undefined> {
-    // Search for APE footer header at the end of the file
-    const apeBuf = new Uint8Array(TagFooter.len);
-    const position = tokenizer.position;
-    if (offset <= TagFooter.len) {
-      debug(`Offset is too small to read APE footer: offset=${offset}`);
-      return undefined;
-    }
-    if (offset > TagFooter.len) {
-      await tokenizer.readBuffer(apeBuf, { position: offset - TagFooter.len });
-      tokenizer.setPosition(position);
-      const tagFooter = TagFooter.get(apeBuf, 0);
-      if (tagFooter.ID === 'APETAGEX') {
-        if (tagFooter.flags.isHeader) {
-          debug(`APE Header found at offset=${offset - TagFooter.len}`);
-        } else {
-          debug(`APE Footer found at offset=${offset - TagFooter.len}`);
-          offset -= tagFooter.size;
-        }
-        return { footer: tagFooter, offset };
-      }
-    }
   }
 
   private static parseTagFooter(

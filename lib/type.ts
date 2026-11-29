@@ -1764,6 +1764,7 @@ export interface IApeHeader extends IOptions {
 }
 
 export interface IPrivateOptions extends IOptions {
+  hasID3v1?: boolean;
   apeHeader?: IApeHeader;
 }
 

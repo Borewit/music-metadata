@@ -1,0 +1,187 @@
+import { EndOfStreamError, fromBuffer } from 'strtok3';
+import { describe, expect, it, vi } from 'vitest';
+import { TagFooter } from '../lib/apev2/APEv2Token.js';
+import { scanAppendingHeaders } from '../lib/core.js';
+import { hasID3v1Header, isID3v1Header } from '../lib/id3v1/ID3v1Parser.js';
+import type { IPrivateOptions } from '../lib/type.js';
+
+function apeFooter(isHeader = false): Buffer {
+  const footer = Buffer.alloc(32);
+  footer.write('APETAGEX');
+  footer.writeUInt32LE(2000, 8);
+  footer.writeUInt32LE(32, 12);
+  footer.writeUInt32LE(isHeader ? 0x20000000 : 0, 20);
+  return footer;
+}
+
+function id3v1(): Buffer {
+  const tag = Buffer.alloc(128);
+  tag.write('TAGTrailer title');
+  return tag;
+}
+
+describe('Seekable trailer probes', () => {
+  it.each([0, 1, 31, 32])('clears stale discovery without reading a %i-byte input', async size => {
+    const tokenizer = fromBuffer(Buffer.alloc(size));
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    const options: IPrivateOptions = {
+      hasID3v1: true,
+      apeHeader: { footer: TagFooter.get(apeFooter(), 0), offset: 0 }
+    };
+
+    await scanAppendingHeaders(tokenizer, options);
+
+    expect(options.hasID3v1).toBe(false);
+    expect(options.apeHeader).toBeUndefined();
+    expect(tokenizer.position).toBe(0);
+    expect(peek).not.toHaveBeenCalled();
+  });
+
+  it('allows omitted private options', async () => {
+    const tokenizer = fromBuffer(Buffer.alloc(32));
+    await expect(scanAppendingHeaders(tokenizer)).resolves.toBeUndefined();
+  });
+
+  it.each([33, 127, 128, 143, 159, 160, 256])('uses one bounded peek for an untagged %i-byte input', async size => {
+    const tokenizer = fromBuffer(Buffer.alloc(size));
+    tokenizer.setPosition(7);
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    const read = vi.spyOn(tokenizer, 'readBuffer');
+    const options: IPrivateOptions = {};
+
+    await scanAppendingHeaders(tokenizer, options);
+
+    expect(options).toEqual({ hasID3v1: false, apeHeader: undefined });
+    expect(tokenizer.position).toBe(7);
+    expect(peek).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { position: Math.max(0, size - 160) });
+    expect(peek.mock.calls[0][0].length).toBe(Math.min(size, 160));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 14, 15, 32])('detects ID3v1 with only %i preceding bytes', async prefix => {
+    const tokenizer = fromBuffer(Buffer.concat([Buffer.alloc(prefix), id3v1()]));
+    tokenizer.setPosition(7);
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    const options: IPrivateOptions = {};
+
+    await scanAppendingHeaders(tokenizer, options);
+
+    expect(options).toEqual({ hasID3v1: true, apeHeader: undefined });
+    expect(tokenizer.position).toBe(7);
+    expect(peek).toHaveBeenCalledTimes(1);
+  });
+
+  for (const isHeader of [false, true]) {
+    for (const tagged of [false, true]) {
+      it(`reuses the initial peek for APE ${isHeader ? 'headers' : 'footers'} (ID3v1=${tagged})`, async () => {
+        const footer = apeFooter(isHeader);
+        const tokenizer = fromBuffer(Buffer.concat([Buffer.alloc(64), footer, ...(tagged ? [id3v1()] : [])]));
+        tokenizer.setPosition(7);
+        const peek = vi.spyOn(tokenizer, 'peekBuffer');
+        const options: IPrivateOptions = {};
+
+        await scanAppendingHeaders(tokenizer, options);
+
+        expect(options.hasID3v1).toBe(tagged);
+        expect(options.apeHeader).toEqual({ footer: TagFooter.get(footer, 0), offset: isHeader ? 96 : 64 });
+        expect(tokenizer.position).toBe(7);
+        expect(peek).toHaveBeenCalledTimes(1);
+      });
+    }
+  }
+
+  it.each([0, 20, 200])('finds the APE footer before a %i-byte Lyrics3 body with one extra peek', async length => {
+    const footer = apeFooter();
+    const lyrics = Buffer.concat([Buffer.alloc(length), Buffer.from(`${length.toString().padStart(6, '0')}LYRICS200`)]);
+    const tokenizer = fromBuffer(Buffer.concat([Buffer.alloc(64), footer, lyrics, id3v1()]));
+    tokenizer.setPosition(7);
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    const options: IPrivateOptions = {};
+
+    await scanAppendingHeaders(tokenizer, options);
+
+    expect(options).toEqual({ hasID3v1: true, apeHeader: { footer: TagFooter.get(footer, 0), offset: 64 } });
+    expect(tokenizer.position).toBe(7);
+    expect(peek).toHaveBeenCalledTimes(2);
+    expect(peek.mock.calls[0][0].length).toBe(160);
+    expect(peek.mock.calls[1]).toEqual([new Uint8Array(footer), { position: 64 }]);
+  });
+
+  it.each(['broken', '999999'])('does not probe an invalid Lyrics3 offset (%s)', async length => {
+    const tokenizer = fromBuffer(
+      Buffer.concat([Buffer.alloc(64), apeFooter(), Buffer.from(`${length}LYRICS200`), id3v1()])
+    );
+    tokenizer.setPosition(7);
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    const options: IPrivateOptions = {};
+
+    await scanAppendingHeaders(tokenizer, options);
+
+    expect(options).toEqual({ hasID3v1: true, apeHeader: undefined });
+    expect(tokenizer.position).toBe(7);
+    expect(peek).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates a failed initial peek without moving the tokenizer or retaining stale discovery', async () => {
+    const tokenizer = fromBuffer(Buffer.alloc(256));
+    tokenizer.setPosition(7);
+    const error = new Error('Transport failure');
+    vi.spyOn(tokenizer, 'peekBuffer').mockRejectedValueOnce(error);
+    const options: IPrivateOptions = {
+      hasID3v1: true,
+      apeHeader: { footer: TagFooter.get(apeFooter(), 0), offset: 0 }
+    };
+
+    await expect(scanAppendingHeaders(tokenizer, options)).rejects.toBe(error);
+
+    expect(options).toEqual({ hasID3v1: false, apeHeader: undefined });
+    expect(tokenizer.position).toBe(7);
+  });
+
+  it('propagates a failed Lyrics3 fallback peek without moving the tokenizer', async () => {
+    const tokenizer = fromBuffer(
+      Buffer.concat([Buffer.alloc(64), apeFooter(), Buffer.from('000000LYRICS200'), id3v1()])
+    );
+    tokenizer.setPosition(7);
+    const peek = tokenizer.peekBuffer.bind(tokenizer);
+    vi.spyOn(tokenizer, 'peekBuffer').mockImplementationOnce(peek).mockRejectedValueOnce(new EndOfStreamError());
+    const options: IPrivateOptions = {};
+
+    await expect(scanAppendingHeaders(tokenizer, options)).rejects.toThrow(EndOfStreamError);
+
+    expect(options).toEqual({ hasID3v1: true, apeHeader: undefined });
+    expect(tokenizer.position).toBe(7);
+  });
+});
+
+describe('ID3v1 header probe', () => {
+  it.each([0, 127])('does not read inputs shorter than ID3v1 (%i bytes)', async size => {
+    const tokenizer = fromBuffer(Buffer.alloc(size));
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    expect(await hasID3v1Header(tokenizer)).toBe(false);
+    expect(peek).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('peeks only the signature and preserves position (ID3v1=%s)', async tagged => {
+    const tokenizer = fromBuffer(Buffer.concat([Buffer.alloc(64), tagged ? id3v1() : Buffer.alloc(128)]));
+    tokenizer.setPosition(7);
+    const peek = vi.spyOn(tokenizer, 'peekBuffer');
+    const read = vi.spyOn(tokenizer, 'readBuffer');
+
+    expect(await hasID3v1Header(tokenizer)).toBe(tagged);
+    expect(tokenizer.position).toBe(7);
+    expect(peek).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { position: 64 });
+    expect(peek.mock.calls[0][0].length).toBe(3);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'T', 'TA', 'TAX', 'TXG', 'XAG'])('rejects incomplete or mismatching signatures (%s)', signature => {
+    expect(isID3v1Header(Buffer.from(signature), 0)).toBe(false);
+  });
+
+  it('checks the supplied signature offset', () => {
+    const bytes = Buffer.from('xTAG');
+    expect(isID3v1Header(bytes, 0)).toBe(false);
+    expect(isID3v1Header(bytes, 1)).toBe(true);
+  });
+});
