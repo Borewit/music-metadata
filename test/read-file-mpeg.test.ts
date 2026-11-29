@@ -12,6 +12,20 @@ import { SourceStream, samplePath } from './helpers/util.js';
 
 const t = assert;
 
+describe('MPEG CBR duration', () => {
+  it('estimates whole frames for an MP3 with mixed frame padding and no Xing header', async () => {
+    // A 10-second 440 Hz sine encoded by LAME as 32 kbps mono CBR without Xing or ID3 tags.
+    // FFprobe counts 384 frames of 1152 samples each, with frame sizes of 104 and 105 bytes.
+    const filePath = path.join(samplePath, 'mp3/cbr-mixed-padding.mp3');
+    const { format } = await mm.parseFile(filePath, { duration: false });
+    const numberOfSamples = 384 * 1152;
+
+    assert.strictEqual(format.codecProfile, 'CBR');
+    assert.strictEqual(format.numberOfSamples, numberOfSamples);
+    assert.strictEqual(format.duration, numberOfSamples / 44100);
+  });
+});
+
 describe('Parse MPEG', () => {
   for (const mode of [0, 0xc0]) {
     for (const crc of [0xfa, 0xfb]) {

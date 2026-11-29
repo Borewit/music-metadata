@@ -95,10 +95,12 @@ export class MpegParser extends AbstractID3Parser {
       }
       if (this.tokenizer.fileInfo.size && format.codecProfile === 'CBR' && !this.calculateEofDuration) {
         const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? 128 : 0);
-        if (this.samplesPerFrame !== null) {
-          const numberOfSamples = Math.round(mpegSize / this.frameSize) * this.samplesPerFrame;
+        if (this.samplesPerFrame !== null && format.bitrate && format.sampleRate) {
+          // CBR frames can alternate between padded and unpadded sizes.
+          const frameCount = Math.round((mpegSize * 8 * format.sampleRate) / (format.bitrate * this.samplesPerFrame));
+          const numberOfSamples = frameCount * this.samplesPerFrame;
           this.metadata.setFormat('numberOfSamples', numberOfSamples);
-          if (format.sampleRate && !format.duration) {
+          if (!format.duration) {
             const duration = numberOfSamples / format.sampleRate;
             debug('Calculate CBR duration based on file size: %s', duration);
             this.metadata.setFormat('duration', duration);

@@ -431,7 +431,7 @@ describe('Parse MP3 files', () => {
        Exact length: 06:13
 
        Audacity:   16463232
-       Calculated: 16462080
+       Previous single-frame-size estimate: 16462080
        --------------------------------------------------------*/
 
       const filePath = path.join(samplePath, 'mp3/regress-GH-56.mp3');
@@ -442,7 +442,7 @@ describe('Parse MP3 files', () => {
           const expectedTags = parser.randomRead ? ['ID3v2.3', 'APEv2'] : ['ID3v2.3'];
           assert.deepEqual(format.tagTypes, expectedTags, 'format.tagTypes');
           assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-          assert.strictEqual(format.duration, 16462080 / format.sampleRate, 'format.duration');
+          assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
         });
       });
 
@@ -452,7 +452,7 @@ describe('Parse MP3 files', () => {
         const expectedTags = parser.randomRead ? ['ID3v2.3', 'APEv2'] : ['ID3v2.3'];
         assert.deepEqual(format.tagTypes, expectedTags, 'format.tagTypes');
         assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.strictEqual(format.duration, 16462080 / format.sampleRate, 'format.duration');
+        assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
       });
 
       it('debug single', async context => {
@@ -461,7 +461,7 @@ describe('Parse MP3 files', () => {
         const expectedTags = parser.randomRead ? ['ID3v2.3', 'APEv2'] : ['ID3v2.3'];
         assert.deepEqual(format.tagTypes, expectedTags, 'format.tagTypes');
         assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.strictEqual(format.duration, 16462080 / format.sampleRate, 'format.duration');
+        assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
       });
     });
 
