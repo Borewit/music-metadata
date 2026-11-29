@@ -6,6 +6,7 @@ import { detectImageType, detectMediaSignature, skipPostId3Zeros } from '../lib/
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBlob, parseBuffer, parseStream } from '../lib/index.js';
 import { UnsupportedFileTypeError } from '../lib/ParseError.js';
+import { ParserFactory } from '../lib/ParserFactory.js';
 import type { ParserType } from '../lib/type.js';
 import { type ContainerFormat, detectFormat } from '../lib/write/core/detect.js';
 import { openSource } from '../lib/write/core/source.js';
@@ -215,6 +216,30 @@ describe('Local media signature detection', () => {
     expect(detectMediaSignature(bytes('ID3'))).toBe('id3v2');
     expect(detectMediaSignature(bytes('APETAGEX'))).toBe('ape-tag');
     expect(detectMediaSignature(bytes('MAC '))).toBe('apev2');
+  });
+
+  it('resolves registered filename extensions and advertised MIME aliases', () => {
+    const factory = new ParserFactory();
+    for (const loader of factory.parsers) {
+      for (const extension of loader.extensions) {
+        expect(factory.findLoaderForExtension(`track${extension.toUpperCase()}`)).toBe(loader);
+        expect(factory.findLoaderForExtension(extension.slice(1))).toBe(loader);
+      }
+    }
+    for (const mime of factory.getSupportedMimeTypes()) {
+      expect(factory.findLoaderForContentType(`${mime}; charset=utf-8`)).toBeDefined();
+    }
+    expect(factory.findLoaderForContentType('audio/mp')).toBeUndefined();
+    expect(factory.findLoaderForContentType('audio/mpeg+other')).toBeUndefined();
+  });
+
+  it('falls back to the filename when an inconclusive MP4 has an unknown MIME hint', async () => {
+    const data = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+    // An unknown first box keeps the original offsets but requires a format hint.
+    data.write('junk', 4, 'ascii');
+    expect(detectMediaSignature(data)).toBeUndefined();
+    const metadata = await parseBuffer(data, { path: 'track.M4V', mimeType: 'audio/mp' });
+    expect(metadata.format.codec).toContain('AAC');
   });
 
   it('selects FLAC from its bytes with misleading filename and MIME type', async () => {

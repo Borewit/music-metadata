@@ -183,9 +183,9 @@ export class ParserFactory {
       return;
     }
 
-    const extension = getExtension(filePath).toLocaleLowerCase() || filePath;
+    const extension = (getExtension(filePath) || `.${filePath}`).toLowerCase();
 
-    return this.parsers.find(parser => parser.extensions.indexOf(extension) !== -1);
+    return this.parsers.find(parser => parser.extensions.includes(extension));
   }
 
   findLoaderForContentType(httpContentType: string): IParserLoader | undefined {
@@ -200,11 +200,9 @@ export class ParserFactory {
       return;
     }
 
-    const subType = mime.subtype.indexOf('x-') === 0 ? mime.subtype.substring(2) : mime.subtype;
-
-    return this.parsers.find(parser =>
-      parser.mimeTypes.find(loader => loader.indexOf(`${mime.type}/${subType}`) !== -1)
-    );
+    const subType = mime.subtype.replace(/^x-/, '');
+    const mediaType = `${mime.type}/${subType}${mime.suffix ? `+${mime.suffix}` : ''}`;
+    return this.parsers.find(parser => parser.mimeTypes.includes(mediaType));
   }
 
   public getSupportedMimeTypes(): string[] {
