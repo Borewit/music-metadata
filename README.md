@@ -99,7 +99,6 @@ Also reads [MusicBrainz](https://musicbrainz.org/) tags written by
 ## Online demos
 - [<img src="https://raw.githubusercontent.com/Borewit/audio-tag-analyzer-vite/master/public/favicon.svg" width="40" alt="Audio Tag Analyzer logo"> Audio Tag Analyzer](https://audio-tag-analyzer.netlify.app/) ([source code](https://github.com/Borewit/audio-tag-analyzer-vite))
 - [ICY Radio Stream Player](https://icy-radio-stream-player.netlify.app/)
-- [Overtone](https://overtone.pro/) by [Johannes Schickling](https://github.com/schickling)
 
 See [projects using music-metadata](https://github.com/Borewit/music-metadata/network/dependents).
 
