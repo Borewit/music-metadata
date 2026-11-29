@@ -2,8 +2,8 @@ import initDebug from 'debug';
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
 import * as common from '../common/Util.js';
+import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { hasID3v1Header } from '../id3v1/ID3v1Parser.js';
-import { AbstractID3Parser } from '../id3v2/AbstractID3Parser.js';
 import { AdtsFrameHeader } from './AdtsFrameHeader.js';
 import { MpegContentError, MpegFrameHeader } from './MpegFrameHeader.js';
 import { MpegFrameReader } from './MpegFrameReader.js';
@@ -17,7 +17,7 @@ function getVbrCodecProfile(vbrScale: number): string {
   return `V${Math.floor((100 - vbrScale) / 10)}`;
 }
 
-export class MpegParser extends AbstractID3Parser {
+export class MpegParser extends AbstractID3v1Parser {
   private frameCount = 0;
   private syncFrameCount = -1;
   private totalDataLength = 0;
@@ -45,9 +45,9 @@ export class MpegParser extends AbstractID3Parser {
   private frameReader = new MpegFrameReader(this.tokenizer);
 
   /**
-   * Called after ID3 headers have been parsed
+   * Parse the audio payload.
    */
-  public async postId3v2Parse(): Promise<void> {
+  public async parseAudioData(): Promise<void> {
     this.metadata.setFormat('lossless', false);
     this.metadata.setAudioOnly();
     if (this.options.duration && isRandomAccessTokenizer(this.tokenizer)) {

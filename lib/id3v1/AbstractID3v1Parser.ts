@@ -1,17 +1,17 @@
 import initDebug from 'debug';
 import { EndOfStreamError } from 'strtok3';
 import { BasicParser } from '../common/BasicParser.js';
-import { ID3v1Parser } from '../id3v1/ID3v1Parser.js';
+import { ID3v1Parser } from './ID3v1Parser.js';
 
 const debug = initDebug('music-metadata:parser:ID3');
 
 /**
- * Parse the audio payload and collect any trailing ID3v1 metadata.
+ * Parse the audio payload and collect any trailing ID3v1 and APEv2 metadata.
  */
-export abstract class AbstractID3Parser extends BasicParser {
+export abstract class AbstractID3v1Parser extends BasicParser {
   public async parse(): Promise<void> {
     try {
-      await this.postId3v2Parse();
+      await this.parseAudioData();
       if (!(this.options.skipPostHeaders && this.metadata.hasAny())) {
         await new ID3v1Parser(this.metadata, this.tokenizer, this.options).parse();
       }
@@ -26,9 +26,9 @@ export abstract class AbstractID3Parser extends BasicParser {
   }
 
   /**
-   * Called after ID3v2 headers are parsed
+   * Parse the container-specific audio payload.
    */
-  public abstract postId3v2Parse(): Promise<void>;
+  public abstract parseAudioData(): Promise<void>;
 
   protected finalize() {
     return;

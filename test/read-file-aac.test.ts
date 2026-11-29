@@ -121,7 +121,7 @@ describe('Parse ADTS/AAC', () => {
         tokenizer.close = async () => assert.fail('parser must not close a caller-owned tokenizer');
         try {
           const metadata = new MetadataCollector();
-          await new MpegParser(metadata, tokenizer, { duration: true }).postId3v2Parse();
+          await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
           assert.strictEqual(metadata.format.numberOfSamples, 87 * 1024);
         } finally {
           await close();
