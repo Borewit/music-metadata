@@ -242,6 +242,32 @@ describe('Local media signature detection', () => {
     expect(metadata.format.codec).toContain('AAC');
   });
 
+  it('accepts frozen options without adding private trailer state', async () => {
+    const options = Object.freeze({ duration: true });
+    const metadata = await parseBuffer(makeFlac(), undefined, options);
+    expect(metadata.format.container).toBe('FLAC');
+    expect(Reflect.ownKeys(options)).toEqual(['duration']);
+  });
+
+  it('isolates APE trailers when concurrent parses share caller options', async () => {
+    const inputs = ['First title', 'A different second title'].map(title => {
+      const item = Buffer.concat([Buffer.alloc(8), bytes(`Title\0${title}`)]);
+      item.writeUInt32LE(bytes(title).length, 0);
+      const footer = Buffer.alloc(32);
+      footer.write('APETAGEX');
+      footer.writeUInt32LE(2000, 8);
+      footer.writeUInt32LE(item.length + 32, 12);
+      footer.writeUInt32LE(1, 16);
+      return makeFlac({ audio: Buffer.concat([item, footer]), withVorbisComment: false });
+    });
+    const options = { duration: true };
+    const expected = await Promise.all(inputs.map(input => parseBuffer(input)));
+    const actual = await Promise.all(inputs.map(input => parseBuffer(input, undefined, options)));
+    expect(actual.map(metadata => metadata.common.title)).toEqual(['First title', 'A different second title']);
+    expect(actual.map(metadata => metadata.native)).toEqual(expected.map(metadata => metadata.native));
+    expect(Reflect.ownKeys(options)).toEqual(['duration']);
+  });
+
   it('selects FLAC from its bytes with misleading filename and MIME type', async () => {
     const metadata = await parseBuffer(makeFlac(), { path: 'track.mp3', mimeType: 'audio/ogg' });
     expect(metadata.format.container).toBe('FLAC');
