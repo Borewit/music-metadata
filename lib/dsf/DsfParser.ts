@@ -1,6 +1,6 @@
 import initDebug from 'debug';
 
-import { AbstractID3Parser } from '../id3v2/AbstractID3Parser.js';
+import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { parseID3v2 } from '../id3v2/ID3v2Loader.js';
 import { ID3v2Header } from '../id3v2/ID3v2Token.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
@@ -21,8 +21,8 @@ export class DsdContentParseError extends makeUnexpectedFileContentError('DSD') 
  * DSF (dsd stream file) File Parser
  * Ref: https://dsd-guide.com/sites/default/files/white-papers/DSFFileFormatSpec_E.pdf
  */
-export class DsfParser extends AbstractID3Parser {
-  public async postId3v2Parse(): Promise<void> {
+export class DsfParser extends AbstractID3v1Parser {
+  public async parseAudioData(): Promise<void> {
     const p0 = this.tokenizer.position; // mark start position, normally 0
     const chunkHeader = await this.tokenizer.readToken<IChunkHeader>(ChunkHeader);
 

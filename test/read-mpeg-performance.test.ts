@@ -134,7 +134,7 @@ describe('MPEG lookahead regressions', () => {
     const frame = makeFrame();
     const tokenizer = fromBuffer(Buffer.concat([...new Array(6).fill(frame), Buffer.alloc(200)]));
     const metadata = new MetadataCollector({ duration: true });
-    await new MpegParser(metadata, tokenizer, { duration: true, skipPostHeaders: true }).postId3v2Parse();
+    await new MpegParser(metadata, tokenizer, { duration: true, skipPostHeaders: true }).parseAudioData();
     assert.equal(metadata.format.numberOfSamples, 6 * 1152);
     assert.equal(tokenizer.position, 6 * frame.length, 'junk must not expose a sync from the previous window');
   });
@@ -160,7 +160,7 @@ describe('MPEG lookahead regressions', () => {
     tokenizer.fileInfo.size = 7 * frame.length;
     try {
       const metadata = new MetadataCollector({ duration: true });
-      await new MpegParser(metadata, tokenizer, { duration: true }).postId3v2Parse();
+      await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
       assert.equal(metadata.format.numberOfSamples, 6 * 1152);
       assert.equal(metadata.format.duration, (6 * 1152) / 44100);
     } finally {
@@ -175,7 +175,7 @@ describe('MPEG lookahead regressions', () => {
     makeXing(3).copy(frame, 40);
     const tokenizer = fromBuffer(Buffer.concat(new Array(6).fill(frame)), { maxBufferSize: 20 });
     const metadata = new MetadataCollector({});
-    await expect(new MpegParser(metadata, tokenizer, {}).postId3v2Parse()).rejects.toThrow(/maxBufferSize 20/);
+    await expect(new MpegParser(metadata, tokenizer, {}).parseAudioData()).rejects.toThrow(/maxBufferSize 20/);
   });
 
   it('retains live stream behavior without requiring more than the existing lookahead', async () => {

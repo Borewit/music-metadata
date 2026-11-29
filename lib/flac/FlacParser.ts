@@ -4,7 +4,7 @@ import { EndOfStreamError, type IRandomAccessTokenizer, isRandomAccessTokenizer 
 import { Uint8ArrayType } from 'token-types';
 import { getMaxMemoryAllocation, getMaxMetadataEntries, validateAllocation } from '../common/Allocation.js';
 import { FourCcToken } from '../common/FourCC.js';
-import { AbstractID3Parser } from '../id3v2/AbstractID3Parser.js';
+import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { type IVorbisPicture, VorbisPictureToken } from '../ogg/vorbis/Vorbis.js';
 import { VorbisDecoder } from '../ogg/vorbis/VorbisDecoder.js';
 import { VorbisStream } from '../ogg/vorbis/VorbisStream.js';
@@ -16,7 +16,7 @@ const debug = initDebug('music-metadata:parser:FLAC');
 
 class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
 
-export class FlacParser extends AbstractID3Parser {
+export class FlacParser extends AbstractID3v1Parser {
   private vorbisParser = new VorbisStream(this.metadata, this.options);
 
   private streamInfo: IBlockStreamInfo | undefined;
@@ -28,7 +28,7 @@ export class FlacParser extends AbstractID3Parser {
     length: number;
   };
 
-  public async postId3v2Parse(): Promise<void> {
+  public async parseAudioData(): Promise<void> {
     // Coalesce small metadata reads without making streams wait for bytes past
     // the metadata. A modest window avoids rereading much of a large picture.
     if (isRandomAccessTokenizer(this.tokenizer)) {
