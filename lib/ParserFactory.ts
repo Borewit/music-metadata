@@ -21,7 +21,7 @@ import { mpegParserLoader } from './mpeg/MpegLoader.js';
 import { musepackParserLoader } from './musepack/MusepackLoader.js';
 import { oggParserLoader } from './ogg/OggLoader.js';
 import { CouldNotDetermineFileTypeError } from './ParseError.js';
-import { type IAudioMetadata, type IOptions, type ParserType, TrackType } from './type.js';
+import { type IAudioMetadata, type IOptions, type IPrivateOptions, type ParserType, TrackType } from './type.js';
 import { riffParserLoader } from './wav/WaveLoader.js';
 import { wavpackParserLoader } from './wavpack/WavPackLoader.js';
 
@@ -98,7 +98,9 @@ export class ParserFactory {
     this.parsers.push(parser);
   }
 
-  async parse(tokenizer: ITokenizer, opts: IOptions = {}): Promise<IAudioMetadata> {
+  async parse(tokenizer: ITokenizer, options: IOptions = {}): Promise<IAudioMetadata> {
+    // Trailer discovery belongs to this input, even when callers reuse their options.
+    const opts: IPrivateOptions = { ...options };
     const maxBufferSize = getMaxMemoryAllocation(opts);
     getMaxMetadataEntries(opts);
     getMaxChapterCount(opts);
