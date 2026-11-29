@@ -137,8 +137,11 @@ export class ParserFactory {
       if (loader.parserType === 'id3v2') {
         parsedId3 = true;
         if (detected && !detected.type) {
+          const position = tokenizer.position;
           await skipPostId3Zeros(tokenizer);
-          detected = await detectMediaType(tokenizer, maxBufferSize);
+          if (tokenizer.position !== position) {
+            detected = await detectMediaType(tokenizer, maxBufferSize);
+          }
         }
       }
     }

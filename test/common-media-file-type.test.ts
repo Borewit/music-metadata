@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
-import { fromBuffer } from 'strtok3';
+import { fromBuffer, fromStream } from 'strtok3';
 import { describe, expect, it, vi } from 'vitest';
 import { detectImageType, detectMediaSignature, skipPostId3Zeros } from '../lib/common/MediaFileType.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
-import { parseBlob, parseBuffer, parseStream } from '../lib/index.js';
+import { parseBlob, parseBuffer, parseFromTokenizer, parseStream } from '../lib/index.js';
 import { UnsupportedFileTypeError } from '../lib/ParseError.js';
 import type { ParserType } from '../lib/type.js';
 import { type ContainerFormat, detectFormat } from '../lib/write/core/detect.js';
@@ -266,6 +266,29 @@ describe('Local media signature detection', () => {
     expect((await parseBuffer(input)).format.container).toBe(format.container);
     const stream = Readable.from([id3(), audio.subarray(0, 5), audio.subarray(5)], { objectMode: false });
     expect((await parseStream(stream)).format.container).toBe(format.container);
+  });
+
+  it.each(['buffer', 'stream'])('reuses the post-ID3 signature when %s input has no zero fill', async mode => {
+    const frame = Buffer.alloc(417);
+    frame.set([0xff, 0xfb, 0x90, 0]);
+    const input = Buffer.concat([id3(), bytes('Nonzero junk before the audio'), frame, frame, frame, frame]);
+    const tokenizer =
+      mode === 'buffer' ? fromBuffer(input) : await fromStream(Readable.from([input], { objectMode: false }));
+    const signaturePositions: number[] = [];
+    const peek = tokenizer.peekBuffer.bind(tokenizer);
+    vi.spyOn(tokenizer, 'peekBuffer').mockImplementation((buffer, options) => {
+      if (buffer.length === 16) {
+        signaturePositions.push(tokenizer.position);
+      }
+      return peek(buffer, options);
+    });
+    try {
+      const metadata = await parseFromTokenizer(tokenizer);
+      expect(metadata.format.container).toBe('MPEG');
+      expect(signaturePositions.filter(position => position === id3().length)).toHaveLength(1);
+    } finally {
+      await tokenizer.close();
+    }
   });
 
   it.each([11, 4097])('reads MPEG frames after %i undeclared zero bytes following ID3v2', async count => {
