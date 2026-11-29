@@ -1006,6 +1006,23 @@ async function parseFiles(audioFiles) {
 }
 ```
 
+For a local library scan, several concurrent calls can overlap file I/O. This example keeps up to four files open and delivers each result as it completes. Tune the worker count for your storage and the size of the embedded artwork.
+
+```js
+import { parseFile } from 'music-metadata';
+
+async function scanLibrary(audioFiles, onMetadata) {
+  const files = audioFiles.values();
+  async function worker() {
+    for (const file of files) {
+      const metadata = await parseFile(file, { duration: true });
+      await onMetadata(file, metadata);
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker));
+}
+```
+
 ### Using music-metadata with TypeScript and module-resolution set to bundler.
 
 With TypeScript's [`"bundler"` module resolution](https://www.typescriptlang.org/tsconfig/#moduleResolution),
