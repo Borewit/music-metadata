@@ -3,7 +3,7 @@ import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
 import * as common from '../common/Util.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
-import { hasID3v1Header } from '../id3v1/ID3v1Parser.js';
+import { hasID3v1Header, id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Parser.js';
 import { AdtsFrameHeader } from './AdtsFrameHeader.js';
 import { MpegContentError, MpegFrameHeader } from './MpegFrameHeader.js';
 import { MpegFrameReader } from './MpegFrameReader.js';
@@ -51,7 +51,8 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('lossless', false);
     this.metadata.setAudioOnly();
     if (this.options.duration && isRandomAccessTokenizer(this.tokenizer)) {
-      this.audioEnd = this.tokenizer.fileInfo.size - ((await hasID3v1Header(this.tokenizer)) ? 128 : 0);
+      const hasTrailer = this.options.hasID3v1 ?? (await hasID3v1Header(this.tokenizer));
+      this.audioEnd = this.tokenizer.fileInfo.size - (hasTrailer ? id3v1TagLength : 0);
     }
 
     try {
@@ -88,13 +89,13 @@ export class MpegParser extends AbstractID3v1Parser {
     const hasID3v1 = !!this.metadata.native.ID3v1;
     if (this.mpegOffset !== null) {
       if (format.duration && this.tokenizer.fileInfo.size) {
-        const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? 128 : 0);
+        const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
         if (format.codecProfile && format.codecProfile[0] === 'V') {
           this.metadata.setFormat('bitrate', (mpegSize * 8) / format.duration);
         }
       }
       if (this.tokenizer.fileInfo.size && format.codecProfile === 'CBR' && !this.calculateEofDuration) {
-        const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? 128 : 0);
+        const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
         if (this.samplesPerFrame !== null && format.bitrate && format.sampleRate) {
           // CBR frames can alternate between padded and unpadded sizes.
           const frameCount = Math.round((mpegSize * 8 * format.sampleRate) / (format.bitrate * this.samplesPerFrame));
@@ -123,21 +124,19 @@ export class MpegParser extends AbstractID3v1Parser {
       const buffer = cached ?? this.frameReader.buffer.subarray(0, this.frameReader.length);
       const length = buffer.length;
       const shortPeek = !cached && length < this.frameReader.buffer.length;
-      if (length >= 128 && shortPeek) {
-        const footer = length - 128;
+      if (length >= id3v1TagLength && shortPeek) {
+        const footer = length - id3v1TagLength;
         const end = this.tokenizer.position + length;
         if (
           (this.tokenizer.fileInfo.size === undefined || this.tokenizer.fileInfo.size === end) &&
-          buffer[footer] === 0x54 &&
-          buffer[footer + 1] === 0x41 &&
-          buffer[footer + 2] === 0x47
+          isID3v1Header(buffer, footer)
         ) {
-          this.audioEnd = end - 128;
+          this.audioEnd = end - id3v1TagLength;
         }
       }
       const audioEndReached = this.audioEnd !== undefined && this.tokenizer.position >= this.audioEnd;
       const fullMpegScan = this.calculateEofDuration && this.audioFrameHeader !== undefined;
-      const id3v1Tail = length >= 3 && buffer[0] === 0x54 && buffer[1] === 0x41 && buffer[2] === 0x47;
+      const id3v1Tail = isID3v1Header(buffer, 0);
       if (
         length < 2 ||
         audioEndReached ||

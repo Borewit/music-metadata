@@ -1,18 +1,11 @@
 import { textDecode } from '@borewit/text-codec';
-import type { IRandomAccessTokenizer } from 'strtok3';
 
 export const endTag2 = 'LYRICS200';
 
-export async function getLyricsHeaderLength(tokenizer: IRandomAccessTokenizer): Promise<number> {
-  const fileSize = tokenizer.fileInfo.size;
-  if (fileSize >= 143) {
-    const buf = new Uint8Array(15);
-    const position = tokenizer.position;
-    await tokenizer.readBuffer(buf, { position: fileSize - 143 });
-    tokenizer.setPosition(position); // Restore position
-    const txt = textDecode(buf, 'latin1');
-    const tag = txt.substring(6);
-    if (tag === endTag2) {
+export function getLyricsHeaderLength(beforeID3v1: Uint8Array): number {
+  if (beforeID3v1.length >= 15) {
+    const txt = textDecode(beforeID3v1.subarray(-15), 'latin1');
+    if (txt.substring(6) === endTag2) {
       return Number.parseInt(txt.substring(0, 6), 10) + 15;
     }
   }

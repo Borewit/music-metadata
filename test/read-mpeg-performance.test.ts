@@ -130,6 +130,34 @@ describe('MPEG lookahead regressions', () => {
     });
   }
 
+  for (const tagged of [false, true]) {
+    it(`reuses trailer discovery with duration enabled (ID3v1 ${tagged ? 'present' : 'absent'})`, async () => {
+      const frame = makeFrame();
+      frame.write('Info', 36);
+      makeXing(3).copy(frame, 40);
+      const audio = Buffer.concat(new Array<Buffer>(20).fill(frame));
+      const tag = Buffer.alloc(128);
+      tag.write('TAGTrailer title');
+      const data = tagged ? Buffer.concat([audio, tag]) : audio;
+      const tokenizer = fromBuffer(data, { fileInfo: { mimeType: 'audio/mpeg' } });
+      const peek = tokenizer.peekBuffer.bind(tokenizer);
+      const tailReads: number[] = [];
+      tokenizer.peekBuffer = (buffer, options) => {
+        const position = options?.position ?? tokenizer.position;
+        if (position >= data.length - 160) {
+          tailReads.push(position - data.length);
+        }
+        return peek(buffer, options);
+      };
+
+      const { format, common } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+      assert.equal(format.duration, (123 * 1152) / 44100);
+      assert.equal(common.title, tagged ? 'Trailer title' : undefined);
+      assert.deepEqual(tailReads, tagged ? [-160, -128] : [-160]);
+      assert.equal(tokenizer.position, data.length);
+    });
+  }
+
   it('does not search stale bytes after a short final peek', async () => {
     const frame = makeFrame();
     const tokenizer = fromBuffer(Buffer.concat([...new Array(6).fill(frame), Buffer.alloc(200)]));
