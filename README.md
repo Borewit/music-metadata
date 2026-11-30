@@ -697,7 +697,7 @@ const chapters = (common.chapters ?? []).map(chapter => {
 });
 ```
 
-For writing common chapter metadata as Nero lists, see [MP4 chapters](#mp4-chapters).
+For writing chapter metadata and selecting its on-disk representation, see [Writing chapters](#writing-chapters).
 
 #### Examples
 
@@ -922,37 +922,44 @@ WMA writing supports complete, unencrypted, audio-only ASF files and returns
 `format: 'asf'`. Common fields use the reader's ASF mappings; unsupported fields
 are rejected.
 
-#### MP4 chapters
+#### Writing chapters
 
-Chapters are exposed as `common.chapters`, independent of their on-disk representation. Write them to MP4/M4A/M4B files as a Nero `chpl` list:
+Chapters are common metadata, alongside titles, lyrics and artwork. Write `common.chapters` to an MP4/M4A/M4B audio file and select the on-disk chapter representation with `mp4ChapterFormat`:
+
+| `mp4ChapterFormat` | Chapter representation |
+| --- | --- |
+| `'nero'` (default) | Nero `chpl` chapter list |
+| `'quicktime'` | Referenced QuickTime text track |
+
+Both formats use the same `common.chapters` values; there is no separate native chapter model to construct.
+
+The whole-object example below explicitly writes chapters to MP4/M4A/M4B. For other formats or unrelated edits, omit `chapters` from the `updateFile` patch or use `MediaFile.save()` to preserve unchanged chapters.
 
 ```js
 import { parseFile, updateFile } from 'music-metadata';
 
 const { common } = await parseFile('audiobook.m4b', { includeChapters: true });
+common.title = 'My audiobook';
+common.lyrics = [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, syncText: [] }];
 common.chapters = [
   { title: 'Opening', start: 0 },
   { title: 'Chapter 1', start: 30 }
 ];
 
-await updateFile('audiobook.m4b', common);
+await updateFile('audiobook.m4b', common, { mp4ChapterFormat: 'quicktime' });
+// Use mp4ChapterFormat: 'nero' to write the same common metadata with Nero chapters.
 ```
 
-This whole-object example explicitly writes chapters to MP4/M4A/M4B. For unrelated edits, use a targeted patch that omits `chapters` or `MediaFile.save()`, which preserves unchanged loaded chapters. Editing `file.metadata.common.chapters` and calling `file.save()` writes the changed chapter list as Nero; chapter writes to other containers remain unsupported.
+The option selects the chapter encoding, not the audio codec or lyrics encoding. Lyrics still use `common.lyrics` and the file's supported lyrics representation. Writing does not re-encode audio. `updateBuffer` accepts the same common metadata and option in Node.js and browsers.
 
-Timestamps use each chapter's `timeScale`, defaulting to seconds. You can pass
-[chapters](#metadatacommonchapters) read with
-[`parseFile`](#parsefile-function) and
-[`includeChapters: true`](#ioptions-interface) if they meet the Nero
-limits: at most 255 chapters and 255 UTF-8 bytes per title. Starts must increase
-and precede the movie duration; explicit ends must match the next start or movie
-duration. Chapter URLs and pictures are unsupported. Omitted `chapters` preserves
-existing chapters; `null` or `[]` removes them.
+With `MediaFile`, edit `file.metadata.common.chapters` and call `file.save({ mp4ChapterFormat: 'nero' })` or `file.save({ mp4ChapterFormat: 'quicktime' })`. A save without an explicit chapter-format option preserves unchanged chapters, so editing lyrics alone does not regenerate them. An explicit option writes the loaded or edited `common.chapters` in the selected representation.
 
-Replacing or removing chapters retires dedicated QuickTime chapter tracks but
-leaves their payload bytes in `mdat`. Tracks shared with other purposes are
-rejected, not deleted. The writer only generates Nero lists, which may not
-display in QuickTime-only players.
+Timestamps use each chapter's `timeScale`, defaulting to seconds. Both formats support up to 255 chapters and 255 UTF-8 bytes per title, with increasing starts before the movie duration. URLs and chapter pictures are unsupported. Omitted `chapters` preserves existing chapter metadata; `null` or `[]` removes it. For `updateFile` and `updateBuffer`, the format option alone does not write chapters: include `chapters` in the common metadata or patch.
+
+QuickTime supports delayed first chapters and a final chapter that ends before the movie. See the [chapter API reference](doc/common_metadata.md#chapters) for chapter fields.
+
+Replacing chapters can grow the file because old payload bytes remain in `mdat`. Tracks shared with another purpose cannot be removed by the writer. Native QuickTime Player compatibility remains unverified, and FFprobe can report a shorter final end for chapters with a delayed start.
+
 
 ## Frequently Asked Questions
 

@@ -95,7 +95,7 @@ export interface ICommonTagsResult {
   /**
    * Chapter titles and timestamps, independent of the on-disk chapter format.
    * MP4 chapter reading requires includeChapters; timestamps use each chapter's
-   * timeScale (default 1). MP4 writing supports Nero chapter lists.
+   * timeScale (default 1). MP4 writing supports Nero and QuickTime representations.
    */
   chapters?: IChapter[];
   /** Track number on the release. */

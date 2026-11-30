@@ -14,7 +14,7 @@ export interface AtomBudget {
   remaining: number;
 }
 export const fourcc = (bytes: Uint8Array, offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
-const u32 = (n: number) => {
+export const u32 = (n: number) => {
   const b = new Uint8Array(4);
   Token.UINT32_BE.put(b, 0, n);
   return b;
