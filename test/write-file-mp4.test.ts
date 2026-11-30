@@ -825,9 +825,9 @@ describe('MP4 structure variants', () => {
       Object.freeze({ title: 'Finale', start: 70_000_000, timeScale: 10_000_000 })
     ]);
     const expected = [
-      { title: '序章 🎵', start: 0, timeScale: 10_000_000 },
-      { title: '', start: 30_000_000, timeScale: 10_000_000 },
-      { title: 'Finale', start: 70_000_000, timeScale: 10_000_000 }
+      { title: '序章 🎵', start: 0, end: 30_000_000, timeScale: 10_000_000 },
+      { title: '', start: 30_000_000, end: 70_000_000, timeScale: 10_000_000 },
+      { title: 'Finale', start: 70_000_000, end: 100_080_000, timeScale: 10_000_000 }
     ];
     // These transformations affect moov only. Keep the playable fixture's media
     // references valid when its leading moov grows or shrinks.
@@ -873,7 +873,9 @@ describe('MP4 structure variants', () => {
         expect(chunkHeads(output)).toEqual(chunkHeads(input).slice(0, offsets(output).length));
         expect(Buffer.from(mdat(output))).toEqual(Buffer.from(mdat(input)));
         const again = await updateBuffer(output, { chapters: [{ title: 'Only', start: 0 }] });
-        expect(await readChapters(again)).toEqual([{ title: 'Only', start: 0, timeScale: 10_000_000 }]);
+        expect(await readChapters(again)).toEqual([
+          { title: 'Only', start: 0, end: 100_080_000, timeScale: 10_000_000 }
+        ]);
         expect(chapterLists(again)).toHaveLength(1);
         expect(Buffer.from(mdat(again))).toEqual(Buffer.from(mdat(input)));
       }
@@ -965,7 +967,12 @@ describe('MP4 structure variants', () => {
       const chapters = Array.from({ length: 255 }, (_, i) => ({ title, start: i / 100 }));
       const output = await updateBuffer(input, { chapters });
       expect(await readChapters(output)).toEqual(
-        chapters.map(chapter => ({ ...chapter, start: Math.round(chapter.start * 10_000_000), timeScale: 10_000_000 }))
+        chapters.map((chapter, index) => ({
+          ...chapter,
+          start: Math.round(chapter.start * 10_000_000),
+          end: index + 1 < chapters.length ? (index + 1) * 100_000 : 100_080_000,
+          timeScale: 10_000_000
+        }))
       );
       expect(chapterLists(output)).toHaveLength(1);
     });
@@ -979,10 +986,25 @@ describe('MP4 structure variants', () => {
       }));
       const output = await updateBuffer(input, { chapters });
       expect(await readChapters(output)).toEqual([
-        { title: 'Opening Credits', start: 0, timeScale: 10_000_000 },
-        { title: 'Chapter 1', start: 30_000_000, timeScale: 10_000_000 },
-        { title: 'Chapter 2', start: 70_000_000, timeScale: 10_000_000 }
+        { title: 'Opening Credits', start: 0, end: 30_000_000, timeScale: 10_000_000 },
+        { title: 'Chapter 1', start: 30_000_000, end: 70_000_000, timeScale: 10_000_000 },
+        { title: 'Chapter 2', start: 70_000_000, end: 100_080_000, timeScale: 10_000_000 }
       ]);
+    });
+
+    it('round-trips derived Nero ends without rewriting the chapter boundaries', async () => {
+      const input = await chapterFixture('chapters-nero');
+      const chapters = await readChapters(input);
+      const output = await updateBuffer(input, { chapters });
+      expect(await readChapters(output)).toEqual(chapters);
+      expect(Buffer.from(mdat(output))).toEqual(Buffer.from(mdat(input)));
+    });
+
+    it('does not silently extend a QuickTime sample end to the Nero final boundary', async () => {
+      const input = await chapterFixture('chapters-leading');
+      const chapters = await readChapters(input);
+      expect(chapters.at(-1).end).toBe(10_000);
+      await expect(updateBuffer(input, { chapters })).rejects.toBeInstanceOf(UnsupportedFeatureError);
     });
 
     const wideHeader = (type: string, body: Uint8Array) => {
