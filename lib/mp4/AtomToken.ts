@@ -894,6 +894,9 @@ export class ChapterText implements IGetToken<string> {
 
 /** Nero chapter list (chpl): UTF-8 titles and start times in 100ns units. */
 export class ChapterListAtom implements IGetToken<IChapter[]> {
+  /** True only when every declared chapter is returned, without limiting or truncation. */
+  public isComplete = false;
+
   public constructor(
     public len: number,
     private readonly maxChapters = defaultMaxChapterCount,
@@ -901,6 +904,7 @@ export class ChapterListAtom implements IGetToken<IChapter[]> {
   ) {}
 
   public get(buf: Uint8Array, off: number): IChapter[] {
+    this.isComplete = false;
     const end = off + Math.min(this.len, buf.length - off);
     if (end - off < 5) {
       return [];
@@ -918,7 +922,8 @@ export class ChapterListAtom implements IGetToken<IChapter[]> {
       this.onLimit?.();
     }
     const chapters: IChapter[] = [];
-    for (let i = 0; i < Math.min(count, this.maxChapters) && position + 9 <= end; ++i) {
+    // One bounded look-ahead keeps the last retained end correct when the output is limited.
+    for (let i = 0; i < Math.min(count, this.maxChapters + 1) && position + 9 <= end; ++i) {
       const start = Token.UINT64_BE.get(buf, position);
       const titleLength = Token.UINT8.get(buf, position + 8);
       position += 9;
@@ -926,7 +931,18 @@ export class ChapterListAtom implements IGetToken<IChapter[]> {
         break;
       }
       if (start > BigInt(Number.MAX_SAFE_INTEGER)) {
+        // An excluded chapter can leave the last retained end unknown, not invalidate the list.
+        if (i === this.maxChapters) {
+          break;
+        }
         throw new Mp4ContentError('Chapter start exceeds Number.MAX_SAFE_INTEGER');
+      }
+      const previous = chapters.at(-1);
+      if (previous && Number(start) > previous.start) {
+        previous.end = Number(start);
+      }
+      if (i === this.maxChapters) {
+        break;
       }
       chapters.push({
         title: textDecode(buf.subarray(position, position + titleLength)),
@@ -935,6 +951,7 @@ export class ChapterListAtom implements IGetToken<IChapter[]> {
       });
       position += titleLength;
     }
+    this.isComplete = chapters.length === count;
     return chapters;
   }
 }

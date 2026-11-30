@@ -1,9 +1,12 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
 import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { type Chapter, Id3v2ContentError } from '../lib/id3v2/FrameParser.js';
 import { ID3v2Parser } from '../lib/id3v2/ID3v2Parser.js';
+import { parseBuffer, parseStream } from '../lib/index.js';
 import type { IOptions } from '../lib/type.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
@@ -42,14 +45,45 @@ describe('ID3v2 chapter boundaries', () => {
       }
     }
 
-    function chapterFrame(id: string, start: number): Buffer {
+    function chapterFrame(id: string, start: number, end = start + 1000): Buffer {
       const info = Buffer.alloc(16, 0xff);
       info.writeUInt32BE(start, 0);
-      info.writeUInt32BE(start + 1000, 4);
+      info.writeUInt32BE(end, 4);
       return frame('CHAP', Buffer.concat([Buffer.from(`${id}\0`), info, frame('TIT2', Buffer.from(`\0${id}`))]));
     }
 
     describe(`ID3v2.${major}`, () => {
+      for (const stream of [false, true]) {
+        it(`preserves explicit gaps, overlaps and ends beyond playable audio (${stream ? 'stream' : 'buffer'})`, async () => {
+          const sample = await fs.readFile(path.join(samplePath, 'mp3', `id3v2.${major}-untitled-chapters.mp3`));
+          const tagSize = (sample[6] << 21) | (sample[7] << 14) | (sample[8] << 7) | sample[9];
+          const payload = Buffer.concat([
+            chapterFrame('gap', 0, 200),
+            chapterFrame('overlap', 250, 700),
+            chapterFrame('beyond-audio', 500, 3000)
+          ]);
+          const buffer = Buffer.concat([
+            Buffer.from([0x49, 0x44, 0x33, major, 0, 0]),
+            syncSafe(payload.length),
+            payload,
+            sample.subarray(10 + tagSize)
+          ]);
+          const metadata = stream
+            ? await parseStream(Readable.from([buffer], { objectMode: false }), 'audio/mpeg', { includeChapters: true })
+            : await parseBuffer(buffer, 'audio/mpeg', { includeChapters: true });
+          assert.isAbove(metadata.format.duration, 1);
+          assert.isBelow(metadata.format.duration, 3);
+          assert.deepEqual(
+            metadata.format.chapters.map(({ start, end }) => ({ start, end })),
+            [
+              { start: 0, end: 0.2 },
+              { start: 0.25, end: 0.7 },
+              { start: 0.5, end: 3 }
+            ]
+          );
+        });
+      }
+
       describe('Untitled chapters', () => {
         const expected = {
           bare: { id: 'bare', title: '', start: 0, end: 0.2 },

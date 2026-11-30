@@ -1585,6 +1585,10 @@ export interface IChapter {
    * Timestamp where the chapter ends, in units of timeScale, when available.
    * Convert to seconds with end / (timeScale ?? 1).
    * When timeScale is omitted, end is already in seconds.
+   * ID3v2 preserves explicit ends, including gaps and overlaps. QuickTime uses
+   * the chapter sample's end. Nero derives ends from the following start when
+   * strictly later or, for the final chapter, the known file duration.
+   * Unknown, unsafe or non-increasing Nero ends are omitted.
    */
   end?: number;
 

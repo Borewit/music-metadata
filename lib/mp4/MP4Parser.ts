@@ -261,6 +261,7 @@ export class MP4Parser extends BasicParser {
   private streamedChapters = new Map<number, IChapter>();
   private streamedChapterCount?: number;
   private neroChapters: IChapter[] = [];
+  private neroChaptersComplete = false;
   private hasVideoTrack = false;
   private hasAudioTrack = false;
   private remainingAtoms = 0;
@@ -278,6 +279,7 @@ export class MP4Parser extends BasicParser {
     this.streamedChapters.clear();
     this.streamedChapterCount = undefined;
     this.neroChapters = [];
+    this.neroChaptersComplete = false;
     this.trackDefaults.clear();
     this.movieHeader = undefined;
     this.pendingTags = [];
@@ -349,14 +351,6 @@ export class MP4Parser extends BasicParser {
         throw new Mp4ContentError('Chapter chunk exceeding media data bounds');
       }
       this.addWarning('Cannot read chapter track: Chapter chunk exceeding media data bounds');
-    }
-
-    if (
-      this.options.includeChapters &&
-      this.neroChapters.length > 0 &&
-      !this.metadata.format.chapters?.some(chapter => chapter.title)
-    ) {
-      this.metadata.setFormat('chapters', this.neroChapters);
     }
 
     // Post process metadata
@@ -449,6 +443,23 @@ export class MP4Parser extends BasicParser {
           endTimes.reduce((maximum, endTime) => Math.max(maximum, endTime), 0)
         );
       }
+    }
+
+    if (
+      this.options.includeChapters &&
+      this.neroChapters.length > 0 &&
+      !this.metadata.format.chapters?.some(chapter => chapter.title)
+    ) {
+      // Only the actual final entry can end at the file duration, not a limited or truncated list.
+      const finalChapter = this.neroChapters[this.neroChapters.length - 1];
+      const duration = this.metadata.format.containerDuration ?? this.metadata.format.duration;
+      if (this.neroChaptersComplete && duration !== undefined) {
+        const end = Math.round(duration * (finalChapter.timeScale ?? 1));
+        if (Number.isSafeInteger(end) && end > finalChapter.start) {
+          finalChapter.end = end;
+        }
+      }
+      this.metadata.setFormat('chapters', this.neroChapters);
     }
   }
 
@@ -1115,11 +1126,11 @@ export class MP4Parser extends BasicParser {
 
     chpl: async (len: number) => {
       if (this.options.includeChapters) {
-        this.neroChapters = await this.readToken(
-          new AtomToken.ChapterListAtom(len, this.maxChapterCount, () => {
-            this.addWarning(`Chapter count exceeds the ${this.maxChapterCount} chapter limit`);
-          })
-        );
+        const token = new AtomToken.ChapterListAtom(len, this.maxChapterCount, () => {
+          this.addWarning(`Chapter count exceeds the ${this.maxChapterCount} chapter limit`);
+        });
+        this.neroChapters = await this.readToken(token);
+        this.neroChaptersComplete = token.isComplete;
       } else {
         await this.tokenizer.ignore(len);
       }
@@ -1417,6 +1428,10 @@ export class MP4Parser extends BasicParser {
           if (!timing) {
             throw new Mp4ContentError('Missing chapter sample timing');
           }
+          const end = start + timing.duration;
+          if (!Number.isSafeInteger(end)) {
+            throw new Mp4ContentError('Chapter end exceeds Number.MAX_SAFE_INTEGER');
+          }
           const size = chapterTrack.sampleSize || chapterTrack.sampleSizeTable[sampleIndex];
           const deferred = forwardOnly && (this.streamedChapters.has(sampleIndex) || offset >= mediaDataRanges[0].end);
           if (!deferred) {
@@ -1439,7 +1454,8 @@ export class MP4Parser extends BasicParser {
             const chapter: IChapter = {
               title,
               timeScale,
-              start
+              start,
+              end
             };
             if (
               track.chunkOffsetTable.length > 0 &&
@@ -1456,7 +1472,7 @@ export class MP4Parser extends BasicParser {
             }
           }
           offset += size;
-          start += timing.duration;
+          start = end;
           --samplesInTimeRun;
           ++sampleIndex;
         }
