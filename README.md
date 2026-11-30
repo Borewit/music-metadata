@@ -462,7 +462,7 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   a single block without duration information remains unknown.
 
 - `includeChapters`: `boolean` (default: `false`)
-  Reads MP4 [QuickTime chapter tracks and Nero `chpl` lists](#metadataformatchapters),
+  Reads MP4 [QuickTime chapter tracks and Nero `chpl` lists](#metadatacommonchapters),
   preferring a usable QuickTime track. Files, buffers and Blobs support either
   `moov`/`mdat` order; forward-only streams require `moov` before the chapter data.
 
@@ -570,40 +570,11 @@ Audio properties from `IFormat`; `?` marks optional fields:
 - `format.modificationTime?: Date` Track modification / tag update time
 - `format.trackGain?: number` Track gain in dB
 - `format.albumGain?: number` Album gain in dB
-- [`format.chapters?: IChapter[]`](#metadataformatchapters) Chapter titles and timestamps, when available
+- [`format.chapters?: IChapter[]`](#metadataformatchapters) Deprecated alias for `common.chapters`
 
 ##### `metadata.format.chapters`
 
-Each `IChapter` has a `title` (possibly empty), `start` and optional `end`.
-For MP4 QuickTime and Nero lists, set [`includeChapters: true`](#ioptions-interface).
-
-Divide timestamps by the chapter's `timeScale` to get seconds; omitted `timeScale`
-means **1** (seconds), not milliseconds or the audio sample rate. QuickTime tracks
-with a missing or zero timescale are rejected, falling back to Nero if available.
-
-| Chapter source | Timestamp units | `timeScale` |
-| --- | --- | --- |
-| ID3v2 CHAP | Seconds | Omitted (equivalent to `1`) |
-| MP4 QuickTime chapter track | Chapter track time units | Chapter track's timescale |
-| MP4 Nero `chpl` | 100-nanosecond units | `10000000` |
-
-```js
-import { parseFile } from 'music-metadata';
-
-const { format } = await parseFile('audiobook.m4b', { includeChapters: true });
-const chapters = (format.chapters ?? []).map(chapter => {
-  const timeScale = chapter.timeScale ?? 1;
-  return {
-    title: chapter.title,
-    startSeconds: chapter.start / timeScale,
-    endSeconds: chapter.end === undefined ? undefined : chapter.end / timeScale
-  };
-});
-```
-
-If `end` is omitted, derive it in your application if needed.
-`sampleOffset`, when present, is an audio sample position, not a timestamp scale.
-For editing chapters, see [MP4 chapters](#mp4-chapters).
+Retained for compatibility with existing readers. Use [`metadata.common.chapters`](#metadatacommonchapters) to read or edit chapter metadata.
 
 ##### `metadata.format.trackInfo`
 
@@ -707,6 +678,27 @@ const artists = metadata.common.getArtists();
 ```
 
 
+##### `metadata.common.chapters`
+
+For MP4 QuickTime and Nero lists, set [`includeChapters: true`](#ioptions-interface).
+See the [chapter API reference](doc/common_metadata.md#chapters) for fields, timestamp units and fallback rules.
+
+```js
+import { parseFile } from 'music-metadata';
+
+const { common } = await parseFile('audiobook.m4b', { includeChapters: true });
+const chapters = (common.chapters ?? []).map(chapter => {
+  const timeScale = chapter.timeScale ?? 1;
+  return {
+    title: chapter.title,
+    startSeconds: chapter.start / timeScale,
+    endSeconds: chapter.end === undefined ? undefined : chapter.end / timeScale
+  };
+});
+```
+
+For writing common chapter metadata as Nero lists, see [MP4 chapters](#mp4-chapters).
+
 #### Examples
 
 For streamed formats that need file size to calculate duration, pass the size in
@@ -759,6 +751,8 @@ Use [`parseFile`](#parsefile-function) to read the existing tags, edit
 `metadata.common`, and pass it back to `updateFile`. This lets an application
 save its edited metadata without tracking which fields changed. The writer
 applies the supplied writable fields, which can normalize their native tags.
+
+Passing the whole `metadata.common` object also submits `common.chapters`, even when they are unchanged. Non-MP4 writers can reject an update containing chapters. For unrelated edits, use a targeted patch that omits `chapters` (for example, `{ title: 'New title' }`) or `MediaFile.save()`, which preserves unchanged loaded chapters.
 
 ```js
 import { parseFile, updateFile } from 'music-metadata';
@@ -930,21 +924,24 @@ are rejected.
 
 #### MP4 chapters
 
-Use `chapters` to replace MP4/M4A/M4B chapters with a Nero `chpl` list:
+Chapters are exposed as `common.chapters`, independent of their on-disk representation. Write them to MP4/M4A/M4B files as a Nero `chpl` list:
 
 ```js
-import { updateFile } from 'music-metadata';
+import { parseFile, updateFile } from 'music-metadata';
 
-await updateFile('audiobook.m4b', {
-  chapters: [
-    { title: 'Opening', start: 0 },
-    { title: 'Chapter 1', start: 30 }
-  ]
-});
+const { common } = await parseFile('audiobook.m4b', { includeChapters: true });
+common.chapters = [
+  { title: 'Opening', start: 0 },
+  { title: 'Chapter 1', start: 30 }
+];
+
+await updateFile('audiobook.m4b', common);
 ```
 
+This whole-object example explicitly writes chapters to MP4/M4A/M4B. For unrelated edits, use a targeted patch that omits `chapters` or `MediaFile.save()`, which preserves unchanged loaded chapters. Editing `file.metadata.common.chapters` and calling `file.save()` writes the changed chapter list as Nero; chapter writes to other containers remain unsupported.
+
 Timestamps use each chapter's `timeScale`, defaulting to seconds. You can pass
-[chapters](#metadataformatchapters) read with
+[chapters](#metadatacommonchapters) read with
 [`parseFile`](#parsefile-function) and
 [`includeChapters: true`](#ioptions-interface) if they meet the Nero
 limits: at most 255 chapters and 255 UTF-8 bytes per title. Starts must increase

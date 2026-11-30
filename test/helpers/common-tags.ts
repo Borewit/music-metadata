@@ -161,7 +161,7 @@ export const fullCommon = {
   showMovement: true,
   stik: 12,
   playCounter: 12
-} satisfies Omit<Required<ICommonTagsResult>, 'picture'>;
+} satisfies Omit<Required<ICommonTagsResult>, 'picture' | 'chapters'>;
 
 export const completePatch: TagPatch = {
   ...fullCommon,

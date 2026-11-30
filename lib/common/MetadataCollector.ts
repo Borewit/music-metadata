@@ -178,6 +178,12 @@ export class MetadataCollector implements INativeMetadataCollector {
     // Allow internal writes while preserving each property's value type.
     (this.format as { -readonly [P in keyof IFormat]: IFormat[P] })[key] = value;
 
+    if (key === 'chapters') {
+      // Keep the legacy format field while exposing writable, container-neutral metadata.
+      this.common.chapters = this.format.chapters;
+      this.opts?.observer?.({ metadata: this, tag: { type: 'common', id: 'chapters', value } });
+    }
+
     if (this.opts?.observer) {
       this.opts.observer({ metadata: this, tag: { type: 'format', id: key, value } });
     }

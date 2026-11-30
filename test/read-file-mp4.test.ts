@@ -3461,6 +3461,7 @@ describe('Parse MPEG-4', () => {
           assert.deepEqual(common.discNumber, undefined, 'common.discNumber');
           assert.deepEqual(common.trackNumber, undefined, 'common.trackNumber');
           assert.isUndefined(common.comments, 'common.comment');
+          assert.strictEqual(common.chapters, format.chapters, 'legacy chapter alias');
 
           const iTunes = mm.orderTags(metadata.native.iTunes);
           assert.deepEqual(iTunes.stik, [2], 'iTunes.stik = 2 = Audiobook'); // Ref: http://www.zoyinc.com/?p=1004
@@ -3716,7 +3717,8 @@ describe('Parse MPEG-4', () => {
 
       for (const includeChapters of [undefined, false]) {
         it(`leaves chapters disabled with includeChapters=${includeChapters}`, async () => {
-          const { format } = await mm.parseBuffer(fixture().buffer, 'audio/mp4', { includeChapters });
+          const { common, format } = await mm.parseBuffer(fixture().buffer, 'audio/mp4', { includeChapters });
+          assert.isUndefined(common.chapters);
           assert.isUndefined(format.chapters);
           assert.strictEqual(format.duration, expected.format.duration);
         });
@@ -3982,8 +3984,10 @@ describe('Parse MPEG-4', () => {
         return Buffer.concat(trailing ? [ftyp, box('mdat', payload), moov] : [ftyp, moov, box('mdat', payload)]);
       }
 
-      const chapterList = (metadata: mm.IAudioMetadata) =>
-        metadata.format.chapters?.map(({ title, start, end, timeScale }) => ({ title, start, end, timeScale }));
+      const chapterList = (metadata: mm.IAudioMetadata) => {
+        assert.strictEqual(metadata.common.chapters, metadata.format.chapters, 'legacy chapter alias');
+        return metadata.common.chapters?.map(({ title, start, end, timeScale }) => ({ title, start, end, timeScale }));
+      };
       const expected = [
         { title: 'Opening Credits', start: 0, end: 5_000, timeScale: 1_000 },
         { title: 'Chapter 1', start: 5_000, end: 35_000, timeScale: 1_000 },

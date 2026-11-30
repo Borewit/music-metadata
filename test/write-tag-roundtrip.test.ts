@@ -572,6 +572,49 @@ it.each(cases)('saves the editable common artist model without losing pending ed
   }
 });
 
+it('preserves loaded ID3v2.4 common chapters during unrelated MediaFile saves', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'mm-common-id3-chapters-'));
+  try {
+    const file = join(directory, 'chapters.mp3');
+    await writeFile(file, await readFile(new URL('./samples/mp3/id3v2.4-untitled-chapters.mp3', import.meta.url)));
+    const media = await MediaFile.open(file, { includeChapters: true });
+    const before = structuredClone(media.metadata.common.chapters);
+    expect(before).toHaveLength(4);
+    const nativeChapters = (metadata: typeof media.metadata) =>
+      Object.values(metadata.native)
+        .flat()
+        .filter(tag => tag.id === 'CHAP' || tag.id === 'CTOC');
+    const frames = nativeChapters(media.metadata);
+    media.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, syncText: [] }];
+    for (const atomic of [true, false]) {
+      media.metadata.common.title = `Title (${atomic})`;
+      await media.save({ atomic });
+      const saved = await parseFile(file, { includeChapters: true });
+      expect(saved.common.title).toBe(media.metadata.common.title);
+      expect(saved.common.lyrics?.[0].text).toBe('Words');
+      expect(saved.common.chapters).toEqual(before);
+      expect(nativeChapters(saved)).toEqual(frames);
+    }
+    media.metadata.common.chapters![0].title = 'Unsupported chapter edit';
+    await expect(media.save()).rejects.toBeInstanceOf(UnsupportedFeatureError);
+    expect((await parseFile(file)).common.chapters).toEqual(before);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it.each(cases.filter(testCase => testCase.format !== 'mp4'))(
+  'rejects explicit common chapter writes and removals for $fixture',
+  async ({ fixture }) => {
+    const input = await inputFor(fixture);
+    const before = Buffer.from(input);
+    for (const chapters of [[{ title: 'Chapter', start: 0 }], [], null]) {
+      await expect(updateBuffer(input, { chapters })).rejects.toThrow('Chapter writing is only supported for MP4');
+    }
+    expect(input).toEqual(before);
+  }
+);
+
 // Exercise both transfer directions with a different tag family, not just MP4 self-roundtrips.
 it.each([
   ['mp3', 'mp4'],

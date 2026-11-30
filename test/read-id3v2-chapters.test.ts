@@ -104,9 +104,10 @@ describe('ID3v2 chapter boundaries', () => {
                 { includeChapters: true, maxChapterCount }
               );
               assert.deepEqual(
-                format.chapters?.map(({ id, title, start, end }) => ({ id, title, start, end })),
+                common.chapters?.map(({ id, title, start, end }) => ({ id, title, start, end })),
                 order.slice(0, maxChapterCount).map(id => expected[id])
               );
+              assert.strictEqual(common.chapters, format.chapters);
               assert.equal(common.title, 'Untitled chapter sample');
               assert.equal(format.codec, 'MPEG 1 Layer 3');
               assert.isAbove(format.duration ?? 0, 1);
