@@ -130,7 +130,7 @@ export const COMMON_FIELDS = {
   showMovement: { id3: 'TXXX:SHOWMOVEMENT', vorbis: 'SHOWMOVEMENT' },
   stik: { id3: 'TXXX:STIK', vorbis: 'STIK' },
   playCounter: { id3: 'PCNT', vorbis: 'PLAYCOUNTER' }
-} satisfies Record<keyof ICommonTagsResult, { id3: string; vorbis: string }>;
+} satisfies Record<Exclude<keyof ICommonTagsResult, 'chapters'>, { id3: string; vorbis: string }>;
 
 export const canonicalNumberClears = Symbol('canonicalNumberClears');
 

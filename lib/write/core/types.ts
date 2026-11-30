@@ -167,7 +167,9 @@ interface CustomTagPatch {
   grouping?: TextPatch;
   subtitles?: TextPatch;
   /**
-   * MP4 Nero chapters: undefined preserves, null/[] removes, an array replaces.
+   * Common chapter metadata to write as an MP4 Nero chapter list.
+   * The same values are accepted from ICommonTagsResult.chapters.
+   * Undefined preserves existing chapters, null/[] removes them, an array replaces.
    * Uses each chapter's timeScale (default 1). Supports at most 255 chapters
    * and 255 UTF-8 bytes per title, with increasing starts before movie duration.
    * Explicit ends must match the next start or movie duration; URLs/images are

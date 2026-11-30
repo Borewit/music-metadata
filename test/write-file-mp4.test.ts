@@ -817,8 +817,11 @@ describe('MP4 structure variants', () => {
           .filter(box => box.type === 'tref')
           .flatMap(box => boxes(bytes, box.start + box.header, box.end).filter(child => child.type === 'chap'))
       );
-    const readChapters = async (bytes: Uint8Array) =>
-      (await parseBuffer(bytes, 'audio/mp4', { includeChapters: true })).format.chapters;
+    const readChapters = async (bytes: Uint8Array) => {
+      const metadata = await parseBuffer(bytes, 'audio/mp4', { includeChapters: true });
+      expect(metadata.common.chapters).toBe(metadata.format.chapters);
+      return metadata.common.chapters;
+    };
     const replacement: readonly IChapter[] = Object.freeze([
       Object.freeze({ title: '序章 🎵', start: 0, end: 3000, timeScale: 1000 }),
       Object.freeze({ title: '', start: 3, end: 7 }),
@@ -847,6 +850,176 @@ describe('MP4 structure variants', () => {
         return body;
       });
     };
+
+    it('writes common metadata, including lyrics and chapters, as a Nero list', async () => {
+      const input = await chapterFixture('chapters-nero');
+      const common: ICommonTagsResult = {
+        title: 'Common metadata',
+        lyrics: [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, syncText: [] }],
+        chapters: [
+          { title: 'Opening', start: 0 },
+          { title: 'Next', start: 3 }
+        ]
+      };
+      const copy = structuredClone(common);
+      const output = await updateBuffer(input, common);
+      const metadata = await parseBuffer(output, 'audio/mp4', { includeChapters: true });
+      expect(metadata.common.title).toBe(common.title);
+      expect(metadata.common.lyrics?.[0].text).toBe(common.lyrics?.[0].text);
+      expect(
+        metadata.common.chapters?.map(({ title, start, timeScale }) => ({ title, start: start / (timeScale ?? 1) }))
+      ).toEqual(common.chapters);
+      expect(metadata.common.chapters).toBe(metadata.format.chapters);
+      expect(chapterLists(output)).toHaveLength(1);
+      expect(chapterRefs(output)).toHaveLength(0);
+      expect(Buffer.from(mdat(output))).toEqual(Buffer.from(mdat(input)));
+      expect(common).toEqual(copy);
+    });
+
+    it.each(['chapters-leading', 'chapters-nero'])(
+      'preserves unchanged %s chapters during unrelated MediaFile saves',
+      async name => {
+        const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapter-preservation-'));
+        try {
+          const file = path.join(directory, 'book.m4b');
+          const input = await chapterFixture(name);
+          await fs.writeFile(file, input);
+          const mediaFile = await MediaFile.open(file, { includeChapters: true });
+          const before = structuredClone(mediaFile.metadata.common.chapters);
+          expect(before).toHaveLength(3);
+          mediaFile.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, syncText: [] }];
+          for (const atomic of [true, false]) {
+            mediaFile.metadata.common.title = `Title (${atomic})`;
+            await mediaFile.save({ atomic });
+            const output = await fs.readFile(file);
+            const saved = await parseFile(file, { includeChapters: true });
+            expect(saved.common.title).toBe(mediaFile.metadata.common.title);
+            expect(saved.common.lyrics?.[0].text).toBe('Words');
+            expect(saved.common.chapters).toEqual(before);
+            expect(chapterRefs(output)).toHaveLength(chapterRefs(input).length);
+            expect(chapterLists(output)).toHaveLength(chapterLists(input).length);
+            expect(Buffer.from(mdat(output))).toEqual(Buffer.from(mdat(input)));
+            expect((await mediaFile.save({ atomic })).bytesWritten).toBe(0);
+          }
+          expect(mediaFile.metadata.common.chapters).toEqual(before);
+        } finally {
+          await fs.rm(directory, { recursive: true, force: true });
+        }
+      }
+    );
+
+    it('saves edited common chapters and tracks replacements and removals without updating a dry-run snapshot', async () => {
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapter-edits-'));
+      try {
+        const file = path.join(directory, 'book.m4b');
+        const input = await chapterFixture('chapters-nero');
+        await fs.writeFile(file, input);
+        const mediaFile = await MediaFile.open(file, { includeChapters: true });
+        mediaFile.metadata.common.chapters = [
+          { title: 'Edited', start: 0 },
+          { title: 'Next', start: 3 }
+        ];
+        await mediaFile.save({ dryRun: true });
+        expect(await fs.readFile(file)).toEqual(input);
+        await mediaFile.save();
+        expect(
+          (await parseFile(file, { includeChapters: true })).common.chapters?.map(chapter => chapter.title)
+        ).toEqual(['Edited', 'Next']);
+        expect((await mediaFile.save()).bytesWritten).toBe(0);
+        mediaFile.metadata.common.chapters = [];
+        await mediaFile.save();
+        expect((await parseFile(file, { includeChapters: true })).common.chapters).toBeUndefined();
+        expect((await mediaFile.save()).bytesWritten).toBe(0);
+      } finally {
+        await fs.rm(directory, { recursive: true, force: true });
+      }
+    });
+
+    it('captures submitted chapter contents while preserving edits made during a save', async () => {
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapter-snapshot-'));
+      try {
+        const file = path.join(directory, 'book.m4b');
+        await fs.writeFile(file, await chapterFixture('chapters-nero'));
+        const mediaFile = await MediaFile.open(file, { includeChapters: true });
+        mediaFile.metadata.common.chapters![0].title = 'Submitted';
+        const pending = mediaFile.save();
+        mediaFile.metadata.common.chapters![0].title = 'Later';
+        await pending;
+        expect((await parseFile(file, { includeChapters: true })).common.chapters?.[0].title).toBe('Submitted');
+        expect(mediaFile.metadata.common.chapters?.[0].title).toBe('Later');
+        await mediaFile.save();
+        expect((await parseFile(file, { includeChapters: true })).common.chapters?.[0].title).toBe('Later');
+        expect((await mediaFile.save()).bytesWritten).toBe(0);
+      } finally {
+        await fs.rm(directory, { recursive: true, force: true });
+      }
+    });
+
+    it.each([
+      { atomic: true, restoreLoaded: false },
+      { atomic: false, restoreLoaded: false },
+      { atomic: true, restoreLoaded: true },
+      { atomic: false, restoreLoaded: true }
+    ])('serializes queued chapter saves with $atomic atomic writes and $restoreLoaded restoration', async options => {
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapter-queue-'));
+      let release: () => void;
+      const waiting = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      const originalOpenSource = sources.openSource;
+      const pending: Promise<unknown>[] = [];
+      let open: ReturnType<typeof vi.spyOn> | undefined;
+      try {
+        const file = path.join(directory, 'book.m4b');
+        await fs.writeFile(file, await chapterFixture('chapters-nero'));
+        const mediaFile = await MediaFile.open(file, { includeChapters: true });
+        const loaded = structuredClone(mediaFile.metadata.common.chapters!);
+        open = vi.spyOn(sources, 'openSource').mockImplementationOnce(async filePath => {
+          await waiting;
+          return originalOpenSource(filePath);
+        });
+        mediaFile.metadata.common.chapters![0].title = 'First';
+        pending.push(mediaFile.save({ atomic: options.atomic }));
+        mediaFile.metadata.common.chapters = structuredClone(loaded);
+        const queuedTitle = options.restoreLoaded ? loaded[0].title : 'Queued';
+        mediaFile.metadata.common.chapters[0].title = queuedTitle;
+        pending.push(mediaFile.save({ atomic: options.atomic }));
+        mediaFile.metadata.common.chapters[0].title = 'Later';
+        await Promise.resolve();
+        const openedWhilePending = open.mock.calls.length;
+        release();
+        await Promise.all(pending);
+        expect(openedWhilePending).toBe(1);
+        expect((await parseFile(file, { includeChapters: true })).common.chapters?.[0].title).toBe(queuedTitle);
+        expect(mediaFile.metadata.common.chapters[0].title).toBe('Later');
+        await mediaFile.save({ atomic: options.atomic });
+        expect((await parseFile(file, { includeChapters: true })).common.chapters?.[0].title).toBe('Later');
+        expect((await mediaFile.save({ atomic: options.atomic })).bytesWritten).toBe(0);
+      } finally {
+        release();
+        await Promise.allSettled(pending);
+        open?.mockRestore();
+        await fs.rm(directory, { recursive: true, force: true });
+      }
+    });
+
+    it('continues queued chapter saves after a failed save', async () => {
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapter-queue-failure-'));
+      try {
+        const file = path.join(directory, 'book.m4b');
+        await fs.writeFile(file, await chapterFixture('chapters-nero'));
+        const mediaFile = await MediaFile.open(file, { includeChapters: true });
+        mediaFile.metadata.common.chapters = [{ title: 'Invalid', start: -1 }];
+        const failed = mediaFile.save();
+        mediaFile.metadata.common.chapters = [{ title: 'Valid', start: 0 }];
+        const saved = mediaFile.save();
+        await Promise.all([expect(failed).rejects.toBeInstanceOf(InvalidPatchError), saved]);
+        expect((await parseFile(file, { includeChapters: true })).common.chapters?.[0].title).toBe('Valid');
+        expect((await mediaFile.save()).bytesWritten).toBe(0);
+      } finally {
+        await fs.rm(directory, { recursive: true, force: true });
+      }
+    });
 
     it.each(['chapters-leading', 'chapters-nero'])('preserves omitted chapters while editing %s tags', async name => {
       const input = await chapterFixture(name);

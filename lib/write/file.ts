@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { assertPatch, buildUpdate } from './core/shared.js';
 import { openSource } from './core/source.js';
 import type { CommonTags, TagPatch, WriteOptions, WriteResult } from './core/types.js';
@@ -14,6 +15,7 @@ interface DateReconciliation {
 }
 
 export class FileTagSnapshot {
+  private chapters: TagPatch['chapters'];
   private year: number | undefined;
   private date: string | undefined;
   private readonly pendingDateReconciliations = new Set<DateReconciliation>();
@@ -21,6 +23,7 @@ export class FileTagSnapshot {
   private movementTotal: TagPatch['movementTotal'];
 
   constructor(common: CommonTags) {
+    this.chapters = structuredClone(common.chapters);
     const { movementNumber, movementTotal } = common;
     this.year = common.year;
     this.date = common.date;
@@ -29,6 +32,10 @@ export class FileTagSnapshot {
   }
 
   normalize(patch: TagPatch): void {
+    // An unrelated metadata save must not regenerate chapters (or change their format).
+    if (isDeepStrictEqual(patch.chapters, this.chapters)) {
+      delete patch.chapters;
+    }
     if (
       this.movementNumber == null &&
       this.movementTotal == null &&
@@ -72,6 +79,12 @@ export class FileTagSnapshot {
     }
     if (movement === null || movement?.of !== undefined) {
       this.movementTotal = movement === null ? null : movement.of;
+    }
+  }
+
+  recordChapters(chapters: TagPatch['chapters']): void {
+    if (chapters !== undefined) {
+      this.chapters = structuredClone(chapters);
     }
   }
 
@@ -128,6 +141,9 @@ export async function writeFileTags(
   assertPatch(input);
   const submitted = snapshot ? { ...input } : input;
   if (snapshot) {
+    if (submitted.chapters !== undefined) {
+      submitted.chapters = structuredClone(submitted.chapters);
+    }
     for (const field of ['track', 'disk', 'movementIndex'] as const) {
       const pair = submitted[field];
       if (pair && typeof pair === 'object' && !Array.isArray(pair)) {
@@ -165,7 +181,7 @@ export async function writeFileTags(
   snapshot?.normalizeDate(patch);
   const dateReconciliation = snapshot?.trackDateReconciliation(input, submitted.date);
   try {
-    // Normalize against the last completed save, not the submission-time baseline.
+    // Chapter comparison must use the last completed save, not the submission-time baseline.
     if (previousSave) {
       await previousSave;
     }
@@ -185,6 +201,7 @@ export async function writeFileTags(
       });
       if (!options.dryRun) {
         snapshot?.recordSave(normalized.movementIndex);
+        snapshot?.recordChapters(normalized.chapters);
         snapshot?.recordDate(input, submitted, normalized.date, dateReconciliation);
       }
       return { format: update.format, ...result, paddingBytes: update.paddingBytes };

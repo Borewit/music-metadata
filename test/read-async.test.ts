@@ -48,10 +48,11 @@ describe('Observer updates during asynchronous parsing', () => {
 
     assert.deepEqual(
       events.map(tag => tag.id),
-      ['creationTime', 'creationTime', 'chapters', 'chapters']
+      ['creationTime', 'creationTime', 'chapters', 'chapters', 'chapters', 'chapters']
     );
     assert.strictEqual(collector.format.creationTime, creationTime);
     assert.strictEqual(collector.format.chapters, chapters);
+    assert.strictEqual(collector.common.chapters, chapters);
   });
 
   it('should notify format observers after storing each value', () => {
@@ -81,6 +82,7 @@ describe('Observer updates during asynchronous parsing', () => {
       { type: 'format', id: 'duration', value: undefined },
       { type: 'format', id: 'hasAudio', value: false },
       { type: 'format', id: 'creationTime', value: creationTime },
+      { type: 'common', id: 'chapters', value: chapters },
       { type: 'format', id: 'chapters', value: chapters },
       { type: 'format', id: 'tagTypes', value: [] },
       { type: 'format', id: 'trackInfo', value: [] }

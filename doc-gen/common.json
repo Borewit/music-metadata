@@ -1,4 +1,7 @@
 {
+  "chapters": {
+    "description": "Chapter titles and timestamps, independent of the on-disk representation. See common.chapters in the README for timestamp units and Nero chapter-writing limits."
+  },
   "year": {
     "description": "Year"
   },

@@ -92,6 +92,12 @@ export interface ICommonMetadata extends ICommonTagsResult {
 }
 
 export interface ICommonTagsResult {
+  /**
+   * Chapter titles and timestamps, independent of the on-disk chapter format.
+   * MP4 chapter reading requires includeChapters; timestamps use each chapter's
+   * timeScale (default 1). MP4 writing supports Nero chapter lists.
+   */
+  chapters?: IChapter[];
   /** Track number on the release. */
   trackNumber?: number;
   /** Disc number on the release. */
@@ -748,7 +754,8 @@ export interface IFormat {
   readonly audioMD5?: Uint8Array;
 
   /**
-   * Chapters in audio stream
+   * Chapters in audio stream. Also available as common.chapters.
+   * @deprecated Use common.chapters for reading and editing chapter metadata.
    */
   readonly chapters?: IChapter[];
 

@@ -295,7 +295,7 @@ export class ID3v2Parser extends BasicParser {
   }
 
   /**
-   * Convert parsed ID3v2 chapter frames (CHAP / CTOC) to generic `format.chapters`.
+   * Convert parsed ID3v2 chapter frames (CHAP / CTOC) to common chapter metadata.
    *
    * This function expects the `native` tags already to contain parsed `CHAP` and `CTOC` frame values,
    * as produced by `FrameParser.readData`.

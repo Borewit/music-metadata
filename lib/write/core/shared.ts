@@ -29,6 +29,9 @@ export async function buildUpdate(
 ): Promise<WriteUpdate> {
   const format = await detectFormat(source);
   assertSupported(format);
+  if (patch.chapters !== undefined && format !== 'mp4') {
+    throw new UnsupportedFeatureError('Chapter writing is only supported for MP4');
+  }
   switch (format) {
     case 'ape':
     case 'wv':
