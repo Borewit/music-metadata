@@ -1,7 +1,13 @@
+export interface ErrorOptions {
+  cause?: unknown;
+}
+
 /**
  * Base class for all errors thrown by music-metadata write operations.
  */
 export class MetadataEditorError extends Error {
+  declare public cause?: unknown;
+
   public constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'MetadataEditorError';
