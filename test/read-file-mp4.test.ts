@@ -1806,6 +1806,27 @@ describe('Parse MPEG-4', () => {
         return concat(ftyp, moov, box('mdat', new Uint8Array(8)));
       }
 
+      it.each([
+        { dataFormat: 'ec-3', codec: 'E-AC-3', lossless: false },
+        { dataFormat: 'fLaC', codec: 'FLAC', lossless: true },
+        { dataFormat: 'Opus', codec: 'Opus', lossless: false },
+        { dataFormat: 'ac-4', codec: 'AC-4', lossless: false }
+      ])('identifies $codec audio from the $dataFormat sample entry', async ({ dataFormat, codec, lossless }) => {
+        const input = mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true });
+        const { format } = await mm.parseBuffer(input, 'audio/mp4');
+
+        assert.equal(format.codec, codec);
+        assert.strictEqual(format.lossless, lossless);
+        assert.isTrue(format.hasAudio);
+        assert.lengthOf(format.trackInfo, 1);
+        assert.include(format.trackInfo[0], {
+          type: mm.TrackType.audio,
+          codecId: dataFormat,
+          codecName: codec,
+          lossless
+        });
+      });
+
       describe('explicit track context', () => {
         const audioTrack: ITrackSpec = {
           handler: 'soun',

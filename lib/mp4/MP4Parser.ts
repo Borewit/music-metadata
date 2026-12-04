@@ -129,6 +129,22 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     lossy: true,
     format: 'AC-3'
   },
+  'ac-4': {
+    lossy: true,
+    format: 'AC-4'
+  },
+  'ec-3': {
+    lossy: true,
+    format: 'E-AC-3'
+  },
+  fLaC: {
+    lossy: false,
+    format: 'FLAC'
+  },
+  Opus: {
+    lossy: true,
+    format: 'Opus'
+  },
   mp4a: {
     lossy: true,
     format: 'MPEG-4/AAC'
