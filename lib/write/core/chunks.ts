@@ -1,3 +1,4 @@
+import { InvalidFileError } from './errors.js';
 import type { ByteSource } from './source.shared.js';
 
 export type WriteChunk =
@@ -21,7 +22,8 @@ export interface BufferWriteResult {
  * Write chunks to a new Uint8Array buffer.
  *
  * The input chunks may include Uint8Array values and source ranges that are
- * read lazily. The output is assembled in memory.
+ * read lazily. The output is assembled in memory: a source range is read
+ * directly into the output, which shares no memory with the chunks.
  */
 export async function writeBuffer(
   chunks: readonly WriteChunk[],
@@ -36,9 +38,23 @@ export async function writeBuffer(
   const output = new Uint8Array(totalBytes);
   let offset = 0;
   for (const chunk of chunks) {
-    const bytes = chunk instanceof Uint8Array ? chunk : await chunk.source.read(chunk.offset, chunk.length);
-    output.set(bytes, offset);
-    offset += bytes.length;
+    if (chunk instanceof Uint8Array) {
+      output.set(chunk, offset);
+    } else {
+      // Read a source range into its place in the output, rather than into a buffer of its own
+      const destination = output.subarray(offset, offset + chunk.length);
+      const bytes = await chunk.source.read(chunk.offset, chunk.length, destination);
+      if (bytes.length !== chunk.length) {
+        throw new InvalidFileError(
+          `Unexpected end of file: need ${chunk.length} byte(s) at offset ${chunk.offset}, but read ${bytes.length}`
+        );
+      }
+      if (bytes.buffer !== output.buffer || bytes.byteOffset !== destination.byteOffset) {
+        // The source did not read into the destination
+        output.set(bytes, offset);
+      }
+    }
+    offset += chunk.length;
   }
   return output;
 }
