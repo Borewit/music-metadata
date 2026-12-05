@@ -371,7 +371,10 @@ export class MpegParser extends AbstractID3v1Parser {
       if (this.constantBitrate) {
         // Actual calculation will be done in finalize
         this.samplesPerFrame = header.samplesPerFrame;
-        this.metadata.setFormat('codecProfile', 'CBR');
+        // Four equal frames are weak evidence: without a full scan, also compare the frames in the lookahead.
+        const ahead = this.frameReader.ahead(header.frameSize - MpegFrameHeader.len);
+        const constant = this.options.duration || this.walkFrames(ahead, ahead.length).constantBitrate;
+        this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
       }
       if (!this.options.duration) {
         return true; // Enforce duration not enabled, stop processing entire stream
