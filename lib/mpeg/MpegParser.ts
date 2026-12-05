@@ -13,6 +13,9 @@ const debug = initDebug('music-metadata:parser:mpeg');
 
 export { MpegContentError } from './MpegFrameHeader.js';
 
+/** Lookahead of a random-access source while counting frames */
+const countBufferSize = 65536;
+
 function getVbrCodecProfile(vbrScale: number): string {
   return `V${Math.floor((100 - vbrScale) / 10)}`;
 }
@@ -30,6 +33,8 @@ export class MpegParser extends AbstractID3v1Parser {
   private audioEnd?: number;
 
   private calculateEofDuration = false;
+  private countBuffer?: Uint8Array;
+  private countRetry = 0;
   private samplesPerFrame: number | null = null;
 
   private frameHeaderBuffer = new Uint8Array(MpegFrameHeader.len);
@@ -60,6 +65,14 @@ export class MpegParser extends AbstractID3v1Parser {
       while (!quit) {
         await this.sync();
         quit = await this.parseFrameHeader();
+        if (!quit && this.calculateEofDuration && this.frameCount >= 4) {
+          if (this.countRetry > 0) {
+            --this.countRetry;
+          } else if (!(await this.countFrames())) {
+            // Junk follows this frame: do not pay for a lookahead after every frame
+            this.countRetry = 4;
+          }
+        }
       }
     } catch (err) {
       if (err instanceof EndOfStreamError) {
@@ -111,6 +124,93 @@ export class MpegParser extends AbstractID3v1Parser {
     }
   }
 
+  /**
+   * Count the frames which are completely within a lookahead, without waiting on the source for each of them.
+   * Anything else, like junk between frames or the tail of the file, is left to the frame by frame parsing.
+   * @return Whether a frame was counted
+   */
+  private async countFrames(): Promise<boolean> {
+    this.countBuffer ??= new Uint8Array(
+      isRandomAccessTokenizer(this.tokenizer) ? countBufferSize : this.frameReader.buffer.length
+    );
+    const buffer = this.countBuffer;
+    let counted = false;
+    while (true) {
+      const peeked = await this.tokenizer.peekBuffer(buffer, { mayBeLess: true });
+      let length = peeked;
+      if (peeked < buffer.length) {
+        this.findTrailer(buffer, peeked);
+      } else {
+        // An ID3v1 tag may start here if the source ends with this lookahead: leave it to the next one
+        length -= id3v1TagLength;
+      }
+      if (this.audioEnd !== undefined) {
+        length = Math.min(length, this.audioEnd - this.tokenizer.position);
+      }
+      let batch = this.walkFrames(buffer, length);
+      if (!batch.header) {
+        return counted;
+      }
+      const consumed = await this.tokenizer.ignore(batch.offset);
+      const short = consumed !== batch.offset;
+      if (short) {
+        // Keep only the frames the source has given out completely
+        batch = this.walkFrames(buffer, consumed);
+      }
+      if (batch.header) {
+        counted = true;
+        this.frameCount += batch.frames;
+        this.constantBitrate = batch.constantBitrate;
+        this.frameSize = batch.header.frameSize;
+        this.audioFrameHeader = batch.header;
+        this.applyMpegFormat(batch.header);
+        if (!this.constantBitrate && this.metadata.format.codecProfile === 'CBR') {
+          this.metadata.setFormat('codecProfile', 'VBR');
+        }
+      }
+      if (short) {
+        throw new EndOfStreamError();
+      }
+    }
+  }
+
+  /** Walk the consecutive frames which are completely within the first `length` bytes of the buffer. */
+  private walkFrames(buffer: Uint8Array, length: number) {
+    let offset = 0;
+    let frames = 0;
+    let constantBitrate = this.constantBitrate;
+    let header: MpegFrameHeader | undefined;
+    while (offset + MpegFrameHeader.len <= length && buffer[offset] === 0xff && (buffer[offset + 1] & 0xe0) === 0xe0) {
+      let next: MpegFrameHeader;
+      try {
+        // Also rejects an ADTS header, which has no MPEG layer
+        next = new MpegFrameHeader(buffer.subarray(offset, offset + MpegFrameHeader.len));
+      } catch {
+        break;
+      }
+      if (offset + next.frameSize > length) {
+        break;
+      }
+      header = next;
+      offset += next.frameSize;
+      ++frames;
+      constantBitrate &&= next.bitrate === this.firstBitrate;
+    }
+    return { offset, frames, constantBitrate, header };
+  }
+
+  /** A lookahead which ends at the end of the source shows whether an ID3v1 tag follows the audio. */
+  private findTrailer(buffer: Uint8Array, length: number): void {
+    const end = this.tokenizer.position + length;
+    if (
+      length >= id3v1TagLength &&
+      (this.tokenizer.fileInfo.size === undefined || this.tokenizer.fileInfo.size === end) &&
+      isID3v1Header(buffer, length - id3v1TagLength)
+    ) {
+      this.audioEnd = end - id3v1TagLength;
+    }
+  }
+
   private async sync(): Promise<void> {
     let gotFirstSync = false;
 
@@ -124,15 +224,8 @@ export class MpegParser extends AbstractID3v1Parser {
       const buffer = cached ?? this.frameReader.buffer.subarray(0, this.frameReader.length);
       const length = buffer.length;
       const shortPeek = !cached && length < this.frameReader.buffer.length;
-      if (length >= id3v1TagLength && shortPeek) {
-        const footer = length - id3v1TagLength;
-        const end = this.tokenizer.position + length;
-        if (
-          (this.tokenizer.fileInfo.size === undefined || this.tokenizer.fileInfo.size === end) &&
-          isID3v1Header(buffer, footer)
-        ) {
-          this.audioEnd = end - id3v1TagLength;
-        }
+      if (shortPeek) {
+        this.findTrailer(buffer, length);
       }
       const audioEndReached = this.audioEnd !== undefined && this.tokenizer.position >= this.audioEnd;
       const fullMpegScan = this.calculateEofDuration && this.audioFrameHeader !== undefined;
