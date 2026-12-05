@@ -24,6 +24,7 @@ import * as sources from '../lib/write/core/source.js';
 import { openSource } from '../lib/write/core/source.js';
 import { FileTagSnapshot, writeFileTags } from '../lib/write/file.js';
 import { buildMp4Update } from '../lib/write/mp4/mp4.js';
+import * as mp4Tags from '../lib/write/mp4/tags.js';
 import { readTags } from './helpers/read.js';
 
 const fixture = (name: string) => fs.readFile(fileURLToPath(new URL(`./samples/mp4/${name}.m4a`, import.meta.url)));
@@ -1964,6 +1965,53 @@ describe('MP4 structure variants', () => {
     const table = truncated.indexOf(Buffer.from('stco'));
     truncated.writeUInt32BE(1000, table + 8);
     await expect(updateBuffer(truncated, { title: 'No' })).rejects.toBeInstanceOf(InvalidFileError);
+  });
+
+  describe('movie builds per update', () => {
+    // The item list is edited once for each build of the movie
+    async function update(name: string, patch: TagPatch) {
+      const input = await fixture(name);
+      const editItems = vi.spyOn(mp4Tags, 'editItems');
+      try {
+        const output = await updateBuffer(input, patch);
+        return { input, output, builds: editItems.mock.calls.length };
+      } finally {
+        editItems.mockRestore();
+      }
+    }
+    const title = async (bytes: Uint8Array) => (await readTags(bytes)).common.title;
+
+    it('builds the movie once if its size does not change', async () => {
+      // aac-faststart: the movie precedes the media
+      const original = (await title(await fixture('aac-faststart'))) as string;
+      const replacement = 'x'.repeat(original.length);
+      expect(replacement).not.toBe(original);
+      const { input, output, builds } = await update('aac-faststart', { title: replacement });
+      expect(builds).toBe(1);
+      expect(output.length).toBe(input.length);
+      expect(await title(output)).toBe(replacement);
+      expect(offsets(output)).toEqual(offsets(input));
+      expect(chunkHeads(output)).toEqual(chunkHeads(input));
+    });
+
+    it('builds the movie again to move the chunk offsets of media following a resized movie', async () => {
+      const { input, output, builds } = await update('aac-faststart', { title: 'Growing metadata '.repeat(10) });
+      const delta = output.length - input.length;
+      expect(delta).toBeGreaterThan(0);
+      expect(builds).toBe(2);
+      expect(offsets(output)).toEqual(offsets(input).map(offset => offset + delta));
+      expect(chunkHeads(output)).toEqual(chunkHeads(input));
+    });
+
+    it('builds the movie once if it follows the media, also when its size changes', async () => {
+      // alac: the media precedes the movie, no chunk offset depends on the size of the movie
+      const { input, output, builds } = await update('alac', { title: 'Growing metadata '.repeat(10) });
+      expect(output.length).toBeGreaterThan(input.length);
+      expect(builds).toBe(1);
+      expect(await title(output)).toBe('Growing metadata '.repeat(10));
+      expect(offsets(output)).toEqual(offsets(input));
+      expect(chunkHeads(output)).toEqual(chunkHeads(input));
+    });
   });
 
   it('promotes overflowing stco entries to co64 without reading a multi-gigabyte media payload', async () => {

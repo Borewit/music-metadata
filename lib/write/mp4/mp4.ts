@@ -76,6 +76,8 @@ export async function buildMp4Update(
   let budget: AtomBudget = { remaining: maxAtoms };
   let offsetTables = 0;
   let offsetCount = 0;
+  /** Whether a chunk offset of the current build refers to media following the movie, which moves by the size delta */
+  let relocates = false;
   const media = top.filter(b => b.type === 'mdat');
   const containsMedia = (offset: number) => {
     let low = 0;
@@ -175,6 +177,9 @@ export async function buildMp4Update(
         if (!containsMedia(physical)) {
           throw new UnsupportedFeatureError('MP4 chunk references external or non-media data');
         }
+        if (physical >= movie.end) {
+          relocates = true;
+        }
         const updated = offset + BigInt(physical >= movie.end ? delta : 0);
         if (updated > 0xffffffffn) {
           wide = true;
@@ -256,6 +261,7 @@ export async function buildMp4Update(
     budget = { remaining: maxAtoms };
     offsetTables = 0;
     offsetCount = 0;
+    relocates = false;
     const result = rebuild(original, header(original, 0, original.length), delta);
     if (!offsetTables) {
       throw new UnsupportedFeatureError('MP4 requires a chunk-offset table');
@@ -265,17 +271,16 @@ export async function buildMp4Update(
     }
     return result;
   };
-  let updated = build(0);
-  for (let pass = 0; ; pass++) {
+  // The movie is built for an assumed size delta, as its chunk offsets depend on its own size.
+  // Rebuild until the assumed delta is the delta of the result: promoting stco to co64 grows the movie again.
+  let delta = 0;
+  let updated = build(delta);
+  for (let pass = 0; relocates && updated.length - original.length !== delta; pass++) {
     if (pass === 16) {
       throw new UnsupportedFeatureError('MP4 chunk offset promotion did not converge');
     }
-    const next = build(updated.length - original.length);
-    if (next.length === updated.length) {
-      updated = next;
-      break;
-    }
-    updated = next;
+    delta = updated.length - original.length;
+    updated = build(delta);
   }
   return {
     chunks: [
