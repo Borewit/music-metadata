@@ -4,7 +4,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
 import type { AnyTagValue, IChapter, ITag } from '../type.js';
-import { getFrameHeaderLength, getId3v24FrameLength, readFrameHeader } from './FrameHeader.js';
+import { getFrameHeaderLength, Id3v24FrameLengthResolver, readFrameHeader } from './FrameHeader.js';
 import { type Chapter, FrameParser, Id3v2ContentError, type ITextTag, type TableOfContents } from './FrameParser.js';
 import { ID3v2Header, type ID3v2MajorVersion, type IID3v2header, UINT32SYNCSAFE } from './ID3v2Token.js';
 
@@ -225,6 +225,7 @@ export class ID3v2Parser extends BasicParser {
     if (header.flags.isExtendedHeader) {
       data = data.subarray(ID3v2Parser.getExtendedHeaderSize(data, header.version.major));
     }
+    const frameLengthResolver = new Id3v24FrameLengthResolver(data, maxEntries);
     let offset = 0;
     let frameCount = 0;
     while (true) {
@@ -252,7 +253,7 @@ export class ID3v2Parser extends BasicParser {
       offset += frameHeaderLength;
       const frameHeader = readFrameHeader(frameHeaderBytes, header.version.major, warnings);
       if (header.version.major === 4) {
-        const frameLength = getId3v24FrameLength(data, offset, frameHeaderBytes, frameHeader.length);
+        const frameLength = frameLengthResolver.getFrameLength(offset, frameHeaderBytes, frameHeader.length);
         if (frameLength !== frameHeader.length) {
           warnings.addWarning(
             `ID3v2.4 frame ${frameHeader.id} size is not a synchsafe integer, read it as a plain 32-bit integer`,

@@ -259,6 +259,133 @@ describe('Decode MP3/ID3v2.4', () => {
       const { common } = await mm.parseBuffer(makeTag(title), { mimeType: 'audio/mpeg' });
       assert.strictEqual(common.artist, 'Artist', 'common.artist');
     });
+
+    /**
+     * Tag with a frame of 256 payload bytes, its size written as a plain 32-bit integer (00 00 01 00),
+     * followed by the artist frame. Read as a synchsafe integer the size is 128.
+     */
+    function makeTagWithEmbeddedFrame(frameId: string, payload: Uint8Array): Uint8Array {
+      const artistData = ascii('\x00Artist');
+      const parts = [
+        ascii('ID3'),
+        Uint8Array.from([4, 0, 0]),
+        synchSafe(10 + payload.length + 10 + artistData.length),
+        ascii(frameId),
+        uint32(payload.length),
+        new Uint8Array(2),
+        payload,
+        ascii('TPE1'),
+        uint32(artistData.length),
+        new Uint8Array(2),
+        artistData
+      ];
+      const tag = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+      let offset = 0;
+      for (const part of parts) {
+        tag.set(part, offset);
+        offset += part.length;
+      }
+      return tag;
+    }
+
+    /**
+     * 256 payload bytes holding a complete text frame at offset 128, the synchsafe reading of the size.
+     * The bytes after the embedded frame are zero, like padding.
+     */
+    function makePayloadWithEmbeddedFrame(prefix: string, embeddedFrameId: string): Uint8Array {
+      const payload = new Uint8Array(256);
+      payload.fill(0x74, 0, 128); // 't'
+      payload.set(ascii(prefix));
+      const embeddedData = ascii('\x00Embedded');
+      payload.set(ascii(embeddedFrameId), 128);
+      payload.set(synchSafe(embeddedData.length), 132);
+      payload.set(embeddedData, 138);
+      return payload;
+    }
+
+    it('should not take a frame header within a private frame for the next frame', async () => {
+      const payload = makePayloadWithEmbeddedFrame('owner\x00', 'TALB');
+      const { common, native } = await mm.parseBuffer(makeTagWithEmbeddedFrame('PRIV', payload), {
+        mimeType: 'audio/mpeg'
+      });
+      assert.deepEqual(
+        native['ID3v2.4'].map(tag => tag.id),
+        ['PRIV', 'TPE1'],
+        'native ID3v2.4 frames'
+      );
+      assert.strictEqual(common.artist, 'Artist', 'common.artist');
+      assert.isUndefined(common.album, 'common.album');
+    });
+
+    it('should not take a frame header within a text frame for the next frame', async () => {
+      const payload = makePayloadWithEmbeddedFrame('\x00', 'TPE1');
+      const { common, native } = await mm.parseBuffer(makeTagWithEmbeddedFrame('TIT2', payload), {
+        mimeType: 'audio/mpeg'
+      });
+      assert.deepEqual(
+        native['ID3v2.4'].map(tag => tag.id),
+        ['TIT2', 'TPE1'],
+        'native ID3v2.4 frames'
+      );
+      assert.strictEqual(common.artist, 'Artist', 'common.artist');
+    });
+
+    it('should prefer the synchsafe size if both sizes lead to the end of the tag', async () => {
+      // Title frame: synchsafe size 128 (00 00 01 00), followed by the artist frame and 107 bytes of padding.
+      // Read as a plain integer the size is 256, which ends exactly at the end of the tag.
+      const title = 't'.repeat(127);
+      const tag = makeTag(title);
+      const padded = new Uint8Array(10 + 10 + 256);
+      padded.set(tag);
+      padded.set(synchSafe(padded.length - 10), 6);
+      padded.set(synchSafe(128), 14);
+      padded.set(synchSafe(7), 10 + 10 + 128 + 4);
+      const { common, quality } = await mm.parseBuffer(padded, { mimeType: 'audio/mpeg' });
+      assert.strictEqual(common.title, title, 'common.title');
+      assert.strictEqual(common.artist, 'Artist', 'common.artist');
+      assert.deepEqual(quality.warnings, [], 'quality.warnings');
+    });
+
+    it('should go by the next frame if the tag is damaged after it', async () => {
+      // Bytes which are neither a frame nor padding follow the artist frame:
+      // no size of the title frame leads to the end of the tag
+      const title = 't'.repeat(255);
+      const tag = makeTag(title);
+      const damaged = new Uint8Array(tag.length + 4);
+      damaged.set(tag);
+      damaged.set(ascii('junk'), tag.length);
+      damaged.set(synchSafe(damaged.length - 10), 6);
+      const { common } = await mm.parseBuffer(damaged, { mimeType: 'audio/mpeg' });
+      assert.strictEqual(common.title, title, 'common.title');
+      assert.strictEqual(common.artist, 'Artist', 'common.artist');
+    });
+
+    it('should limit the frames followed by the metadata entry limit', async () => {
+      // An ambiguous title frame followed by many empty frames, which have no ambiguous size themselves
+      const emptyFrames = 1000;
+      const tag = makeTag('t'.repeat(255));
+      const long = new Uint8Array(tag.length + emptyFrames * 10);
+      long.set(tag);
+      for (let n = 0; n < emptyFrames; n++) {
+        long.set(ascii('TXXX'), tag.length + n * 10);
+      }
+      long.set(synchSafe(long.length - 10), 6);
+
+      // Within the limit the frames are followed up to the end of the tag
+      const { common } = await mm.parseBuffer(long, { mimeType: 'audio/mpeg' }, { maxMetadataEntries: 2000 });
+      assert.strictEqual(common.title, 't'.repeat(255), 'common.title');
+      assert.strictEqual(common.artist, 'Artist', 'common.artist');
+
+      // Beyond the limit the size is chosen by the next frame, and the tag itself exceeds the entry limit
+      let error: unknown;
+      try {
+        await mm.parseBuffer(long, { mimeType: 'audio/mpeg' }, { maxMetadataEntries: 100 });
+      } catch (e) {
+        error = e;
+      }
+      assert.instanceOf(error, Error, 'tag exceeding the entry limit');
+      assert.include((error as Error).message, 'Frame count exceeds entry limit');
+    });
   });
 
   // https://github.com/Borewit/music-metadata/pull/544
