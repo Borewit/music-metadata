@@ -540,3 +540,92 @@ describe('Renamed common normalization', () => {
     }
   });
 });
+
+describe('common.year derived from common.date', () => {
+  it('keeps the year of a higher priority date when a lower priority year follows', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
+    await collector.addTag('ID3v1', 'year', '1999');
+    assert.strictEqual(collector.common.date, '2010-05-06');
+    assert.strictEqual(collector.common.year, 2010);
+  });
+
+  it('keeps the year of a higher priority date when a lower priority date follows', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
+    await collector.addTag('exif', 'ICRD', '1999-01-01');
+    assert.strictEqual(collector.common.date, '2010-05-06');
+    assert.strictEqual(collector.common.year, 2010);
+  });
+
+  it('takes the year from a higher priority date that follows', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('ID3v1', 'year', '1999');
+    await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
+    assert.strictEqual(collector.common.date, '2010-05-06');
+    assert.strictEqual(collector.common.year, 2010);
+  });
+
+  it('takes the year from the selected date over a higher priority standalone year that came first', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('ID3v2.2', 'TYE', '1999');
+    await collector.addTag('exif', 'ICRD', '2010-05-06');
+    assert.strictEqual(collector.common.date, '2010-05-06');
+    assert.strictEqual(collector.common.year, 2010);
+  });
+
+  it('takes the year from the selected date over a higher priority standalone year that follows', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('exif', 'ICRD', '2010-05-06');
+    await collector.addTag('ID3v2.2', 'TYE', '1999');
+    assert.strictEqual(collector.common.date, '2010-05-06');
+    assert.strictEqual(collector.common.year, 2010);
+  });
+
+  it('keeps a standalone year when there is no date', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('ID3v2.2', 'TYE', '1999');
+    await collector.addTag('ID3v1', 'year', '2003');
+    assert.isUndefined(collector.common.date);
+    assert.strictEqual(collector.common.year, 1999);
+  });
+
+  it('reports the derived year to the observer', async () => {
+    const seen: unknown[] = [];
+    const collector = new MetadataCollector({ observer: update => seen.push([update.tag.id, update.tag.value]) });
+    await collector.addTag('ID3v2.2', 'TYE', '1999');
+    await collector.addTag('exif', 'ICRD', '2010-05-06');
+    assert.deepEqual(
+      seen.filter(([id]) => id === 'year' || id === 'date'),
+      [
+        ['year', 1999],
+        ['date', '2010-05-06'],
+        ['year', 2010]
+      ]
+    );
+  });
+
+  it('prefers the ID3v2.4 recording year over a trailing ID3v1 year in an MP3 file', async () => {
+    const text = Buffer.concat([Buffer.from([3]), Buffer.from('2010-05-06')]);
+    const frameHeader = Buffer.alloc(10);
+    frameHeader.write('TDRC');
+    frameHeader.writeUInt32BE(text.length, 4);
+    const id3v2 = Buffer.alloc(10);
+    id3v2.write('ID3');
+    id3v2[3] = 4;
+    id3v2[9] = frameHeader.length + text.length;
+    // MPEG-1 Layer III, 128 kbit/s, 44.1 kHz
+    const mpegFrame = Buffer.alloc(417);
+    mpegFrame.set([0xff, 0xfb, 0x90, 0x64]);
+    const id3v1 = Buffer.alloc(128);
+    id3v1.write('TAG');
+    id3v1.write('1999', 93);
+    id3v1[127] = 255;
+    const file = Buffer.concat([id3v2, frameHeader, text, mpegFrame, mpegFrame, id3v1]);
+
+    const { common, native } = await mm.parseBuffer(file, 'audio/mpeg');
+    assert.deepEqual(Object.keys(native), ['ID3v2.4', 'ID3v1']);
+    assert.strictEqual(common.date, '2010-05-06');
+    assert.strictEqual(common.year, 2010);
+  });
+});

@@ -138,6 +138,11 @@ export class MetadataCollector implements INativeMetadataCollector {
     [tagType: string]: number;
   } = {};
 
+  /**
+   * Set once common.year has been derived from the selected common.date
+   */
+  private yearFromDate = false;
+
   private tagMapper = new CombinedTagMapper();
 
   private opts?: IOptions;
@@ -270,19 +275,33 @@ export class MetadataCollector implements INativeMetadataCollector {
         return;
       }
 
-      case 'bpm':
       case 'year':
+        if (this.yearFromDate) {
+          return debug(`Ignore ${tagType}.year = ${tag.value}: common.year follows common.date`);
+        }
+        tag.value = Number.parseInt(tag.value as string, 10);
+        break;
+
+      case 'bpm':
       case 'originalYear':
         tag.value = Number.parseInt(tag.value as string, 10);
         break;
 
       case 'date': {
+        this.setGenericTag(tagType, tag);
+        if (this.commonOrigin.date !== this.originPriority[tagType]) {
+          return; // A higher priority date was kept
+        }
         // ToDo: be more strict on 'YYYY...'
         const year = Number.parseInt((tag.value as string).substr(0, 4), 10);
         if (!Number.isNaN(year)) {
+          // common.year follows the selected date, replacing any standalone year tag (e.g. TYER or ID3v1)
           this.common.year = year;
+          this.commonOrigin.year = this.originPriority[tagType];
+          this.yearFromDate = true;
+          this.notifyCommonTag({ id: 'year', value: year });
         }
-        break;
+        return;
       }
 
       case 'tvSeason':
