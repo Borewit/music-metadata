@@ -19,6 +19,14 @@ export interface ByteSource {
   close(): Promise<void>;
 }
 
+/**
+ * Realm-independent Uint8Array check: `instanceof Uint8Array` fails for an array from another realm.
+ * Accepts subclasses, such as a Node.js Buffer.
+ */
+export function isUint8Array(value: unknown): value is Uint8Array {
+  return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === '[object Uint8Array]';
+}
+
 export class TokenizerSource implements ByteSource {
   public constructor(public readonly tokenizer: IRandomAccessTokenizer) {}
 
