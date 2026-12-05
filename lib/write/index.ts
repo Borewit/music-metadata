@@ -2,36 +2,13 @@
  * Node.js metadata writing implementation, exported through the package root.
  */
 
-import { writeBuffer } from './core/chunks.js';
-import { assertPatch, buildUpdate } from './core/shared.js';
+import { updateSourceBuffer } from './core/shared.js';
 import { openSource } from './core/source.js';
+import { isUint8Array } from './core/source.shared.js';
 import type { TagPatch, WriteOptions, WriteResult } from './core/types.js';
 import { writeFileTags } from './file.js';
-import { normalizeCommonPatch } from './mapping/common.js';
 
-export {
-  InvalidFileError,
-  InvalidPatchError,
-  MetadataEditorError,
-  UnsupportedFeatureError,
-  UnsupportedFormatError,
-  WriteError
-} from './core/errors.js';
-export type {
-  Comment,
-  CommonTags,
-  LyricsEntry,
-  LyricsPatch,
-  NumberPair,
-  NumberPairPatch,
-  Picture,
-  SynchronizedLyricsText,
-  TagPatch,
-  TextPatch,
-  WriteOptions,
-  WriteResult
-} from './core/types.js';
-export { PICTURE_TYPES } from './flac/picture.js';
+export * from './public.js';
 
 /**
  * Update tags in an audio file.
@@ -50,13 +27,11 @@ export async function updateFile(filePath: string, patch: TagPatch, options: Wri
  * Returns a new buffer; the input is not modified.
  */
 export async function updateBuffer(data: Uint8Array, patch: TagPatch, options: WriteOptions = {}): Promise<Uint8Array> {
-  assertPatch(patch);
-  patch = normalizeCommonPatch(patch);
-  const source = await openSource(data);
-  try {
-    const update = await buildUpdate(source, patch, options);
-    return await writeBuffer(update.chunks);
-  } finally {
-    await source.close();
-  }
+  return updateSourceBuffer(data, patch, options, async input => {
+    // A string would be opened as the path of a file
+    if (!isUint8Array(input)) {
+      throw new TypeError('data must be a Uint8Array');
+    }
+    return openSource(input);
+  });
 }

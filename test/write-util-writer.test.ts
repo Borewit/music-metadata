@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { InvalidFileError, parseBuffer, updateBuffer, updateFile, WriteError } from 'music-metadata';
 import { fromBlob, fromBuffer, fromFile } from 'strtok3';
 import { describe, expect, it, vi } from 'vitest';
@@ -393,6 +394,57 @@ describe('shared byte plumbing', () => {
     for (const update of [updateBuffer, updateBrowserBuffer]) {
       await expect(update(original, null)).rejects.toThrow('patch must be an object');
     }
+  });
+
+  describe.each([
+    ['Node', updateBuffer, sources, 'data must be a Uint8Array'],
+    ['browser', updateBrowserBuffer, browserSources, 'data must be a Uint8Array or a Blob']
+  ] as const)('%s buffer input', (_platform, update, module, message) => {
+    // A string is not accepted as input in memory: it is the path of a file elsewhere
+    it.each([
+      ['a string', 'audio.mp3'],
+      ['a number', 5],
+      ['null', null],
+      ['undefined', undefined],
+      ['an array', [255, 251, 144, 196]],
+      ['an ArrayBuffer', new ArrayBuffer(8)],
+      ['another typed array', new Uint16Array(8)],
+      ['an object with a size only', { size: 8 }]
+    ])('rejects %s without opening a source', async (_label, data) => {
+      const open = vi.spyOn(module, 'openSource');
+      try {
+        // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input
+        const result = update(data as any, { title: 'Title' });
+        await expect(result).rejects.toThrow(TypeError);
+        await expect(result).rejects.toThrow(message);
+        const opened = await Promise.allSettled(open.mock.results.map(call => call.value));
+        expect(opened.every(call => call.status === 'rejected')).toBe(true);
+      } finally {
+        open.mockRestore();
+      }
+    });
+
+    it('validates the patch before the input', async () => {
+      // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input
+      await expect(update('audio.mp3' as any, null as any)).rejects.toThrow('patch must be an object');
+    });
+
+    it('accepts a Buffer and a Uint8Array of another realm', async () => {
+      const foreign = runInNewContext('new Uint8Array(length)', { length: original.length }) as Uint8Array;
+      foreign.set(original);
+      expect(foreign instanceof Uint8Array).toBe(false);
+      const expected = await update(Uint8Array.from(original), { title: 'Title' });
+      expect(await update(Buffer.from(original), { title: 'Title' })).toEqual(expected);
+      expect(await update(foreign, { title: 'Title' })).toEqual(expected);
+    });
+  });
+
+  it('accepts an object exposing the size and slice of a Blob in the browser', async () => {
+    const blob = new Blob([original]);
+    const foreign = { size: blob.size, type: blob.type, slice: blob.slice.bind(blob) } as unknown as Blob;
+    expect(await updateBrowserBuffer(foreign, { title: 'Title' })).toEqual(
+      await updateBrowserBuffer(blob, { title: 'Title' })
+    );
   });
 
   it('keeps internal buffer dry runs from reading source ranges', async () => {

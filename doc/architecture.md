@@ -33,7 +33,7 @@ tags to the destination container’s native representation and copies the audio
 | `bytes.ts` | Low-level read/write utilities: `readUInt*`, `encodeUtf8`, `decodeUtf8`, `concatBytes`, `ensureAvailable`. |
 | `lyrics.ts` | `normalizeLyrics`, `lyricsText` — cross-format lyrics normalization. |
 | `errors.ts` | Writer-specific errors: `InvalidPatchError`, `UnsupportedFormatError`, `UnsupportedFeatureError`, `WriteError`. |
-| `shared.ts` | Shared format dispatch (`buildStreamedUpdate`) and validation (`assertPatch`, `assertSupported`) used by both Node and browser entry points. |
+| `shared.ts` | Shared format dispatch (`buildUpdate`), the buffer update of both entry points (`updateSourceBuffer`) and validation (`assertPatch`, `assertSupported`) used by both Node and browser entry points. |
 
 ### Format writers
 
