@@ -1,5 +1,7 @@
 name: Dependabot Pull Request
-on: pull_request_target
+# GitHub blocks pull_request_target on public repositories by default.
+# Workflows triggered by Dependabot on pull_request may raise the token permissions below.
+on: pull_request
 
 permissions:
   contents: read
