@@ -16,6 +16,8 @@ export { crc } from '../../ogg/OggCrc.js';
 // headers and source-range descriptors for buffer, file, and dry-run updates.
 const MAX_PAGES = 100_000;
 const MAX_HEADER_PACKET = 64 * 1024 * 1024;
+// Buffer output reads a source range in one piece: keep the ranges of adjacent unchanged pages bounded.
+const MAX_SOURCE_RANGE = 1024 * 1024;
 
 function checkPageCount(count: number): void {
   if (count >= MAX_PAGES) {
@@ -95,11 +97,28 @@ export async function buildOggUpdate(
     }
     if (packetIndex >= headerCount) {
       // Keep audio pagination and granule positions exactly as supplied.
-      const pageView = new DataView(page.buffer, page.byteOffset, page.byteLength);
       checkPageCount(outputSequence);
-      pageView.setUint32(18, outputSequence++, true);
-      pageView.setUint32(22, crc(page), true);
-      chunks.push(page.slice(0, 27 + laces.length), { source, offset: offset + 27 + laces.length, length: size });
+      if (outputSequence === pageSequence) {
+        // The validated page is written as it is: reference it, extending the range of the pages preceding it.
+        const last = chunks[chunks.length - 1];
+        if (
+          last !== undefined &&
+          !(last instanceof Uint8Array) &&
+          last.offset + last.length === offset &&
+          last.length + page.length <= MAX_SOURCE_RANGE
+        ) {
+          last.length += page.length;
+        } else {
+          chunks.push({ source, offset, length: page.length });
+        }
+      } else {
+        // The header pages take another number of pages: renumber the page, which changes its checksum.
+        const pageView = new DataView(page.buffer, page.byteOffset, page.byteLength);
+        pageView.setUint32(18, outputSequence, true);
+        pageView.setUint32(22, crc(page), true);
+        chunks.push(page.slice(0, 27 + laces.length), { source, offset: offset + 27 + laces.length, length: size });
+      }
+      outputSequence++;
       // Empty pages cannot complete a packet started on an earlier page.
       continued = laces.length > 0 ? laces[laces.length - 1] === 255 : isContinued;
       audioPages++;
