@@ -53,6 +53,11 @@ const textFields = {
   replayGainAlbumPeak: 'TXXX:REPLAYGAIN_ALBUM_PEAK'
 } as const;
 
+/** Number and total of an existing number-pair frame; the text may end in a terminator. */
+function previousNumberPair(frame?: Frame): string[] {
+  return frame ? decodeText(frame.data).split('\0')[0].split('/') : [];
+}
+
 function ratingFrames(frames: Frame[], ratings: NonNullable<TagPatch['rating']>) {
   const existing = new Map<string, Uint8Array>();
   for (const frame of frames) {
@@ -151,7 +156,7 @@ export function applyId3Patch(
   if (patch.movementIndex !== undefined) {
     const pair = normalizeNumberPair(patch.movementIndex, 'movementIndex');
     const frame = frames.find(frame => frame.id === 'MVIN');
-    const previous = frame ? decodeText(frame.data).split('/') : [];
+    const previous = previousNumberPair(frame);
     replace(
       'MVIN',
       pair === null
@@ -187,7 +192,7 @@ export function applyId3Patch(
     if (frame && frame.flags & 0x4f) {
       throw new UnsupportedFeatureError(`Cannot edit flagged ${id}`);
     }
-    const previous = frame ? decodeText(frame.data).split('/') : [];
+    const previous = previousNumberPair(frame);
     const no = pair.no === undefined ? previous[0] : pair.no;
     const of = pair.of === undefined ? previous[1] : pair.of;
     replace(id, no == null && of == null ? null : `${no ?? ''}${of == null ? '' : `/${of}`}`);

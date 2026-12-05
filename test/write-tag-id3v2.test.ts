@@ -350,6 +350,20 @@ describe('ID3v2.4 metadata transfer', () => {
     expect(metadata.common.arrangers).toEqual(['Jeff Bova']);
   });
 
+  it.each([
+    ['UTF-8', Buffer.from('\x032/12\0', 'latin1')],
+    ['Latin-1', Buffer.from('\x002/12\0', 'latin1')],
+    ['UTF-16', Buffer.concat([Buffer.from([1, 0xff, 0xfe]), Buffer.from('2/12\0', 'utf16le')])]
+  ])('keeps the total of a terminated %s number pair, as written by FFmpeg', async (_encoding, data) => {
+    const source = tag(
+      Buffer.concat(['TRCK', 'TPOS', 'MVIN'].map(id => encodeFrame({ id, flags: 0, data: new Uint8Array(data) })))
+    );
+    const output = await updateBuffer(source, { trackNumber: 5, discNumber: 3, movementIndex: { no: 4 } });
+    const { native } = await parseBuffer(output, { mimeType: 'audio/mpeg' });
+    const values = Object.fromEntries(native['ID3v2.4'].map(({ id, value }) => [id, value]));
+    expect(values).toMatchObject({ TRCK: '5/12', TPOS: '3/12', MVIN: '4/12' });
+  });
+
   it('rejects malformed frames and invalid patches before modifying a file', async () => {
     await withCopy(async target => {
       const original = await readFile(target);
