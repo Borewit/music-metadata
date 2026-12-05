@@ -433,6 +433,25 @@ describe('APEv2 writing', () => {
     expect(removed).toEqual(new Uint8Array(Buffer.concat([ape.subarray(0, layout(ape).start), id3v1])));
   });
 
+  for (const [, fixture] of fixtures) {
+    it(`updates a 131-byte APEv2 tag, which ends like an ID3v1 tag, in ${fixture}`, async () => {
+      const source = await readFile(path.join(samplePath, fixture));
+      const audio = source.subarray(0, layout(source).start);
+      // Header (32), one item (8 + 'Artist' + NUL + 52) and footer (32): 'TAG' of the header's 'APETAGEX' is 128 bytes before the end.
+      const input = await updateBuffer(audio, { artist: 'x'.repeat(52) });
+      expect(input.length - audio.length).toBe(131);
+      expect(Buffer.from(input.subarray(-128, -125)).toString()).toBe('TAG');
+
+      const updated = await updateBuffer(input, { title: 'Title' });
+      expect(layout(updated).start).toBe(audio.length);
+      expect([...layout(updated).items.keys()].sort()).toEqual(['ARTIST', 'TITLE']);
+      const { common } = await parseBuffer(updated);
+      expect(common.title).toBe('Title');
+      expect(common.artist).toBe('x'.repeat(52));
+      expect(await updateBuffer(updated, { title: null, artist: null })).toEqual(new Uint8Array(audio));
+    });
+  }
+
   const invalidPatches: [string, TagPatch, typeof InvalidPatchError | typeof UnsupportedFeatureError][] = [
     ['unmapped common field', { rating: [] }, UnsupportedFeatureError],
     ['reserved native key', { native: { ID3: 'bad' } }, InvalidPatchError],
