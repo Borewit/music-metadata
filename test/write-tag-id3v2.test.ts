@@ -1,10 +1,11 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TagPatch } from '../lib/index.js';
 import { MediaFile, parseBuffer, parseFile, updateBuffer, updateFile } from '../lib/index.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
+import * as frames from '../lib/write/id3v2/frames.js';
 import { encodeFrame, type Frame, makeFrames, syncSafe } from '../lib/write/id3v2/frames.js';
 
 const sample = path.join(
@@ -383,6 +384,51 @@ function tag(body: Uint8Array): Uint8Array {
   UINT32SYNCSAFE.put(header, 6, body.length);
   return Buffer.concat([header, body, payload]);
 }
+
+describe('user text frames of a large tag', () => {
+  it('identifies each existing user text frame once for a patch of several fields', async () => {
+    const unrelated = Object.fromEntries(
+      Array.from({ length: 50 }, (_, index) => [`TXXX:CUSTOM${index}`, `Value ${index}`])
+    );
+    const tagged = await updateBuffer(payload, { native: unrelated });
+    const patch: TagPatch = {
+      mbRecordingId: 'recording',
+      mbReleaseId: 'release',
+      mbReleaseGroupId: 'group',
+      barcode: '0123456789012',
+      asin: 'B000000000',
+      script: 'Latn',
+      releaseCountry: 'NL',
+      native: { 'TXXX:CUSTOM7': 'Changed', 'TXXX:custom8': null, 'TXXX:Added': 'New' }
+    };
+    const decode = vi.spyOn(frames, 'decodeFrameData');
+    let updated: Uint8Array;
+    try {
+      updated = await updateBuffer(tagged, patch);
+      // The 50 existing frames, and the frames written by this patch which a later key is compared with
+      expect(decode.mock.calls.length).toBeLessThan(2 * 50);
+    } finally {
+      decode.mockRestore();
+    }
+
+    const { common, native } = await parseBuffer(updated);
+    expect(common.barcode).toBe('0123456789012');
+    expect(common.asin).toBe('B000000000');
+    const userText = new Map(
+      native['ID3v2.4']
+        .filter(tag => tag.id.startsWith('TXXX:CUSTOM') || tag.id === 'TXXX:Added')
+        .map(tag => [tag.id, tag.value])
+    );
+    expect(userText.size).toBe(50);
+    expect(userText.get('TXXX:CUSTOM7')).toBe('Changed');
+    expect(userText.has('TXXX:CUSTOM8')).toBe(false);
+    expect(userText.get('TXXX:Added')).toBe('New');
+    expect(userText.get('TXXX:CUSTOM49')).toBe('Value 49');
+    // A replaced frame keeps its position, a new frame is appended
+    const order = native['ID3v2.4'].map(tag => tag.id).filter(id => /^TXXX:(CUSTOM[6-9]|Added)$/.test(id));
+    expect(order).toEqual(['TXXX:CUSTOM6', 'TXXX:CUSTOM7', 'TXXX:CUSTOM9', 'TXXX:Added']);
+  });
+});
 
 describe('explicit ID3 replacement', () => {
   const tail = Buffer.from(`TAG${'old title'.padEnd(125, ' ')}`);

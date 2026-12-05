@@ -196,20 +196,26 @@ export async function buildId3Update(
   const format: 'mp3' | 'aac' | 'wav' = embedded
     ? 'wav'
     : validateAudioHeader(await source.read(audioOffset, Math.min(7, audioEnd - audioOffset)), audioEnd - audioOffset);
+  // A patch replaces one key at a time: decode the description of a frame once, not for each key
+  const descriptions = new WeakMap<Uint8Array, string | undefined>();
+  const descriptionOf = (frame: Frame): string | undefined => {
+    if (!descriptions.has(frame.data)) {
+      descriptions.set(frame.data, decodeText(decodeFrameData(frame)).split('\0')[0]?.toLowerCase());
+    }
+    return descriptions.get(frame.data);
+  };
   const replace = (key: string, value: unknown) => {
-    const [id, ...description] = key.split(':');
-    const matches = (frame: Frame) => {
-      if (frame.id !== id) {
-        return false;
-      }
-      if (description.length === 0) {
-        return true;
-      }
-      return decodeText(decodeFrameData(frame)).split('\0')[0]?.toLowerCase() === description.join(':').toLowerCase();
-    };
+    const [id, ...parts] = key.split(':');
+    const description = parts.length === 0 ? undefined : parts.join(':').toLowerCase();
+    const matches = (frame: Frame) =>
+      frame.id === id && (description === undefined || descriptionOf(frame) === description);
     const index = frames.findIndex(matches);
+    if (index < 0) {
+      frames.push(...makeFrames(key, value));
+      return;
+    }
     const retained = frames.filter(frame => !matches(frame));
-    retained.splice(index < 0 ? retained.length : Math.min(index, retained.length), 0, ...makeFrames(key, value));
+    retained.splice(Math.min(index, retained.length), 0, ...makeFrames(key, value));
     frames.splice(0, frames.length, ...retained);
   };
   applyId3Patch(frames, patch, replace);
