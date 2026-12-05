@@ -201,6 +201,19 @@ describe('MPEG lookahead regressions', () => {
     });
   }
 
+  it('does not derive a duration from the file size when the bitrate changes after four frames', async () => {
+    // No Xing or Info header, and a quiet start: the first frames share a bitrate.
+    const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
+    const loud = Array.from({ length: 200 }, () => makeFrame(0xfb, 0, 0xe0));
+    const vbr = await mm.parseBuffer(Buffer.concat([...quiet, ...loud]), 'audio/mpeg');
+    assert.strictEqual(vbr.format.codecProfile, 'VBR');
+    assert.isUndefined(vbr.format.duration);
+
+    const cbr = await mm.parseBuffer(Buffer.concat([...loud, ...loud]), 'audio/mpeg');
+    assert.strictEqual(cbr.format.codecProfile, 'CBR');
+    assert.strictEqual(cbr.format.duration, (400 * 1152) / 44100);
+  });
+
   it('does not search stale bytes after a short final peek', async () => {
     const frame = makeFrame();
     const tokenizer = fromBuffer(Buffer.concat([...new Array(6).fill(frame), Buffer.alloc(200)]));
