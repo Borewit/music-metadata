@@ -1,9 +1,4 @@
-import { buildApeUpdate } from '../apev2/apev2.js';
-import { buildAsfUpdate } from '../asf/asf.js';
-import { buildFlacUpdate } from '../flac/flac.js';
 import { type InternalPatch, normalizeCommonPatch } from '../mapping/common.js';
-import { buildMp4Update } from '../mp4/mp4.js';
-import { buildOggUpdate } from '../ogg/ogg.js';
 import { type WriteChunk, writeBuffer } from './chunks.js';
 import { type ContainerFormat, detectFormat } from './detect.js';
 import { InvalidPatchError, UnsupportedFeatureError, UnsupportedFormatError } from './errors.js';
@@ -22,6 +17,7 @@ export interface WriteUpdate {
 /**
  * Prepare one ordered chunk plan for file and buffer writers on both platforms.
  * Container builders retain responsibility for layout, validation and metadata.
+ * A builder is loaded when its format is first written, so a bundle can leave the other formats out of its initial code.
  */
 export async function buildUpdate(
   source: ByteSource,
@@ -36,25 +32,36 @@ export async function buildUpdate(
   switch (format) {
     case 'ape':
     case 'wv':
-    case 'mpc':
+    case 'mpc': {
+      const { buildApeUpdate } = await import('../apev2/apev2.js');
       return { format, ...(await buildApeUpdate(source, patch, options, format)) };
-    case 'asf':
+    }
+    case 'asf': {
+      const { buildAsfUpdate } = await import('../asf/asf.js');
       return { format, ...(await buildAsfUpdate(source, patch, options)), stageToFile: true };
+    }
     case 'wav': {
       const { buildWavUpdate } = await import('../wav/wav.js');
       return { format, ...(await buildWavUpdate(source, patch, options)) };
     }
-    case 'mp4':
+    case 'mp4': {
+      const { buildMp4Update } = await import('../mp4/mp4.js');
       return { format, ...(await buildMp4Update(source, patch, options)), stageToFile: true };
-    case 'ogg':
+    }
+    case 'ogg': {
+      const { buildOggUpdate } = await import('../ogg/ogg.js');
       return { format, ...(await buildOggUpdate(source, patch, options)), stageToFile: true };
+    }
   }
   if (format === 'flac' && options.replaceId3) {
     throw new UnsupportedFeatureError('replaceId3 is only supported for MP3, ADTS AAC and WAV');
   }
   const update =
     format === 'flac'
-      ? { ...(await buildFlacUpdate(source, patch, options)), format: 'flac' as const }
+      ? {
+          ...(await (await import('../flac/flac.js')).buildFlacUpdate(source, patch, options)),
+          format: 'flac' as const
+        }
       : await (await import('../id3v2/id3v2.js')).buildId3Update(source, patch, options);
   return {
     format: update.format,

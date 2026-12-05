@@ -94,7 +94,7 @@ Both work under ESM because the imported values are only used at call time.
 ## Adding writer support for a format
 
 1. Implement format writer in `lib/write/<format>/` following the pattern of existing writers (detect → rebuild metadata → copy audio).
-2. Add format case to `buildStreamedUpdate` in `lib/write/core/shared.ts` (for streamed containers) or to the direct-write path in `lib/write/index.ts` (for FLAC/ID3).
+2. Add a format case to `buildUpdate` in `lib/write/core/shared.ts`. Load the writer there with a dynamic `import()`, so it is not part of the code loaded with the entry points.
 3. Extend `COMMON_FIELDS` in `lib/write/mapping/common.ts` with the format's native IDs.
 4. Add format-specific mapping in `lib/write/mapping/<format>.ts` if needed.
 5. Add `test/write-file-<format>.test.ts` with fixtures.
