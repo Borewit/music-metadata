@@ -452,6 +452,25 @@ describe('APEv2 writing', () => {
     });
   }
 
+  it('updates a header-less APEv2 tag with an item value which reads as an ID3v1 marker', async () => {
+    const audio = ape.subarray(0, layout(ape).start);
+    const value = Buffer.from(`TAG${'x'.repeat(93)}`);
+    const item = Buffer.concat([Buffer.alloc(8), Buffer.from('Comment\0'), value]);
+    item.writeUInt32LE(value.length, 0);
+    const footer = Buffer.alloc(32);
+    footer.write('APETAGEX');
+    footer.writeUInt32LE(2000, 8);
+    footer.writeUInt32LE(item.length + footer.length, 12);
+    footer.writeUInt32LE(1, 16);
+    const input = Buffer.concat([audio, item, footer]);
+    expect(input.subarray(-128, -125).toString()).toBe('TAG');
+
+    const updated = await updateBuffer(input, { title: 'Title' });
+    expect(layout(updated).start).toBe(audio.length);
+    expect([...layout(updated).items.keys()].sort()).toEqual(['COMMENT', 'TITLE']);
+    expect((await parseBuffer(updated)).common.title).toBe('Title');
+  });
+
   it('preserves a trailing ID3v1 tag which holds the APEv2 preamble where a footer would start', async () => {
     const id3v1 = Buffer.alloc(128);
     id3v1.write('TAGLegacy title');
