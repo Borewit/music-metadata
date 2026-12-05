@@ -2,13 +2,13 @@ import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { InvalidFileError, parseBuffer, updateBuffer, updateFile, WriteError } from 'music-metadata';
-import { fromBuffer, fromFile } from 'strtok3';
+import { fromBlob, fromBuffer, fromFile } from 'strtok3';
 import { describe, expect, it, vi } from 'vitest';
 import { updateBuffer as updateBrowserBuffer } from '../lib/core.js';
 import { writeBuffer } from '../lib/write/core/chunks.js';
 import * as browserSources from '../lib/write/core/source.browser.js';
 import * as sources from '../lib/write/core/source.js';
-import { TokenizerSource } from '../lib/write/core/source.shared.js';
+import { type ByteSource, TokenizerSource } from '../lib/write/core/source.shared.js';
 
 const original = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 
@@ -405,6 +405,109 @@ describe('shared byte plumbing', () => {
     } finally {
       await source.close();
     }
+  });
+
+  describe('source ranges of a buffer write', () => {
+    const data = Uint8Array.from({ length: 64 }, (_, index) => index + 1);
+    const plan = (source: ByteSource) => [
+      Uint8Array.of(200, 201),
+      { source, offset: 8, length: 16 },
+      Uint8Array.of(202),
+      { source, offset: 40, length: 24 },
+      { source, offset: 0, length: 0 }
+    ];
+    const expected = Uint8Array.of(200, 201, ...data.subarray(8, 24), 202, ...data.subarray(40, 64));
+
+    it.each([
+      ['buffer', async () => fromBuffer(Uint8Array.from(data))],
+      ['Blob', async () => fromBlob(new Blob([Uint8Array.from(data)]))],
+      [
+        'file',
+        async () => {
+          const directory = await fs.mkdtemp(path.join(tmpdir(), 'source-into-'));
+          const target = path.join(directory, 'data.bin');
+          await fs.writeFile(target, data);
+          const tokenizer = await fromFile(target);
+          const close = tokenizer.close.bind(tokenizer);
+          tokenizer.close = async () => {
+            await close();
+            await fs.rm(directory, { recursive: true, force: true });
+          };
+          return tokenizer;
+        }
+      ]
+    ])('reads the ranges of a %s source into the output, without a buffer of their own', async (_kind, open) => {
+      const source = new TokenizerSource(await open());
+      const readBuffer = vi.spyOn(source.tokenizer, 'readBuffer');
+      try {
+        const output = await writeBuffer(plan(source));
+        expect(output).toEqual(expected);
+        expect(readBuffer).toHaveBeenCalledTimes(2);
+        const targets = readBuffer.mock.calls.map(([target]) => target);
+        expect(targets.every(target => target.buffer === output.buffer)).toBe(true);
+        expect(targets.map(target => [target.byteOffset - output.byteOffset, target.length])).toEqual([
+          [2, 16],
+          [19, 24]
+        ]);
+      } finally {
+        readBuffer.mockRestore();
+        await source.close();
+      }
+    });
+
+    it('returns output which shares no memory with a buffer source', async () => {
+      const input = Uint8Array.from(data);
+      const source = new TokenizerSource(fromBuffer(input));
+      try {
+        const output = await writeBuffer(plan(source));
+        expect(output.buffer).not.toBe(input.buffer);
+        output.fill(0);
+        expect(input).toEqual(data);
+      } finally {
+        await source.close();
+      }
+    });
+
+    it('copies the bytes of a source which does not read into the output', async () => {
+      const source: ByteSource = {
+        tokenizer: fromBuffer(data),
+        size: data.length,
+        read: async (offset, length) => data.subarray(offset, offset + length),
+        close: async () => {
+          /* Nothing to release */
+        }
+      };
+      const output = await writeBuffer(plan(source));
+      expect(output).toEqual(expected);
+      expect(output.buffer).not.toBe(data.buffer);
+    });
+
+    it('rejects a source range which is read incompletely', async () => {
+      const source: ByteSource = {
+        tokenizer: fromBuffer(data),
+        size: data.length,
+        read: async (offset, length) => data.subarray(offset, offset + length - 1),
+        close: async () => {
+          /* Nothing to release */
+        }
+      };
+      await expect(writeBuffer(plan(source))).rejects.toThrow('Unexpected end of file');
+    });
+
+    it('reads into the start of a target, and rejects a target which is too small', async () => {
+      const source = new TokenizerSource(fromBuffer(Uint8Array.from(data)));
+      try {
+        const target = new Uint8Array(8);
+        const bytes = await source.read(4, 6, target);
+        expect(bytes.buffer).toBe(target.buffer);
+        expect(bytes).toEqual(data.subarray(4, 10));
+        expect(target).toEqual(Uint8Array.of(...data.subarray(4, 10), 0, 0));
+        expect((await source.read(4, 0, target)).length).toBe(0);
+        await expect(source.read(0, 9, target)).rejects.toThrow(RangeError);
+      } finally {
+        await source.close();
+      }
+    });
   });
 
   it('rejects invalid and unavailable ranges without reading the tokenizer', async () => {
