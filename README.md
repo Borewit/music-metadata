@@ -914,6 +914,10 @@ Raw `.aac` writing supports ADTS MPEG-2/MPEG-4, not ADIF or LOAS/LATM. It valida
 the first ADTS header without decoding frames or checking audio CRCs. The result
 has `format: 'aac'`, including for files with leading ID3 tags.
 
+WAV files keep their RIFF INFO list, which is read next to the ID3 chunk. The INFO
+fields of the fields which are written are removed from it, so a removed field
+does not come back with its INFO value.
+
 MP4 writing requires non-fragmented, self-contained files and uses iTunes
 metadata.
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MediaFile, parseBuffer, updateBuffer } from '../lib/index.js';
 import { readTags } from './helpers/read.js';
+import { samplePath } from './helpers/util.js';
 
 function chunk(id: string, data: Buffer, pad = 0) {
   const header = Buffer.alloc(8);
@@ -151,5 +152,163 @@ describe('WAV ID3v2.4 writing', () => {
     const tag = Buffer.from([73, 68, 51, 4, 0, 0, 0, 0, 0, 0]);
     await expect(updateBuffer(wav([chunk('id3 ', tag), chunk('ID3 ', tag)]), {})).rejects.toThrow('Multiple');
     await expect(updateBuffer(wav([chunk('id3 ', Buffer.from('invalid'))]), {})).rejects.toThrow('Invalid WAV ID3');
+  });
+});
+
+/** RIFF INFO is read next to the ID3 chunk, which is the one written. */
+describe('WAV ID3v2.4 writing to a file with RIFF INFO tags', () => {
+  // IART, ICMT, ICRD 2011, INAM, IPRD, IPRT 1/2 and ISFT
+  const infoSample = path.join(samplePath, 'wav/riff-iprt-tag.wav');
+  const infoIds = async (data: Uint8Array) => ((await parseBuffer(data)).native.exif ?? []).map(tag => tag.id);
+  const dataChunk = (data: Uint8Array) => {
+    const buffer = Buffer.from(data.buffer, data.byteOffset, data.length);
+    const offset = buffer.indexOf('data');
+    return buffer.subarray(offset, offset + 8 + buffer.readUInt32LE(offset + 4));
+  };
+
+  it('removes the INFO fields which are edited, so the year follows the date', async () => {
+    const input = await readFile(infoSample);
+    const updated = await updateBuffer(input, { title: 'New title', year: 2021 });
+    const { common } = await parseBuffer(updated);
+
+    expect(common.title).toBe('New title');
+    expect(common.date).toBe('2021');
+    expect(common.year).toBe(2021);
+    expect(await infoIds(updated)).toEqual(['IART', 'ICMT', 'IPRD', 'IPRT', 'ISFT']);
+    expect(common.artist).toBe((await parseBuffer(input)).common.artist);
+    expect(dataChunk(updated)).toEqual(dataChunk(input));
+    expect(Buffer.from(updated).readUInt32LE(4)).toBe(updated.length - 8);
+  });
+
+  it('applies the removal of a field which INFO holds', async () => {
+    const input = await readFile(infoSample);
+    const { common } = await parseBuffer(await updateBuffer(input, { title: null, comments: null, date: null }));
+    expect(common.title).toBeUndefined();
+    expect(common.comments).toBeUndefined();
+    expect(common.date).toBeUndefined();
+    expect(common.year).toBeUndefined();
+    expect(common.album).toBe("Don't Explain");
+  });
+
+  it('leaves the INFO list as it is when it does not hold the edited field', async () => {
+    const input = await readFile(infoSample);
+    const updated = Buffer.from(await updateBuffer(input, { bpm: 120, track: {} }));
+    const list = input.subarray(
+      input.indexOf('LIST'),
+      input.indexOf('LIST') + 8 + input.readUInt32LE(input.indexOf('LIST') + 4)
+    );
+    expect(updated.includes(list)).toBe(true);
+    expect((await parseBuffer(updated)).common.bpm).toBe(120);
+  });
+
+  it('removes the INFO list when no field is left', async () => {
+    const input = await readFile(path.join(samplePath, 'wav/cest_latin1-default.wav'));
+    expect(await infoIds(input)).toEqual(['IART', 'INAM']);
+    const updated = await updateBuffer(input, { artist: 'Artist', title: 'Title' });
+    const { common, format } = await parseBuffer(updated);
+    expect(format.tagTypes).toEqual(['ID3v2.4']);
+    expect(common.artist).toBe('Artist');
+    expect(Buffer.from(updated).includes('LIST')).toBe(false);
+    expect(dataChunk(updated)).toEqual(dataChunk(input));
+  });
+
+  const infoList = (fields: [string, string][]) =>
+    chunk(
+      'LIST',
+      Buffer.concat([Buffer.from('INFO'), ...fields.map(([id, text]) => chunk(id, Buffer.from(`${text}\0`)))])
+    );
+  /** A file with an ID3 chunk of the given tags, followed by an INFO track field. */
+  const withId3 = async (id3: Record<string, unknown>, track: string) => {
+    const input = Buffer.concat([Buffer.from(await updateBuffer(wav(), id3)), infoList([['ITRK', track]])]);
+    input.writeUInt32LE(input.length - 8, 4);
+    return input;
+  };
+
+  // The INFO track field of the sample is IPRT 1/2
+  it.each([
+    [{ trackNumber: 3 }, 3, 2],
+    [{ trackTotal: 12 }, 1, 12]
+  ])('leaves the INFO track field when half of the track is set: %j', async (patch, number, total) => {
+    const updated = await updateBuffer(await readFile(infoSample), patch);
+    const { common } = await parseBuffer(updated);
+    expect(common.trackNumber).toBe(number);
+    expect(common.trackTotal).toBe(total);
+    expect(await infoIds(updated)).toContain('IPRT');
+  });
+
+  it.each([
+    [{ track: { no: 3, of: 12 } }, 3, 12],
+    [{ trackNumber: null }, undefined, 2],
+    [{ trackTotal: null }, 1, undefined],
+    [{ track: null }, undefined, undefined]
+  ])('removes the INFO track field when the track is replaced or cleared: %j', async (patch, number, total) => {
+    const updated = await updateBuffer(await readFile(infoSample), patch);
+    const { common } = await parseBuffer(updated);
+    expect(common.trackNumber).toBe(number);
+    expect(common.trackTotal).toBe(total);
+    expect(await infoIds(updated)).not.toContain('IPRT');
+  });
+
+  it('keeps the half which the parser reads when the other half is cleared', async () => {
+    // The last number and the first total of the INFO track fields
+    const fields = wav([
+      infoList([
+        ['ITRK', '3/12'],
+        ['IPRT', '7/20']
+      ])
+    ]);
+    expect((await parseBuffer(await updateBuffer(fields, { trackTotal: null }))).common.trackNumber).toBe(7);
+    expect((await parseBuffer(await updateBuffer(fields, { trackNumber: null }))).common.trackTotal).toBe(12);
+
+    // UTF-8, and a no-break space in front of the number
+    const cset = Buffer.alloc(8);
+    cset.writeUInt16LE(65001, 0);
+    const encoded = wav([chunk('CSET', cset), infoList([['ITRK', '\u00a03/12']])]);
+    expect((await parseBuffer(await updateBuffer(encoded, { trackTotal: null }))).common.trackNumber).toBe(3);
+
+    // The number of the ID3 chunk is cleared, the total of INFO is kept
+    const both = await withId3({ trackNumber: 5 }, '3/12');
+    const { common } = await parseBuffer(await updateBuffer(both, { trackNumber: null }));
+    expect(common.trackNumber).toBeUndefined();
+    expect(common.trackTotal).toBe(12);
+  });
+
+  it('does not keep a half which cannot be written, or of a file which the parser does not read', async () => {
+    const negative = wav([infoList([['ITRK', '-1/12']])]);
+    expect((await parseBuffer(negative)).common.trackNumber).toBe(-1);
+    const { common } = await parseBuffer(await updateBuffer(negative, { trackTotal: null }));
+    expect(common.trackNumber).toBeUndefined();
+    expect(common.trackTotal).toBeUndefined();
+
+    // The second list holds a field which exceeds it
+    const overrun = Buffer.concat([Buffer.from('INFOINAM'), Buffer.from([200, 0, 0, 0]), Buffer.from('Title\0')]);
+    const unreadable = wav([infoList([['ITRK', '3/12']]), chunk('LIST', overrun)]);
+    await expect(parseBuffer(unreadable)).rejects.toThrow();
+    expect(Buffer.from(await updateBuffer(unreadable, { trackNumber: null })).includes('ITRK')).toBe(false);
+    // Half of the track which is set leaves the INFO track field, and its total, in place
+    expect(Buffer.from(await updateBuffer(unreadable, { trackNumber: 5 })).includes('ITRK')).toBe(true);
+  });
+
+  it('does not restore the track of an ID3 tag which is replaced', async () => {
+    const input = await withId3({ track: { no: 5, of: 9 } }, '3');
+    const { common } = await parseBuffer(await updateBuffer(input, { trackNumber: 1 }, { replaceId3: true }));
+    expect(common.trackNumber).toBe(1);
+    expect(common.trackTotal).toBeUndefined();
+  });
+
+  it('leaves a list which is not INFO, or with a field which exceeds it, as it is', async () => {
+    const overrun = Buffer.concat([Buffer.from('INFOINAM'), Buffer.from([200, 0, 0, 0]), Buffer.from('Title\0')]);
+    for (const list of [chunk('LIST', Buffer.from('adtlINAM')), chunk('LIST', overrun)]) {
+      const updated = Buffer.from(await updateBuffer(wav([list]), { title: 'New title' }));
+      expect(updated.includes(list)).toBe(true);
+    }
+  });
+
+  it('prefers the track of an existing ID3 tag over the one of INFO', async () => {
+    const input = await updateBuffer(await readFile(infoSample), { native: { TRCK: '5/9' } });
+    expect(await infoIds(input)).toContain('IPRT');
+    const { common } = await parseBuffer(await updateBuffer(input, { trackNumber: 3 }));
+    expect(common.trackNumber).toBe(3);
+    expect(common.trackTotal).toBe(9);
   });
 });

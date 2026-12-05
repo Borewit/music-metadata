@@ -1,11 +1,17 @@
+import { riffInfoTagMap } from '../../riff/RiffInfoTagMap.js';
+import { decodeAscii } from '../core/bytes.js';
 import type { WriteChunk } from '../core/chunks.js';
 import { InvalidFileError, UnsupportedFeatureError } from '../core/errors.js';
+import { normalizeNumberPair } from '../core/patch.js';
 import { type ByteSource, openSource } from '../core/source.browser.js';
-import type { TagPatch, WriteOptions } from '../core/types.js';
+import type { WriteOptions } from '../core/types.js';
 import { buildId3Update } from '../id3v2/id3v2.js';
+import type { InternalPatch } from '../mapping/common.js';
+
+const MAX_INFO_BYTES = 16 * 1024 * 1024;
 
 /** Rebuild RIFF framing while streaming all non-ID3 chunks unchanged. */
-export async function buildWavUpdate(source: ByteSource, patch: TagPatch, options: WriteOptions) {
+export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, options: WriteOptions) {
   const header = await source.read(0, 12);
   if (
     String.fromCharCode(...header.subarray(0, 4)) !== 'RIFF' ||
@@ -19,6 +25,7 @@ export async function buildWavUpdate(source: ByteSource, patch: TagPatch, option
     throw new InvalidFileError('Invalid RIFF size');
   }
   const chunks: WriteChunk[] = [];
+  const info: InfoList[] = [];
   let tag: Uint8Array = new Uint8Array(0);
   let hasTag = false;
   let hasFormat = false;
@@ -60,6 +67,14 @@ export async function buildWavUpdate(source: ByteSource, patch: TagPatch, option
       if (id === 'data') {
         hasData = true;
       }
+      if (
+        id === 'LIST' &&
+        size >= 4 &&
+        size <= MAX_INFO_BYTES &&
+        decodeAscii(await source.read(offset + 8, 4)) === 'INFO'
+      ) {
+        info.push({ index: chunks.length, offset: offset + 8, size });
+      }
       chunks.push({ source, offset, length });
     }
     offset += length;
@@ -67,6 +82,7 @@ export async function buildWavUpdate(source: ByteSource, patch: TagPatch, option
   if (!hasFormat || !hasData) {
     throw new InvalidFileError('WAV requires fmt and data chunks');
   }
+  patch = await removeInfoFields(source, chunks, info, patch);
   const tagSource = await openSource(tag);
   let update: Awaited<ReturnType<typeof buildId3Update>>;
   try {
@@ -94,4 +110,114 @@ export async function buildWavUpdate(source: ByteSource, patch: TagPatch, option
     chunks.push({ source, offset: end, length: source.size - end });
   }
   return { chunks: [header, ...chunks], paddingBytes: update.paddingBytes };
+}
+
+/** An INFO list: its place in the chunks which are written, and its data in the source. */
+interface InfoList {
+  index: number;
+  offset: number;
+  size: number;
+}
+
+/** The RIFF INFO fields by the common field they are read as. */
+const infoFields = new Map<string, string[]>();
+for (const [id, field] of Object.entries(riffInfoTagMap) as [string, string][]) {
+  infoFields.set(field, [...(infoFields.get(field) ?? []), id]);
+}
+
+/**
+ * RIFF INFO is read next to the ID3 chunk, which is the one written: an INFO value shows when the ID3 field is removed,
+ * and an INFO date keeps supplying the year. Remove the INFO fields which the patch sets or clears.
+ * @returns The patch to write to ID3: when half of the track is cleared, the other half is the one which the parser
+ *   reads from the file, as the INFO track field holds both
+ */
+async function removeInfoFields(
+  source: ByteSource,
+  chunks: WriteChunk[],
+  info: InfoList[],
+  patch: InternalPatch
+): Promise<InternalPatch> {
+  const fields = new Set<string>();
+  for (const [field, value] of Object.entries(patch)) {
+    if (field !== 'native' && value !== undefined) {
+      fields.add(field);
+    }
+  }
+  // An INFO track field holds the number and the total. A half which is set shows over it, so the field is removed
+  // only when the track is replaced or cleared, or half of it is cleared.
+  const track = normalizeNumberPair(patch.track, 'track');
+  const partial = !!track && (track.no === undefined) !== (track.of === undefined);
+  if (
+    track === null ||
+    (track && (track.no === null || track.of === null || (track.no !== undefined && track.of !== undefined)))
+  ) {
+    fields.add('trackNumber');
+  }
+  // A date supplies the year.
+  for (const [field, alias] of [
+    ['date', 'year'],
+    ['year', 'date']
+  ]) {
+    if (fields.has(field)) {
+      fields.add(alias);
+    }
+  }
+  const ids = new Set([...fields].flatMap(field => infoFields.get(field) ?? []));
+  let trackRemoved = false;
+  // A list is read only when the patch can affect it, one at a time.
+  for (const { index, offset: start, size: listSize } of ids.size > 0 ? info : []) {
+    const data = await source.read(start, listSize);
+    const kept: Uint8Array[] = [];
+    let removed = false;
+    let removedTrack = false;
+    let offset = 4;
+    while (offset + 8 <= data.length) {
+      const id = String.fromCharCode(...data.subarray(offset, offset + 4));
+      const size = new DataView(data.buffer, data.byteOffset + offset + 4, 4).getUint32(0, true);
+      if (size > data.length - offset - 8) {
+        break;
+      }
+      const end = Math.min(data.length, offset + 8 + size + (size % 2));
+      if (ids.has(id)) {
+        removed = true;
+        removedTrack ||= riffInfoTagMap[id] === 'trackNumber';
+      } else {
+        kept.push(data.subarray(offset, end));
+      }
+      offset = end;
+    }
+    if (offset !== data.length || !removed) {
+      // Leave a list which is not understood, or not affected, as it is.
+      continue;
+    }
+    trackRemoved ||= removedTrack;
+    const length = kept.reduce((sum, field) => sum + field.length, 0);
+    const list = new Uint8Array(length === 0 ? 0 : 12 + length + (length % 2));
+    if (length > 0) {
+      list.set([76, 73, 83, 84]);
+      new DataView(list.buffer).setUint32(4, 4 + length, true);
+      list.set([73, 78, 70, 79], 8);
+      let position = 12;
+      for (const field of kept) {
+        list.set(field, position);
+        position += field.length;
+      }
+    }
+    chunks[index] = list;
+  }
+  if (!trackRemoved || !track || !partial) {
+    return patch;
+  }
+  // The parser combines the track of the INFO fields and the ID3 chunk: keep the half which it reads.
+  const { parseFromTokenizer } = await import('../../core.js');
+  source.tokenizer.setPosition(0);
+  try {
+    const { common } = await parseFromTokenizer(source.tokenizer, { skipCovers: true });
+    const kept = track.no === undefined ? { no: common.trackNumber } : { of: common.trackTotal };
+    // A number which cannot be written, such as a negative one, is not kept.
+    return { ...patch, track: { ...track, ...normalizeNumberPair(kept, 'track') } };
+  } catch {
+    // A file which the parser does not read, or a number which cannot be written: there is no half to keep.
+    return patch;
+  }
 }
