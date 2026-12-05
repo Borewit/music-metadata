@@ -590,8 +590,56 @@ describe('common.year derived from common.date', () => {
     assert.strictEqual(collector.common.year, 1999);
   });
 
+  it('keeps a standalone year when the selected date does not start with a year', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('ID3v2.4', 'TDRC', 'unknown');
+    await collector.addTag('ID3v1', 'year', '1999');
+    assert.strictEqual(collector.common.date, 'unknown');
+    assert.strictEqual(collector.common.year, 1999);
+  });
+
+  it('drops the year of a date which is replaced by a date without a year', async () => {
+    const collector = new MetadataCollector();
+    await collector.addTag('exif', 'ICRD', '2010-05-06');
+    await collector.addTag('ID3v2.4', 'TDRC', 'unknown');
+    assert.strictEqual(collector.common.date, 'unknown');
+    assert.isUndefined(collector.common.year);
+    await collector.addTag('ID3v1', 'year', '1999');
+    assert.strictEqual(collector.common.year, 1999);
+  });
+
+  it('falls back to a standalone year when the selected date loses its year', async () => {
+    const seen: [string, unknown][] = [];
+    const collector = new MetadataCollector({ observer: update => seen.push([update.tag.id, update.tag.value]) });
+    await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
+    await collector.addTag('ID3v2.4', 'TYER', '1999');
+    assert.strictEqual(collector.common.year, 2010);
+    await collector.addTag('ID3v2.4', 'TDRC', 'unknown');
+    assert.strictEqual(collector.common.year, 1999);
+    assert.deepEqual(seen.at(-1), ['year', 1999]);
+  });
+
+  it('gives the same date and year in whichever order the tags arrive', async () => {
+    const tags: [TagType, string, string][] = [
+      ['ID3v2.4', 'TDRC', 'unknown'],
+      ['exif', 'ICRD', '2010-05-06'],
+      ['ID3v2.3', 'TYER', '1999'],
+      ['ID3v1', 'year', '1987']
+    ];
+    const orders = (rest: typeof tags): (typeof tags)[] =>
+      rest.length < 2 ? [rest] : rest.flatMap((tag, i) => orders(rest.toSpliced(i, 1)).map(order => [tag, ...order]));
+    for (const order of orders(tags)) {
+      const collector = new MetadataCollector();
+      for (const [tagType, id, value] of order) {
+        await collector.addTag(tagType, id, value);
+      }
+      // The selected date holds no year, so the year tag of the highest priority applies
+      assert.deepEqual([collector.common.date, collector.common.year], ['unknown', 1999], JSON.stringify(order));
+    }
+  });
+
   it('reports the derived year to the observer', async () => {
-    const seen: unknown[] = [];
+    const seen: [string, unknown][] = [];
     const collector = new MetadataCollector({ observer: update => seen.push([update.tag.id, update.tag.value]) });
     await collector.addTag('ID3v2.2', 'TYE', '1999');
     await collector.addTag('exif', 'ICRD', '2010-05-06');

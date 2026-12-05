@@ -139,9 +139,9 @@ export class MetadataCollector implements INativeMetadataCollector {
   } = {};
 
   /**
-   * Set once common.year has been derived from the selected common.date
+   * The selected year tag (e.g. TYER or ID3v1), which applies when the selected date holds no year
    */
-  private yearFromDate = false;
+  private yearTag?: { priority: number; value: number };
 
   private tagMapper = new CombinedTagMapper();
 
@@ -275,34 +275,22 @@ export class MetadataCollector implements INativeMetadataCollector {
         return;
       }
 
-      case 'year':
-        if (this.yearFromDate) {
-          return debug(`Ignore ${tagType}.year = ${tag.value}: common.year follows common.date`);
+      case 'year': {
+        const priority = this.originPriority[tagType];
+        if (!this.yearTag || priority <= this.yearTag.priority) {
+          this.yearTag = { priority, value: Number.parseInt(tag.value as string, 10) };
         }
-        tag.value = Number.parseInt(tag.value as string, 10);
-        break;
+        return this.updateYear();
+      }
 
       case 'bpm':
       case 'originalYear':
         tag.value = Number.parseInt(tag.value as string, 10);
         break;
 
-      case 'date': {
+      case 'date':
         this.setGenericTag(tagType, tag);
-        if (this.commonOrigin.date !== this.originPriority[tagType]) {
-          return; // A higher priority date was kept
-        }
-        // ToDo: be more strict on 'YYYY...'
-        const year = Number.parseInt((tag.value as string).substr(0, 4), 10);
-        if (!Number.isNaN(year)) {
-          // common.year follows the selected date, replacing any standalone year tag (e.g. TYER or ID3v1)
-          this.common.year = year;
-          this.commonOrigin.year = this.originPriority[tagType];
-          this.yearFromDate = true;
-          this.notifyCommonTag({ id: 'year', value: year });
-        }
-        return;
-      }
+        return this.updateYear();
 
       case 'tvSeason':
       case 'tvEpisode':
@@ -609,6 +597,25 @@ export class MetadataCollector implements INativeMetadataCollector {
       }
     }
     this.notifyCommonTag(tag);
+  }
+
+  /**
+   * common.year is derived from the selected tags, in whichever order they arrive:
+   * the year of common.date, or else the selected year tag.
+   */
+  private updateYear(): void {
+    // ToDo: be more strict on 'YYYY...'
+    const dateYear = Number.parseInt(this.common.date?.substring(0, 4) ?? '', 10);
+    const year = Number.isNaN(dateYear) ? this.yearTag?.value : dateYear;
+    if (Object.is(year, this.common.year)) {
+      return;
+    }
+    if (year === undefined) {
+      delete this.common.year;
+    } else {
+      this.common.year = year;
+      this.notifyCommonTag({ id: 'year', value: year });
+    }
   }
 
   private notifyCommonTag(tag: IGenericTag): void {
