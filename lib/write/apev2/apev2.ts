@@ -88,12 +88,7 @@ export async function buildApeUpdate(
 
 async function readTag(source: ByteSource): Promise<Tag> {
   let end = source.size;
-  // The last 128 bytes of a 131-byte APEv2 tag start with the 'TAG' of its header's 'APETAGEX'.
-  if (
-    end >= 128 &&
-    decodeAscii(await source.read(end - 128, 3)) === 'TAG' &&
-    decodeAscii(await source.read(end - 32, 8)) !== 'APETAGEX'
-  ) {
+  if (end >= 128 && decodeAscii(await source.read(end - 128, 3)) === 'TAG' && !(await endsInApeTag(source, 128))) {
     end -= 128;
   }
   const tag: Tag = { start: end, end, readOnly: false, items: new Map() };
@@ -165,6 +160,24 @@ async function readTag(source: ByteSource): Promise<Tag> {
     throw new InvalidFileError('APEv2 item count does not consume the tag');
   }
   return tag;
+}
+
+/**
+ * Whether the file ends in an APEv2 tag of at least `length` bytes.
+ * The last 128 bytes of a 131-byte tag start with the 'TAG' of its header's 'APETAGEX', like an ID3v1 tag.
+ */
+async function endsInApeTag(source: ByteSource, length: number): Promise<boolean> {
+  const footer = await source.read(source.size - 32, 32);
+  if (decodeAscii(footer.subarray(0, 8)) !== 'APETAGEX') {
+    return false;
+  }
+  try {
+    const { size, flags } = validateFooter(footer, false);
+    return size + (flags & HAS_HEADER ? 32 : 0) >= length;
+  } catch {
+    // An ID3v1 comment may hold the preamble.
+    return false;
+  }
 }
 
 function validateFooter(bytes: Uint8Array, header: boolean): { size: number; count: number; flags: number } {

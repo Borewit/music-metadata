@@ -452,6 +452,15 @@ describe('APEv2 writing', () => {
     });
   }
 
+  it('preserves a trailing ID3v1 tag which holds the APEv2 preamble where a footer would start', async () => {
+    const id3v1 = Buffer.alloc(128);
+    id3v1.write('TAGLegacy title');
+    id3v1.write('APETAGEX', 96);
+    const updated = await updateBuffer(Buffer.concat([ape, id3v1]), { title: 'APEv2 title' });
+    expect(updated.subarray(-128)).toEqual(new Uint8Array(id3v1));
+    expect(layout(updated).items.has('TITLE')).toBe(true);
+  });
+
   const invalidPatches: [string, TagPatch, typeof InvalidPatchError | typeof UnsupportedFeatureError][] = [
     ['unmapped common field', { rating: [] }, UnsupportedFeatureError],
     ['reserved native key', { native: { ID3: 'bad' } }, InvalidPatchError],
