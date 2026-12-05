@@ -10,6 +10,39 @@ import { makeFlac } from './helpers/flac.js';
 const fixture = (name: string) => fs.readFile(fileURLToPath(new URL(`./samples/mp4/${name}.m4a`, import.meta.url)));
 
 describe('MediaFile save queue', () => {
+  it('reads back a saved year from a file which also has a separate year frame', async () => {
+    const frame = (id: string, text: string) => {
+      const header = Buffer.alloc(10);
+      header.write(id);
+      header.writeUInt32BE(text.length + 1, 4);
+      return Buffer.concat([header, Buffer.from([3]), Buffer.from(text)]);
+    };
+    // ID3v2.4 with a recording date, followed by the year frame of ID3v2.3 which some taggers keep.
+    const frames = Buffer.concat([frame('TDRC', '2010-05-06'), frame('TYER', '1999')]);
+    const tag = Buffer.alloc(10);
+    tag.write('ID3');
+    tag[3] = 4;
+    tag[9] = frames.length;
+    const audio = Buffer.alloc(5 * 417);
+    for (let offset = 0; offset < audio.length; offset += 417) {
+      audio.set([0xff, 0xfb, 0x90, 0x64], offset);
+    }
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-year-frame-'));
+    const filePath = path.join(directory, 'year-frame.mp3');
+    try {
+      await fs.writeFile(filePath, Buffer.concat([tag, frames, audio]));
+      const mediaFile = await MediaFile.open(filePath);
+      expect(mediaFile.metadata.common.year).toBe(2010);
+
+      mediaFile.metadata.common.year = 2015;
+      await mediaFile.save();
+      expect(mediaFile.metadata.common).toMatchObject({ date: '2015', year: 2015 });
+      expect((await parseFile(filePath)).common).toMatchObject({ date: '2015', year: 2015 });
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it.each([false, true])('captures artwork arrays and bytes before waiting to save (Buffer=%s)', async useBuffer => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-artwork-snapshot-'));
     let release: () => void;
