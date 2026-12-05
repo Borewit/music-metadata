@@ -277,12 +277,17 @@ export class MetadataCollector implements INativeMetadataCollector {
         break;
 
       case 'date': {
+        this.setGenericTag(tagType, tag);
+        if (this.commonOrigin.date !== this.originPriority[tagType]) {
+          return; // A higher priority date was kept
+        }
         // ToDo: be more strict on 'YYYY...'
         const year = Number.parseInt((tag.value as string).substr(0, 4), 10);
         if (!Number.isNaN(year)) {
-          this.common.year = year;
+          // Derive the year from the selected date, so a lower priority year (e.g. ID3v1) cannot override it
+          this.setGenericTag(tagType, { id: 'year', value: year });
         }
-        break;
+        return;
       }
 
       case 'tvSeason':
