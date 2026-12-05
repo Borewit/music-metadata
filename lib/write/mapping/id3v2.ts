@@ -133,6 +133,12 @@ export function applyId3Patch(
   if (patch.albumArtists !== undefined) {
     replace('TXXX:DISCOGS_ALBUM_ARTISTS', null);
   }
+  if (patch.date !== undefined) {
+    // TDRC replaces these recording time frames of ID3v2.3, which would keep the previous date
+    for (const id of ['TYER', 'TDAT', 'TIME', 'TRDA']) {
+      replace(id, null);
+    }
+  }
   for (const [key, frame] of Object.entries(textFields)) {
     const value = patch[key as keyof typeof textFields];
     if (value !== undefined) {

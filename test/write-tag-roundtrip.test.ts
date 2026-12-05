@@ -632,3 +632,45 @@ it.each([
     expect((await parseBuffer(copy, { mimeType: destination.mimeType })).common).toEqual(expected);
   }
 );
+
+describe('ID3v2.3 recording time frames in an ID3v2.4 tag', () => {
+  const frame = (id: string, text: string) => {
+    const header = Buffer.alloc(10);
+    header.write(id);
+    header.writeUInt32BE(text.length + 1, 4);
+    return Buffer.concat([header, Buffer.from([3]), Buffer.from(text)]);
+  };
+  // Some taggers keep the ID3v2.3 frames next to the TDRC which replaces them.
+  const frames = Buffer.concat([
+    frame('TIT2', 'Title'),
+    frame('TDRC', '2010-05-06'),
+    frame('TYER', '1999'),
+    frame('TDAT', '0102'),
+    frame('TIME', '1200'),
+    frame('TRDA', 'January 1999')
+  ]);
+  const tag = Buffer.alloc(10);
+  tag.write('ID3');
+  tag[3] = 4;
+  tag[9] = frames.length;
+  const audio = Buffer.alloc(5 * 417);
+  for (let offset = 0; offset < audio.length; offset += 417) {
+    audio.set([0xff, 0xfb, 0x90, 0x64], offset);
+  }
+  const file = Buffer.concat([tag, frames, audio]);
+  const ids = async (data: Uint8Array) =>
+    (await parseBuffer(data, 'audio/mpeg')).native['ID3v2.4'].map(tag => tag.id).sort();
+
+  it.each([
+    { patch: { date: '2015-01-02' }, expected: ['TDRC', 'TIT2'] },
+    { patch: { year: 2015 }, expected: ['TDRC', 'TIT2'] },
+    { patch: { date: null }, expected: ['TIT2'] }
+  ] as { patch: TagPatch; expected: string[] }[])('are removed by $patch', async ({ patch, expected }) => {
+    expect(await ids(await updateBuffer(file, patch))).toEqual(expected);
+  });
+
+  it('are kept when the date is not changed', async () => {
+    const updated = await updateBuffer(file, { title: 'Other title' });
+    expect(await ids(updated)).toEqual(['TDAT', 'TDRC', 'TIME', 'TIT2', 'TRDA', 'TYER']);
+  });
+});
