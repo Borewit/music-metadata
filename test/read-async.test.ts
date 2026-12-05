@@ -392,6 +392,11 @@ describe('Observer updates during asynchronous parsing', () => {
         value: '2010'
       },
       {
+        id: 'year',
+        type: 'common',
+        value: 2010
+      },
+      {
         id: 'trackNumber',
         type: 'common',
         value: 7
