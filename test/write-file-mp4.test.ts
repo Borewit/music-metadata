@@ -1717,6 +1717,58 @@ describe('MP4 structure variants', () => {
     expect(Buffer.from(mdat(output))).toEqual(Buffer.from(mdat(initial)));
   });
 
+  it('accepts short artwork format names', async () => {
+    const input = await fixture('aac-faststart');
+    const jpeg = Uint8Array.of(255, 216, 255, 217);
+    const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+    const tagged = await updateBuffer(input, {
+      picture: [
+        { format: 'jpg', data: jpeg },
+        { format: 'JPEG', data: jpeg },
+        { format: 'png', data: png }
+      ]
+    });
+    const pictures = (await readTags(tagged)).pictures;
+    expect(pictures.map(picture => picture.format)).toEqual(['image/jpeg', 'image/jpeg', 'image/png']);
+    expect(pictures.map(picture => Buffer.from(picture.data))).toEqual([
+      Buffer.from(jpeg),
+      Buffer.from(jpeg),
+      Buffer.from(png)
+    ]);
+  });
+
+  it('writes artwork whose format and data are accessors of a class', async () => {
+    const jpeg = Uint8Array.of(255, 216, 255, 217);
+    class Cover {
+      get format() {
+        return 'image/jpeg';
+      }
+      get data() {
+        return jpeg;
+      }
+    }
+    const tagged = await updateBuffer(await fixture('aac-faststart'), { picture: [new Cover()] });
+    const pictures = (await readTags(tagged)).pictures;
+    expect(pictures.map(picture => picture.format)).toEqual(['image/jpeg']);
+    expect(Buffer.from(pictures[0].data)).toEqual(Buffer.from(jpeg));
+  });
+
+  it.each([
+    ['a picture list which is not an array', 'cover.jpg'],
+    ['a picture which is not an object', ['cover.jpg']],
+    // biome-ignore lint/suspicious/noSparseArray: deliberately invalid input
+    ['a picture list with a hole', [{ format: 'image/jpeg', data: Uint8Array.of(255, 216, 255, 217) }, ,]],
+    ['a picture without a format', [{ data: Uint8Array.of(255, 216, 255, 217) }]],
+    ['a picture with an empty format', [{ format: '', data: Uint8Array.of(255, 216, 255, 217) }]],
+    ['picture data which is not a Uint8Array', [{ format: 'image/jpeg', data: [255, 216, 255, 217] }]]
+  ])('rejects %s as an invalid patch without touching input', async (_label, picture) => {
+    const original = await fixture('aac-faststart');
+    const copy = Buffer.from(original);
+    // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input
+    await expect(updateBuffer(original, { picture: picture as any })).rejects.toBeInstanceOf(InvalidPatchError);
+    expect(original).toEqual(copy);
+  });
+
   it('round-trips mixed JPEG and PNG artwork and preserves it across text edits', async () => {
     const input = await fixture('aac-faststart');
     // Payload signatures are enough here: this tests tag encoding, not image decoding.

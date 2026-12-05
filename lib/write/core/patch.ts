@@ -70,20 +70,22 @@ export function validatePictures(value: readonly Picture[] | null | undefined): 
   if (!Array.isArray(value)) {
     throw new InvalidPatchError('picture must be an array of pictures or null');
   }
-  return value.map((picture, index) => {
+  // Array.from also visits the holes of a sparse array
+  return Array.from(value, (picture, index) => {
     if (typeof picture !== 'object' || picture === null) {
       throw new InvalidPatchError(`picture[${index}] must be an object`);
     }
-    if (typeof picture.format !== 'string' || picture.format.length === 0) {
+    // Read each property once: an accessor may return another value the next time
+    const format = picture.format;
+    if (typeof format !== 'string' || format.length === 0) {
       throw new InvalidPatchError(`picture[${index}].format must be a non-empty string`);
     }
-    if (!(picture.data instanceof Uint8Array)) {
+    const data = picture.data;
+    if (!(data instanceof Uint8Array)) {
       throw new InvalidPatchError(`picture[${index}].data must be a Uint8Array`);
     }
-    return {
-      ...picture,
-      data: picture.data
-    };
+    // Not copied by the spread when inherited, such as an accessor of a class
+    return { ...picture, format, data };
   });
 }
 
