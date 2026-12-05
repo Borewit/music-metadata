@@ -88,7 +88,12 @@ export async function buildApeUpdate(
 
 async function readTag(source: ByteSource): Promise<Tag> {
   let end = source.size;
-  if (end >= 128 && decodeAscii(await source.read(end - 128, 3)) === 'TAG') {
+  // The last 128 bytes of a 131-byte APEv2 tag start with the 'TAG' of its header's 'APETAGEX'.
+  if (
+    end >= 128 &&
+    decodeAscii(await source.read(end - 128, 3)) === 'TAG' &&
+    decodeAscii(await source.read(end - 32, 8)) !== 'APETAGEX'
+  ) {
     end -= 128;
   }
   const tag: Tag = { start: end, end, readOnly: false, items: new Map() };
