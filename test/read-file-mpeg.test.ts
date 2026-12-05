@@ -546,6 +546,13 @@ describe('Parse MPEG', () => {
           };
           const read = tokenizer.readBuffer.bind(tokenizer);
           const ignore = tokenizer.ignore.bind(tokenizer);
+          const peek = tokenizer.peekBuffer.bind(tokenizer);
+          // The source ends within the frame at frameOffset, before its advertised size.
+          tokenizer.peekBuffer = async (buffer, options) => {
+            const available = frameOffset + 50 - (options?.position ?? tokenizer.position);
+            const length = Math.min(options?.length ?? buffer.length, Math.max(0, available));
+            return length === 0 ? 0 : peek(buffer, { ...options, length, mayBeLess: true });
+          };
           if (randomAccess) {
             tokenizer.readBuffer = (buffer, options) =>
               options?.length === 1 && options.position! > frameOffset ? Promise.resolve(0) : read(buffer, options);

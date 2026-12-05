@@ -158,6 +158,49 @@ describe('MPEG lookahead regressions', () => {
     });
   }
 
+  it('counts the frames of a full scan per lookahead, not per frame', async () => {
+    // Alternate two bitrates: no Info header and not constant, so every frame has to be counted.
+    const frames = Array.from({ length: 4000 }, (_, index) => makeFrame(0xfb, 0, index % 2 ? 0x90 : 0xa0));
+    const tokenizer = fromBuffer(Buffer.concat(frames));
+    let calls = 0;
+    for (const method of ['peekBuffer', 'readBuffer', 'ignore'] as const) {
+      const original = tokenizer[method].bind(tokenizer) as (...args: unknown[]) => unknown;
+      (tokenizer as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => {
+        ++calls;
+        return original(...args);
+      };
+    }
+    const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+    assert.strictEqual(format.numberOfSamples, frames.length * 1152);
+    assert.isBelow(calls, frames.length / 10);
+  });
+
+  it('counts only the frames a short ignore has consumed', async () => {
+    const frames = Array.from({ length: 4000 }, (_, index) => makeFrame(0xfb, 0, index % 2 ? 0x90 : 0xa0));
+    const tokenizer = fromBuffer(Buffer.concat(frames));
+    const ignore = tokenizer.ignore.bind(tokenizer);
+    // The source gives out within the eighth frame, although the lookahead showed more.
+    const consumed = frames[4].length + frames[5].length + frames[6].length + 100;
+    tokenizer.ignore = length => ignore(length > 10000 ? consumed : length);
+    const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+    assert.strictEqual(format.numberOfSamples, 7 * 1152);
+  });
+
+  for (const source of ['sized stream', 'unknown-size stream'] as const) {
+    it(`finds ID3v1 behind an incomplete frame when the last lookahead is full (${source})`, async () => {
+      const footer = Buffer.alloc(128);
+      footer.write('TAG');
+      // After four frames, the remaining 1024 bytes exactly fill the lookahead of a stream.
+      const data = Buffer.concat([
+        ...Array.from({ length: 6 }, () => makeFrame()),
+        makeFrame(0xfb, 0, 0x10).subarray(0, 62),
+        footer
+      ]);
+      const { format } = await parse(data, source);
+      assert.strictEqual(format.numberOfSamples, 6 * 1152);
+    });
+  }
+
   it('does not search stale bytes after a short final peek', async () => {
     const frame = makeFrame();
     const tokenizer = fromBuffer(Buffer.concat([...new Array(6).fill(frame), Buffer.alloc(200)]));
