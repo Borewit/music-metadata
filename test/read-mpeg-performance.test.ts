@@ -214,6 +214,14 @@ describe('MPEG lookahead regressions', () => {
     assert.strictEqual(cbr.format.duration, (400 * 1152) / 44100);
   });
 
+  it('ignores the bitrate of a last frame which is cut off by the end of the file', async () => {
+    const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
+    const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);
+    const { format } = await mm.parseBuffer(Buffer.concat([...quiet, truncated]), 'audio/mpeg');
+    assert.strictEqual(format.codecProfile, 'CBR');
+    assert.isDefined(format.duration);
+  });
+
   it('compares the bitrate of a frame which is cut off by the lookahead', async () => {
     const loud = Array.from({ length: 200 }, () => makeFrame(0xfb, 0, 0xe0));
     // Whichever frame the lookahead cuts off, the bitrate change at its header is seen.

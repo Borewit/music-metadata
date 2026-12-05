@@ -377,7 +377,9 @@ export class MpegParser extends AbstractID3v1Parser {
         this.samplesPerFrame = header.samplesPerFrame;
         // Four equal frames are weak evidence: without a full scan, also compare the frames in the lookahead.
         const ahead = this.frameReader.ahead(header.frameSize - MpegFrameHeader.len);
-        const constant = this.options.duration || this.walkFrames(ahead, ahead.length, true).constantBitrate;
+        // A lookahead which is not filled ends at the end of the source: a frame cut off there is incomplete.
+        const filled = this.frameReader.length === this.frameReader.buffer.length;
+        const constant = this.options.duration || this.walkFrames(ahead, ahead.length, filled).constantBitrate;
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
       }
       if (!this.options.duration) {
