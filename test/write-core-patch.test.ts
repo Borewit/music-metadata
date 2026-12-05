@@ -117,8 +117,56 @@ describe('write/core/patch', () => {
       t.deepEqual(validatePictures(pics), pics);
     });
 
+    it('retains format and data provided by accessors of a class', () => {
+      class Cover {
+        get format() {
+          return 'image/jpeg';
+        }
+        get data() {
+          return new Uint8Array([1, 2, 3]);
+        }
+      }
+      t.deepEqual(validatePictures([new Cover()]), [{ format: 'image/jpeg', data: new Uint8Array([1, 2, 3]) }]);
+    });
+
     it('throws for non-array', () => {
       t.throws(() => validatePictures({} as any), InvalidPatchError);
+    });
+
+    it('returns the validated format and data if an accessor returns another value the next time', () => {
+      const data = new Uint8Array([1, 2, 3]);
+      const reads = { format: 0, data: 0 };
+      class Cover {
+        get format() {
+          return reads.format++ === 0 ? 'image/jpeg' : '';
+        }
+        get data() {
+          return reads.data++ === 0 ? data : (undefined as unknown as Uint8Array);
+        }
+      }
+      t.deepEqual(validatePictures([new Cover()]), [{ format: 'image/jpeg', data }]);
+      t.deepEqual(reads, { format: 1, data: 1 });
+    });
+
+    it('validates the format before reading the data', () => {
+      let dataRead = false;
+      class Cover {
+        get format() {
+          return '';
+        }
+        get data(): Uint8Array {
+          dataRead = true;
+          throw new Error('data should not be read');
+        }
+      }
+      t.throws(() => validatePictures([new Cover()]), InvalidPatchError, 'picture[0].format');
+      t.strictEqual(dataRead, false, 'data read');
+    });
+
+    it('throws for a hole in a sparse array', () => {
+      const pics = [{ format: 'image/jpeg', data: new Uint8Array([1, 2, 3]) }];
+      pics[2] = pics[0];
+      t.throws(() => validatePictures(pics), InvalidPatchError, 'picture[1] must be an object');
     });
 
     it('throws for missing format', () => {

@@ -1,9 +1,10 @@
 import * as Token from 'token-types';
 import { CommonTagMapper } from '../../common/GenericTagMapper.js';
+import { normalizePictureMimeType } from '../../tokens/flac.js';
 import { decodeUtf8, encodeUtf8 } from '../core/bytes.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
 import { lyricsText, normalizeLyrics } from '../core/lyrics.js';
-import { normalizeNumberPair } from '../core/patch.js';
+import { normalizeNumberPair, validatePictures } from '../core/patch.js';
 import type { TagPatch } from '../core/types.js';
 import { structuredText } from '../mapping/common.js';
 import { type AtomBudget, atom, type Box, boxes, copyBox, header, maxAtoms, zeros } from './atoms.js';
@@ -378,20 +379,17 @@ export function editItems(
     }
     replace(key, value === null ? null : atom(key, data(21, Uint8Array.of(value ? 1 : 0))));
   }
-  if (patch.picture !== undefined) {
+  const pictures = validatePictures(patch.picture);
+  if (pictures !== undefined) {
     replace(
       'covr',
-      patch.picture === null || patch.picture.length === 0
+      pictures === null || pictures.length === 0
         ? null
         : atom(
             'covr',
-            ...patch.picture.map(picture => {
-              const type =
-                picture.format.toLowerCase() === 'image/png'
-                  ? 14
-                  : /^image\/(jpeg|jpg)$/i.test(picture.format)
-                    ? 13
-                    : 0;
+            ...pictures.map(picture => {
+              const format = normalizePictureMimeType(picture.format).toLowerCase();
+              const type = format === 'image/png' ? 14 : format === 'image/jpeg' || format === 'image/jpg' ? 13 : 0;
               if (!type) {
                 throw new UnsupportedFeatureError('MP4 artwork must be JPEG or PNG');
               }
