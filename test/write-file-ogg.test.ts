@@ -1,8 +1,9 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { InvalidFileError, orderTags, parseBuffer, updateBuffer, updateFile } from '../lib/index.js';
+import { describe, expect, it, vi } from 'vitest';
+import { InvalidFileError, orderTags, parseBuffer, type TagPatch, updateBuffer, updateFile } from '../lib/index.js';
+import * as oggCrc from '../lib/ogg/OggCrc.js';
 import { openSource } from '../lib/write/core/source.js';
 import { serializePicture } from '../lib/write/flac/picture.js';
 import { buildOggUpdate, crc } from '../lib/write/ogg/ogg.js';
@@ -317,7 +318,8 @@ describe.each(['vorbis.ogg', 'opus.opus'])('Ogg %s', codec => {
   it('retains only header bytes for source-backed audio chunks', async () => {
     const source = await openSource(await fixture());
     try {
-      const { chunks } = await buildOggUpdate(source, { title: 'Streaming' });
+      // Comments taking another page renumber the audio pages, which get a new header each
+      const { chunks } = await buildOggUpdate(source, { comments: [{ text: 'c'.repeat(70000) }] });
       let audioChunks = 0;
       chunks.forEach((chunk, index) => {
         if (chunk instanceof Uint8Array) {
@@ -336,6 +338,74 @@ describe.each(['vorbis.ogg', 'opus.opus'])('Ogg %s', codec => {
     } finally {
       await source.close();
     }
+  });
+
+  describe('audio pages', () => {
+    async function plan(input: Uint8Array, patch: TagPatch) {
+      const source = await openSource(input);
+      const checksum = vi.spyOn(oggCrc, 'crc');
+      try {
+        const { chunks } = await buildOggUpdate(source, patch);
+        const checksums = checksum.mock.calls.length;
+        const output = await updateBuffer(input, patch);
+        return { input, output, chunks, checksums };
+      } finally {
+        checksum.mockRestore();
+        await source.close();
+      }
+    }
+    const isAudio = (_page: OggPage, index: number, pages: OggPage[]) =>
+      index >= pages.findIndex(candidate => pageGranule(candidate) > 0n);
+
+    it('references the audio pages as one source range if the number of header pages is unchanged', async () => {
+      // Written before, as the first edit separates header packets sharing a page
+      const { input, output, chunks, checksums } = await plan(await updateBuffer(await fixture(), { title: 'First' }), {
+        title: 'Streaming'
+      });
+      const inputPages = readPages(input);
+      const outputPages = readPages(output);
+      const audio = inputPages.filter(isAudio);
+      expect(outputPages).toHaveLength(inputPages.length);
+      const headerPages = inputPages.length - audio.length;
+
+      // The generated header pages, followed by the audio of the source
+      expect(chunks).toHaveLength(headerPages + 1);
+      expect(chunks.slice(0, headerPages).every(chunk => chunk instanceof Uint8Array)).toBe(true);
+      const range = chunks[headerPages] as { offset: number; length: number };
+      expect(range.offset).toBe(audio[0]!.offset);
+      expect(range.length).toBe(input.length - audio[0]!.offset);
+
+      // Each input page is validated, each generated header page gets a checksum
+      expect(checksums).toBe(inputPages.length + headerPages);
+      expect(Buffer.from(output.subarray(output.length - range.length))).toEqual(
+        Buffer.from(input.subarray(range.offset))
+      );
+      expect((await readTags(output)).common.title).toBe('Streaming');
+      expectValidPages(output);
+    });
+
+    it('renumbers the audio pages if the number of header pages changes', async () => {
+      const { input, output, chunks, checksums } = await plan(await fixture(), {
+        comments: [{ text: 'c'.repeat(70000) }]
+      });
+      const inputPages = readPages(input);
+      const outputPages = readPages(output);
+      const audio = inputPages.filter(isAudio);
+      const added = outputPages.length - inputPages.length;
+      expect(added).toBeGreaterThan(0);
+      const headerPages = outputPages.length - audio.length;
+
+      // A header and a source range for the payload of each audio page
+      expect(chunks).toHaveLength(headerPages + 2 * audio.length);
+      // Each input page is validated, each output page gets a checksum
+      expect(checksums).toBe(inputPages.length + outputPages.length);
+      const outputAudio = outputPages.slice(headerPages);
+      expect(outputAudio.map(page => new DataView(page.header.buffer).getUint32(18, true))).toEqual(
+        audio.map(page => new DataView(page.header.buffer).getUint32(18, true) + added)
+      );
+      expect(outputAudio.map(page => Buffer.from(page.body))).toEqual(audio.map(page => Buffer.from(page.body)));
+      expectValidPages(output);
+    });
   });
 
   it('can re-edit a header containing more fragments than the argument limit', async () => {
@@ -594,7 +664,12 @@ describe('Ogg page budget', () => {
     const source = await openSource(input);
     try {
       const update = await buildOggUpdate(source, {});
-      expect(update.chunks).toHaveLength(2 + 2 * (100000 - 2));
+      // Two header pages, followed by the unchanged empty audio pages in source ranges of at most 1 MiB
+      const audioBytes = (100000 - 2) * 27;
+      expect(update.chunks).toHaveLength(2 + Math.ceil(audioBytes / (1024 * 1024)));
+      const ranges = update.chunks.slice(2) as { offset: number; length: number }[];
+      expect(ranges.every(range => range.length <= 1024 * 1024)).toBe(true);
+      expect(ranges.reduce((total, range) => total + range.length, 0)).toBe(audioBytes);
     } finally {
       await source.close();
     }
