@@ -214,6 +214,23 @@ describe('MPEG lookahead regressions', () => {
     assert.strictEqual(cbr.format.duration, (400 * 1152) / 44100);
   });
 
+  it('compares the bitrate of a frame which is cut off by the lookahead', async () => {
+    const loud = Array.from({ length: 200 }, () => makeFrame(0xfb, 0, 0xe0));
+    // Whichever frame the lookahead cuts off, the bitrate change at its header is seen.
+    for (let count = 140; count <= 160; ++count) {
+      const quiet = Array.from({ length: count }, () => makeFrame(0xfb, 0, 0x10));
+      const { format } = await mm.parseBuffer(Buffer.concat([...quiet, ...loud]), 'audio/mpeg');
+      const frames = `${count} frames before the bitrate changes`;
+      if (format.codecProfile === 'CBR') {
+        // The change is beyond the lookahead: no frame of the higher bitrate starts in it.
+        assert.isAbove(count * quiet[0].length, 16 * 1024, frames);
+      } else {
+        assert.strictEqual(format.codecProfile, 'VBR', frames);
+        assert.isUndefined(format.duration, frames);
+      }
+    }
+  });
+
   it('does not search stale bytes after a short final peek', async () => {
     const frame = makeFrame();
     const tokenizer = fromBuffer(Buffer.concat([...new Array(6).fill(frame), Buffer.alloc(200)]));

@@ -174,8 +174,11 @@ export class MpegParser extends AbstractID3v1Parser {
     }
   }
 
-  /** Walk the consecutive frames which are completely within the first `length` bytes of the buffer. */
-  private walkFrames(buffer: Uint8Array, length: number) {
+  /**
+   * Walk the consecutive frames which are completely within the first `length` bytes of the buffer.
+   * With `compareCutOff`, the bitrate of a following frame of which only the header is within those bytes counts as well.
+   */
+  private walkFrames(buffer: Uint8Array, length: number, compareCutOff = false) {
     let offset = 0;
     let frames = 0;
     let constantBitrate = this.constantBitrate;
@@ -189,6 +192,7 @@ export class MpegParser extends AbstractID3v1Parser {
         break;
       }
       if (offset + next.frameSize > length) {
+        constantBitrate &&= !compareCutOff || next.bitrate === this.firstBitrate;
         break;
       }
       header = next;
@@ -373,7 +377,7 @@ export class MpegParser extends AbstractID3v1Parser {
         this.samplesPerFrame = header.samplesPerFrame;
         // Four equal frames are weak evidence: without a full scan, also compare the frames in the lookahead.
         const ahead = this.frameReader.ahead(header.frameSize - MpegFrameHeader.len);
-        const constant = this.options.duration || this.walkFrames(ahead, ahead.length).constantBitrate;
+        const constant = this.options.duration || this.walkFrames(ahead, ahead.length, true).constantBitrate;
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
       }
       if (!this.options.duration) {
