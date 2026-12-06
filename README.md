@@ -918,8 +918,14 @@ WAV files keep their RIFF INFO list, which is read next to the ID3 chunk. The IN
 fields of the fields which are written are removed from it, so a removed field
 does not come back with its INFO value.
 
-MP4 writing requires non-fragmented, self-contained files and uses iTunes
-metadata.
+MP4 writing requires self-contained files and uses iTunes metadata. Fragmented
+files are supported, with these limits:
+
+- A file with a segment index (`sidx`) preceding the movie (`moov`) is rejected,
+  whatever is written.
+- Chapters cannot be written.
+- Chapters held by a chapter track cannot be removed. Removing a chapter list
+  (`chpl`) is supported.
 
 Monkey’s Audio 3.98+ (`.ape`), WavPack (`.wv`) and Musepack SV7/SV8 (`.mpc`) write
 APEv2 tail tags with common fields, native fields and front/back cover art.
