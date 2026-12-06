@@ -45,6 +45,7 @@ for write support and examples.
 | [AAC](https://en.wikipedia.org/wiki/Advanced_Audio_Coding)                | ADTS / Advanced Audio Coding                              | <img src="./image/logo-AAC_original.svg" width="40" alt="AAC logo">                              |
 | [APE](https://wikipedia.org/wiki/Monkey's_Audio)                          | Monkey's Audio                                            | <img src="./image/logo-APE-AI.svg" width="40" alt="Monkey's Audio logo">                         |
 | [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format)                 | Advanced Systems Format                                   |                                                                                                  |
+| [AVI](https://wikipedia.org/wiki/Audio_Video_Interleave)                  | Audio Video Interleave, RIFF container                    |                                                                                                  |
 | [BWF](https://en.wikipedia.org/wiki/Broadcast_Wave_Format)                | Extended WAV format for broadcast and archiving           |                                                                                                  |
 | [CAF](https://en.wikipedia.org/wiki/Core_Audio_File_Format)               | Core Audio File Format                                    | <img src="./image/logo-Apple_Computer_Logo_rainbow.svg" width="40" alt="Apple rainbow logo">     |
 | [DSDIFF](https://wikipedia.org/wiki/Direct_Stream_Digital)                | Philips DSDIFF                                            | <img src="./image/logo-DSD.svg" width="80" alt="DSD logo">                                       |
@@ -579,7 +580,7 @@ Retained for compatibility with existing readers. Use [`metadata.common.chapters
 ##### `metadata.format.trackInfo`
 
 An array of [trackInfo](#trackinfo) objects for single-stream files and multi-track
-containers (MPEG-4, Matroska, ASF and Ogg), empty when no track information is
+containers (MPEG-4, Matroska, ASF, AVI and Ogg), empty when no track information is
 available. Use `TrackType` to select audio, video, subtitle or metadata tracks:
 
 ```js

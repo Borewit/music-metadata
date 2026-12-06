@@ -2,7 +2,8 @@ import type { SupportedEncoding } from '@borewit/text-codec';
 import initDebug from 'debug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
-import { getMaxMetadataEntries } from '../common/Allocation.js';
+import { parseAviHeader } from '../avi/AviHeader.js';
+import { getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { FourCcToken } from '../common/FourCC.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
@@ -16,7 +17,7 @@ const debug = initDebug('music-metadata:parser:RIFF');
 /**
  * Resource Interchange File Format (RIFF) Parser
  *
- * WAVE PCM soundfile format
+ * WAVE PCM soundfile format and the header of AVI (Audio Video Interleave)
  *
  * Ref:
  * - http://www.johnloomis.org/cpe102/asgn/asgn1/riff.html
@@ -39,7 +40,6 @@ export class WaveParser extends BasicParser {
     if (riffHeader.chunkID !== 'RIFF') {
       return; // Not RIFF format
     }
-    this.metadata.setAudioOnly();
     await this.parseRiffChunk(riffHeader.chunkSize).catch(err => {
       if (!(err instanceof strtok3.EndOfStreamError)) {
         throw err;
@@ -53,7 +53,11 @@ export class WaveParser extends BasicParser {
     this.metadata.setFormat('container', type);
     switch (type) {
       case 'WAVE':
+        this.metadata.setAudioOnly();
         return this.readWaveChunk(chunkSize - FourCcToken.len);
+      case 'AVI ':
+        this.metadata.setFormat('container', 'AVI');
+        return this.readAviChunk(chunkSize - FourCcToken.len);
       default:
         throw new WaveContentError(`Unsupported RIFF format: RIFF/${type}`);
     }
@@ -75,20 +79,9 @@ export class WaveParser extends BasicParser {
 
       debug(`pos=${this.tokenizer.position}, readChunk: chunkID=RIFF/WAVE/${header.chunkID}`);
       switch (header.chunkID) {
-        case 'CSET': {
-          if (header.chunkSize < 8) {
-            throw new WaveContentError('CSET chunk must contain at least 8 bytes');
-          }
-          const cset = await this.readToken(new Token.Uint8ArrayType(header.chunkSize));
-          this.codePage = Token.UINT16_LE.get(cset, 0);
-          if (!this.getInfoEncoding()) {
-            this.metadata.addWarning(
-              `Unsupported RIFF CSET code page: ${this.codePage}; LIST/INFO tags will be omitted`
-            );
-          }
-          await this.flushInfoTags();
+        case 'CSET':
+          await this.readCharacterSet(header);
           break;
-        }
 
         case 'LIST':
           await this.parseListTag(header);
@@ -183,6 +176,74 @@ export class WaveParser extends BasicParser {
       if (header.chunkSize % 2 === 1) {
         debug('Read odd padding byte'); // https://wiki.multimedia.cx/index.php/RIFF
         await this.tokenizer.ignore(1);
+      }
+    }
+  }
+
+  /**
+   * Reads the stream headers and the INFO tags of the first RIFF chunk; the media data is skipped
+   */
+  private async readAviChunk(remaining: number): Promise<void> {
+    while (remaining >= riff.Header.len) {
+      const header = await this.readToken<riff.IChunkHeader>(riff.Header);
+      remaining -= riff.Header.len + header.chunkSize + (header.chunkSize & 1);
+      let unread = header.chunkSize + (header.chunkSize & 1);
+      if (header.chunkID === 'CSET' && remaining >= 0) {
+        await this.readCharacterSet(header);
+        unread -= header.chunkSize;
+      } else if (header.chunkID === 'LIST' && header.chunkSize >= FourCcToken.len && remaining >= 0) {
+        const listType = await this.readToken<string>(FourCcToken);
+        const listSize = header.chunkSize - FourCcToken.len;
+        unread -= FourCcToken.len;
+        debug('pos=%s, readAviChunk: chunkID=RIFF/AVI /LIST/%s', this.tokenizer.position, listType);
+        if (listType === 'hdrl') {
+          this.addAviHeader(await readBuffer(this.tokenizer, listSize, this.options));
+          unread -= listSize;
+        } else if (listType === 'INFO') {
+          await this.parseRiffInfoTags(listSize);
+          unread -= listSize;
+        }
+      }
+      await this.tokenizer.ignore(unread);
+    }
+  }
+
+  /** CSET declares the code page of the INFO tags of the file */
+  private async readCharacterSet(header: riff.IChunkHeader): Promise<void> {
+    if (header.chunkSize < 8) {
+      throw new WaveContentError('CSET chunk must contain at least 8 bytes');
+    }
+    const cset = await this.readToken(new Token.Uint8ArrayType(header.chunkSize));
+    this.codePage = Token.UINT16_LE.get(cset, 0);
+    if (!this.getInfoEncoding()) {
+      this.metadata.addWarning(`Unsupported RIFF CSET code page: ${this.codePage}; LIST/INFO tags will be omitted`);
+    }
+    await this.flushInfoTags();
+  }
+
+  private addAviHeader(data: Uint8Array): void {
+    const { duration, tracks } = parseAviHeader(data);
+    for (const track of tracks) {
+      this.metadata.addStreamInfo(track);
+    }
+    if (duration !== undefined) {
+      this.metadata.setFormat('containerDuration', duration);
+    }
+    // The format describes the first audio stream
+    const audioTrack = tracks.find(track => track.audio);
+    if (audioTrack?.audio) {
+      this.metadata.setFormat('codec', audioTrack.codecName);
+      this.metadata.setFormat('lossless', audioTrack.lossless);
+      this.metadata.setFormat('sampleRate', audioTrack.audio.samplingFrequency);
+      this.metadata.setFormat('numberOfChannels', audioTrack.audio.channels);
+      if (audioTrack.audio.bitDepth !== undefined) {
+        this.metadata.setFormat('bitsPerSample', audioTrack.audio.bitDepth);
+      }
+      if (audioTrack.bitrate) {
+        this.metadata.setFormat('bitrate', audioTrack.bitrate);
+      }
+      if (audioTrack.duration !== undefined) {
+        this.metadata.setFormat('duration', audioTrack.duration);
       }
     }
   }
