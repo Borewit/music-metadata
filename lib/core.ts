@@ -180,7 +180,9 @@ export async function scanAppendingHeaders(tokenizer: IRandomAccessTokenizer, op
   const start = size - tail.length;
   await tokenizer.peekBuffer(tail, { position: start });
   const id3Offset = tail.length - id3v1TagLength;
-  options.hasID3v1 = id3Offset >= 0 && isID3v1Header(tail, id3Offset);
+  // The last 128 bytes of a 131-byte APEv2 tag start with the 'TAG' of its header's 'APETAGEX', like an ID3v1 tag.
+  const endsInApeFooter = TagFooter.get(tail, tail.length - TagFooter.len).ID === apeTagPreamble;
+  options.hasID3v1 = id3Offset >= 0 && isID3v1Header(tail, id3Offset) && !endsInApeFooter;
   const apeEnd = options.hasID3v1 ? size - id3v1TagLength - getLyricsHeaderLength(tail.subarray(0, id3Offset)) : size;
   if (Number.isNaN(apeEnd) || apeEnd <= TagFooter.len) {
     return;

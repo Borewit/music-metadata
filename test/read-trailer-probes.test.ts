@@ -37,6 +37,20 @@ describe('Seekable trailer probes', () => {
     expect(peek).not.toHaveBeenCalled();
   });
 
+  it('takes a 131-byte APEv2 tag for APEv2, not for an ID3v1 tag', async () => {
+    // Header, 67 bytes of items and footer: the 'TAG' of the header's 'APETAGEX' is 128 bytes before the end
+    const footer = apeFooter();
+    footer.writeUInt32LE(99, 12);
+    const data = Buffer.concat([Buffer.alloc(200), apeFooter(true), Buffer.alloc(67), footer]);
+    expect(isID3v1Header(data, data.length - 128)).toBe(true);
+    const options: IPrivateOptions = {};
+
+    await scanAppendingHeaders(fromBuffer(data), options);
+
+    expect(options.hasID3v1).toBe(false);
+    expect(options.apeHeader?.offset).toBe(data.length - 99);
+  });
+
   it('allows omitted private options', async () => {
     const tokenizer = fromBuffer(Buffer.alloc(32));
     await expect(scanAppendingHeaders(tokenizer)).resolves.toBeUndefined();
