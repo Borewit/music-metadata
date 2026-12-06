@@ -31,10 +31,31 @@ export class FileTagSnapshot {
     this.movementTotal = movementTotal;
   }
 
-  normalize(patch: TagPatch): void {
+  normalize(patch: TagPatch, options: WriteOptions = {}): void {
     // An unrelated metadata save must not regenerate chapters (or change their format).
-    if (isDeepStrictEqual(patch.chapters, this.chapters)) {
+    // An explicit representation selection does write the loaded chapter metadata.
+    if (options.mp4ChapterFormat === undefined && isDeepStrictEqual(patch.chapters, this.chapters)) {
       delete patch.chapters;
+    }
+    // Without a selected representation the chapters are written as a Nero list, which stores no ends.
+    // An end as it was loaded is not a request of the caller: leave it out, so it is not held against the Nero rule.
+    // An end the caller changed, or any end with an explicitly selected representation, is still validated.
+    const loaded = this.chapters;
+    if (options.mp4ChapterFormat === undefined && Array.isArray(patch.chapters) && Array.isArray(loaded)) {
+      // Matched by time, not by position: chapters may have been inserted or deleted
+      const loadedTimes = new Set(loaded.map(chapter => `${chapter.start}/${chapter.timeScale}/${chapter.end}`));
+      patch.chapters = patch.chapters.map(chapter => {
+        if (
+          typeof chapter !== 'object' ||
+          chapter === null ||
+          chapter.end === undefined ||
+          !loadedTimes.has(`${chapter.start}/${chapter.timeScale}/${chapter.end}`)
+        ) {
+          return chapter;
+        }
+        const { end: _end, ...withoutEnd } = chapter;
+        return withoutEnd;
+      });
     }
     if (
       this.movementNumber == null &&
@@ -177,6 +198,8 @@ export async function writeFileTags(
     }
   }
   const patch = snapshot ? { ...submitted } : input;
+  // The options as they are at submission: normalization and writing use the same chapter format
+  options = { ...options };
   // Preserve year-only edit intent against the date baseline at submission time.
   snapshot?.normalizeDate(patch);
   const dateReconciliation = snapshot?.trackDateReconciliation(input, submitted.date);
@@ -187,7 +210,7 @@ export async function writeFileTags(
     }
     // Earlier date saves can establish the baseline for a queued year-only edit.
     snapshot?.normalizeDate(patch, dateReconciliation);
-    snapshot?.normalize(patch);
+    snapshot?.normalize(patch, options);
     const normalized = normalizeCommonPatch(patch);
     const source = await openSource(filePath);
     try {
@@ -201,7 +224,8 @@ export async function writeFileTags(
       });
       if (!options.dryRun) {
         snapshot?.recordSave(normalized.movementIndex);
-        snapshot?.recordChapters(normalized.chapters);
+        // Record the chapters as submitted: ends left out for a Nero list remain part of the loaded model
+        snapshot?.recordChapters(normalized.chapters === undefined ? undefined : submitted.chapters);
         snapshot?.recordDate(input, submitted, normalized.date, dateReconciliation);
       }
       return { format: update.format, ...result, paddingBytes: update.paddingBytes };

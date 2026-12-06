@@ -167,14 +167,16 @@ interface CustomTagPatch {
   grouping?: TextPatch;
   subtitles?: TextPatch;
   /**
-   * Common chapter metadata to write as an MP4 Nero chapter list.
+   * Common chapter metadata to write to an MP4 audio file.
    * The same values are accepted from ICommonTagsResult.chapters.
-   * Undefined preserves existing chapters, null/[] removes them, an array replaces.
+   * Undefined preserves existing chapters, null/[] removes them, an array writes them.
    * Uses each chapter's timeScale (default 1). Supports at most 255 chapters
    * and 255 UTF-8 bytes per title, with increasing starts before movie duration.
-   * Explicit ends must match the next start or movie duration; URLs/images are
-   * unsupported. Replacing/removing chapters retires dedicated QuickTime chapter
-   * tracks, but leaves their media bytes intact. No QuickTime tracks are written.
+   * Explicit ends must match the next start (Nero also requires the final end
+   * to match movie duration); URLs/images are unsupported.
+   * Replacing/removing chapters retires dedicated QuickTime chapter
+   * tracks, but leaves their media bytes intact. Select QuickTime output with
+   * WriteOptions.mp4ChapterFormat; Nero is the default.
    */
   chapters?: readonly IChapter[] | null;
   website?: TextPatch;
@@ -247,6 +249,17 @@ export type TagPatch = Omit<CommonPatch, keyof CustomTagPatch> & CustomTagPatch;
 export type PaddingOption = number;
 
 export interface WriteOptions {
+  /**
+   * On-disk representation for writing common.chapters to MP4 audio files. Defaults
+   * to 'nero'. 'quicktime' writes a disabled text track referenced by enabled
+   * audio/video tracks, for players requiring QuickTime chapter tracks.
+   * QuickTime timestamps are rounded to the movie timescale. Intermediate ends
+   * must match the next start; the final end may precede the movie end.
+   * Does not affect lyrics or other common fields. A chapter value must be supplied
+   * to updateFile/updateBuffer; MediaFile.save can use its loaded common.chapters.
+   * MP4 only.
+   */
+  mp4ChapterFormat?: 'nero' | 'quicktime';
   /**
    * Discard the existing leading ID3v2.2/2.3/2.4 tag and trailing ID3v1 tag
    * before writing the patch as ID3v2.4. In WAV, replaces the ID3 chunk contents.

@@ -2,11 +2,26 @@ import * as Token from 'token-types';
 import type { IChapter } from '../../type.js';
 import { concatBytes, encodeUtf8 } from '../core/bytes.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
-import { type AtomBudget, atom, type Box, boxes, fourcc, maxAtoms } from './atoms.js';
+import { type AtomBudget, atom, type Box, boxes, fourcc, maxAtoms, u32 } from './atoms.js';
+import { quickTimeTrack } from './quicktime.js';
 
 export interface ChapterUpdate {
   removedTrackStarts: Set<number>;
-  list: Uint8Array | null;
+  list?: Uint8Array;
+  quickTime?: ReturnType<typeof quickTimeTrack> & {
+    ownerStarts: Set<number>;
+    referenceStarts: Set<number>;
+    ownersWithReferences: Set<number>;
+    nextTrackIdOffset: number;
+    nextTrackId: number;
+    reference: Uint8Array;
+  };
+}
+
+interface ExistingTrack {
+  box: Box;
+  children: Box[];
+  flags: number;
 }
 
 function trackHeader(bytes: Uint8Array, children: Box[]): { id: number; flags: number } {
@@ -28,17 +43,22 @@ function trackHeader(bytes: Uint8Array, children: Box[]): { id: number; flags: n
   return { id, flags: Token.UINT24_BE.get(bytes, start + 1) };
 }
 
-/** Write a Nero chapter list and retire referenced QuickTime chapter tracks. */
-export function chapterUpdate(bytes: Uint8Array, root: Box, chapters: readonly IChapter[] | null): ChapterUpdate {
+/** Retire the old chapter representation and prepare its replacement, if any. */
+export function chapterUpdate(
+  bytes: Uint8Array,
+  root: Box,
+  chapters: readonly IChapter[] | null,
+  format: 'nero' | 'quicktime'
+): ChapterUpdate {
   if (chapters !== null && (!Array.isArray(chapters) || chapters.length > 255)) {
-    throw new InvalidPatchError('Nero chapter lists support an array of at most 255 chapters');
+    throw new InvalidPatchError('MP4 chapter lists support an array of at most 255 chapters');
   }
   const budget: AtomBudget = { remaining: maxAtoms };
   const children = boxes(bytes, root.start + root.header, root.end, budget);
   const tracks = children.filter(box => box.type === 'trak');
   const removedTracks = new Set<number>();
   const nonChapterTargets = new Set<number>();
-  const ids = new Map<number, { box: Box; children: Box[]; flags: number }>();
+  const ids = new Map<number, ExistingTrack>();
   for (const track of tracks) {
     const trackChildren = boxes(bytes, track.start + track.header, track.end, budget);
     const { id, flags } = trackHeader(bytes, trackChildren);
@@ -88,18 +108,8 @@ export function chapterUpdate(bytes: Uint8Array, root: Box, chapters: readonly I
     removedTrackStarts.add(track.box.start);
   }
   if (chapters === null || chapters.length === 0) {
-    return { removedTrackStarts, list: null };
+    return { removedTrackStarts };
   }
-  const timestamp = (value: number, scale: number) => {
-    if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(scale) || scale <= 0) {
-      throw new InvalidPatchError('Invalid chapter timestamp or timescale');
-    }
-    const ticks = Math.round(value * (10_000_000 / scale));
-    if (!Number.isSafeInteger(ticks)) {
-      throw new InvalidPatchError('Chapter timestamp exceeds safe range');
-    }
-    return ticks;
-  };
   const movieHeaders = children.filter(box => box.type === 'mvhd');
   if (movieHeaders.length !== 1) {
     throw new InvalidFileError('MP4 movie requires one duration header');
@@ -122,47 +132,132 @@ export function chapterUpdate(bytes: Uint8Array, root: Box, chapters: readonly I
   if (duration > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new UnsupportedFeatureError('Movie duration exceeds safe range');
   }
-  const movieEnd = Math.round(Number(duration) * (10_000_000 / timeScale));
+  const quickTime = format === 'quicktime';
+  const chapterScale = quickTime ? timeScale : 10_000_000;
+  /**
+   * A time in units of the chapter scale: value * chapterScale / scale, calculated exactly and rounded half up.
+   * Equal times give the same tick, whatever the time scale they are expressed in.
+   */
+  const ticks = (value: number, scale: number): number => {
+    // A fractional value is a binary fraction: doubling it is exact, and gives its numerator over a power of two
+    let numerator = value;
+    let denominator = BigInt(scale);
+    while (!Number.isInteger(numerator)) {
+      numerator *= 2;
+      denominator *= 2n;
+    }
+    return Number((2n * BigInt(numerator) * BigInt(chapterScale) + denominator) / (2n * denominator));
+  };
+  const movieEnd = quickTime ? Number(duration) : ticks(Number(duration), timeScale);
   if (!Number.isSafeInteger(movieEnd)) {
     throw new UnsupportedFeatureError('Movie duration exceeds safe Nero timestamp range');
   }
+  const timestamp = (value: number, scale: number) => {
+    if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(scale) || scale <= 0) {
+      throw new InvalidPatchError('Invalid chapter timestamp or timescale');
+    }
+    const time = ticks(value, scale);
+    if (!Number.isSafeInteger(time)) {
+      throw new InvalidPatchError('Chapter timestamp exceeds safe range');
+    }
+    return time;
+  };
   const starts = Array.from(chapters, chapter => {
     if (typeof chapter !== 'object' || chapter === null || Array.isArray(chapter)) {
       throw new InvalidPatchError('Chapter must be an object');
     }
     return timestamp(chapter.start, chapter.timeScale ?? 1);
   });
-  const entries = chapters.map((chapter, i) => {
-    const time = starts[i];
+  for (const [i, time] of starts.entries()) {
     if ((i > 0 && time <= starts[i - 1]) || time >= movieEnd) {
       throw new InvalidPatchError('Chapters must have increasing starts before the movie ends');
     }
+  }
+  const entries = chapters.map((chapter, i) => {
+    const time = starts[i];
     if (chapter.url !== undefined || chapter.image !== undefined) {
-      throw new UnsupportedFeatureError('Nero chapters do not support URLs or pictures');
+      throw new UnsupportedFeatureError('MP4 chapters do not support URLs or pictures');
     }
-    if (chapter.end !== undefined) {
-      const end = timestamp(chapter.end, chapter.timeScale ?? 1);
-      if (end <= time || Math.abs(end - (starts[i + 1] ?? movieEnd)) > 1) {
-        throw new UnsupportedFeatureError('Nero chapter ends must match the next start or movie duration');
-      }
+    const next = starts[i + 1];
+    const end = chapter.end === undefined ? (next ?? movieEnd) : timestamp(chapter.end, chapter.timeScale ?? 1);
+    if (quickTime && (end <= time || end > movieEnd || (next !== undefined && end !== next))) {
+      throw new UnsupportedFeatureError('QuickTime chapter ends must match the next start or end within the movie');
+    }
+    if (!quickTime && (end <= time || Math.abs(end - (next ?? movieEnd)) > 1)) {
+      throw new UnsupportedFeatureError('Nero chapter ends must match the next start or movie duration');
     }
     if (typeof chapter.title !== 'string') {
       throw new InvalidPatchError('Chapter title must be a string');
     }
     if (chapter.title.length > 255) {
-      throw new InvalidPatchError('Nero chapter titles support at most 255 UTF-8 bytes');
+      throw new InvalidPatchError('MP4 chapter titles support at most 255 UTF-8 bytes');
     }
     const title = encodeUtf8(chapter.title);
     if (title.length > 255) {
-      throw new InvalidPatchError('Nero chapter titles support at most 255 UTF-8 bytes');
+      throw new InvalidPatchError('MP4 chapter titles support at most 255 UTF-8 bytes');
     }
+    return { start: time, end, title };
+  });
+  if (quickTime) {
+    const ownerStarts = new Set<number>();
+    const referenceStarts = new Set<number>();
+    const ownersWithReferences = new Set<number>();
+    let lastId = 0;
+    for (const [id, track] of ids) {
+      if (!removedTracks.has(id)) {
+        lastId = Math.max(lastId, id);
+        if ((track.flags & 1) !== 0) {
+          const media = track.children.filter(box => box.type === 'mdia');
+          const handlers = media.flatMap(box =>
+            boxes(bytes, box.start + box.header, box.end, budget).filter(child => child.type === 'hdlr')
+          );
+          const handler = handlers[0];
+          if (media.length !== 1 || handlers.length !== 1 || handler.end - handler.start < handler.header + 12) {
+            throw new InvalidFileError('Invalid MP4 media track handler');
+          }
+          if (['soun', 'audi', 'vide'].includes(fourcc(bytes, handler.start + handler.header + 8))) {
+            ownerStarts.add(track.box.start);
+            const reference = track.children.find(box => box.type === 'tref');
+            if (reference) {
+              referenceStarts.add(reference.start);
+              ownersWithReferences.add(track.box.start);
+            }
+          }
+        }
+      }
+    }
+    if (!ownerStarts.size) {
+      throw new UnsupportedFeatureError('QuickTime chapters require an enabled audio or video track');
+    }
+    let trackId = lastId + 1;
+    while (nonChapterTargets.has(trackId)) {
+      trackId++;
+    }
+    if (trackId >= 0xffffffff) {
+      throw new UnsupportedFeatureError('No available QuickTime chapter track ID');
+    }
+    const nextTrackIdOffset = start + (wide ? 108 : 96);
+    return {
+      removedTrackStarts,
+      quickTime: {
+        ...quickTimeTrack(entries, trackId, timeScale),
+        ownerStarts,
+        referenceStarts,
+        ownersWithReferences,
+        nextTrackIdOffset,
+        nextTrackId: Math.max(trackId + 1, Token.UINT32_BE.get(bytes, nextTrackIdOffset)),
+        reference: atom('chap', u32(trackId))
+      }
+    };
+  }
+  const listEntries = entries.map(({ start, title }) => {
     const prefix = new Uint8Array(9);
-    Token.UINT64_BE.put(prefix, 0, BigInt(time));
+    Token.UINT64_BE.put(prefix, 0, BigInt(start));
     prefix[8] = title.length;
     return concatBytes(prefix, title);
   });
   const prefix = new Uint8Array(9);
   prefix[0] = 1;
   prefix[8] = chapters.length;
-  return { removedTrackStarts, list: atom('chpl', prefix, ...entries) };
+  return { removedTrackStarts, list: atom('chpl', prefix, ...listEntries) };
 }

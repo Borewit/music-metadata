@@ -30,6 +30,14 @@ export async function buildUpdate(
   if (patch.chapters !== undefined && format !== 'mp4') {
     throw new UnsupportedFeatureError('Chapter writing is only supported for MP4');
   }
+  if (options.mp4ChapterFormat !== undefined) {
+    if (!['nero', 'quicktime'].includes(options.mp4ChapterFormat)) {
+      throw new InvalidPatchError('mp4ChapterFormat must be nero or quicktime');
+    }
+    if (format !== 'mp4') {
+      throw new UnsupportedFeatureError('mp4ChapterFormat is only supported for MP4');
+    }
+  }
   switch (format) {
     case 'ape':
     case 'wv':
