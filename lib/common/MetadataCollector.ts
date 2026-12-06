@@ -1,11 +1,12 @@
 import initDebug from 'debug';
-import { normalizeLyricsTag, parseLyrics } from '../lrc/LyricsParser.js';
+import { isLrc, normalizeLyricsTag, parseLrc, parseLyrics } from '../lrc/LyricsParser.js';
 import {
   type AnyTagValue,
   type IAudioMetadata,
   type IComment,
   type ICommonMetadata,
   type IFormat,
+  type ILyricsTag,
   type INativeTags,
   type IOptions,
   type IPicture,
@@ -397,7 +398,13 @@ export class MetadataCollector implements INativeMetadataCollector {
         if (typeof tag.value === 'string') {
           tag.value = parseLyrics(tag.value, getMaxMetadataEntries(this.opts ?? {}));
         } else if (tag.value && typeof tag.value === 'object' && !Array.isArray(tag.value)) {
-          tag.value = normalizeLyricsTag(tag.value as IComment);
+          const lyrics = tag.value as IComment & Partial<ILyricsTag>;
+          if (lyrics.syncText === undefined && typeof lyrics.text === 'string' && isLrc(lyrics.text)) {
+            // LRC text embedded in an un-synchronized lyrics frame (ID3 USLT/ULT)
+            tag.value = { ...lyrics, ...parseLrc(lyrics.text, getMaxMetadataEntries(this.opts ?? {})) };
+          } else {
+            tag.value = normalizeLyricsTag(lyrics);
+          }
         }
         break;
 
