@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { assert, describe, expect, it } from 'vitest';
 import * as mm from '../lib/index.js';
+import { ParserFactory } from '../lib/ParserFactory.js';
 import { samplePath } from './helpers/util.js';
 
 const { TrackType } = mm;
@@ -89,6 +90,60 @@ describe('Parse RIFF/AVI format', () => {
     const { format } = await mm.parseStream(Readable.from([file], { objectMode: false }), { path: 'video.avi' });
     assert.strictEqual(format.container, 'AVI');
     assert.strictEqual(format.duration, 1.2);
+  });
+
+  it('selects the RIFF parser by the AVI extension and MIME types', () => {
+    const factory = new ParserFactory();
+    assert.strictEqual(factory.findLoaderForExtension('video.AVI')?.parserType, 'riff');
+    for (const mimeType of ['video/vnd.avi', 'video/avi', 'video/x-avi', 'video/msvideo', 'video/x-msvideo']) {
+      assert.strictEqual(factory.findLoaderForContentType(mimeType)?.parserType, 'riff', mimeType);
+    }
+    assert.isUndefined(factory.findLoaderForContentType('video/mpeg'));
+  });
+
+  it('reads the name of a stream', async () => {
+    const file = await readFile(path.join(aviSamples, 'video-only.avi'));
+    // Use the padding of the stream list for the stream name
+    const padding = file.indexOf('JUNK', findChunk(file, 'strf'), 'latin1');
+    file.write('strn', padding, 'latin1');
+    file.write('Main video\0', padding + 8, 'latin1');
+
+    const { format } = await mm.parseBuffer(file);
+    assert.strictEqual(format.trackInfo[0].name, 'Main video');
+  });
+
+  it('ignores a stream with a truncated stream header', async () => {
+    const file = await readFile(path.join(aviSamples, 'video-audio.avi'));
+    const streamHeader = findChunk(file, 'strh');
+    // Move the remainder of the stream header to a padding chunk
+    file.writeUInt32LE(24, streamHeader - 4);
+    file.write('JUNK', streamHeader + 24, 'latin1');
+    file.writeUInt32LE(24, streamHeader + 28);
+
+    const { format } = await mm.parseBuffer(file);
+    assert.deepEqual(
+      format.trackInfo.map(track => [track.id, track.type]),
+      [[1, TrackType.audio]]
+    );
+  });
+
+  it('omits a video codec which is not a FourCC', async () => {
+    const file = await readFile(path.join(aviSamples, 'video-only.avi'));
+    // BI_RGB: uncompressed video
+    file.writeUInt32LE(0, findChunk(file, 'strf') + 16);
+
+    const { format } = await mm.parseBuffer(file);
+    assert.notProperty(format.trackInfo[0], 'codecId');
+    assert.strictEqual(format.trackInfo[0].video?.pixelWidth, 32);
+  });
+
+  it('rejects a truncated CSET chunk', async () => {
+    const file = await readFile(path.join(aviSamples, 'video-audio.avi'));
+    const padding = file.indexOf('JUNK', findChunk(file, 'INAM'), 'latin1');
+    file.write('CSET', padding, 'latin1');
+    file.writeUInt32LE(4, padding + 4);
+
+    await expect(mm.parseBuffer(file)).rejects.toThrow('CSET chunk must contain at least 8 bytes');
   });
 
   it('uses the OpenDML frame count for a file of more than one RIFF chunk', async () => {
