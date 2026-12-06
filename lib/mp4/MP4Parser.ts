@@ -11,6 +11,7 @@ import { type AnyTagValue, type IChapter, type ITrackInfo, TrackType } from '../
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
+import { chapterEditBounds } from './ChapterEdit.js';
 
 const debug = initDebug('music-metadata:parser:MP4');
 const tagFormat = 'iTunes';
@@ -60,7 +61,7 @@ interface ITrackDescription {
     header?: AtomToken.IAtomMdhd;
   };
   chapterList?: number[];
-  chapterSampleLookup?: (offset: number) => number;
+  chapterEdits?: Uint8Array | null;
   chunkOffsetTable: number[];
   sampleSize: number;
   sampleCount: number;
@@ -278,6 +279,8 @@ export class MP4Parser extends BasicParser {
   private streamedChapterCount?: number;
   private neroChapters: IChapter[] = [];
   private neroChaptersComplete = false;
+  /** The chapters of the QuickTime chapter track, published once their audio sample offsets are known */
+  private quickTimeChapters?: IChapter[];
   private hasVideoTrack = false;
   private hasAudioTrack = false;
   private remainingAtoms = 0;
@@ -296,6 +299,7 @@ export class MP4Parser extends BasicParser {
     this.streamedChapterCount = undefined;
     this.neroChapters = [];
     this.neroChaptersComplete = false;
+    this.quickTimeChapters = undefined;
     this.trackDefaults.clear();
     this.movieHeader = undefined;
     this.pendingTags = [];
@@ -461,10 +465,12 @@ export class MP4Parser extends BasicParser {
       }
     }
 
+    // Assigned while parsing the chapter track: the reset at the start of this method does not narrow it
+    const quickTimeChapters = this.quickTimeChapters as IChapter[] | undefined;
     if (
       this.options.includeChapters &&
       this.neroChapters.length > 0 &&
-      !this.metadata.format.chapters?.some(chapter => chapter.title)
+      !quickTimeChapters?.some(chapter => chapter.title)
     ) {
       // Only the actual final entry can end at the file duration, not a limited or truncated list.
       const finalChapter = this.neroChapters[this.neroChapters.length - 1];
@@ -476,6 +482,19 @@ export class MP4Parser extends BasicParser {
         }
       }
       this.metadata.setFormat('chapters', this.neroChapters);
+    } else if (quickTimeChapters) {
+      // Set the sample offsets before publishing: an observer may copy the chapters during the event
+      for (const chapter of quickTimeChapters) {
+        const sampleOffset = this.chapterSampleOffset(
+          chapter.start,
+          chapter.timeScale ?? 1,
+          this.metadata.format.sampleRate
+        );
+        if (sampleOffset !== undefined) {
+          chapter.sampleOffset = sampleOffset;
+        }
+      }
+      this.metadata.setFormat('chapters', quickTimeChapters);
     }
   }
 
@@ -971,6 +990,46 @@ export class MP4Parser extends BasicParser {
             track.header = await this.readToken(new AtomToken.TrackHeaderAtom(payLoadLength));
             break;
 
+          case 'edts': {
+            if (child.parent !== trakBox || child.parent.header.name !== 'trak') {
+              // An ilst item named edts is metadata, not a track edit container.
+              await this.handleAtom(child, payLoadLength);
+              break;
+            }
+            // The outer edts boundary has already been validated by Atom.readAtom.
+            // Retain only bounded chapter edits; unrelated track edits must not
+            // prevent chapter recovery when their internal headers are unreadable.
+            if (this.options.includeChapters) {
+              const end = this.tokenizer.position + payLoadLength;
+              try {
+                await child.readAtoms(
+                  this.tokenizer,
+                  async edit => {
+                    const length = edit.getPayloadLength();
+                    if (edit.header.name === 'elst' && edit.parent === child) {
+                      if (length <= 48 && track.chapterEdits === undefined) {
+                        track.chapterEdits = await this.readToken(new Token.Uint8ArrayType(length));
+                        return;
+                      }
+                      track.chapterEdits = null;
+                    }
+                    await this.tokenizer.ignore(length);
+                  },
+                  payLoadLength
+                );
+              } catch (error) {
+                if (!(error instanceof Mp4ContentError) || this.tokenizer.position > end) {
+                  throw error;
+                }
+                track.chapterEdits = null;
+                await this.tokenizer.ignore(end - this.tokenizer.position);
+              }
+            } else {
+              await this.tokenizer.ignore(payLoadLength);
+            }
+            break;
+          }
+
           case 'hdlr': // Media handler; metadata and data handlers do not identify the track type.
             // QuickTime File Format, Media atom: Handler reference atom ('hdlr').
             // https://developer.apple.com/documentation/quicktime-file-format/media_atom/handler_reference_atom
@@ -1384,7 +1443,7 @@ export class MP4Parser extends BasicParser {
           continue;
         }
         try {
-          await this.parseChapterTrack(chapterTrack, track, mediaDataRanges, forwardOnly);
+          await this.parseChapterTrack(chapterTrack, mediaDataRanges, forwardOnly);
         } catch (error) {
           // A broken QuickTime track must not hide an independently usable Nero list.
           if (this.neroChapters.length === 0 || !(error instanceof Mp4ContentError)) {
@@ -1401,7 +1460,6 @@ export class MP4Parser extends BasicParser {
 
   private async parseChapterTrack(
     chapterTrack: ITrackDescription,
-    track: ITrackDescription,
     mediaDataRanges: IMediaDataRange[],
     forwardOnly: boolean
   ): Promise<void> {
@@ -1413,14 +1471,32 @@ export class MP4Parser extends BasicParser {
     if (chapterTrack.sampleCount > this.maxChapterCount) {
       this.addWarning(`Chapter count exceeds the ${this.maxChapterCount} chapter limit`);
     }
-    if (forwardOnly) {
-      this.streamedChapterCount = sampleCount;
-    }
     const chapters: IChapter[] = [];
+    let selectedSampleCount = 0;
     let sampleIndex = 0;
     let timeRun = 0;
     let samplesInTimeRun = chapterTrack.timeToSampleTable[0]?.count ?? 0;
     let start = 0;
+    const movieScale = this.movieHeader?.timeScale ?? 0;
+    let editEndTick = Number.POSITIVE_INFINITY;
+    let editEndRemainder = 0;
+    let selectionEnd = Number.POSITIVE_INFINITY;
+    if (chapterTrack.chapterEdits !== undefined) {
+      try {
+        const bounds = chapterEditBounds(chapterTrack.chapterEdits, movieScale, timeScale);
+        start = bounds.start;
+        editEndTick = bounds.endTick;
+        editEndRemainder = bounds.endRemainder;
+        // Compare integer sample starts against the exact ceiling of the edit end.
+        selectionEnd = editEndTick + (editEndRemainder > 0 ? 1 : 0);
+      } catch (error) {
+        if (!(error instanceof Mp4ContentError)) {
+          throw error;
+        }
+        // The choice between the chapter track and a Nero list does not depend on the edit list
+        this.addWarning(`Cannot map chapter edit list: ${error.message}; retaining unedited chapter timestamps`);
+      }
+    }
     const chunkRuns = chapterTrack.sampleToChunkTable;
     for (let run = 0; run < chunkRuns.length && sampleIndex < sampleCount; ++run) {
       const { firstChunk, samplesPerChunk } = chunkRuns[run];
@@ -1444,13 +1520,19 @@ export class MP4Parser extends BasicParser {
           if (!timing) {
             throw new Mp4ContentError('Missing chapter sample timing');
           }
-          const end = start + timing.duration;
-          if (!Number.isSafeInteger(end)) {
-            throw new Mp4ContentError('Chapter end exceeds Number.MAX_SAFE_INTEGER');
-          }
           const size = chapterTrack.sampleSize || chapterTrack.sampleSizeTable[sampleIndex];
+          const selected = start < selectionEnd;
+          const clipped = selected && timing.duration >= selectionEnd - start;
+          let nextStart = start;
+          if (selected) {
+            ++selectedSampleCount;
+            nextStart = clipped ? selectionEnd : start + timing.duration;
+            if (!Number.isSafeInteger(nextStart)) {
+              throw new Mp4ContentError('Chapter end exceeds Number.MAX_SAFE_INTEGER');
+            }
+          }
           const deferred = forwardOnly && (this.streamedChapters.has(sampleIndex) || offset >= mediaDataRanges[0].end);
-          if (!deferred) {
+          if (selected && !deferred) {
             if (
               !Number.isSafeInteger(offset) ||
               !Number.isSafeInteger(size) ||
@@ -1467,19 +1549,26 @@ export class MP4Parser extends BasicParser {
               size < 2 || size > maxChapterTitleBytes
                 ? ''
                 : await this.readToken(new AtomToken.ChapterText(size), offset);
-            const chapter: IChapter = {
-              title,
-              timeScale,
-              start,
-              end
-            };
-            if (
-              track.chunkOffsetTable.length > 0 &&
-              track.sampleToChunkTable.length > 0 &&
-              track.timeToSampleTable.length > 0
-            ) {
-              track.chapterSampleLookup ??= this.createSampleOffsetLookup(track);
-              chapter.sampleOffset = track.chapterSampleLookup(offset + size);
+            const chapter: IChapter = { title, timeScale, start };
+            if (clipped) {
+              let end = editEndTick + editEndRemainder / movieScale;
+              // With a 32-bit movie timescale, any nonzero fractional end is at least 2^-32.
+              // Scale its binary64 fraction exactly before checking the rounding direction.
+              const fractionScale = 1n << 85n;
+              if (
+                BigInt((end - editEndTick) * Number(fractionScale)) * BigInt(movieScale) >
+                BigInt(editEndRemainder) * fractionScale
+              ) {
+                const bits = new DataView(new ArrayBuffer(8));
+                bits.setFloat64(0, end);
+                bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
+                end = bits.getFloat64(0);
+              }
+              if (end > start) {
+                chapter.end = end;
+              }
+            } else {
+              chapter.end = nextStart;
             }
             if (forwardOnly) {
               this.streamedChapters.set(sampleIndex, chapter);
@@ -1488,7 +1577,7 @@ export class MP4Parser extends BasicParser {
             }
           }
           offset += size;
-          start = end;
+          start = nextStart;
           --samplesInTimeRun;
           ++sampleIndex;
         }
@@ -1497,72 +1586,40 @@ export class MP4Parser extends BasicParser {
     if (sampleIndex < sampleCount) {
       throw new Mp4ContentError('Missing chapter sample-to-chunk entries');
     }
+    if (forwardOnly) {
+      this.streamedChapterCount = selectedSampleCount;
+    }
+    // Published after the audio rate is known and the choice between QuickTime and Nero chapters is made
     if (!forwardOnly) {
-      this.metadata.setFormat('chapters', chapters);
-    } else if (this.streamedChapters.size === sampleCount) {
-      this.metadata.setFormat(
-        'chapters',
-        [...this.streamedChapters].sort(([left], [right]) => left - right).map(([, chapter]) => chapter)
-      );
+      this.quickTimeChapters = chapters;
+    } else if (this.streamedChapters.size === selectedSampleCount) {
+      this.quickTimeChapters = [...this.streamedChapters]
+        .sort(([left], [right]) => left - right)
+        .map(([, chapter]) => chapter);
     }
   }
 
-  /** Advance across monotone queries; restart for backward queries without sorting file tables. */
-  private createSampleOffsetLookup(track: ITrackDescription): (offset: number) => number {
-    let previousChunk = 0;
-    for (const entry of track.sampleToChunkTable) {
-      if (
-        (previousChunk === 0 && entry.firstChunk !== 1) ||
-        entry.firstChunk <= previousChunk ||
-        entry.samplesPerChunk === 0
-      ) {
-        throw new Mp4ContentError('Invalid audio sample-to-chunk table');
-      }
-      previousChunk = entry.firstChunk;
+  /** Audio sample numbers follow the chapter timeline. */
+  private chapterSampleOffset(start: number, timeScale: number, sampleRate?: number): number | undefined {
+    if (sampleRate === undefined || !Number.isFinite(sampleRate) || sampleRate <= 0 || start < 0) {
+      return undefined;
     }
-    let chunkIndex = 0;
-    let chunkId = 1;
-    let chunkRun = 0;
-    let timingIndex = 0;
-    let remainingSamples = 0;
-    let sampleDuration = 0;
-    let totalDuration = 0;
-    let previousOffset = Number.NEGATIVE_INFINITY;
-    return chapterOffset => {
-      if (chapterOffset < previousOffset) {
-        chunkIndex = chunkRun = timingIndex = remainingSamples = sampleDuration = totalDuration = 0;
-        chunkId = 1;
-      }
-      previousOffset = chapterOffset;
-      // Earlier rejected offsets remain below any later query, even in an unordered table.
-      while (chunkIndex < track.chunkOffsetTable.length && track.chunkOffsetTable[chunkIndex] < chapterOffset) {
-        ++chunkIndex;
-      }
-      const targetChunk = chunkIndex + 1;
-      for (; chunkId < targetChunk; ++chunkId) {
-        while (track.sampleToChunkTable[chunkRun + 1]?.firstChunk <= chunkId) {
-          ++chunkRun;
-        }
-        let samplesPerChunk = track.sampleToChunkTable[chunkRun].samplesPerChunk;
-        while (samplesPerChunk > 0) {
-          while (remainingSamples === 0) {
-            const timing = track.timeToSampleTable[timingIndex++];
-            if (!timing) {
-              throw new Mp4ContentError('Missing audio sample timing for chapter offset');
-            }
-            remainingSamples = timing.count;
-            sampleDuration = timing.duration;
-          }
-          const samples = Math.min(remainingSamples, samplesPerChunk);
-          totalDuration += samples * sampleDuration;
-          if (!Number.isSafeInteger(totalDuration)) {
-            throw new Mp4ContentError('Unsafe audio sample timing for chapter offset');
-          }
-          remainingSamples -= samples;
-          samplesPerChunk -= samples;
-        }
-      }
-      return totalDuration;
-    };
+    // A fractional rate is a binary fraction: doubling it is exact, and gives its numerator over a power of two
+    let rate = sampleRate;
+    let denominator = 1n;
+    for (let bits = 0; !Number.isInteger(rate) && bits < 64; ++bits) {
+      rate *= 2;
+      denominator *= 2n;
+    }
+    let sampleOffset: number;
+    if (Number.isInteger(rate) && Number.isInteger(start) && Number.isInteger(timeScale)) {
+      // Exact, rounding half a sample up
+      const divisor = BigInt(timeScale) * denominator;
+      const numerator = BigInt(start) * BigInt(rate);
+      sampleOffset = Number((2n * numerator + divisor) / (2n * divisor));
+    } else {
+      sampleOffset = Math.round((start / timeScale) * sampleRate);
+    }
+    return Number.isSafeInteger(sampleOffset) ? sampleOffset : undefined;
   }
 }
