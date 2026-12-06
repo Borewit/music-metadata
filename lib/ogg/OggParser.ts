@@ -141,6 +141,15 @@ class OggStream {
 }
 
 /**
+ * Codecs whose duration follows from the granule position of the final page alone,
+ * and for which that page may be looked up at the end of the file.
+ * Speex extends the Vorbis consumer, but is not covered.
+ */
+function supportsTailLookup(consumer: IPageConsumer | undefined): consumer is VorbisStream {
+  return consumer instanceof OpusStream || consumer?.constructor === VorbisStream;
+}
+
+/**
  * Parser for Ogg logical bitstream framing
  */
 export class OggParser extends BasicParser {
@@ -156,7 +165,7 @@ export class OggParser extends BasicParser {
     let endOfStream = false;
     let stoppedEarly = false;
     let tailLookupAttempted = false;
-    let opusTailHeader: IPageHeader | undefined;
+    let tailHeader: IPageHeader | undefined;
     // Coalesce the fixed header and its lacing table into one I/O operation.
     // A peek retains any following payload bytes for sequential tokenizers.
     const headerBuffer =
@@ -182,13 +191,13 @@ export class OggParser extends BasicParser {
           !tailLookupAttempted &&
           this.streams.size === 1 &&
           !stream.closed &&
-          stream.pageConsumer instanceof OpusStream &&
+          supportsTailLookup(stream.pageConsumer) &&
           stream.pageConsumer.isMetadataComplete
         ) {
           tailLookupAttempted = true;
-          const tail = await this.peekOpusTail(header);
+          const tail = await this.peekTail(header);
           if (tail) {
-            opusTailHeader = tail.header;
+            tailHeader = tail.header;
             stream.payloadBytes += tail.payloadBytes;
             stream.closed = true;
             stoppedEarly = true;
@@ -229,7 +238,9 @@ export class OggParser extends BasicParser {
         await stream.pageConsumer?.flush();
       }
       if (stream.pageConsumer instanceof OpusStream) {
-        stream.pageConsumer.calculateDuration(endOfStream, opusTailHeader ?? stream.lastPageHeader);
+        stream.pageConsumer.calculateDuration(endOfStream, tailHeader ?? stream.lastPageHeader);
+      } else if (stream.pageConsumer instanceof VorbisStream && tailHeader) {
+        stream.pageConsumer.calculateDuration(endOfStream, tailHeader);
       } else {
         stream.pageConsumer?.calculateDuration(endOfStream);
       }
@@ -299,7 +310,7 @@ export class OggParser extends BasicParser {
   }
 
   /** Peek without committing the cursor, so an invalid tail can fall back to page scanning. */
-  private async peekOpusTail(
+  private async peekTail(
     currentHeader: IPageHeader
   ): Promise<{ header: IPageHeader; payloadBytes: number } | undefined> {
     const fileSize = this.tokenizer.fileInfo.size;
@@ -363,7 +374,7 @@ export class OggParser extends BasicParser {
       if (crc(buffer.subarray(offset + 26, pageEnd), checksum) === header.pageChecksum) {
         // A logical stream ends at its first EOS page. Reject a later tail page
         // when an earlier same-serial EOS exists, even outside the tail window.
-        const scan = await this.scanOpusTail(currentHeader, fileSize - scanSize + offset);
+        const scan = await this.scanTail(currentHeader, fileSize - scanSize + offset);
         if (!scan || header.absoluteGranulePosition < scan.granule) {
           return;
         }
@@ -392,7 +403,7 @@ export class OggParser extends BasicParser {
   }
 
   /** Validate intervening pages and collect their payload sizes and latest completed granule. */
-  private async scanOpusTail(
+  private async scanTail(
     currentHeader: IPageHeader,
     tailOffset: number
   ): Promise<{ payloadBytes: number; granule: number } | undefined> {
