@@ -99,10 +99,10 @@ export async function buildShadowedApeUpdate(
 ): Promise<{ start: number; end: number; metadata: Uint8Array; patch: InternalPatch } | undefined> {
   let tag: Tag;
   try {
-    tag = await readTag(source);
+    tag = await readTag(source, true);
   } catch (error) {
     if (error instanceof InvalidFileError || error instanceof UnsupportedFeatureError) {
-      // Not a tag this writer can rewrite, such as APEv1: leave it as it is.
+      // Not a tag this writer can rewrite: leave it as it is.
       return;
     }
     throw error;
@@ -193,7 +193,11 @@ function aliasesOf(field: string): string[] {
   return aliases.get(field) ?? [];
 }
 
-async function readTag(source: ByteSource): Promise<Tag> {
+/**
+ * @param lenient Read what the parser reads as well: APEv1, an item count which exceeds the items, and item flags
+ *   which are not defined. The tag is written as APEv2, with its items as they are.
+ */
+async function readTag(source: ByteSource, lenient = false): Promise<Tag> {
   let end = source.size;
   if (end >= 128 && decodeAscii(await source.read(end - 128, 3)) === 'TAG' && !(await endsInApeTag(source, 128))) {
     end -= 128;
@@ -206,7 +210,7 @@ async function readTag(source: ByteSource): Promise<Tag> {
   if (decodeAscii(footer.subarray(0, 8)) !== 'APETAGEX') {
     return tag;
   }
-  const { size, count, flags } = validateFooter(footer, false);
+  const { size, count, flags } = validateFooter(footer, false, lenient);
   if (size > end) {
     throw new InvalidFileError('APEv2 tag extends before the file');
   }
@@ -218,7 +222,7 @@ async function readTag(source: ByteSource): Promise<Tag> {
   }
   if (flags & HAS_HEADER) {
     const header = await source.read(tag.start, 32);
-    const parsed = validateFooter(header, true);
+    const parsed = validateFooter(header, true, lenient);
     if (parsed.size !== size || parsed.count !== count || parsed.flags !== (flags | IS_HEADER) >>> 0) {
       throw new InvalidFileError('APEv2 header and footer disagree');
     }
@@ -228,12 +232,15 @@ async function readTag(source: ByteSource): Promise<Tag> {
   let offset = 0;
   for (let index = 0; index < count; index++) {
     const start = offset;
+    if (lenient && offset === payload.length) {
+      break;
+    }
     if (offset + 11 > payload.length) {
       throw new InvalidFileError('Truncated APEv2 item');
     }
     const length = readUInt32LE(payload, offset);
     const itemFlags = readUInt32LE(payload, offset + 4);
-    if (itemFlags & ~7) {
+    if (itemFlags & ~7 && !lenient) {
       throw new InvalidFileError('Invalid APEv2 item flags');
     }
     offset += 8;
@@ -287,11 +294,16 @@ async function endsInApeTag(source: ByteSource, length: number): Promise<boolean
   }
 }
 
-function validateFooter(bytes: Uint8Array, header: boolean): { size: number; count: number; flags: number } {
+function validateFooter(
+  bytes: Uint8Array,
+  header: boolean,
+  lenient = false
+): { size: number; count: number; flags: number } {
   if (decodeAscii(bytes.subarray(0, 8)) !== 'APETAGEX') {
     throw new InvalidFileError('Missing APEv2 header');
   }
-  if (readUInt32LE(bytes, 8) !== 2000) {
+  const version = readUInt32LE(bytes, 8);
+  if (version !== 2000 && !(lenient && version === 1000)) {
     throw new UnsupportedFeatureError('Only APEv2 version 2000 can be written');
   }
   const size = readUInt32LE(bytes, 12);
@@ -305,7 +317,7 @@ function validateFooter(bytes: Uint8Array, header: boolean): { size: number; cou
   ) {
     throw new InvalidFileError('Invalid APEv2 header/footer flags or reserved bytes');
   }
-  if (size < 32 || count > Math.floor((size - 32) / 11)) {
+  if (size < 32 || (!lenient && count > Math.floor((size - 32) / 11))) {
     throw new InvalidFileError('Invalid APEv2 tag size or item count');
   }
   if (size + (flags & HAS_HEADER ? 32 : 0) > MAX_TAG_BYTES || count > MAX_ITEMS) {
