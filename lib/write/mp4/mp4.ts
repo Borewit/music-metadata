@@ -6,11 +6,13 @@ import type { WriteOptions } from '../core/types.js';
 import type { InternalPatch } from '../mapping/common.js';
 import { type AtomBudget, atom, type Box, boxes, copyBox, fourcc, header, limit, maxAtoms, zeros } from './atoms.js';
 import { chapterUpdate } from './chapters.js';
+import { relocateFragments, replacedRange } from './fragments.js';
 import { editItems } from './tags.js';
 
 /**
  * Rebuild only moov; copy media ranges unchanged and relocate absolute chunk offsets.
  * stco/co64 contain file offsets, so media after the replaced movie moves by its size delta.
+ * The fragments of a fragmented file move as well, see relocateFragments.
  * https://developer.apple.com/documentation/quicktime-file-format/chunk_offset_atom
  */
 export async function buildMp4Update(
@@ -46,9 +48,6 @@ export async function buildMp4Update(
       throw new InvalidFileError('Invalid MP4 top-level size');
     }
     const box = { type: fourcc(bytes, 4), start, end: start + size, header: h };
-    if (['moof', 'sidx', 'mfra'].includes(box.type)) {
-      throw new UnsupportedFeatureError('Fragmented/indexed MP4 is not supported');
-    }
     if (['meta', 'meco', 'iloc', 'saio', 'cmov'].includes(box.type)) {
       throw new UnsupportedFeatureError('Top-level MP4 metadata is not supported');
     }
@@ -63,14 +62,27 @@ export async function buildMp4Update(
     throw new InvalidFileError('MP4 requires one moov and media data');
   }
   const movie = movies[0];
+  // A segment index locates its fragments relative to its own end, which a movie in between would move apart.
+  // https://www.w3.org/TR/mse-byte-stream-format-isobmff/
+  if (top.some(b => (b.type === 'sidx' || b.type === 'ssix') && b.start < movie.start)) {
+    throw new UnsupportedFeatureError('MP4 segment index preceding the movie is not supported');
+  }
+  const fragmented = top.some(b => b.type === 'moof');
   if (movie.end - movie.start > limit) {
     throw new UnsupportedFeatureError('MP4 movie metadata exceeds 64 MiB');
   }
   const original = await source.read(movie.start, movie.end - movie.start);
+  // The samples of a chapter track are in the fragments, and a chapter list is bound to the duration of the movie
+  if (fragmented && patch.chapters?.length) {
+    throw new UnsupportedFeatureError('Chapter writing is not supported for fragmented MP4');
+  }
   const chapterEdit =
     patch.chapters === undefined
       ? undefined
       : chapterUpdate(original, header(original, 0, original.length), patch.chapters);
+  if (fragmented && chapterEdit?.removedTrackStarts.size) {
+    throw new UnsupportedFeatureError('Chapter removal is not supported for fragmented MP4');
+  }
   const containers = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf', 'udta']);
   let metadataCount = 0;
   let budget: AtomBudget = { remaining: maxAtoms };
@@ -129,7 +141,7 @@ export async function buildMp4Update(
         return references.length ? atom('tref', ...references.map(ref => copyBox(bytes, ref))) : new Uint8Array();
       }
     }
-    if (['mvex', 'iloc', 'saio', 'cmov', 'meco'].includes(box.type)) {
+    if (['iloc', 'saio', 'cmov', 'meco'].includes(box.type)) {
       throw new UnsupportedFeatureError(`Unsupported MP4 offset structure: ${box.type}`);
     }
     if (box.type === 'dref') {
@@ -282,11 +294,13 @@ export async function buildMp4Update(
     delta = updated.length - original.length;
     updated = build(delta);
   }
+  delta = updated.length - original.length;
+  const replacements = fragmented && delta ? await relocateFragments(source, top, movie.end, delta) : [];
   return {
     chunks: [
-      { source, offset: 0, length: movie.start },
+      ...replacedRange(source, 0, movie.start, replacements),
       updated,
-      { source, offset: movie.end, length: source.size - movie.end }
+      ...replacedRange(source, movie.end, source.size, replacements)
     ],
     paddingBytes: 0
   };
