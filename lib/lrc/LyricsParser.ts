@@ -1,4 +1,4 @@
-import { defaultMaxMetadataEntries } from '../common/Allocation.js';
+import { defaultMaxMemoryAllocation, defaultMaxMetadataEntries } from '../common/Allocation.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { type IComment, type ILyricsTag, type ILyricsText, LyricsContentType, TimestampFormat } from '../type.js';
 
@@ -24,9 +24,13 @@ export function isLrc(input: string): boolean {
   return LRC_LINE_REGEX.test(input);
 }
 
-export function parseLyrics(input: string, maxLines = defaultMaxMetadataEntries): ILyricsTag {
+export function parseLyrics(
+  input: string,
+  maxLines = defaultMaxMetadataEntries,
+  maxTextLength = defaultMaxMemoryAllocation
+): ILyricsTag {
   if (isLrc(input)) {
-    return parseLrc(input, maxLines);
+    return parseLrc(input, maxLines, maxTextLength);
   }
   return toUnsyncedLyrics(input);
 }
@@ -70,8 +74,13 @@ interface ILrcEntry extends ILyricsText {
  * but is kept in `text`, after the timed line it follows. ID tags, like `[ar:Artist]`, and blank lines are skipped.
  * @param lrcString
  * @param maxLines Maximum number of input lines, and of decoded entries
+ * @param maxTextLength Maximum length of the decoded text; a line with several time tags is repeated in it
  */
-export function parseLrc(lrcString: string, maxLines = defaultMaxMetadataEntries): ILyricsTag {
+export function parseLrc(
+  lrcString: string,
+  maxLines = defaultMaxMetadataEntries,
+  maxTextLength = defaultMaxMemoryAllocation
+): ILyricsTag {
   // Count the lines before splitting, to reject excessive input without allocating it
   let lineCount = 1;
   for (let offset = 0; offset < lrcString.length; ++offset) {
@@ -86,6 +95,8 @@ export function parseLrc(lrcString: string, maxLines = defaultMaxMetadataEntries
   const entries: ILrcEntry[] = [];
   const leading: string[] = [];
   let repeatedLines = false;
+  // Lines without a time tag are not repeated, so the input bounds their length
+  let timedTextLength = 0;
 
   for (const line of lrcString.split(LINE_BREAK_REGEX)) {
     const match = line.match(LEADING_TIME_TAGS_REGEX);
@@ -106,6 +117,11 @@ export function parseLrc(lrcString: string, maxLines = defaultMaxMetadataEntries
       // The fraction is a decimal fraction of a second: `.5`, `.50` and `.500` are all 500 ms
       const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
       const timestamp = (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
+      // A repeated line expands the text: bound it before it is built
+      timedTextLength += text.length + 1;
+      if (timedTextLength > maxTextLength) {
+        throw new LyricsContentError(`Lyrics text length exceeds allocation limit ${maxTextLength}`);
+      }
       entries.push({ timestamp, text, untimed: [] });
       ++tagCount;
     }

@@ -15,7 +15,7 @@ import {
   type ITypedNativeTags,
   TrackTypeValueToKeyMap
 } from '../type.js';
-import { getMaxMetadataEntries } from './Allocation.js';
+import { getMaxMemoryAllocation, getMaxMetadataEntries } from './Allocation.js';
 import { CombinedTagMapper } from './CombinedTagMapper.js';
 import { CommonTagMapper } from './GenericTagMapper.js';
 import { type IGenericTag, isSingleton, isUnique, type TagType } from './GenericTagTypes.js';
@@ -396,12 +396,19 @@ export class MetadataCollector implements INativeMetadataCollector {
 
       case 'lyrics':
         if (typeof tag.value === 'string') {
-          tag.value = parseLyrics(tag.value, getMaxMetadataEntries(this.opts ?? {}));
+          tag.value = parseLyrics(
+            tag.value,
+            getMaxMetadataEntries(this.opts ?? {}),
+            getMaxMemoryAllocation(this.opts ?? {})
+          );
         } else if (tag.value && typeof tag.value === 'object' && !Array.isArray(tag.value)) {
           const lyrics = tag.value as IComment & Partial<ILyricsTag>;
           if (lyrics.syncText === undefined && typeof lyrics.text === 'string' && isLrc(lyrics.text)) {
             // LRC text embedded in an un-synchronized lyrics frame (ID3 USLT/ULT)
-            tag.value = { ...lyrics, ...parseLrc(lyrics.text, getMaxMetadataEntries(this.opts ?? {})) };
+            tag.value = {
+              ...lyrics,
+              ...parseLrc(lyrics.text, getMaxMetadataEntries(this.opts ?? {}), getMaxMemoryAllocation(this.opts ?? {}))
+            };
           } else {
             tag.value = normalizeLyricsTag(lyrics);
           }
