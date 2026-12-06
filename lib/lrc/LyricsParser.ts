@@ -118,7 +118,7 @@ export function parseLrc(
       const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
       const timestamp = (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
       // A repeated line expands the text: bound it before it is built
-      timedTextLength += text.length + 1;
+      timedTextLength += text.length + (entries.length > 0 ? 1 : 0);
       if (timedTextLength > maxTextLength) {
         throw new LyricsContentError(`Lyrics text length exceeds allocation limit ${maxTextLength}`);
       }

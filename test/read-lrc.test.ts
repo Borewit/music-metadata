@@ -121,10 +121,12 @@ describe('LRC lyrics parser', () => {
     it('rejects repeated lines which expand the text beyond the allocation limit', () => {
       const input = `${'[00:01.00]'.repeat(90000)}${'x'.repeat(10000)}`;
       expect(() => parseLrc(input)).to.throw(LyricsContentError, 'Lyrics text length exceeds allocation limit');
-      expect(() => parseLrc('[00:01.00][00:02.00]Chorus', 10, 13)).to.throw(
+      // The text 'Chorus\nChorus' is 13 characters long
+      expect(() => parseLrc('[00:01.00][00:02.00]Chorus', 10, 12)).to.throw(
         LyricsContentError,
-        'Lyrics text length exceeds allocation limit 13'
+        'Lyrics text length exceeds allocation limit 12'
       );
+      assert.strictEqual(parseLrc('[00:01.00][00:02.00]Chorus', 10, 13).text, 'Chorus\nChorus');
       assert.strictEqual(parseLrc('[00:01.00][00:02.00]Chorus', 10, 14).text, 'Chorus\nChorus');
     });
 
@@ -212,7 +214,7 @@ describe('LRC lyrics parser', () => {
     });
 
     it('applies the allocation limit to repeated LRC lines in USLT', async () => {
-      const collector = new MetadataCollector({ maxMemoryAllocation: 13 });
+      const collector = new MetadataCollector({ maxMemoryAllocation: 12 });
       await expect(
         collector.addTag('ID3v2.4', 'USLT', { language: 'eng', descriptor: '', text: '[00:01.00][00:02.00]Chorus' })
       ).rejects.toThrowError(LyricsContentError);
