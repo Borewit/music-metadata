@@ -4,11 +4,15 @@ import { type IComment, type ILyricsTag, type ILyricsText, LyricsContentType, Ti
 
 // LRC time tag: `[mm:ss.xx]`, also accepting `[m:ss]`, `[mmm:ss.xxx]` and `[mm:ss:xx]`
 const TIME_TAG = '\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?]';
-// A line counts as LRC when it starts with a time tag
-const LRC_LINE_REGEX = new RegExp(`^[^\\S\\n]*${TIME_TAG}`, 'm');
+// A line counts as LRC when it starts with a time tag. Lines end with LF, CRLF or CR.
+// Leading whitespace excludes line terminators, to keep the scan linear.
+const LRC_LINE_REGEX = new RegExp(`(?:^\\uFEFF?|[\\r\\n])[ \\t]*${TIME_TAG}`);
+const LINE_BREAK_REGEX = /\r\n?|\n/;
 // One or more leading time tags; several tags repeat the line at each timestamp
-const LEADING_TIME_TAGS_REGEX = new RegExp(`^\\s*((?:${TIME_TAG}\\s*)+)`);
+const LEADING_TIME_TAGS_REGEX = new RegExp(`^\\uFEFF?[ \\t]*((?:${TIME_TAG}[ \\t]*)+)`);
 const TIME_TAG_REGEX = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]/g;
+// LRC ID tag, like `[ar:Artist]` or `[offset:+100]`. Other bracketed text, like `[Verse 1: Name]`, is lyrics.
+const ID_TAG_REGEX = /^\[(?:al|ar|au|by|id|la|length|lr|offset|re|ti|tool|ve|#):[^\]]*]$/i;
 
 export class LyricsContentError extends makeUnexpectedFileContentError('lyrics') {}
 
@@ -49,54 +53,84 @@ export function toUnsyncedLyrics(lyrics: string): ILyricsTag {
   };
 }
 
+interface ILrcEntry extends ILyricsText {
+  /** Lines without a time tag which follow this entry */
+  untimed: string[];
+}
+
 /**
  * Parse LRC (Lyrics) formatted text
  * Ref: https://en.wikipedia.org/wiki/LRC_(file_format)
  *
+ * Lines end with LF, CRLF or CR.
  * A line carrying several time tags, like `[00:12.00][01:15.30]Chorus`, yields one entry per tag;
  * in that case the entries are ordered by timestamp, otherwise source order is kept.
+ *
+ * `text` holds the lyrics without time tags. A line without a time tag is not part of `syncText`,
+ * but is kept in `text`, after the timed line it follows. ID tags, like `[ar:Artist]`, and blank lines are skipped.
  * @param lrcString
  * @param maxLines Maximum number of input lines, and of decoded entries
  */
 export function parseLrc(lrcString: string, maxLines = defaultMaxMetadataEntries): ILyricsTag {
+  // Count the lines before splitting, to reject excessive input without allocating it
   let lineCount = 1;
-  for (let offset = lrcString.indexOf('\n'); offset >= 0; offset = lrcString.indexOf('\n', offset + 1)) {
-    ++lineCount;
+  for (let offset = 0; offset < lrcString.length; ++offset) {
+    const char = lrcString.charCodeAt(offset);
+    if (char === 0x0a || (char === 0x0d && lrcString.charCodeAt(offset + 1) !== 0x0a)) {
+      ++lineCount;
+    }
   }
   if (lineCount > maxLines) {
     throw new LyricsContentError(`Line count ${lineCount} exceeds entry limit ${maxLines}`);
   }
-  const lines = lrcString.split('\n');
-  const syncText: ILyricsText[] = [];
+  const entries: ILrcEntry[] = [];
+  const leading: string[] = [];
   let repeatedLines = false;
 
-  for (const line of lines) {
+  for (const line of lrcString.split(LINE_BREAK_REGEX)) {
     const match = line.match(LEADING_TIME_TAGS_REGEX);
-    if (match) {
-      const text = line.slice(match[0].length).trim();
-      const timeTags = [...match[1].matchAll(TIME_TAG_REGEX)];
-      if (syncText.length + timeTags.length > maxLines) {
-        throw new LyricsContentError(`Line count ${syncText.length + timeTags.length} exceeds entry limit ${maxLines}`);
+    if (!match) {
+      const text = line.trim();
+      if (text.length > 0 && !ID_TAG_REGEX.test(text)) {
+        (entries.length > 0 ? entries[entries.length - 1].untimed : leading).push(text);
       }
-      repeatedLines ||= timeTags.length > 1;
-      for (const [, minutes, seconds, fraction] of timeTags) {
-        // The fraction is a decimal fraction of a second: `.5`, `.50` and `.500` are all 500 ms
-        const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
-        const timestamp = (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
-        syncText.push({ timestamp, text });
-      }
+      continue;
     }
+    const text = line.slice(match[0].length).trim();
+    let tagCount = 0;
+    // Iterate lazily: the entry limit must hold before more decoded data is retained
+    for (const [, minutes, seconds, fraction] of match[1].matchAll(TIME_TAG_REGEX)) {
+      if (entries.length >= maxLines) {
+        throw new LyricsContentError(`Line count ${entries.length + 1} exceeds entry limit ${maxLines}`);
+      }
+      // The fraction is a decimal fraction of a second: `.5`, `.50` and `.500` are all 500 ms
+      const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
+      const timestamp = (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
+      entries.push({ timestamp, text, untimed: [] });
+      ++tagCount;
+    }
+    repeatedLines ||= tagCount > 1;
   }
 
   if (repeatedLines) {
     // Array.prototype.sort is stable: equal timestamps keep source order
-    syncText.sort((a, b) => (a.timestamp as number) - (b.timestamp as number));
+    entries.sort((a, b) => (a.timestamp as number) - (b.timestamp as number));
+  }
+
+  const textLines = leading;
+  const syncText: ILyricsText[] = [];
+  for (const { timestamp, text, untimed } of entries) {
+    syncText.push({ timestamp, text });
+    textLines.push(text);
+    for (const line of untimed) {
+      textLines.push(line);
+    }
   }
 
   return {
     contentType: LyricsContentType.lyrics,
     timeStampFormat: TimestampFormat.milliseconds,
-    text: syncText.map(line => line.text).join('\n'),
+    text: textLines.join('\n'),
     syncText
   };
 }
