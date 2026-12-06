@@ -56,7 +56,49 @@ describe('LRC lyrics parser', () => {
       );
     });
 
-    it('skips ID tags and lines without a time tag, and handles CRLF', () => {
+    it('keeps lines without a time tag in the text, after the timed line they follow', () => {
+      const lyrics = parseLrc('[ti:Title]\nIntro\n[00:01.00]First\nUntimed\n[Verse 2: Name]\n\n[00:02.00]Second');
+      assert.deepEqual(lyrics.syncText, [
+        { timestamp: 1000, text: 'First' },
+        { timestamp: 2000, text: 'Second' }
+      ]);
+      assert.strictEqual(lyrics.text, 'Intro\nFirst\nUntimed\n[Verse 2: Name]\nSecond');
+    });
+
+    it('keeps an untimed line with its timed line when repeated lines are reordered', () => {
+      const lyrics = parseLrc('[00:10.00][00:30.00]Chorus\n[00:20.00]Verse\n(spoken)');
+      assert.strictEqual(lyrics.text, 'Chorus\nVerse\n(spoken)\nChorus');
+    });
+
+    for (const [name, lineBreak] of [
+      ['LF', '\n'],
+      ['CRLF', '\r\n'],
+      ['CR', '\r']
+    ]) {
+      it(`decodes lines separated by ${name}`, () => {
+        const input = ['Intro', '[1:02]Line', '[1:03]Next'].join(lineBreak);
+        assert.isTrue(isLrc(input));
+        const lyrics = parseLyrics(input);
+        assert.deepEqual(lyrics.syncText, [
+          { timestamp: 62000, text: 'Line' },
+          { timestamp: 63000, text: 'Next' }
+        ]);
+        assert.strictEqual(lyrics.text, 'Intro\nLine\nNext');
+      });
+    }
+
+    it('counts CR separated lines towards the entry limit', () => {
+      expect(() => parseLrc('[00:00.00]First\r[00:01.00]Second', 1)).to.throw(
+        LyricsContentError,
+        'Line count 2 exceeds entry limit 1'
+      );
+    });
+
+    it('decodes a first line which starts with a byte order mark', () => {
+      assert.deepEqual(parseLyrics('\uFEFF[00:01.00]Line').syncText, [{ timestamp: 1000, text: 'Line' }]);
+    });
+
+    it('skips ID tags and blank lines, and handles CRLF', () => {
       const lyrics = parseLrc(
         '[ar:Artist]\r\n[ti:Title]\r\n[offset:+100]\r\nPlain\r\n[00:01.00]Line\r\n[00:02.00]\r\n'
       );
@@ -64,6 +106,7 @@ describe('LRC lyrics parser', () => {
         { timestamp: 1000, text: 'Line' },
         { timestamp: 2000, text: '' }
       ]);
+      assert.strictEqual(lyrics.text, 'Plain\nLine\n');
       assert.strictEqual(lyrics.timeStampFormat, TimestampFormat.milliseconds);
       assert.strictEqual(lyrics.contentType, LyricsContentType.lyrics);
     });
@@ -74,12 +117,26 @@ describe('LRC lyrics parser', () => {
         'Line count 3 exceeds entry limit 2'
       );
     });
+
+    it('rejects a line with excessive time tags without decoding all of them', () => {
+      const input = `${'[00:01.00]'.repeat(200000)}Repeated`;
+      const start = performance.now();
+      expect(() => parseLrc(input, 2)).to.throw(LyricsContentError, 'Line count 3 exceeds entry limit 2');
+      assert.isBelow(performance.now() - start, 500);
+    });
   });
 
   describe('detection', () => {
     it('recognizes time tagged lines', () => {
       assert.isTrue(isLrc('[ti:Title]\n  [1:02]Line'));
       assert.isTrue(isLrc('[00:01.00]Line'));
+    });
+
+    it('scans text with many carriage returns in linear time', () => {
+      const input = `${'\r'.repeat(200000)}x`;
+      const start = performance.now();
+      assert.isFalse(isLrc(input));
+      assert.isBelow(performance.now() - start, 500);
     });
 
     it('treats text without a leading time tag as plain lyrics', () => {
@@ -113,6 +170,14 @@ describe('LRC lyrics parser', () => {
         }
       ]);
       assert.strictEqual(uslt.text, '[00:01.00][00:03.00]Chorus\n[00:02.00]Verse', 'native value is left untouched');
+    });
+
+    it('keeps untimed lines of a mixed USLT frame in the text', async () => {
+      const collector = new MetadataCollector();
+      await collector.addTag('ID3v2.4', 'USLT', { language: 'eng', descriptor: '', text: '[00:01.00]First\nUntimed' });
+      const lyrics = collector.common.lyrics?.[0];
+      assert.strictEqual(lyrics?.text, 'First\nUntimed');
+      assert.deepEqual(lyrics?.syncText, [{ timestamp: 1000, text: 'First' }]);
     });
 
     it('decodes LRC text in ID3v2.2 ULT', async () => {
