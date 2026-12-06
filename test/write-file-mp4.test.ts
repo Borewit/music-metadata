@@ -2664,6 +2664,17 @@ describe('Fragmented MP4', () => {
       await expect(relocate([preceding, traf(tfhd(0), trun(8))])).rejects.toThrow(
         'MP4 track fragment with data which cannot be located'
       );
+      // A track fragment without runs defines no data: its base does not locate the next track fragment
+      const empty = traf(tfhd(0, lead + 500));
+      await expect(relocate([preceding, empty, traf(tfhd(0), trun(lead + 64))])).rejects.toThrow(
+        'MP4 track fragment with data which cannot be located'
+      );
+      expect((await relocate([preceding, empty, traf(tfhd(0), trun(0))])).map(r => r.value)).toEqual([lead + 1500]);
+      // Without any data before it, a track fragment is located by the start of the movie fragment
+      await expect(relocate([traf(tfhd(0, 10)), traf(tfhd(0), trun(-lead + 10))])).rejects.toThrow(
+        'MP4 track fragment with samples on the other side of the movie'
+      );
+      expect(await relocate([traf(tfhd(0, 10)), traf(tfhd(0), trun(64))])).toEqual([]);
       // A track fragment without a header or without runs passes the base on
       expect(await relocate([traf(), traf(tfhd(0, lead)), traf(tfhd(0), trun(4))])).toHaveLength(1);
     });

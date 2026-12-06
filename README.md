@@ -926,6 +926,10 @@ files are supported, with these limits:
 - Chapters cannot be written.
 - Chapters held by a chapter track cannot be removed. Removing a chapter list
   (`chpl`) is supported.
+- An edit which changes the size of the movie moves the fragments following it.
+  It is rejected when a file offset held by a fragment or by the random access
+  index cannot be moved along, such as for a track fragment with samples on both
+  sides of the movie. An edit which keeps the size of the movie is not affected.
 
 Monkey’s Audio 3.98+ (`.ape`), WavPack (`.wv`) and Musepack SV7/SV8 (`.mpc`) write
 APEv2 tail tags with common fields, native fields and front/back cover art.

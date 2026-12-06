@@ -118,7 +118,7 @@ function relocateTrackFragment(
     // tf_flags 0x020000: default-base-is-moof
     base = moofBase;
   } else {
-    base = { follows: previous.follows };
+    base = previous;
   }
   const sides: boolean[] = [];
   children
@@ -150,7 +150,8 @@ function relocateTrackFragment(
       );
     }
   }
-  const data: Base = { follows };
+  // A track fragment without runs defines no data: the next one is still located by the data preceding this one
+  const data: Base = sides.length ? { follows } : (previous ?? moofBase);
   if (!explicit) {
     // The base moves along with its movie fragment, or with the data of the preceding track fragment
     if (follows !== base.follows) {
