@@ -1,4 +1,5 @@
 import { type InternalPatch, normalizeCommonPatch } from '../mapping/common.js';
+import { decodeAscii } from './bytes.js';
 import { type WriteChunk, writeBuffer } from './chunks.js';
 import { type ContainerFormat, detectFormat } from './detect.js';
 import { InvalidPatchError, UnsupportedFeatureError, UnsupportedFormatError } from './errors.js';
@@ -56,18 +57,38 @@ export async function buildUpdate(
   if (format === 'flac' && options.replaceId3) {
     throw new UnsupportedFeatureError('replaceId3 is only supported for MP3, ADTS AAC and WAV');
   }
+  const shadowed = format === 'flac' ? undefined : await buildShadowedUpdate(source, patch);
   const update =
     format === 'flac'
       ? {
           ...(await (await import('../flac/flac.js')).buildFlacUpdate(source, patch, options)),
           format: 'flac' as const
         }
-      : await (await import('../id3v2/id3v2.js')).buildId3Update(source, patch, options);
+      : await (await import('../id3v2/id3v2.js')).buildId3Update(source, shadowed?.patch ?? patch, options);
+  const end = update.audioOffset + update.audioLength;
   return {
     format: update.format,
-    chunks: [update.metadata, { source, offset: update.audioOffset, length: update.audioLength }],
+    chunks:
+      shadowed && shadowed.start >= update.audioOffset && shadowed.end <= end
+        ? [
+            update.metadata,
+            { source, offset: update.audioOffset, length: shadowed.start - update.audioOffset },
+            shadowed.metadata,
+            { source, offset: shadowed.end, length: end - shadowed.end }
+          ]
+        : [update.metadata, { source, offset: update.audioOffset, length: update.audioLength }],
     paddingBytes: update.paddingBytes
   };
+}
+
+/** A trailing APEv2 tag of an MPEG or ADTS AAC file overrides the ID3v2 tag which is written: see `buildShadowedApeUpdate`. */
+async function buildShadowedUpdate(source: ByteSource, patch: InternalPatch) {
+  // The footer ends the file, or precedes an ID3v1 tag: load the APEv2 writer only when there is one.
+  const tailLength = Math.min(source.size, 160);
+  if (!decodeAscii(await source.read(source.size - tailLength, tailLength)).includes('APETAGEX')) {
+    return;
+  }
+  return (await import('../apev2/apev2.js')).buildShadowedApeUpdate(source, patch);
 }
 
 /**

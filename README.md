@@ -906,6 +906,10 @@ MP3, ADTS AAC and WAV write ID3v2.4. Existing ID3v2.2/2.3 tags require
 ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved. Without this
 option, `null` only removes the ID3v2 field, so a value may remain in ID3v1.
 
+A trailing APEv2 tag of an MP3 or ADTS AAC file takes precedence over ID3v2 when
+the file is read. The items of the fields which are written are removed from it;
+its other items, such as ReplayGain, are kept. A read-only APEv2 tag rejects such an update.
+
 Raw `.aac` writing supports ADTS MPEG-2/MPEG-4, not ADIF or LOAS/LATM. It validates
 the first ADTS header without decoding frames or checking audio CRCs. The result
 has `format: 'aac'`, including for files with leading ID3 tags.

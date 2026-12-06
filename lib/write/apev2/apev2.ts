@@ -14,6 +14,7 @@ import { commonText, structuredText } from '../mapping/common.js';
 
 const MAX_TAG_BYTES = 64 * 1024 * 1024;
 const MAX_ITEMS = 100_000;
+const MAX_NUMBER_VALUES = 1000;
 const HAS_HEADER = 0x80000000;
 const IS_HEADER = 0x20000000;
 const FRONT = 'Cover Art (Front)';
@@ -84,6 +85,112 @@ export async function buildApeUpdate(
     ],
     paddingBytes: 0
   };
+}
+
+/**
+ * A trailing APEv2 tag of an MPEG or ADTS AAC file takes precedence over its ID3v2 tag when the file is read.
+ * Remove the items of the fields which the patch sets or clears, so that the written ID3v2 tag applies.
+ * @returns The replacement of a byte range and the patch to write to ID3v2, or undefined when there is no supported
+ *   APEv2 tag or it is not affected
+ */
+export async function buildShadowedApeUpdate(
+  source: ByteSource,
+  patch: InternalPatch
+): Promise<{ start: number; end: number; metadata: Uint8Array; patch: InternalPatch } | undefined> {
+  let tag: Tag;
+  try {
+    tag = await readTag(source);
+  } catch (error) {
+    if (error instanceof InvalidFileError || error instanceof UnsupportedFeatureError) {
+      // Not a tag this writer can rewrite, such as APEv1: leave it as it is.
+      return;
+    }
+    throw error;
+  }
+  const completed: InternalPatch = { ...patch };
+  const untouched = new Set<string>();
+  for (const field of ['track', 'disk', 'movementIndex'] as const) {
+    const pair = normalizeNumberPair(patch[field], field);
+    if (!pair) {
+      continue;
+    }
+    if (pair.no === undefined && pair.of === undefined) {
+      untouched.add(field);
+      continue;
+    }
+    // The half of a number pair which is not patched is the one of the item which is removed, if that holds one.
+    if (pair.no !== undefined && pair.of !== undefined) {
+      continue;
+    }
+    const existing = existingNumberPair(tag.items, field);
+    completed[field] = {
+      no: pair.no === undefined ? (existing?.no ?? undefined) : pair.no,
+      of: pair.of === undefined ? (existing?.of ?? undefined) : pair.of
+    };
+  }
+  let changed = false;
+  for (const [field, value] of Object.entries(patch)) {
+    if (field === 'native' || value === undefined || untouched.has(field)) {
+      continue;
+    }
+    const keys = field === 'movementIndex' ? ['movementNumber', 'movementTotal'].flatMap(aliasesOf) : aliasesOf(field);
+    for (const key of keys) {
+      const item = tag.items.get(key.toUpperCase());
+      if (!item) {
+        continue;
+      }
+      if (tag.readOnly || item.flags & 1) {
+        throw new UnsupportedFeatureError(
+          `Cannot remove read-only APEv2 item which overrides the ID3 tag: ${item.key}`
+        );
+      }
+      tag.items.delete(key.toUpperCase());
+      changed = true;
+    }
+  }
+  return changed ? { start: tag.start, end: tag.end, metadata: serializeTag(tag.items), patch: completed } : undefined;
+}
+
+/** Number and total of a text number pair, as the reader derives them; undefined when the tag does not hold it. */
+function existingNumberPair(
+  items: Map<string, Item>,
+  field: 'track' | 'disk' | 'movementIndex'
+): { no: number | null; of: number | null } | undefined {
+  const keys = aliasesOf(field === 'movementIndex' ? 'movementNumber' : field).map(key => key.toUpperCase());
+  const total = field === 'movementIndex' ? items.get('MOVEMENTTOTAL') : undefined;
+  // Like the reader: text items in the order of the tag, each of their values on its own.
+  const found = [...items.values()].filter(
+    item => (item === total || keys.includes(item.key.toUpperCase())) && (item.flags & 6) === 0
+  );
+  if (found.length === 0) {
+    return;
+  }
+  const existing: { no: number | null; of: number | null } = { no: null, of: null };
+  for (const item of found) {
+    const bytes = itemBytes(item);
+    // Bound the values before they are split.
+    let separators = 0;
+    for (const byte of bytes) {
+      if (byte === 0 && ++separators >= MAX_NUMBER_VALUES) {
+        throw new UnsupportedFeatureError(`Too many values in APEv2 item: ${item.key}`);
+      }
+    }
+    for (const value of decodeUtf8(bytes).split('\0')) {
+      if (item === total) {
+        existing.of = CommonTagMapper.toIntOrNull(value) ?? existing.of;
+      } else {
+        // The last number applies, and the first total which a number holds.
+        const pair = CommonTagMapper.normalizeTrack(value);
+        existing.no = pair.no ?? existing.no;
+        existing.of ??= pair.of;
+      }
+    }
+  }
+  return existing;
+}
+
+function aliasesOf(field: string): string[] {
+  return aliases.get(field) ?? [];
 }
 
 async function readTag(source: ByteSource): Promise<Tag> {
