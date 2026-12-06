@@ -181,7 +181,7 @@ describe('Local media signature detection', () => {
     expect(detectMediaSignature(data)).toBeUndefined();
   });
 
-  it.each(['', 'RIFF', 'RIFF\0\0\0\0AVI ', 'FORM\0\0\0\0ILBM', 'FRM8', 'ftyp', 'unknown'])(
+  it.each(['', 'RIFF', 'RIFF\0\0\0\0WEBP', 'FORM\0\0\0\0ILBM', 'FRM8', 'ftyp', 'unknown'])(
     'rejects unknown or incomplete input %j',
     value => {
       expect(detectMediaSignature(bytes(value))).toBeUndefined();
