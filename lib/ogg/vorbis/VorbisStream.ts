@@ -126,19 +126,20 @@ export class VorbisStream implements IPageConsumer {
     await this.metadata.addTag('vorbis', id, value);
   }
 
-  public calculateDuration(enfOfStream: boolean) {
+  /**
+   * @param endOfStream True if the end of the source was reached
+   * @param lastPageHeader Header of the final page, if it was not the last page parsed
+   */
+  public calculateDuration(endOfStream: boolean, lastPageHeader = this.lastPageHeader) {
     if (
-      this.lastPageHeader &&
-      (enfOfStream || this.lastPageHeader.headerType.lastPage) &&
+      lastPageHeader &&
+      (endOfStream || lastPageHeader.headerType.lastPage) &&
       this.metadata.format.sampleRate &&
-      this.lastPageHeader.absoluteGranulePosition >= 0
+      lastPageHeader.absoluteGranulePosition >= 0
     ) {
       // Calculate duration
-      this.metadata.setFormat('numberOfSamples', this.lastPageHeader.absoluteGranulePosition);
-      this.metadata.setFormat(
-        'duration',
-        this.lastPageHeader.absoluteGranulePosition / this.metadata.format.sampleRate
-      );
+      this.metadata.setFormat('numberOfSamples', lastPageHeader.absoluteGranulePosition);
+      this.metadata.setFormat('duration', lastPageHeader.absoluteGranulePosition / this.metadata.format.sampleRate);
     }
   }
 
