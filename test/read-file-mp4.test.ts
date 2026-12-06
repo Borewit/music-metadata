@@ -423,6 +423,8 @@ describe('Parse MPEG-4', () => {
         [0, 5513, 132300, 308700]
       );
       assert.equal(lookup(25)(29, 50), 15);
+      // A fractional start, as the end of a clipped edit can be
+      assert.equal(lookup(44100)(0.5, 1), 22050);
     });
     it('rounds exact half-sample boundaries at a fractional sample rate', () => {
       // 29 / 25 * 48012.5 is exactly 55694.5, which a division first rounds down to 55694.49999999999
@@ -4789,6 +4791,14 @@ describe('bounded QuickTime chapter edits', () => {
   it.each([null, new Uint8Array(7), new Uint8Array(48)])('rejects malformed or unsupported lists', data => {
     expect(() => chapterEditBounds(data, 1000, 1000)).toThrow('Unsupported chapter edit list');
   });
+  it('rejects an edit which does not start at media time zero', () => {
+    const bytes = Buffer.alloc(20);
+    bytes.writeUInt32BE(1, 4);
+    bytes.writeUInt32BE(1000, 8);
+    bytes.writeInt32BE(5, 12);
+    bytes.writeUInt32BE(0x10000, 16);
+    expect(() => chapterEditBounds(bytes, 1000, 1000)).toThrow('Unsupported chapter edit list');
+  });
 });
 
 describe('QuickTime chapter edit parsing', () => {
@@ -4943,32 +4953,41 @@ describe('QuickTime chapter edit parsing', () => {
     }
   });
 
-  it.each([false, true])(
-    'retains unedited timestamps with a warning when valid edits cannot be mapped (stream=%s)',
-    async stream => {
-      const changed = alter(await chapterFixture(), (box, payload) => {
-        if (!isChapterEdit(box, payload)) {
-          return payload;
-        }
-        const bytes = Buffer.from(payload);
-        bytes.writeUInt32BE(0x8000, bytes.length - 4); // A valid half-rate edit, unsupported by the mapper.
+  it.each(
+    [false, true].flatMap(stream => [
+      { stream, edit: 'half-rate' },
+      { stream, edit: 'oversized' }
+    ])
+  )('retains unedited timestamps with a warning when valid edits cannot be mapped: %j', async ({ stream, edit }) => {
+    const changed = alter(await chapterFixture(), (box, payload) => {
+      if (!isChapterEdit(box, payload)) {
+        return payload;
+      }
+      if (edit === 'oversized') {
+        // Three version 1 entries: more than the two entries the reader retains
+        const bytes = Buffer.alloc(8 + 3 * 20);
+        bytes[0] = 1;
+        bytes.writeUInt32BE(3, 4);
         return bytes;
-      });
-      const metadata = await parse(changed, stream);
-      expect(metadata.common.chapters?.map(({ title, start, end }) => ({ title, start, end }))).toEqual([
-        { title: 'Opening', start: 0, end: 3 * second },
-        { title: 'Middle', start: 3 * second, end: 7 * second },
-        { title: 'Finale', start: 7 * second, end: 9 * second }
-      ]);
-      expect(
-        metadata.quality.warnings.some(warning => warning.message.startsWith('Cannot map chapter edit list:'))
-      ).toBe(true);
+      }
+      const bytes = Buffer.from(payload);
+      bytes.writeUInt32BE(0x8000, bytes.length - 4); // A valid half-rate edit, unsupported by the mapper.
+      return bytes;
+    });
+    const metadata = await parse(changed, stream);
+    expect(metadata.common.chapters?.map(({ title, start, end }) => ({ title, start, end }))).toEqual([
+      { title: 'Opening', start: 0, end: 3 * second },
+      { title: 'Middle', start: 3 * second, end: 7 * second },
+      { title: 'Finale', start: 7 * second, end: 9 * second }
+    ]);
+    expect(metadata.quality.warnings.some(warning => warning.message.startsWith('Cannot map chapter edit list:'))).toBe(
+      true
+    );
 
-      // The edit list does not change the choice: the titled chapter track is used, also next to a Nero list
-      const nero = await fixture('chapters-nero');
-      const list = find(nero, 'chpl')[0];
-      const withNero = await parse(Buffer.concat([changed, nero.subarray(list.start, list.end)]), stream);
-      expect(withNero.common.chapters).toEqual(metadata.common.chapters);
-    }
-  );
+    // The edit list does not change the choice: the titled chapter track is used, also next to a Nero list
+    const nero = await fixture('chapters-nero');
+    const list = find(nero, 'chpl')[0];
+    const withNero = await parse(Buffer.concat([changed, nero.subarray(list.start, list.end)]), stream);
+    expect(withNero.common.chapters).toEqual(metadata.common.chapters);
+  });
 });

@@ -1551,19 +1551,8 @@ export class MP4Parser extends BasicParser {
                 : await this.readToken(new AtomToken.ChapterText(size), offset);
             const chapter: IChapter = { title, timeScale, start };
             if (clipped) {
-              let end = editEndTick + editEndRemainder / movieScale;
-              // With a 32-bit movie timescale, any nonzero fractional end is at least 2^-32.
-              // Scale its binary64 fraction exactly before checking the rounding direction.
-              const fractionScale = 1n << 85n;
-              if (
-                BigInt((end - editEndTick) * Number(fractionScale)) * BigInt(movieScale) >
-                BigInt(editEndRemainder) * fractionScale
-              ) {
-                const bits = new DataView(new ArrayBuffer(8));
-                bits.setFloat64(0, end);
-                bits.setBigUint64(0, bits.getBigUint64(0) - 1n);
-                end = bits.getFloat64(0);
-              }
+              // An edit can end between two ticks of the chapter media
+              const end = editEndTick + editEndRemainder / movieScale;
               if (end > start) {
                 chapter.end = end;
               }
