@@ -209,29 +209,55 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     expect(Buffer.from(updated).subarray(-readOnly.length)).toEqual(readOnly);
   });
 
-  it('leaves an APEv1 tag as it is', async () => {
-    // APEv1: version 1000, and a footer only
+  /** The audio of the AAC sample followed by a tag of one Title item, without a header. */
+  const footerOnly = (version: number, count = 1) => {
     const item = Buffer.concat([Buffer.from([9, 0, 0, 0, 0, 0, 0, 0]), Buffer.from('Title\0Old title')]);
     const footer = Buffer.alloc(32);
     footer.write('APETAGEX');
-    footer.writeUInt32LE(1000, 8);
+    footer.writeUInt32LE(version, 8);
     footer.writeUInt32LE(item.length + 32, 12);
-    footer.writeUInt32LE(1, 16);
-    const tag = Buffer.concat([item, footer]);
-    const input = Buffer.concat([aac.subarray(0, aac.indexOf('APETAGEX')), tag]);
-    expect(input.readUInt32LE(footerOffset(input) + 8)).toBe(1000);
+    footer.writeUInt32LE(count, 16);
+    return Buffer.concat([aac.subarray(0, aac.indexOf('APETAGEX')), item, footer]);
+  };
 
+  it('removes the items of an APEv1 tag', async () => {
+    const input = footerOnly(1000);
+    expect((await parseBuffer(input)).common.title).toBe('Old title');
     const updated = await updateBuffer(input, { title: 'New title' });
-    expect((await parseBuffer(updated)).native['ID3v2.4']).toEqual([{ id: 'TIT2', value: 'New title' }]);
-    expect(Buffer.from(updated).subarray(-tag.length)).toEqual(tag);
+    const { common, format } = await parseBuffer(updated);
+    expect(common.title).toBe('New title');
+    expect(format.tagTypes).toEqual(['ID3v2.4']);
   });
 
-  it('leaves a tag with an invalid item as it is', async () => {
-    const apev1 = await readFile(path.join(samplePath, 'mp3/issue-362.apev1.mp3'));
-    // The tag, which has no header, is followed by an ID3v1 tag which is removed with the legacy tag
-    const footer = footerOffset(apev1);
-    const tag = apev1.subarray(footer + 32 - apev1.readUInt32LE(footer + 12), -128);
-    const updated = await updateBuffer(apev1, { title: 'New title' }, { replaceId3: true });
-    expect(Buffer.from(updated).subarray(-tag.length)).toEqual(tag);
+  it('removes the items of a tag which counts more items than it holds', async () => {
+    // The footer counts 12 items, the tag holds 11
+    const input = await readFile(path.join(samplePath, 'mp3/issue-331.apev2.mp3'));
+    const before = await apeItems(input);
+    const updated = await updateBuffer(input, { title: 'New title' });
+    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'TITLE'));
+    expect(Buffer.from(updated).readUInt32LE(footerOffset(updated) + 16)).toBe(10);
+  });
+
+  it('removes the items of a tag which counts more items than fit in it', async () => {
+    const updated = await updateBuffer(footerOnly(2000, 3), { title: 'New title' });
+    const { common, format } = await parseBuffer(updated);
+    expect(common.title).toBe('New title');
+    expect(format.tagTypes).toEqual(['ID3v2.4']);
+  });
+
+  it('removes the items of a tag next to an item with undefined flags', async () => {
+    const input = await readFile(path.join(samplePath, 'mp3/issue-362.apev1.mp3'));
+    const before = await apeItems(input);
+    const updated = await updateBuffer(input, { title: 'New title' }, { replaceId3: true });
+    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
+  });
+
+  it('leaves a tag of an unknown version as it is', async () => {
+    const input = footerOnly(3000);
+    const updated = await updateBuffer(input, { title: 'New title' });
+    expect((await parseBuffer(updated)).native['ID3v2.4']).toEqual([{ id: 'TIT2', value: 'New title' }]);
+    expect(Buffer.from(updated).subarray(-57)).toEqual(input.subarray(-57));
   });
 });
