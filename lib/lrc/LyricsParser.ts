@@ -95,14 +95,23 @@ export function parseLrc(
   const entries: ILrcEntry[] = [];
   const leading: string[] = [];
   let repeatedLines = false;
-  // Lines without a time tag are not repeated, so the input bounds their length
-  let timedTextLength = 0;
+  // The length of the decoded text: its lines, with a line break between two of them
+  let textLength = 0;
+  let textLineCount = 0;
+  // A repeated line expands the text: bound it before it is built
+  const addLine = (text: string) => {
+    textLength += text.length + (textLineCount++ > 0 ? 1 : 0);
+    if (textLength > maxTextLength) {
+      throw new LyricsContentError(`Lyrics text length exceeds allocation limit ${maxTextLength}`);
+    }
+  };
 
   for (const line of lrcString.split(LINE_BREAK_REGEX)) {
     const match = line.match(LEADING_TIME_TAGS_REGEX);
     if (!match) {
       const text = line.trim();
       if (text.length > 0 && !ID_TAG_REGEX.test(text)) {
+        addLine(text);
         (entries.length > 0 ? entries[entries.length - 1].untimed : leading).push(text);
       }
       continue;
@@ -117,11 +126,7 @@ export function parseLrc(
       // The fraction is a decimal fraction of a second: `.5`, `.50` and `.500` are all 500 ms
       const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
       const timestamp = (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
-      // A repeated line expands the text: bound it before it is built
-      timedTextLength += text.length + (entries.length > 0 ? 1 : 0);
-      if (timedTextLength > maxTextLength) {
-        throw new LyricsContentError(`Lyrics text length exceeds allocation limit ${maxTextLength}`);
-      }
+      addLine(text);
       entries.push({ timestamp, text, untimed: [] });
       ++tagCount;
     }

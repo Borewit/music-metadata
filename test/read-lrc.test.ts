@@ -128,6 +128,15 @@ describe('LRC lyrics parser', () => {
       );
       assert.strictEqual(parseLrc('[00:01.00][00:02.00]Chorus', 10, 13).text, 'Chorus\nChorus');
       assert.strictEqual(parseLrc('[00:01.00][00:02.00]Chorus', 10, 14).text, 'Chorus\nChorus');
+      assert.strictEqual(parseLrc('[00:01.00]A', 10, 1).text, 'A');
+      // Lines without a time tag count as well, before and after a timed line
+      for (const input of ['Intro\n[00:01.00]A', '[00:01.00]A\nOutro']) {
+        expect(() => parseLrc(input, 10, 6)).to.throw(
+          LyricsContentError,
+          'Lyrics text length exceeds allocation limit 6'
+        );
+        assert.strictEqual(parseLrc(input, 10, 7).text.length, 7);
+      }
     });
 
     it('rejects a line with excessive time tags without decoding all of them', () => {
