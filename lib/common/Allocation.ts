@@ -9,7 +9,7 @@ import {
 import { UnexpectedFileContentError } from '../ParseError.js';
 import type { IOptions } from '../type.js';
 
-const defaultMaxMemoryAllocation = 64 * 1024 * 1024;
+export const defaultMaxMemoryAllocation = 64 * 1024 * 1024;
 export const defaultMaxMetadataEntries = 100_000;
 export const defaultMaxChapterCount = 1_000;
 const readChunkSize = 64 * 1024;
