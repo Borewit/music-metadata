@@ -16,6 +16,7 @@ interface DateReconciliation {
 
 export class FileTagSnapshot {
   private chapters: TagPatch['chapters'];
+  private customTags: TagPatch['customTags'];
   private year: number | undefined;
   private date: string | undefined;
   private readonly pendingDateReconciliations = new Set<DateReconciliation>();
@@ -24,6 +25,7 @@ export class FileTagSnapshot {
 
   constructor(common: CommonTags) {
     this.chapters = structuredClone(common.chapters);
+    this.customTags = structuredClone(common.customTags);
     const { movementNumber, movementTotal } = common;
     this.year = common.year;
     this.date = common.date;
@@ -36,6 +38,10 @@ export class FileTagSnapshot {
     // A tag which is replaced holds only what is written: its chapters are kept by writing them.
     if (!replaced && isDeepStrictEqual(patch.chapters, this.chapters)) {
       delete patch.chapters;
+    }
+    // Custom tags which did not change keep their frames, unless the tag which holds them is replaced.
+    if (!replaced && isDeepStrictEqual(patch.customTags, this.customTags)) {
+      delete patch.customTags;
     }
     if (
       this.movementNumber == null &&
@@ -93,6 +99,16 @@ export class FileTagSnapshot {
     }
   }
 
+  /**
+   * @param customTags Custom tags which were written, undefined if these were left out
+   * @param replaced The tag was replaced: what was left out, is no longer in the file
+   */
+  recordCustomTags(customTags: TagPatch['customTags'], replaced = false): void {
+    if (customTags !== undefined || replaced) {
+      this.customTags = structuredClone(customTags);
+    }
+  }
+
   recordDate(input: TagPatch, submitted: TagPatch, date: TagPatch['date'], reconciliation?: DateReconciliation): void {
     if (typeof date === 'string' || date === null) {
       this.date = typeof date === 'string' ? date : undefined;
@@ -144,10 +160,26 @@ export async function writeFileTags(
   previousSave?: Promise<void>
 ): Promise<WriteResult> {
   assertPatch(input);
+  // The options of this save: the caller may change its object while the save is pending.
+  // Each option is read by name, as an options object can give its values through accessors.
+  options = {
+    replaceId3: options.replaceId3,
+    stripFlacId3: options.stripFlacId3,
+    padding: options.padding,
+    atomic: options.atomic,
+    backup: options.backup,
+    dryRun: options.dryRun
+  } satisfies Record<keyof WriteOptions, unknown>;
   const submitted = snapshot ? { ...input } : input;
   if (snapshot) {
     if (submitted.chapters !== undefined) {
       submitted.chapters = structuredClone(submitted.chapters);
+    }
+    if (Array.isArray(submitted.customTags)) {
+      // The name and value as these are now, also of a tag which gives them through accessors
+      submitted.customTags = submitted.customTags.map(tag =>
+        tag && typeof tag === 'object' ? { name: tag.name, value: tag.value } : tag
+      );
     }
     for (const field of ['track', 'disk', 'movementIndex'] as const) {
       const pair = submitted[field];
@@ -207,6 +239,7 @@ export async function writeFileTags(
       if (!options.dryRun) {
         snapshot?.recordSave(normalized.movementIndex);
         snapshot?.recordChapters(normalized.chapters, options.replaceId3);
+        snapshot?.recordCustomTags(normalized.customTags, options.replaceId3);
         snapshot?.recordDate(input, submitted, normalized.date, dateReconciliation);
       }
       return { format: update.format, ...result, paddingBytes: update.paddingBytes };

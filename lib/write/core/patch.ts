@@ -1,5 +1,5 @@
 import { InvalidPatchError } from './errors.js';
-import type { Comment, NumberPairPatch, Picture, TextPatch } from './types.js';
+import type { Comment, NumberPairPatch, Picture, TagPatch, TextPatch } from './types.js';
 
 export function textValues(value: TextPatch | undefined): string[] | null | undefined {
   if (value === undefined) {
@@ -58,6 +58,34 @@ export function normalizeComments(
     }
     return { ...entry, text: entry.text ?? '' };
   });
+}
+
+/**
+ * @return The values of the custom tags by name, in the order in which the names first occur
+ */
+export function groupCustomTags(value: TagPatch['customTags']): Map<string, string[]> | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value !== null && !Array.isArray(value)) {
+    throw new InvalidPatchError('customTags must be an array or null');
+  }
+  const tags = new Map<string, string[]>();
+  for (const tag of value ?? []) {
+    if (typeof tag?.name !== 'string' || typeof tag.value !== 'string') {
+      throw new InvalidPatchError('Each custom tag requires a name and a value of type string');
+    }
+    if (tag.name.includes('\0') || tag.value.includes('\0')) {
+      throw new InvalidPatchError('A custom tag cannot contain a null character');
+    }
+    const values = tags.get(tag.name);
+    if (values) {
+      values.push(tag.value);
+    } else {
+      tags.set(tag.name, [tag.value]);
+    }
+  }
+  return tags;
 }
 
 export function validatePictures(value: readonly Picture[] | null | undefined): Picture[] | null | undefined {

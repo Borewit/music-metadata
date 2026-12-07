@@ -51,7 +51,7 @@ function generateTable(previous: string): string {
 
   for (const commonTagKey of commonTagsKeys) {
     // Chapters are structured metadata, documented separately from text-tag mappings.
-    if (commonTagKey === 'chapters') {
+    if (commonTagKey === 'chapters' || commonTagKey === 'customTags') {
       continue;
     }
     const tagInfo = commonDescriptionDict[commonTagKey];
@@ -97,6 +97,8 @@ const content =
   '`maxChapterCount` limits returned ID3v2 and MP4 chapters (default **1000**); excess chapters are omitted with a warning. This limit does not enable MP4 chapter parsing: `includeChapters: true` is still required. Forward-only MP4 streams require the `moov` box to precede chapter data.\n\n' +
   '### Writing\n\n' +
   'Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.\n\n' +
+  '## Custom tags\n\n' +
+  '`common.customTags` lists the text tags which a user or an application defined (`ICustomTag[]`), each with a `name` and a `value`. It holds the ID3v2 user defined text frames (`TXXX`) which map to no common tag in the table below, and is written back to such frames. See [common.customTags](../README.md#metadatacommoncustomtags).\n\n' +
   '## Tag mappings\n\n' +
   'The tag mapping is strongly inspired on the [MusicBrainz Picard tag-mapping](https://picard.musicbrainz.org/docs/mappings/).\n\n' +
   generateTable(previous);

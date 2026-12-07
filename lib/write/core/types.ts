@@ -1,4 +1,4 @@
-import type { IChapter, IComment, ICommonTagsResult, ILyricsText, IPicture } from '../../type.js';
+import type { IChapter, IComment, ICommonTagsResult, ICustomTag, ILyricsText, IPicture } from '../../type.js';
 
 /**
  * A tag value that may be set, replaced, or removed.
@@ -179,6 +179,11 @@ interface CustomTagPatch {
    */
   chapters?: readonly IChapter[] | null;
   website?: TextPatch;
+  /**
+   * Text tags defined by a user or an application, written to ID3v2 as user defined text frames (TXXX).
+   * Undefined preserves the existing ones, null/[] removes them, an array replaces them.
+   */
+  customTags?: readonly ICustomTag[] | null;
   lyrics?: LyricsPatch;
   picture?: readonly Picture[] | null;
   movementIndex?: NumberPairPatch | null;

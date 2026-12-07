@@ -30,6 +30,9 @@ export async function buildUpdate(
   if (patch.chapters !== undefined && !['mp4', 'mp3', 'aac', 'id3', 'wav'].includes(format)) {
     throw new UnsupportedFeatureError('Chapter writing is only supported for MP4 and ID3v2');
   }
+  if (patch.customTags !== undefined && !['mp3', 'aac', 'id3', 'wav'].includes(format)) {
+    throw new UnsupportedFeatureError('Custom tag writing is only supported for ID3v2');
+  }
   switch (format) {
     case 'ape':
     case 'wv':

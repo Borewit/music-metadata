@@ -47,6 +47,7 @@ const defaultTagInfo: ITagInfo = {
 
 const commonTags: ITagInfoMap = {
   chapters: { multiple: true },
+  customTags: { multiple: true, unique: false },
   year: defaultTagInfo,
   trackNumber: defaultTagInfo,
   discNumber: defaultTagInfo,

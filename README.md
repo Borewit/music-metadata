@@ -700,6 +700,23 @@ const chapters = (common.chapters ?? []).map(chapter => {
 
 For writing common chapter metadata as Nero lists, see [MP4 chapters](#mp4-chapters).
 
+##### `metadata.common.customTags`
+
+Text tags which a user or an application defined, and which map to no other common tag, as a list of `{ name, value }`.
+They are read from, and written to, the user defined text frames (`TXXX`) of ID3v2:
+
+```js
+await updateFile('track.mp3', {
+  customTags: [{ name: 'Source', value: 'WEB' }]
+});
+```
+
+The list replaces the custom tags of the file; `null` or `[]` removes them, and without `customTags` they stay as they are.
+With `replaceId3: true` the new tag holds only what is written to it: without `customTags` the custom tags are removed.
+`MediaFile.save()` writes the custom tags it loaded, so these are kept.
+A name which occurs more than once gives a tag with multiple values.
+Other formats reject an update with `customTags`.
+
 #### Examples
 
 For streamed formats that need file size to calculate duration, pass the size in

@@ -149,6 +149,10 @@ export interface ICommonTagsResult {
    */
   releaseDate?: string;
   /**
+   * Text tags defined by a user or an application, which map to no other common tag
+   */
+  customTags?: ICustomTag[];
+  /**
    * List of comments
    */
   comments?: IComment[];
@@ -1816,6 +1820,17 @@ export type Observer = (update: IMetadataEvent) => void;
 export interface ILyricsText {
   text: string;
   timestamp?: number;
+}
+
+/**
+ * Text tag defined by a user or an application
+ */
+export interface ICustomTag {
+  /**
+   * Name of the tag, as stored in the file
+   */
+  name: string;
+  value: string;
 }
 
 export interface IComment {

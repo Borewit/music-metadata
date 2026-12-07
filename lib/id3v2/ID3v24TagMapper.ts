@@ -182,6 +182,16 @@ export const id3v24TagMap: INativeTagMap = {
   PCNT: 'playCounter'
 };
 
+const mappedIds = new Set(Object.keys(id3v24TagMap).map(id => id.toUpperCase()));
+
+/**
+ * @param id Native tag ID, `TXXX` followed by the description of the frame
+ * @return True for a user defined text frame which maps to no other common tag
+ */
+export function isCustomTextFrame(id: string): boolean {
+  return (id === 'TXXX' || id.startsWith('TXXX:')) && !mappedIds.has(id.toUpperCase());
+}
+
 export class ID3v24TagMapper extends CaseInsensitiveTagMap {
   public static toRating(popm: IPopularimeter): IRating {
     return {
@@ -192,6 +202,13 @@ export class ID3v24TagMapper extends CaseInsensitiveTagMap {
 
   public constructor() {
     super(['ID3v2.3', 'ID3v2.4'], id3v24TagMap);
+  }
+
+  /**
+   * A user defined text frame (TXXX) which maps to no other common tag, is a custom tag
+   */
+  protected getCustomName(tag: ITag): string | undefined {
+    return isCustomTextFrame(tag.id) && typeof tag.value === 'string' ? tag.id.slice(5) : undefined;
   }
 
   /**
