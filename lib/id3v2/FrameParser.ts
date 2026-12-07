@@ -78,6 +78,11 @@ export type TableOfContents = {
 const defaultEnc = 'latin1'; // latin1 == iso-8859-1;
 const urlEnc: ITextEncoding = { encoding: defaultEnc, bom: false };
 
+/** Element ID of a chapter or table of contents: Latin-1, in which the bytes of a byte order mark are characters. */
+function elementId(bytes: Uint8Array): string {
+  return new Token.StringType(bytes.length, defaultEnc).get(bytes, 0);
+}
+
 export function parseGenre(origVal: string, maxEntries = defaultMaxMetadataEntries): string[] {
   // match everything inside parentheses
   const genres: string[] = [];
@@ -482,7 +487,7 @@ export class FrameParser {
         }
 
         const chapter: Chapter = {
-          label: util.decodeString(uint8Array.subarray(0, fzero), defaultEnc),
+          label: elementId(uint8Array.subarray(0, fzero)),
           info: ChapterInfo.get(uint8Array, fzero + 1),
           frames: this.readEmbeddedFrames(uint8Array, fzero + 1 + ChapterInfo.len, includeCovers)
         };
@@ -504,7 +509,7 @@ export class FrameParser {
         if (length - idEnd - 1 < 2) {
           throw new Id3v2ContentError('Truncated CTOC header');
         }
-        const label = util.decodeString(uint8Array.subarray(0, idEnd), defaultEnc);
+        const label = elementId(uint8Array.subarray(0, idEnd));
         offset = idEnd + 1;
 
         // Flags
@@ -520,7 +525,7 @@ export class FrameParser {
           if (end < 0) {
             throw new Id3v2ContentError('Truncated CTOC child element ID');
           }
-          const childId = util.decodeString(uint8Array.subarray(offset, end), defaultEnc);
+          const childId = elementId(uint8Array.subarray(offset, end));
           childElementIds.push(childId);
           offset = end + 1;
         }
