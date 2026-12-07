@@ -147,6 +147,27 @@ describe('ID3v2 chapter writing', () => {
     ]);
   });
 
+  it('writes the chapters again after MediaFile replaced the tag without them', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'id3-chapters-'));
+    try {
+      const target = path.join(directory, 'audio.mp3');
+      await writeFile(target, await sample('mp3/chapters.mp3'));
+      const file = await MediaFile.open(target);
+      const before = structuredClone(file.metadata.common.chapters);
+      expect(before?.length).toBeGreaterThan(0);
+      delete file.metadata.common.chapters;
+      await file.save({ replaceId3: true });
+      expect((await parseFile(target)).common.chapters).toBeUndefined();
+
+      // The chapters which were loaded differ from what the file holds now
+      file.metadata.common.chapters = before;
+      await file.save();
+      expect((await parseFile(target)).common.chapters).toEqual(before);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it.each(['mp3/chapters.mp3', 'mp3/id3v2.3-untitled-chapters.mp3'])(
     'keeps the chapters of %s when MediaFile replaces its ID3v2.3 tag',
     async name => {

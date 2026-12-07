@@ -83,8 +83,12 @@ export class FileTagSnapshot {
     }
   }
 
-  recordChapters(chapters: TagPatch['chapters']): void {
-    if (chapters !== undefined) {
+  /**
+   * @param chapters Chapters which were written, undefined if these were left out
+   * @param replaced The tag was replaced: what was left out, is no longer in the file
+   */
+  recordChapters(chapters: TagPatch['chapters'], replaced = false): void {
+    if (chapters !== undefined || replaced) {
       this.chapters = structuredClone(chapters);
     }
   }
@@ -202,7 +206,7 @@ export async function writeFileTags(
       });
       if (!options.dryRun) {
         snapshot?.recordSave(normalized.movementIndex);
-        snapshot?.recordChapters(normalized.chapters);
+        snapshot?.recordChapters(normalized.chapters, options.replaceId3);
         snapshot?.recordDate(input, submitted, normalized.date, dateReconciliation);
       }
       return { format: update.format, ...result, paddingBytes: update.paddingBytes };
