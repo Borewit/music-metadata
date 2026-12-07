@@ -85,6 +85,15 @@ describe('ID3v2 chapter writing', () => {
     expect(common.chapters?.map(chapter => chapter.id)).toEqual(['outro', 'intro', 'main']);
   });
 
+  it('keeps chapter ids apart which differ in the bytes of a byte order mark', async () => {
+    const list: IChapter[] = [
+      { id: 'a', title: 'First', start: 0, end: 1 },
+      { id: '\u00ff\u00fea', title: 'Second', start: 1, end: 2 }
+    ];
+    const { common } = await parseBuffer(await updateBuffer(audio, { chapters: list }));
+    expect(common.chapters).toEqual(read(list));
+  });
+
   it('gives a chapter without an id one which is not in use', async () => {
     const list: IChapter[] = [
       // Without an end, and with a link which has no description

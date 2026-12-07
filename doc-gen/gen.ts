@@ -96,7 +96,7 @@ const content =
   'MP4 prefers a usable QuickTime chapter track with at least one non-empty title. If the track is absent, all titles are empty, or the track is malformed, an available Nero list is used instead. QuickTime tracks with a missing or zero timescale are rejected, falling back to Nero if available. Without a Nero fallback, malformed QuickTime tracks cause a parsing error.\n\n' +
   '`maxChapterCount` limits returned ID3v2 and MP4 chapters (default **1000**); excess chapters are omitted with a warning. This limit does not enable MP4 chapter parsing: `includeChapters: true` is still required. Forward-only MP4 streams require the `moov` box to precede chapter data.\n\n' +
   '### Writing\n\n' +
-  'Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.\n\n' +
+  'Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.\n\n' +
   '## Tag mappings\n\n' +
   'The tag mapping is strongly inspired on the [MusicBrainz Picard tag-mapping](https://picard.musicbrainz.org/docs/mappings/).\n\n' +
   generateTable(previous);
