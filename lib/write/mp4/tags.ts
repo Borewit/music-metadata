@@ -404,6 +404,10 @@ export function editItems(
   }
   if (patch.comments !== undefined) {
     replace('©com', null);
+    replace('----:com.apple.iTunes:NOTES', null);
+  }
+  if (patch.albumArtistSort !== undefined) {
+    replace('----:com.apple.iTunes:ALBUMARTISTSORT', null);
   }
   if (patch.copyright !== undefined) {
     replace('©cpy', null);

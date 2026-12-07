@@ -127,11 +127,32 @@ function replaceCustomTags(frames: Frame[], tags: Map<string, string[]>): void {
   frames.splice(0, frames.length, ...retained);
 }
 
+/** Frames which the parser reads into a common field, next to the frame which is written for it. */
+const readAliases = {
+  date: ['TDRV', 'TXXX:DISCOGS_RELEASED'],
+  originalDate: ['TXXX:DISCOGS_DATE'],
+  originalYear: ['TORY'],
+  genres: ['TXXX:STYLE'],
+  labels: ['TXXX:DISCOGS_LABEL'],
+  catalogNumber: ['TXXX:DISCOGS_CATALOG', 'TXXX:CATALOGID'],
+  releaseCountry: ['TXXX:RELEASECOUNTRY', 'TXXX:DISCOGS_COUNTRY'],
+  isrcs: ['TXXX:ISRC'],
+  acoustId: ['TXXX:ACOUSTID_ID']
+} as const;
+
 export function applyId3Patch(
   frames: Frame[],
   patch: InternalPatch,
   replace: (key: string, value: unknown) => void
 ): void {
+  // A changed or removed field would read back from these frames
+  for (const [key, aliases] of Object.entries(readAliases)) {
+    if (patch[key as keyof typeof readAliases] !== undefined) {
+      for (const alias of aliases) {
+        replace(alias, null);
+      }
+    }
+  }
   if (patch.chapters !== undefined) {
     // The chapters are one list: frames of a chapter or a table of contents which is not in it would be read with it
     for (let i = frames.length - 1; i >= 0; i--) {
