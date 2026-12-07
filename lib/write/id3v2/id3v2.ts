@@ -7,6 +7,7 @@ import { ID3v2Header, type ID3v2MajorVersion } from '../../id3v2/ID3v2Token.js';
 import { ID3v22TagMapper } from '../../id3v2/ID3v22TagMapper.js';
 import { ID3v24TagMapper } from '../../id3v2/ID3v24TagMapper.js';
 import { AdtsFrameHeader } from '../../mpeg/AdtsFrameHeader.js';
+import { MpegFrameHeader } from '../../mpeg/MpegFrameHeader.js';
 import { UINT32SYNCSAFE } from '../../tokens/id3v2.js';
 import type { AnyTagValue } from '../../type.js';
 import {
@@ -22,6 +23,9 @@ import { applyId3Patch } from '../mapping/id3v2.js';
 import { decodeFrameData, decodeText, encodeFrame, type Frame, makeFrames, syncSafe } from './frames.js';
 
 const MAX_TAG_SIZE = 64 * 1024 * 1024;
+/** How far behind the ID3 tag the first audio frame, or behind zero bytes a further tag, is searched. */
+const MAX_AUDIO_SEARCH = 1024 * 1024;
+const SEARCH_BLOCK = 64 * 1024;
 
 function ratingBody(data: Uint8Array, unsynchronised: boolean, hasLengthIndicator: boolean): Uint8Array {
   const body = unsynchronised ? ID3v2Parser.removeUnsyncBytes(data) : data;
@@ -214,18 +218,92 @@ function validateAudioHeader(audio: Uint8Array, audioLength: number): 'mp3' | 'a
     }
     return 'aac';
   }
-  if (
-    audio.length < 4 ||
-    audio[0] !== 255 ||
-    (audio[1] & 0xe0) !== 0xe0 ||
-    (audio[1] & 0x18) === 0x08 ||
-    (audio[1] & 0x06) === 0 ||
-    (audio[2] & 0xf0) === 0xf0 ||
-    (audio[2] & 0x0c) === 0x0c
-  ) {
+  if (!isMpegHeader(audio)) {
     throw new UnsupportedFormatError('ID3 tag is not followed by MPEG audio or ADTS AAC');
   }
   return 'mp3';
+}
+
+function isMpegHeader(header: Uint8Array): boolean {
+  return (
+    header.length >= 4 &&
+    header[0] === 255 &&
+    (header[1] & 0xe0) === 0xe0 &&
+    (header[1] & 0x18) !== 0x08 &&
+    (header[1] & 0x06) !== 0 &&
+    (header[2] & 0xf0) !== 0xf0 &&
+    (header[2] & 0x0c) !== 0x0c
+  );
+}
+
+/** The frame a header describes: its length, and the bits of the second and third byte it shares with the next frame. */
+function describeFrame(
+  header: Uint8Array
+): { format: 'mp3' | 'aac'; length: number; shared: [number, number] } | undefined {
+  if (header.length >= 7 && (header[1] & 0xf6) === 0xf0 && (header[2] & 0x3c) < 0x34) {
+    const length = ((header[3] & 3) << 11) | (header[4] << 3) | (header[5] >> 5);
+    return length > (header[1] & 1 ? 7 : 9) ? { format: 'aac', length, shared: [0xff, 0xfc] } : undefined;
+  }
+  // A free-format frame does not tell its length
+  if (!isMpegHeader(header) || (header[2] & 0xf0) === 0) {
+    return;
+  }
+  return { format: 'mp3', length: new MpegFrameHeader(header).frameSize, shared: [0xfe, 0x0c] };
+}
+
+/**
+ * Find the audio behind bytes which are not audio, as the parser does.
+ * A sync word can occur in such bytes: a frame counts when the next frame follows it.
+ */
+async function searchAudio(source: ByteSource, start: number, end: number): Promise<'mp3' | 'aac' | undefined> {
+  const limit = Math.min(end, start + MAX_AUDIO_SEARCH);
+  for (let base = start; base < limit; base += SEARCH_BLOCK) {
+    const block = await source.read(base, Math.min(SEARCH_BLOCK + 6, end - base));
+    const stop = Math.min(SEARCH_BLOCK, limit - base);
+    for (let index = block.indexOf(255); index >= 0 && index < stop; index = block.indexOf(255, index + 1)) {
+      const header = block.subarray(index, index + 7);
+      const frame = describeFrame(header);
+      const next = base + index + (frame?.length ?? 0);
+      if (!frame || next + 3 > end) {
+        continue;
+      }
+      const following = await source.read(next, 3);
+      if (
+        following[0] === 255 &&
+        ((following[1] ^ header[1]) & frame.shared[0]) === 0 &&
+        ((following[2] ^ header[2]) & frame.shared[1]) === 0
+      ) {
+        return frame.format;
+      }
+    }
+  }
+}
+
+/** The offset of an ID3v2 tag which follows `offset`, directly or behind zero bytes as the parser accepts them. */
+async function findNextTag(source: ByteSource, offset: number, end: number): Promise<number | undefined> {
+  const limit = Math.min(end, offset + MAX_AUDIO_SEARCH);
+  // Audio follows most tags directly: read more only behind zero bytes
+  for (let base = offset, size = 16; base < limit; base += size, size = SEARCH_BLOCK) {
+    const block = await source.read(base, Math.min(size, limit - base));
+    const index = block.findIndex(byte => byte !== 0);
+    if (index >= 0) {
+      const id = await source.read(base + index, Math.min(3, end - base - index));
+      return id[0] === 73 && id[1] === 68 && id[2] === 51 ? base + index : undefined;
+    }
+  }
+}
+
+/** Validate the audio which follows the tag, directly or behind other bytes which are kept as they are. */
+async function detectAudio(source: ByteSource, offset: number, end: number): Promise<'mp3' | 'aac'> {
+  try {
+    return validateAudioHeader(await source.read(offset, Math.min(7, end - offset)), end - offset);
+  } catch (error) {
+    const format = error instanceof UnsupportedFormatError ? await searchAudio(source, offset, end) : undefined;
+    if (!format) {
+      throw error;
+    }
+    return format;
+  }
 }
 
 export async function buildId3Update(
@@ -244,8 +322,12 @@ export async function buildId3Update(
       audioEnd -= 128;
     }
   }
-  const header = await source.read(0, Math.min(10, source.size));
-  if (header[0] === 73 && header[1] === 68 && header[2] === 51) {
+  // Further tags can follow the first: the parser reads them as one, and so they are written as one
+  for (let tagOffset: number | undefined = 0; tagOffset !== undefined; ) {
+    const header = await source.read(tagOffset, Math.min(10, source.size - tagOffset));
+    if (header[0] !== 73 || header[1] !== 68 || header[2] !== 51) {
+      break;
+    }
     if (header.length < 10) {
       throw new InvalidFileError('Truncated ID3 header');
     }
@@ -262,7 +344,7 @@ export async function buildId3Update(
         throw new InvalidFileError('ID3 tag exceeds 64 MiB');
       }
       const hasFooter = header[3] === 4 && (header[5] & 0x10) !== 0;
-      audioOffset = 10 + length + (hasFooter ? 10 : 0);
+      audioOffset = tagOffset + 10 + length + (hasFooter ? 10 : 0);
       if (audioOffset > audioEnd) {
         throw new InvalidFileError('ID3 tag exceeds file size');
       }
@@ -277,7 +359,7 @@ export async function buildId3Update(
           throw new InvalidFileError('Invalid ID3 footer');
         }
       }
-      collectReplacedFrames(frames, header, await source.read(10, length), !!patch.rating?.length);
+      collectReplacedFrames(frames, header, await source.read(tagOffset + 10, length), !!patch.rating?.length);
     } else {
       if (header[3] !== 4) {
         throw new UnsupportedFeatureError('Only ID3v2.4 tags are writable');
@@ -285,15 +367,16 @@ export async function buildId3Update(
       if (header[4] !== 0 || (header[5] & ~0x20) !== 0) {
         throw new UnsupportedFeatureError('ID3 tag flags, extended headers and footers are not supported');
       }
-      oldLength = syncSafe(header, 6);
-      if (oldLength > MAX_TAG_SIZE) {
+      const length = syncSafe(header, 6);
+      if (length > MAX_TAG_SIZE) {
         throw new InvalidFileError('ID3 tag exceeds 64 MiB');
       }
-      audioOffset = 10 + oldLength;
+      audioOffset = tagOffset + 10 + length;
       if (audioOffset > source.size) {
         throw new InvalidFileError('ID3 tag exceeds file size');
       }
-      const data = await source.read(10, oldLength);
+      oldLength = audioOffset - 10;
+      const data = await source.read(tagOffset + 10, length);
       let offset = 0;
       while (offset < data.length) {
         if (data[offset] === 0) {
@@ -332,10 +415,9 @@ export async function buildId3Update(
         }
       }
     }
+    tagOffset = embedded ? undefined : await findNextTag(source, audioOffset, audioEnd);
   }
-  const format: 'mp3' | 'aac' | 'wav' = embedded
-    ? 'wav'
-    : validateAudioHeader(await source.read(audioOffset, Math.min(7, audioEnd - audioOffset)), audioEnd - audioOffset);
+  const format: 'mp3' | 'aac' | 'wav' = embedded ? 'wav' : await detectAudio(source, audioOffset, audioEnd);
   // A patch replaces one key at a time: decode the description of a frame once, not for each key
   const descriptions = new WeakMap<Uint8Array, string | undefined>();
   const descriptionOf = (frame: Frame): string | undefined => {
