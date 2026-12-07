@@ -122,6 +122,19 @@ const TEXT_FIELDS: readonly TextFieldMapping[] = [
   { patch: 'replayGainAlbumPeak', field: 'REPLAYGAIN_ALBUM_PEAK', multiple: false }
 ];
 
+/** Fields which the parser reads into a common field, next to the field which is written for it. */
+const readAliases = {
+  albumArtist: ['ALBUM ARTIST'],
+  date: ['DISCOGS_RELEASED'],
+  originalDate: ['DISCOGS_DATE'],
+  comments: ['DESCRIPTION'],
+  lyrics: ['UNSYNCEDLYRICS'],
+  genres: ['STYLE'],
+  labels: ['ORGANIZATION', 'PUBLISHER', 'DISCOGS_LABEL'],
+  catalogNumber: ['DISCOGS_CATALOG', 'CATALOGID'],
+  releaseCountry: ['DISCOGS_COUNTRY']
+} as const;
+
 export interface VorbisPatchOptions {
   /**
    * Comments representing a common `picture` patch. They are inserted before
@@ -142,6 +155,15 @@ export function applyVorbisPatch(
   options: VorbisPatchOptions = {}
 ): VorbisFields {
   const comments = fields.comments.map(comment => ({ ...comment }));
+  // A changed or removed field would read back from these fields.
+  // They are removed first: DESCRIPTION and PUBLISHER are written for a common field of their own.
+  for (const [key, aliases] of Object.entries(readAliases)) {
+    if (patch[key as keyof typeof readAliases] !== undefined) {
+      for (const alias of aliases) {
+        removeField(comments, alias);
+      }
+    }
+  }
   for (const key of EXTRA_COMMON_FIELDS) {
     if (patch[key] !== undefined && key !== 'movement') {
       if (key === 'acoustIdFingerprint') {
