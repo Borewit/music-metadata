@@ -2,6 +2,9 @@
   "chapters": {
     "description": "Chapter titles and timestamps, independent of the on-disk representation. See common.chapters in the README for timestamp units and Nero chapter-writing limits."
   },
+  "customTags": {
+    "description": "Text tags defined by a user or an application, which map to no other common tag. See common.customTags in the README."
+  },
   "year": {
     "description": "Year"
   },

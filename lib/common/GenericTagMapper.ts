@@ -64,7 +64,20 @@ export class CommonTagMapper implements IGenericTagMapper {
 
     // Convert native tag event to generic 'alias' tag
     const id = this.getCommonName(tag.id);
-    return id ? { id, value: tag.value } : null;
+    if (id) {
+      return { id, value: tag.value };
+    }
+    const name = this.getCustomName(tag);
+    return name === undefined ? null : { id: 'customTags', value: { name, value: tag.value as string } };
+  }
+
+  /**
+   * Name of a text tag which is defined by a user or an application, and maps to no other common tag
+   * @param tag Native tag which has no common name
+   * @return Name of the custom tag, undefined if the native tag is not a custom text tag
+   */
+  protected getCustomName(_tag: ITag): string | undefined {
+    return undefined;
   }
 
   /**

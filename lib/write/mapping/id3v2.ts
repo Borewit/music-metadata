@@ -1,7 +1,14 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
+import { isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
 import { normalizeLyrics } from '../core/lyrics.js';
-import { normalizeComments, normalizeNumberPair, textValues, validatePictures } from '../core/patch.js';
+import {
+  groupCustomTags,
+  normalizeComments,
+  normalizeNumberPair,
+  textValues,
+  validatePictures
+} from '../core/patch.js';
 import type { TagPatch } from '../core/types.js';
 import { makeChapterFrames } from '../id3v2/chapters.js';
 import { decodeFrameData, decodeText, type Frame, makeFrames } from '../id3v2/frames.js';
@@ -87,6 +94,37 @@ function ratingFrames(frames: Frame[], ratings: NonNullable<TagPatch['rating']>)
     body[body.indexOf(0) + 1] = score;
     return body;
   });
+}
+
+/** Native tag ID under which the parser reports a user defined text frame. */
+function userTextId(description: string): string {
+  return description ? `TXXX:${description}` : 'TXXX';
+}
+
+function isCustomFrame(frame: Frame): boolean {
+  if (frame.id !== 'TXXX') {
+    return false;
+  }
+  try {
+    return isCustomTextFrame(userTextId(decodeText(decodeFrameData(frame)).split('\0')[0]));
+  } catch {
+    // A frame which cannot be identified is not read as a custom tag: preserve it.
+    return false;
+  }
+}
+
+function replaceCustomTags(frames: Frame[], tags: Map<string, string[]>): void {
+  const replacement: Frame[] = [];
+  for (const [name, values] of tags) {
+    if (!isCustomTextFrame(userTextId(name))) {
+      throw new InvalidPatchError(`Custom tag ${name} is read as another common tag`);
+    }
+    replacement.push(...makeFrames(`TXXX:${name}`, values));
+  }
+  const retained = frames.filter(frame => !isCustomFrame(frame));
+  const index = frames.findIndex(isCustomFrame);
+  retained.splice(index < 0 ? retained.length : index, 0, ...replacement);
+  frames.splice(0, frames.length, ...retained);
 }
 
 export function applyId3Patch(
@@ -212,6 +250,10 @@ export function applyId3Patch(
     const no = pair.no === undefined ? previous[0] : pair.no;
     const of = pair.of === undefined ? previous[1] : pair.of;
     replace(id, no == null && of == null ? null : `${no ?? ''}${of == null ? '' : `/${of}`}`);
+  }
+  const customTags = groupCustomTags(patch.customTags);
+  if (customTags) {
+    replaceCustomTags(frames, customTags);
   }
   if (patch.comments !== undefined) {
     const comments = normalizeComments(patch.comments);

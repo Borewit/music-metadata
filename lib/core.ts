@@ -34,6 +34,7 @@ export {
   type IChapter,
   type ICommonMetadata,
   type ICommonTagsResult,
+  type ICustomTag,
   type IFormat,
   type IID3v1NativeTagMap,
   type IID3v22NativeTagMap,
