@@ -595,21 +595,23 @@ it('preserves loaded ID3v2.4 common chapters during unrelated MediaFile saves', 
       expect(saved.common.chapters).toEqual(before);
       expect(nativeChapters(saved)).toEqual(frames);
     }
-    media.metadata.common.chapters![0].title = 'Unsupported chapter edit';
-    await expect(media.save()).rejects.toBeInstanceOf(UnsupportedFeatureError);
-    expect((await parseFile(file)).common.chapters).toEqual(before);
+    media.metadata.common.chapters![0].title = 'Edited chapter';
+    await media.save();
+    expect((await parseFile(file)).common.chapters).toEqual(media.metadata.common.chapters);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-it.each(cases.filter(testCase => testCase.format !== 'mp4'))(
+it.each(cases.filter(testCase => !['mp4', 'mp3', 'aac', 'wav'].includes(testCase.format)))(
   'rejects explicit common chapter writes and removals for $fixture',
   async ({ fixture }) => {
     const input = await inputFor(fixture);
     const before = Buffer.from(input);
     for (const chapters of [[{ title: 'Chapter', start: 0 }], [], null]) {
-      await expect(updateBuffer(input, { chapters })).rejects.toThrow('Chapter writing is only supported for MP4');
+      await expect(updateBuffer(input, { chapters })).rejects.toThrow(
+        'Chapter writing is only supported for MP4 and ID3v2'
+      );
     }
     expect(input).toEqual(before);
   }

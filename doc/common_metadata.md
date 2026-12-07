@@ -31,7 +31,7 @@ MP4 prefers a usable QuickTime chapter track with at least one non-empty title. 
 
 ### Writing
 
-Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.
+Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.
 
 ## Tag mappings
 
