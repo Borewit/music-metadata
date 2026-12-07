@@ -23,7 +23,7 @@ import { applyId3Patch } from '../mapping/id3v2.js';
 import { decodeFrameData, decodeText, encodeFrame, type Frame, makeFrames, syncSafe } from './frames.js';
 
 const MAX_TAG_SIZE = 64 * 1024 * 1024;
-/** How far behind the ID3 tag the first audio frame, or behind zero bytes a further tag, is searched. */
+/** How far behind the ID3 tag the first audio frame, or behind zero bytes a further tag, may start. */
 const MAX_AUDIO_SEARCH = 1024 * 1024;
 const SEARCH_BLOCK = 64 * 1024;
 
@@ -256,7 +256,7 @@ function describeFrame(
  * A sync word can occur in such bytes: a frame counts when the next frame follows it.
  */
 async function searchAudio(source: ByteSource, start: number, end: number): Promise<'mp3' | 'aac' | undefined> {
-  const limit = Math.min(end, start + MAX_AUDIO_SEARCH);
+  const limit = Math.min(end, start + MAX_AUDIO_SEARCH + 1);
   for (let base = start; base < limit; base += SEARCH_BLOCK) {
     const block = await source.read(base, Math.min(SEARCH_BLOCK + 6, end - base));
     const stop = Math.min(SEARCH_BLOCK, limit - base);
@@ -264,12 +264,12 @@ async function searchAudio(source: ByteSource, start: number, end: number): Prom
       const header = block.subarray(index, index + 7);
       const frame = describeFrame(header);
       const next = base + index + (frame?.length ?? 0);
-      if (!frame || next + 3 > end) {
+      if (!frame || next + 4 > end) {
         continue;
       }
-      const following = await source.read(next, 3);
+      const following = await source.read(next, Math.min(7, end - next));
       if (
-        following[0] === 255 &&
+        describeFrame(following)?.format === frame.format &&
         ((following[1] ^ header[1]) & frame.shared[0]) === 0 &&
         ((following[2] ^ header[2]) & frame.shared[1]) === 0
       ) {
@@ -281,7 +281,7 @@ async function searchAudio(source: ByteSource, start: number, end: number): Prom
 
 /** The offset of an ID3v2 tag which follows `offset`, directly or behind zero bytes as the parser accepts them. */
 async function findNextTag(source: ByteSource, offset: number, end: number): Promise<number | undefined> {
-  const limit = Math.min(end, offset + MAX_AUDIO_SEARCH);
+  const limit = Math.min(end, offset + MAX_AUDIO_SEARCH + 1);
   // Audio follows most tags directly: read more only behind zero bytes
   for (let base = offset, size = 16; base < limit; base += size, size = SEARCH_BLOCK) {
     const block = await source.read(base, Math.min(size, limit - base));

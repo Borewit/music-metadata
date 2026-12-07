@@ -61,9 +61,23 @@ const textFields = {
   replayGainAlbumPeak: 'TXXX:REPLAYGAIN_ALBUM_PEAK'
 } as const;
 
-/** Number and total of an existing number-pair frame; the text may end in a terminator. */
-function previousNumberPair(frame?: Frame): string[] {
-  return frame ? decodeText(frame.data).split('\0')[0].split('/') : [];
+/**
+ * Number and total of the existing number-pair frames; the text may end in a terminator.
+ * Of frames which repeat, the parser reads the last number and the first total.
+ */
+function previousNumberPair(frames: Frame[], id: string): (string | undefined)[] {
+  let no: string | undefined;
+  let of: string | undefined;
+  for (const frame of frames) {
+    if (frame.id === id) {
+      // A frame can be unsynchronised or start with a data length indicator
+      const [number, total] = decodeText(decodeFrameData(frame)).split('\0')[0].split('/');
+      // The reader takes a number or a total of zero as absent
+      no = Number.parseInt(number, 10) ? number : no;
+      of ||= Number.parseInt(total, 10) ? total : undefined;
+    }
+  }
+  return [no, of];
 }
 
 function ratingFrames(frames: Frame[], ratings: NonNullable<TagPatch['rating']>) {
@@ -230,8 +244,9 @@ export function applyId3Patch(
   }
   if (patch.movementIndex !== undefined) {
     const pair = normalizeNumberPair(patch.movementIndex, 'movementIndex');
-    const frame = frames.find(frame => frame.id === 'MVIN');
-    const previous = previousNumberPair(frame);
+    // Only a partial patch reads the frames it replaces, which may not be readable
+    const previous =
+      pair === null || (pair?.no !== undefined && pair.of !== undefined) ? [] : previousNumberPair(frames, 'MVIN');
     replace(
       'MVIN',
       pair === null
@@ -263,11 +278,11 @@ export function applyId3Patch(
       replace(id, null);
       continue;
     }
-    const frame = frames.find(frame => frame.id === id);
-    if (frame && frame.flags & 0x4f) {
+    if (frames.some(frame => frame.id === id && frame.flags & 0x4f)) {
       throw new UnsupportedFeatureError(`Cannot edit flagged ${id}`);
     }
-    const previous = previousNumberPair(frame);
+    // Only a partial patch reads the frames it replaces, which may not be readable
+    const previous = pair.no !== undefined && pair.of !== undefined ? [] : previousNumberPair(frames, id);
     const no = pair.no === undefined ? previous[0] : pair.no;
     const of = pair.of === undefined ? previous[1] : pair.of;
     replace(id, no == null && of == null ? null : `${no ?? ''}${of == null ? '' : `/${of}`}`);
