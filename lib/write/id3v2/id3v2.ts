@@ -1,9 +1,14 @@
 import { TokenWriter } from 'strtok3';
 import { UINT8 } from 'token-types';
+import type { IFrameHeader } from '../../id3v2/FrameHeader.js';
+import { FrameParser } from '../../id3v2/FrameParser.js';
 import { type FrameWarningCollector, ID3v2Parser } from '../../id3v2/ID3v2Parser.js';
-import { ID3v2Header } from '../../id3v2/ID3v2Token.js';
+import { ID3v2Header, type ID3v2MajorVersion } from '../../id3v2/ID3v2Token.js';
+import { ID3v22TagMapper } from '../../id3v2/ID3v22TagMapper.js';
+import { ID3v24TagMapper } from '../../id3v2/ID3v24TagMapper.js';
 import { AdtsFrameHeader } from '../../mpeg/AdtsFrameHeader.js';
 import { UINT32SYNCSAFE } from '../../tokens/id3v2.js';
+import type { AnyTagValue } from '../../type.js';
 import {
   InvalidFileError,
   InvalidPatchError,
@@ -23,33 +28,170 @@ function ratingBody(data: Uint8Array, unsynchronised: boolean, hasLengthIndicato
   return hasLengthIndicator ? body.subarray(4) : body;
 }
 
-/** Seed only the POPM bodies so the common rating patch can reuse the original counter bytes. */
-function collectReplacementRatings(frames: Frame[], header: Uint8Array, body: Uint8Array): void {
+/**
+ * ID3v2.4 identifier of the ID3v2.2 frames which have the same body in both versions.
+ * A frame which is not listed here is not carried over.
+ */
+const ID3V22_FRAME_IDS: Record<string, string> = {
+  BUF: 'RBUF',
+  CNT: 'PCNT',
+  CRA: 'AENC',
+  ETC: 'ETCO',
+  GEO: 'GEOB',
+  MCI: 'MCDI',
+  MLL: 'MLLT',
+  REV: 'RVRB',
+  SLT: 'SYLT',
+  STC: 'SYTC',
+  TBP: 'TBPM',
+  TDY: 'TDLY',
+  TFT: 'TFLT',
+  TKE: 'TKEY',
+  TLE: 'TLEN',
+  TMT: 'TMED',
+  TOA: 'TOPE',
+  TOF: 'TOFN',
+  TOL: 'TOLY',
+  TP4: 'TPE4',
+  TRC: 'TSRC',
+  TXX: 'TXXX',
+  UFI: 'UFID',
+  WAF: 'WOAF',
+  WAS: 'WOAS',
+  WCM: 'WCOM',
+  WPB: 'WPUB',
+  WXX: 'WXXX'
+};
+
+/**
+ * Frames which are not carried over to a replacement tag, although the tag mapper does not map them:
+ * the chapter frames, user-defined text, the seek point index, which holds a position in the file,
+ * the frames the reader turns into common fields by other means,
+ * and the ID3v2.3 frames which ID3v2.4 has no place for.
+ */
+const NOT_CARRIED = new Set([
+  'ASPI',
+  'CHAP',
+  'CTOC',
+  'EQUA',
+  'IPLS',
+  'RVAD',
+  'TDAT',
+  'TIME',
+  'TIPL',
+  'TMCL',
+  'TORY',
+  'TRDA',
+  'TSIZ',
+  'TXXX',
+  'TYER'
+]);
+
+const legacyMapper = new ID3v22TagMapper();
+const mapper = new ID3v24TagMapper();
+const ignoreWarnings = { addWarning: () => undefined };
+
+/**
+ * Whether a frame is left out of the tag which replaces its tag:
+ * the reader turns it into a common field, which the patch is then to supply, or the reader fails to decode it.
+ * @param data Frame body, which the reader may change
+ */
+function isNotCarried(frameId: string, data: Uint8Array, major: ID3v2MajorVersion): boolean {
+  let warned = false;
+  const warnings = {
+    addWarning: () => {
+      warned = true;
+    }
+  };
+  const value = new FrameParser(major, warnings, 100_000).readData(data, frameId, true);
+  const values = [value].flat();
+  if (warned && values.length === 0) {
+    return true; // The reader gave no value for a frame it reads, where it gives an empty list for a frame it does not read
+  }
+  const tagMapper = major === 2 ? legacyMapper : mapper;
+  return values.some(
+    item => tagMapper.mapGenericTag({ id: frameId, value: item as AnyTagValue }, ignoreWarnings) !== null
+  );
+}
+
+/**
+ * Collect from the tag which is replaced what the patch cannot supply:
+ * the frames which the reader does not turn into a common field, converted to ID3v2.4,
+ * and the POPM bodies, so the common rating patch can reuse the original counter bytes.
+ */
+function collectReplacedFrames(frames: Frame[], header: Uint8Array, body: Uint8Array, ratings: boolean): void {
   const tag = ID3v2Header.get(header, 0);
+  const major = tag.version.major;
   const warnings: FrameWarningCollector = {
     addWarning(message, recovery) {
-      if (recovery !== 'plain-frame-length') {
+      // A rating is merged into the frames it is read from: these have to be read reliably
+      if (ratings && recovery !== 'plain-frame-length') {
         throw new InvalidFileError(message);
       }
     }
   };
-  for (const { frameHeader, frameDataBytes } of ID3v2Parser.frames(body, tag, warnings, 100_000)) {
-    if (frameHeader.id !== 'POPM' && frameHeader.id !== 'POP') {
-      continue;
-    }
-    if (frameDataBytes.length !== frameHeader.length) {
-      throw new InvalidFileError('Truncated POPM frame');
-    }
+  const collect = ({ frameHeader, frameDataBytes }: { frameHeader: IFrameHeader; frameDataBytes: Uint8Array }) => {
     const flags = frameHeader.flags?.format;
-    if (flags?.compression || flags?.encryption || flags?.grouping_identity) {
-      throw new UnsupportedFeatureError('Cannot edit encoded POPM frames');
+    const encoded = flags?.compression || flags?.encryption || flags?.grouping_identity;
+    const plain = () =>
+      ratingBody(
+        frameDataBytes,
+        !!flags?.unsynchronisation || (major === 4 && tag.flags.unsynchronisation),
+        !!flags?.data_length_indicator
+      );
+    if (frameHeader.id === 'POPM' || frameHeader.id === 'POP') {
+      if (!ratings) {
+        return;
+      }
+      if (frameDataBytes.length !== frameHeader.length) {
+        throw new InvalidFileError('Truncated POPM frame');
+      }
+      if (encoded) {
+        throw new UnsupportedFeatureError('Cannot edit encoded POPM frames');
+      }
+      frames.push({ id: 'POPM', flags: 0, data: plain() });
+      return;
     }
-    const data = ratingBody(
-      frameDataBytes,
-      !!flags?.unsynchronisation || (tag.version.major === 4 && tag.flags.unsynchronisation),
-      !!flags?.data_length_indicator
-    );
-    frames.push({ id: 'POPM', flags: 0, data });
+    const id = major === 2 ? ID3V22_FRAME_IDS[frameHeader.id] : frameHeader.id;
+    if (
+      !id ||
+      !/^[A-Z0-9]{4}$/.test(id) ||
+      NOT_CARRIED.has(id) ||
+      encoded ||
+      frameDataBytes.length === 0 ||
+      frameDataBytes.length !== frameHeader.length
+    ) {
+      return;
+    }
+    // Decoded once: removing the unsynchronisation changes the bytes of the tag in place
+    const body = plain();
+    if (body.length === 0) {
+      return; // Only a data length indicator: an ID3v2.4 frame holds at least one byte
+    }
+    if (id === 'WXXX' && body[0] > 3) {
+      return; // A description in no known text encoding cannot be matched to a key of a native patch
+    }
+    const data = Uint8Array.from(body);
+    try {
+      // The reader gets the bytes of the tag, as it may change what it decodes
+      if (isNotCarried(frameHeader.id, body, major)) {
+        return;
+      }
+    } catch {
+      // Not a frame to keep: the reader rejects it
+      return;
+    }
+    frames.push({ id, flags: 0, data });
+  };
+  try {
+    for (const frame of ID3v2Parser.frames(body, tag, warnings, 100_000)) {
+      collect(frame);
+    }
+  } catch (error) {
+    // A tag which cannot be read to its end is replaced all the same, with what was read from it
+    if (ratings) {
+      throw error;
+    }
   }
 }
 
@@ -135,9 +277,7 @@ export async function buildId3Update(
           throw new InvalidFileError('Invalid ID3 footer');
         }
       }
-      if (patch.rating?.length) {
-        collectReplacementRatings(frames, header, await source.read(10, length));
-      }
+      collectReplacedFrames(frames, header, await source.read(10, length), !!patch.rating?.length);
     } else {
       if (header[3] !== 4) {
         throw new UnsupportedFeatureError('Only ID3v2.4 tags are writable');

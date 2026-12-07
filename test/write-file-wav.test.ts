@@ -289,6 +289,18 @@ describe('WAV ID3v2.4 writing to a file with RIFF INFO tags', () => {
     expect(Buffer.from(await updateBuffer(unreadable, { trackNumber: 5 })).includes('ITRK')).toBe(true);
   });
 
+  it('carries the frames without a common field of an ID3 chunk which is replaced', async () => {
+    const priv = Buffer.concat([Buffer.from('TRAKTOR4\0'), Buffer.from([1, 2, 3])]);
+    const frame = Buffer.concat([Buffer.from('PRIV'), Buffer.from([0, 0, 0, priv.length, 0, 0]), priv]);
+    const legacy = Buffer.concat([Buffer.from([73, 68, 51, 3, 0, 0, 0, 0, 0, frame.length]), frame]);
+    const output = await updateBuffer(wav([chunk('ID3 ', legacy)]), { title: 'New' }, { replaceId3: true });
+    const { common, native } = await parseBuffer(output, { mimeType: 'audio/wav' });
+    expect(common.title).toBe('New');
+    expect(native['ID3v2.4']!.filter(tag => tag.id === 'PRIV').map(tag => tag.value)).toEqual([
+      { owner_identifier: 'TRAKTOR4', data: Uint8Array.of(1, 2, 3) }
+    ]);
+  });
+
   it('does not restore the track of an ID3 tag which is replaced', async () => {
     const input = await withId3({ track: { no: 5, of: 9 } }, '3');
     const { common } = await parseBuffer(await updateBuffer(input, { trackNumber: 1 }, { replaceId3: true }));

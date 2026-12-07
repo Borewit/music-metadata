@@ -256,8 +256,19 @@ export interface WriteOptions {
   /**
    * Discard the existing leading ID3v2.2/2.3/2.4 tag and trailing ID3v1 tag
    * before writing the patch as ID3v2.4. In WAV, replaces the ID3 chunk contents.
-   * Unspecified ID3 fields are lost.
+   * Unspecified common fields are lost.
    * Other trailing metadata (such as APE) is preserved. MP3, ADTS AAC and WAV ID3 chunks only.
+   *
+   * A frame which is read into no common field is carried over to the new tag, converted to ID3v2.4:
+   * application data (`GEOB`, `PRIV`), URL frames (`WXXX`, `WCOM`), the CD table of contents (`MCDI`), `TLEN`.
+   * A key in `native` replaces such a frame or, with `null`, removes it.
+   * Not carried over are:
+   * - chapter frames (`CHAP`, `CTOC`), which are written from `chapters`;
+   * - user-defined text frames (`TXXX`);
+   * - the audio seek point index (`ASPI`), which holds a position in the file;
+   * - compressed, encrypted and grouped frames;
+   * - the frames ID3v2.4 has no place for: `EQUA`, `RVAD`, `TSIZ`, `TRDA`;
+   * - ID3v2.2 frames with a different layout in ID3v2.4, and frames which cannot be decoded.
    */
   replaceId3?: boolean;
   /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. */

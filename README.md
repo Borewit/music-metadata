@@ -909,8 +909,7 @@ file.metadata.common.title = 'New title';
 await file.save({ replaceId3: true });
 ```
 
-Replacement preserves audio but discards old ID3 frames without a writable
-common equivalent. To copy tags from another source, assign its parsed `common`
+Replacement preserves audio. To copy tags from another source, assign its parsed `common`
 object to `file.metadata.common` before saving. Native tags and format properties
 still describe the original file; reopen it to inspect saved tags.
 
@@ -920,8 +919,10 @@ Ogg writing supports single Vorbis or Opus streams only; chained and multiplexed
 streams are unsupported.
 
 MP3, ADTS AAC and WAV write ID3v2.4. Existing ID3v2.2/2.3 tags require
-`replaceId3: true`, which discards unspecified ID3v2 fields and removes trailing
-ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved. Without this
+`replaceId3: true`, which discards unspecified common fields and removes trailing
+ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved.
+Frames which hold no common field, such as application data (`GEOB`, `PRIV`), are carried over to the new tag;
+the `replaceId3` option of `WriteOptions` documents which frames are not. Without this
 option, `null` only removes the ID3v2 field, so a value may remain in ID3v1.
 
 A trailing APEv2 tag of an MP3 or ADTS AAC file takes precedence over ID3v2 when
