@@ -31,9 +31,10 @@ export class FileTagSnapshot {
     this.movementTotal = movementTotal;
   }
 
-  normalize(patch: TagPatch): void {
+  normalize(patch: TagPatch, replaced = false): void {
     // An unrelated metadata save must not regenerate chapters (or change their format).
-    if (isDeepStrictEqual(patch.chapters, this.chapters)) {
+    // A tag which is replaced holds only what is written: its chapters are kept by writing them.
+    if (!replaced && isDeepStrictEqual(patch.chapters, this.chapters)) {
       delete patch.chapters;
     }
     if (
@@ -187,7 +188,7 @@ export async function writeFileTags(
     }
     // Earlier date saves can establish the baseline for a queued year-only edit.
     snapshot?.normalizeDate(patch, dateReconciliation);
-    snapshot?.normalize(patch);
+    snapshot?.normalize(patch, options.replaceId3);
     const normalized = normalizeCommonPatch(patch);
     const source = await openSource(filePath);
     try {

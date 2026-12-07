@@ -753,7 +753,7 @@ Use [`parseFile`](#parsefile-function) to read the existing tags, edit
 save its edited metadata without tracking which fields changed. The writer
 applies the supplied writable fields, which can normalize their native tags.
 
-Passing the whole `metadata.common` object also submits `common.chapters`, even when they are unchanged. Non-MP4 writers can reject an update containing chapters. For unrelated edits, use a targeted patch that omits `chapters` (for example, `{ title: 'New title' }`) or `MediaFile.save()`, which preserves unchanged loaded chapters.
+Passing the whole `metadata.common` object also submits `common.chapters`, even when they are unchanged. Writers other than MP4 and ID3v2 reject an update containing chapters. For unrelated edits, use a targeted patch that omits `chapters` (for example, `{ title: 'New title' }`) or `MediaFile.save()`, which preserves unchanged loaded chapters.
 
 ```js
 import { parseFile, updateFile } from 'music-metadata';
@@ -957,7 +957,7 @@ common.chapters = [
 await updateFile('audiobook.m4b', common);
 ```
 
-This whole-object example explicitly writes chapters to MP4/M4A/M4B. For unrelated edits, use a targeted patch that omits `chapters` or `MediaFile.save()`, which preserves unchanged loaded chapters. Editing `file.metadata.common.chapters` and calling `file.save()` writes the changed chapter list as Nero; chapter writes to other containers remain unsupported.
+This whole-object example explicitly writes chapters to MP4/M4A/M4B. For unrelated edits, use a targeted patch that omits `chapters` or `MediaFile.save()`, which preserves unchanged loaded chapters. Editing `file.metadata.common.chapters` and calling `file.save()` writes the changed chapter list as Nero. See [ID3v2 chapters](#id3v2-chapters) for MP3, ADTS AAC and WAV; chapter writes to other containers remain unsupported.
 
 Timestamps use each chapter's `timeScale`, defaulting to seconds. You can pass
 [chapters](#metadatacommonchapters) read with
@@ -972,6 +972,28 @@ Replacing or removing chapters retires dedicated QuickTime chapter tracks but
 leaves their payload bytes in `mdat`. Tracks shared with other purposes are
 rejected, not deleted. The writer only generates Nero lists, which may not
 display in QuickTime-only players.
+
+#### ID3v2 chapters
+
+MP3, ADTS AAC and WAV files store `common.chapters` as ID3v2 chapter frames:
+one table of contents (`CTOC`) and a `CHAP` frame for each chapter, in the order given.
+
+```js
+import { updateFile } from 'music-metadata';
+
+await updateFile('podcast.mp3', {
+  chapters: [
+    { title: 'Opening', start: 0, end: 30 },
+    { title: 'Interview', start: 30, end: 1800, url: { url: 'https://example.org', description: 'Guest' } }
+  ]
+});
+```
+
+A chapter is written with its `id`, title, start, end, URL and image; times are stored in milliseconds.
+A chapter without an `end` ends where the next one starts, and the last chapter requires one.
+At most 255 chapters are written. Omitted `chapters` preserves the existing frames; `null` or `[]` removes them.
+
+`MediaFile.save({ replaceId3: true })` keeps the chapters of an ID3v2.3 tag it replaces.
 
 ## Frequently Asked Questions
 

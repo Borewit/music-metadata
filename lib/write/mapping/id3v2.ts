@@ -3,6 +3,7 @@ import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '..
 import { normalizeLyrics } from '../core/lyrics.js';
 import { normalizeComments, normalizeNumberPair, textValues, validatePictures } from '../core/patch.js';
 import type { TagPatch } from '../core/types.js';
+import { makeChapterFrames } from '../id3v2/chapters.js';
 import { decodeFrameData, decodeText, type Frame, makeFrames } from '../id3v2/frames.js';
 import type { InternalPatch } from './common.js';
 import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from './common.js';
@@ -93,6 +94,15 @@ export function applyId3Patch(
   patch: InternalPatch,
   replace: (key: string, value: unknown) => void
 ): void {
+  if (patch.chapters !== undefined) {
+    // The chapters are one list: frames of a chapter or a table of contents which is not in it would be read with it
+    for (let i = frames.length - 1; i >= 0; i--) {
+      if (frames[i].id === 'CHAP' || frames[i].id === 'CTOC') {
+        frames.splice(i, 1);
+      }
+    }
+    frames.push(...makeChapterFrames(patch.chapters ?? []));
+  }
   for (const key of EXTRA_COMMON_FIELDS) {
     if (patch[key] !== undefined) {
       if (key === 'djMixers') {
