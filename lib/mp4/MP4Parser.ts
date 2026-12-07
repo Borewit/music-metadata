@@ -89,6 +89,9 @@ interface IFragmentStatistics {
 
 type IAtomParser = (payloadLength: number) => Promise<void>;
 
+/** A chapter of a QuickTime chapter track: its timestamps count ticks of the chapter media */
+type ITrackChapter = IChapter & { timeScale: number };
+
 const encoderDict: { [dataFormatId: string]: IEncoder } = {
   raw: {
     lossy: false,
@@ -275,12 +278,12 @@ export class MP4Parser extends BasicParser {
   private trackDefaults = new Map<number, { duration: number; size: number }>();
   private tracks = new Map<number, ITrackDescription>();
   private mediaDataRanges: IMediaDataRange[] = [];
-  private streamedChapters = new Map<number, IChapter>();
+  private streamedChapters = new Map<number, ITrackChapter>();
   private streamedChapterCount?: number;
   private neroChapters: IChapter[] = [];
   private neroChaptersComplete = false;
   /** The chapters of the QuickTime chapter track, published once their audio sample offsets are known */
-  private quickTimeChapters?: IChapter[];
+  private quickTimeChapters?: ITrackChapter[];
   private hasVideoTrack = false;
   private hasAudioTrack = false;
   private remainingAtoms = 0;
@@ -466,7 +469,7 @@ export class MP4Parser extends BasicParser {
     }
 
     // Assigned while parsing the chapter track: the reset at the start of this method does not narrow it
-    const quickTimeChapters = this.quickTimeChapters as IChapter[] | undefined;
+    const quickTimeChapters = this.quickTimeChapters as ITrackChapter[] | undefined;
     if (
       this.options.includeChapters &&
       this.neroChapters.length > 0 &&
@@ -487,7 +490,7 @@ export class MP4Parser extends BasicParser {
       for (const chapter of quickTimeChapters) {
         const sampleOffset = this.chapterSampleOffset(
           chapter.start,
-          chapter.timeScale ?? 1,
+          chapter.timeScale,
           this.metadata.format.sampleRate
         );
         if (sampleOffset !== undefined) {
@@ -1471,7 +1474,7 @@ export class MP4Parser extends BasicParser {
     if (chapterTrack.sampleCount > this.maxChapterCount) {
       this.addWarning(`Chapter count exceeds the ${this.maxChapterCount} chapter limit`);
     }
-    const chapters: IChapter[] = [];
+    const chapters: ITrackChapter[] = [];
     let selectedSampleCount = 0;
     let sampleIndex = 0;
     let timeRun = 0;
@@ -1549,7 +1552,7 @@ export class MP4Parser extends BasicParser {
               size < 2 || size > maxChapterTitleBytes
                 ? ''
                 : await this.readToken(new AtomToken.ChapterText(size), offset);
-            const chapter: IChapter = { title, timeScale, start };
+            const chapter: ITrackChapter = { title, timeScale, start };
             if (clipped) {
               // An edit can end between two ticks of the chapter media
               const end = editEndTick + editEndRemainder / movieScale;

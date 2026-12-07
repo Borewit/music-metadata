@@ -4990,4 +4990,38 @@ describe('QuickTime chapter edit parsing', () => {
     const withNero = await parse(Buffer.concat([changed, nero.subarray(list.start, list.end)]), stream);
     expect(withNero.common.chapters).toEqual(metadata.common.chapters);
   });
+
+  it('reports a stream which ends inside an edit list', async () => {
+    const input = await chapterFixture();
+    const list = find(input, 'elst')[0];
+    await expect(parse(input.subarray(0, list.start + list.header + 6), true)).rejects.toThrow(EndOfStreamError);
+  });
+
+  describe('chapter track which cannot be read', () => {
+    /** Two samples of one byte, each as long as the safe integer range */
+    const read = (chapterEdits?: unknown) => {
+      const parser = new MP4Parser(new MetadataCollector({}), fromBuffer(new Uint8Array(2)), { includeChapters: true });
+      Reflect.set(parser, 'movieHeader', { timeScale: 1 });
+      const track = {
+        media: { header: { timeScale: 1 } },
+        sampleCount: 2,
+        timeToSampleTable: [{ count: 2, duration: Number.MAX_SAFE_INTEGER }],
+        sampleToChunkTable: [{ firstChunk: 1, samplesPerChunk: 2 }],
+        chunkOffsetTable: [0],
+        sampleSize: 1,
+        sampleSizeTable: [],
+        chapterEdits
+      };
+      return Reflect.get(parser, 'parseChapterTrack').call(parser, track, [{ offset: 0, end: 2 }], false);
+    };
+
+    it('rejects a chapter which ends beyond the safe integer range', async () => {
+      await expect(read()).rejects.toThrow('Chapter end exceeds Number.MAX_SAFE_INTEGER');
+    });
+
+    it('does not report an unexpected failure of the edit mapping as an edit list which cannot be mapped', async () => {
+      // Not bytes: reading the entry count fails
+      await expect(read({ length: 20 })).rejects.toThrow(TypeError);
+    });
+  });
 });
