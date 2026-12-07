@@ -924,6 +924,8 @@ ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved.
 Frames which hold no common field, such as application data (`GEOB`, `PRIV`), are carried over to the new tag;
 the `replaceId3` option of `WriteOptions` documents which frames are not. Without this
 option, `null` only removes the ID3v2 field, so a value may remain in ID3v1.
+Leading ID3v2 tags which follow each other are written as one tag. Bytes between
+the tag and the first audio frame are kept as they are.
 
 A trailing APEv2 tag of an MP3 or ADTS AAC file takes precedence over ID3v2 when
 the file is read. The items of the fields which are written are removed from it;

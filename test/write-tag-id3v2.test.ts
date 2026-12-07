@@ -593,6 +593,116 @@ describe('ID3 replacement boundaries', () => {
   });
 });
 
+describe('audio which does not directly follow the ID3 tag', () => {
+  const samples = path.join(import.meta.dirname, 'samples', 'mp3');
+  const junk = Buffer.alloc(300, 0x55);
+  const text = (id: string, value: string) => encodeFrame({ id, flags: 0, data: Buffer.from(`\x03${value}`) });
+  const emptyTag = tag(Buffer.alloc(0)).subarray(0, 10);
+
+  it.each([
+    ['Sleep Away.mp3', 29228],
+    ["04 - You Don't Know.mp3", 2180],
+    ['leading-junk-65535.mp3', 39]
+  ])('keeps the bytes between the tag and the first frame of %s', async (name, tagLength) => {
+    const source = await readFile(path.join(samples, name));
+    const trailer = source.subarray(-128, -125).toString() === 'TAG' ? 128 : 0;
+    const output = await updateBuffer(source, { title: 'Behind other bytes' }, { replaceId3: true });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(
+      source.subarray(tagLength, source.length - trailer)
+    );
+    const [before, after] = await Promise.all(
+      [source, output].map(data => parseBuffer(data, undefined, { duration: true }))
+    );
+    expect(after.common.title).toBe('Behind other bytes');
+    expect(after.format.numberOfSamples).toBe(before.format.numberOfSamples);
+  });
+
+  it.each([
+    ['id3-multi-01.mp3', 440455],
+    ['id3-multi-02.mp3', 31217],
+    ['issue_77_empty_tag.mp3', 79037]
+  ])('replaces every leading tag of %s', async (name, tagsLength) => {
+    const source = await readFile(path.join(samples, name));
+    const output = await updateBuffer(source, { title: 'One tag' }, { replaceId3: true });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(tagsLength, -128));
+    const { common, native } = await parseBuffer(output);
+    expect(Object.keys(native)).toEqual(['ID3v2.4']);
+    expect(common.title).toBe('One tag');
+  });
+
+  it('updates ID3v2.4 tags which follow each other as one tag', async () => {
+    const first = tag(Buffer.concat([text('TIT2', 'First title'), text('TALB', 'Album')]));
+    const second = tag(Buffer.concat([text('TIT2', 'Second title'), text('TPE1', 'Artist')]));
+    const source = Buffer.concat([
+      first.subarray(0, first.length - payload.length),
+      Buffer.alloc(20),
+      second.subarray(0, second.length - payload.length),
+      emptyTag,
+      payload
+    ]);
+    const output = await updateBuffer(source, { title: 'New title' });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(payload);
+    const { common, native } = await parseBuffer(output);
+    expect(native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([
+      ['TIT2', 'New title'],
+      ['TALB', 'Album'],
+      ['TPE1', 'Artist']
+    ]);
+    expect(common).toMatchObject({ title: 'New title', album: 'Album', artist: 'Artist' });
+  });
+
+  it('does not update an older tag which follows an ID3v2.4 tag', async () => {
+    const legacy = Buffer.from(emptyTag);
+    legacy[3] = 3;
+    const source = Buffer.concat([emptyTag, legacy, payload]);
+    await expect(updateBuffer(source, { title: 'Rejected' })).rejects.toThrow('Only ID3v2.4 tags are writable');
+    const output = await updateBuffer(source, { title: 'Replaced' }, { replaceId3: true });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(payload);
+  });
+
+  it.each([
+    ['zero bytes', Buffer.alloc(300)],
+    ['other bytes', junk],
+    ['a sync word which starts no frame', Buffer.concat([junk, Buffer.from([0xff, 0xfb, 0x90, 0]), junk])]
+  ])('finds MPEG audio behind %s', async (_name, bytes) => {
+    const audio = Buffer.concat([bytes, payload]);
+    for (const source of [Buffer.concat([emptyTag, audio]), audio.subarray(bytes.length - 10)]) {
+      const output = await updateBuffer(source, { title: 'Found' });
+      expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(audioOffset(source)));
+      expect((await parseBuffer(output)).common.title).toBe('Found');
+    }
+  });
+
+  it('finds ADTS AAC behind other bytes', async () => {
+    const source = Buffer.concat([emptyTag, junk, aacBare]);
+    const temporary = await mkdtemp(path.join(tmpdir(), 'id3-junk-'));
+    try {
+      const target = path.join(temporary, 'audio.aac');
+      await writeFile(target, source);
+      expect((await updateFile(target, { title: 'Found' })).format).toBe('aac');
+      const output = await readFile(target);
+      expect(output.subarray(audioOffset(output))).toEqual(source.subarray(10));
+    } finally {
+      await rm(temporary, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['zero bytes only', Buffer.alloc(300)],
+    ['a frame which no frame follows', Buffer.concat([junk, payload.subarray(0, 4), junk])],
+    ['a frame cut off by the end of the file', Buffer.concat([junk, payload.subarray(0, 100)])],
+    [
+      'an ADTS header without a frame',
+      Buffer.concat([junk, Buffer.from([0xff, 0xf1, 0x50, 0x80, 0, 0x1f, 0xfc]), junk])
+    ],
+    ['a free-format frame', Buffer.concat([junk, Buffer.from([0xff, 0xfb, 0x00, 0]), junk])],
+    ['audio behind more than 1 MiB', Buffer.concat([Buffer.alloc(1024 * 1024 + 1, 0x55), payload])]
+  ])('rejects %s', async (_name, audio) => {
+    const source = Buffer.concat([emptyTag, audio]);
+    await expect(updateBuffer(source, { title: 'Rejected' })).rejects.toThrow('not followed by MPEG audio');
+  });
+});
+
 describe('mixed-tag deletion policy', () => {
   it('removes an overriding APEv2 item, preserves ID3v1 by default and removes it only on replacement', async () => {
     const tail = Buffer.alloc(128);
@@ -1061,7 +1171,12 @@ describe('ADTS AAC ID3v2.4 writing', () => {
     malformed.push([`frame length ${length} (${crc ? 'CRC' : 'no CRC'})`, data, 'Invalid ADTS frame length']);
   }
   malformed.push(['truncated first frame', bare.subarray(0, firstFrameLength - 1), 'ADTS frame exceeds file size']);
-  malformed.push(['invalid sync', Buffer.from([0xff, 0xe1, ...bare.subarray(2)]), 'not followed by MPEG audio']);
+  // Frames behind an invalid one are found: see 'audio which does not directly follow the ID3 tag'
+  malformed.push([
+    'invalid sync',
+    Buffer.from([0xff, 0xe1, ...bare.subarray(2, firstFrameLength)]),
+    'not followed by MPEG audio'
+  ]);
   malformed.push(['ADIF', Buffer.from('ADIF unsupported transport'), 'not followed by MPEG audio']);
   malformed.push(['LOAS/LATM', Buffer.from([0x56, 0xe0, 0, 0, 0, 0, 0]), 'not followed by MPEG audio']);
 
