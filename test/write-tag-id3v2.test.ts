@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { TagPatch } from '../lib/index.js';
 import { MediaFile, parseBuffer, parseFile, updateBuffer, updateFile } from '../lib/index.js';
+import { MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
 import * as frames from '../lib/write/id3v2/frames.js';
 import { encodeFrame, type Frame, makeFrames, syncSafe } from '../lib/write/id3v2/frames.js';
@@ -651,6 +652,119 @@ describe('audio which does not directly follow the ID3 tag', () => {
     expect(common).toMatchObject({ title: 'New title', album: 'Album', artist: 'Artist' });
   });
 
+  it.each([
+    ['in one tag', false],
+    ['in tags which follow each other', true]
+  ])('keeps the number and the total the parser reads from frames which repeat %s', async (_name, stacked) => {
+    const pairs = (value: string) => Buffer.concat(['TRCK', 'TPOS', 'MVIN'].map(id => text(id, value)));
+    const tags = stacked
+      ? [tag(pairs('1/10')), tag(pairs('2/12'))].map(data => data.subarray(0, data.length - payload.length))
+      : [tag(Buffer.concat([pairs('1/10'), pairs('2/12')])).subarray(0, -payload.length)];
+    const source = Buffer.concat([...tags, payload]);
+    // The last number and the first total
+    const read = { trackNumber: 2, trackTotal: 10, discNumber: 2, discTotal: 10, movementNumber: 2, movementTotal: 10 };
+    expect((await parseBuffer(source)).common).toMatchObject(read);
+    const patch = { trackTotal: 99, discNumber: 7, movementTotal: 5 };
+    const output = await updateBuffer(source, patch);
+    expect((await parseBuffer(output)).common).toMatchObject({ ...read, ...patch });
+    expect((await parseBuffer(output)).native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([
+      ['TRCK', '2/99'],
+      ['TPOS', '7/10'],
+      ['MVIN', '2/5']
+    ]);
+  });
+
+  it.each([
+    ['a number', '1/10', '0/12', { trackTotal: 99, discTotal: 99, movementTotal: 99 }, '1/99'],
+    ['a total', '1/0', '2/12', { trackNumber: 7, discNumber: 7, movementNumber: 7 }, '7/12']
+  ])('skips %s of zero in frames which repeat, as the parser does', async (_name, first, second, patch, written) => {
+    const pairs = (value: string) => Buffer.concat(['TRCK', 'TPOS', 'MVIN'].map(id => text(id, value)));
+    const source = tag(Buffer.concat([pairs(first), pairs(second)]));
+    const before = (await parseBuffer(source)).common;
+    const output = await updateBuffer(source, patch);
+    expect((await parseBuffer(output)).common).toMatchObject({
+      ...Object.fromEntries(
+        Object.keys({ ...patch, trackNumber: 0, trackTotal: 0 }).map(key => [key, before[key as 'trackNumber']])
+      ),
+      ...patch
+    });
+    expect((await parseBuffer(output)).native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([
+      ['TRCK', written],
+      ['TPOS', written],
+      ['MVIN', written]
+    ]);
+  });
+
+  it.each([
+    ['TRCK', { trackNumber: 3, trackTotal: 4 }, { trackTotal: 9 }],
+    ['TPOS', { discNumber: 3, discTotal: 4 }, { discTotal: 9 }]
+  ])('replaces %s without reading a frame which cannot be read', async (id, complete, partial) => {
+    const unreadable = encodeFrame({ id, flags: 0, data: Buffer.from('\x092/12', 'latin1') });
+    const source = tag(Buffer.concat([text(id, '1/10'), unreadable]));
+    const output = await updateBuffer(source, complete);
+    expect((await parseBuffer(output)).native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([[id, '3/4']]);
+    await expect(updateBuffer(source, partial)).rejects.toThrow('Invalid ID3 text encoding');
+  });
+
+  it('carries the frames without a common field of each tag which is replaced', async () => {
+    const priv = (owner: string) =>
+      encodeFrame({ id: 'PRIV', flags: 0, data: Buffer.from(`${owner}\0\x01\x02`, 'latin1') });
+    const tags = [
+      tag(Buffer.concat([text('TIT2', 'First title'), priv('first')])),
+      tag(Buffer.concat([text('TALB', 'Album'), priv('second')]))
+    ].map(data => data.subarray(0, data.length - payload.length));
+    const source = Buffer.concat([...tags, payload]);
+    const output = await updateBuffer(source, { title: 'One tag' }, { replaceId3: true });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(payload);
+    const { common, native } = await parseBuffer(output);
+    expect(common).toMatchObject({ title: 'One tag' });
+    expect(common.album).toBeUndefined();
+    expect(
+      native['ID3v2.4']
+        .filter(({ id }) => id === 'PRIV')
+        .map(({ value }) => (value as { owner_identifier: string }).owner_identifier)
+    ).toEqual(['first', 'second']);
+  });
+
+  it('reads the movement of a frame which starts with a data length indicator', async () => {
+    const indicated = encodeFrame({ id: 'MVIN', flags: 1, data: Buffer.from('\0\0\0\x05\x032/12', 'latin1') });
+    const source = tag(Buffer.concat([text('MVIN', '1/10'), indicated]));
+    expect((await parseBuffer(source)).common).toMatchObject({ movementNumber: 2, movementTotal: 10 });
+    const { common } = await parseBuffer(await updateBuffer(source, { movementTotal: 99 }));
+    expect(common).toMatchObject({ movementNumber: 2, movementTotal: 99 });
+  });
+
+  it('removes the movement without reading a frame which cannot be read', async () => {
+    const unreadable = encodeFrame({ id: 'MVIN', flags: 0, data: Buffer.from('\x092/12', 'latin1') });
+    const source = tag(Buffer.concat([text('MVIN', '1/10'), unreadable]));
+    const output = await updateBuffer(source, { movementIndex: null });
+    expect((await parseBuffer(output)).native['ID3v2.4']).toBeUndefined();
+    await expect(updateBuffer(source, { movementTotal: 99 })).rejects.toThrow('Invalid ID3 text encoding');
+    // A patch of both the number and the total replaces the frames without reading them
+    const replaced = await updateBuffer(source, { movementNumber: 3, movementTotal: 4 });
+    expect((await parseBuffer(replaced)).native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([
+      ['MVIN', '3/4']
+    ]);
+  });
+
+  it('finds Layer I audio behind other bytes', async () => {
+    // 32 kbit/s at 44.1 kHz: 8 slots of 4 bytes
+    const frame = Buffer.concat([Buffer.from([0xff, 0xff, 0x10, 0x00]), Buffer.alloc(28)]);
+    expect(new MpegFrameHeader(frame).frameSize).toBe(32);
+    expect(new MpegFrameHeader(Buffer.from([0xff, 0xff, 0x12, 0x00])).frameSize).toBe(36);
+    const audio = Buffer.concat([junk, frame, frame, frame]);
+    const output = await updateBuffer(Buffer.concat([emptyTag, audio]), { title: 'Layer I' });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(audio);
+  });
+
+  it('rejects a number-pair frame with format flags, and a tag of more than 64 MiB', async () => {
+    const flagged = tag(encodeFrame({ id: 'TRCK', flags: 8, data: Buffer.from('\x031/10') }));
+    await expect(updateBuffer(flagged, { trackTotal: 12 })).rejects.toThrow('Cannot edit flagged TRCK');
+    const oversized = Buffer.concat([emptyTag, payload]);
+    UINT32SYNCSAFE.put(oversized, 6, 64 * 1024 * 1024 + 1);
+    await expect(updateBuffer(oversized, { title: 'Rejected' })).rejects.toThrow('ID3 tag exceeds 64 MiB');
+  });
+
   it('does not update an older tag which follows an ID3v2.4 tag', async () => {
     const legacy = Buffer.from(emptyTag);
     legacy[3] = 3;
@@ -671,6 +785,12 @@ describe('audio which does not directly follow the ID3 tag', () => {
       expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(audioOffset(source)));
       expect((await parseBuffer(output)).common.title).toBe('Found');
     }
+  });
+
+  it('finds audio which starts 1 MiB behind the tag', async () => {
+    const source = Buffer.concat([emptyTag, Buffer.alloc(1024 * 1024, 0x55), payload]);
+    const output = await updateBuffer(source, { title: 'Found' });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(10));
   });
 
   it('finds ADTS AAC behind other bytes', async () => {
@@ -695,7 +815,16 @@ describe('audio which does not directly follow the ID3 tag', () => {
       'an ADTS header without a frame',
       Buffer.concat([junk, Buffer.from([0xff, 0xf1, 0x50, 0x80, 0, 0x1f, 0xfc]), junk])
     ],
+    [
+      'an ADTS header with a CRC and no frame',
+      Buffer.concat([junk, Buffer.from([0xff, 0xf0, 0x50, 0x80, 1, 0x1f, 0xfc]), junk])
+    ],
     ['a free-format frame', Buffer.concat([junk, Buffer.from([0xff, 0xfb, 0x00, 0]), junk])],
+    // The header which follows has the sync and the shared bits, and a bitrate which does not exist
+    [
+      'a frame followed by an invalid header',
+      Buffer.concat([junk, Buffer.from([0xff, 0xfb, 0x90, 0]), Buffer.alloc(413), Buffer.from([0xff, 0xfb, 0xf0, 0])])
+    ],
     ['audio behind more than 1 MiB', Buffer.concat([Buffer.alloc(1024 * 1024 + 1, 0x55), payload])]
   ])('rejects %s', async (_name, audio) => {
     const source = Buffer.concat([emptyTag, audio]);

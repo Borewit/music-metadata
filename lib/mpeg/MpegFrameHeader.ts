@@ -83,8 +83,11 @@ export class MpegFrameHeader {
     }
     this.samplingRate = samplingRate;
     this.samplesPerFrame = MpegFrameHeader.samplesInFrameTable[version === 1 ? 0 : 1][this.layer];
+    // A frame is a whole number of slots: 4 bytes for Layer I, 1 byte for the other layers
     const slotSize = this.layer === 1 ? 4 : 1;
-    this.frameSize = Math.floor(((this.samplesPerFrame / 8) * this.bitrate) / samplingRate + (padding ? slotSize : 0));
+    this.frameSize =
+      (Math.floor(((this.samplesPerFrame / 8) * this.bitrate) / (samplingRate * slotSize)) + (padding ? 1 : 0)) *
+      slotSize;
     this.sideInfoLength =
       this.layer !== 3
         ? 2
