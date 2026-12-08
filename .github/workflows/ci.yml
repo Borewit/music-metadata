@@ -104,6 +104,51 @@ jobs:
       - name: Test with Node.js ${{ matrix.node-version }}
         run: corepack yarn run test:compiled
 
+  node-compat:
+    name: Node.js 20 compatibility
+    runs-on: ubuntu-latest
+
+    needs: build
+
+    env:
+      YARN_IGNORE_NODE: 1
+
+    steps:
+
+      - name: 'Checkout the repository'
+        uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+
+      - name: Install and enable Corepack
+        run: |
+          npm install --global corepack
+          corepack enable
+
+      - name: Install dependencies
+        run: corepack yarn install --immutable
+
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build
+
+      # The test runner requires Node.js 22: compare the library's results on Node.js 20 with those on Node.js 22
+      - name: Read and write the samples with Node.js 22
+        run: node .github/scripts/node-compat/smoke.mjs > node22.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20.x
+
+      - name: Read and write the samples with Node.js 20
+        run: node .github/scripts/node-compat/smoke.mjs > node20.txt
+
+      - name: Compare
+        run: diff node22.txt node20.txt
+
   coverage:
     name: Test coverage
     runs-on: ubuntu-latest

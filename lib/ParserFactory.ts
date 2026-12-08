@@ -1,4 +1,3 @@
-import { parse as parseContentType } from 'content-type';
 import initDebug from 'debug';
 import { type MediaType, parse as mimeTypeParse } from 'media-typer';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
@@ -57,15 +56,40 @@ interface IContentType extends MediaType {
   parameters: { [id: string]: string };
 }
 
+/** A token of RFC 9110, section 5.6.2 */
+const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+/** A parameter of RFC 9110, section 5.6.6: `; name=value`, the value a token or a quoted string; it can be empty */
+/** A quoted string of RFC 9110, section 5.6.4: text without control characters, `"` and `\` only escaped */
+const quotedString = '"(?:[\\t !#-\\[\\]-~\\x80-\\xff]|\\\\[\\t -~\\x80-\\xff])*"';
+const parameterRegex = new RegExp(`^[ \\t]*;[ \\t]*(?:(${token})=(${token}|${quotedString}))?`);
+
+/**
+ * Parse an HTTP Content-Type header value (RFC 9110, section 8.3)
+ * @param contentType e.g. `text/html; charset="utf-8"`
+ * @throws TypeError for an invalid value
+ */
 export function parseHttpContentType(contentType: string): IContentType {
-  const type = parseContentType(contentType);
-  const mime = mimeTypeParse(type.type);
+  const separator = contentType.indexOf(';');
+  const mime = mimeTypeParse((separator < 0 ? contentType : contentType.slice(0, separator)).trim());
+  const parameters: { [id: string]: string } = Object.create(null);
+  let rest = separator < 0 ? '' : contentType.slice(separator).trimEnd();
+  while (rest.length > 0) {
+    const match = parameterRegex.exec(rest);
+    if (!match) {
+      throw new TypeError('invalid parameter format');
+    }
+    const [, name, value] = match;
+    if (name !== undefined) {
+      parameters[name.toLowerCase()] = value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/g, '$1') : value;
+    }
+    rest = rest.slice(match[0].length);
+  }
   return {
     type: mime.type,
     subtype: mime.subtype,
     suffix: mime.suffix,
-    parameters: type.parameters
-  } as IContentType;
+    parameters
+  };
 }
 
 export class ParserFactory {

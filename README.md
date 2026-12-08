@@ -90,7 +90,7 @@ Also reads [MusicBrainz](https://musicbrainz.org/) tags written by
 
 ## Compatibility
 
-- **Node.js:** Requires [Node.js ≥ 22](https://nodejs.org/en/about/previous-releases).
+- **Node.js:** Requires [Node.js ≥ 20](https://nodejs.org/en/about/previous-releases).
 - **Browsers:** Use a module bundler.
   [File-system functions](#nodejs-specific-functions) are Node.js-only; buffer, Blob and web-stream [reading functions](#cross-platform-functions) are cross-platform.
 - **Modules:** [ESM](https://gist.github.com/sindresorhus/a39789f98801d908bbc7ff3ecc99d99c) since version 8.
