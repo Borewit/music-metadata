@@ -314,7 +314,7 @@ export class FrameParser {
 
         const result: ILyricsTag = {
           descriptor: '',
-          language: syltHeader.language,
+          ...(syltHeader.language === undefined ? {} : { language: syltHeader.language }),
           contentType: syltHeader.contentType,
           timeStampFormat: syltHeader.timeStampFormat,
           syncText: []
@@ -355,7 +355,7 @@ export class FrameParser {
         const textStr = FrameParser.readNullTerminatedString(uint8Array.subarray(offset), textHeader.encoding);
 
         const comments: IComment = {
-          language: textHeader.language,
+          ...(textHeader.language === undefined ? {} : { language: textHeader.language }),
           descriptor: descriptorStr.text,
           text: textStr.text
         };

@@ -118,7 +118,8 @@ export const TextEncodingToken: IGetToken<ITextEncoding> = {
  */
 export interface ITextHeader {
   encoding: ITextEncoding;
-  language: string;
+  /** Three-letter language code; absent when the frame holds none, such as three NUL bytes */
+  language?: string;
 }
 
 /**
@@ -128,9 +129,10 @@ export const TextHeader: IGetToken<ITextHeader> = {
   len: 4,
 
   get: (uint8Array: Uint8Array, off: number): ITextHeader => {
+    const language = new Token.StringType(3, 'latin1').get(uint8Array, off + 1);
     return {
       encoding: TextEncodingToken.get(uint8Array, off),
-      language: new Token.StringType(3, 'latin1').get(uint8Array, off + 1)
+      ...(/^[a-zA-Z]{3}$/.test(language) ? { language } : {})
     };
   }
 };
@@ -152,8 +154,7 @@ export const SyncTextHeader: IGetToken<ISyncTextHeader> = {
   get: (uint8Array: Uint8Array, off: number): ISyncTextHeader => {
     const text = TextHeader.get(uint8Array, off);
     return {
-      encoding: text.encoding,
-      language: text.language,
+      ...text,
       timeStampFormat: Token.UINT8.get(uint8Array, off + 4),
       contentType: Token.UINT8.get(uint8Array, off + 5)
     };
