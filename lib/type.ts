@@ -222,6 +222,7 @@ export interface ICommonTagsResult {
   engineers?: string[];
   /**
    * Publisher(s)
+   * @deprecated Use `labels`: the publisher of a file is read as its label, and `publishers` is written as `labels`.
    */
   publishers?: string[];
   /**
