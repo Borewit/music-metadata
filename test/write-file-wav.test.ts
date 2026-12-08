@@ -95,7 +95,15 @@ describe('WAV ID3v2.4 writing', () => {
       timeStampFormat: 2,
       syncText: [{ text: '第一行', timestamp: 1250 }]
     } as const;
-    const both = await updateBuffer(wav(), { lyrics: synchronized });
+    // Text which holds the synchronized lines is one LRC text
+    const lrc = await parseBuffer(await updateBuffer(wav(), { lyrics: synchronized }), { mimeType: 'audio/wav' });
+    expect(lrc.native['ID3v2.4']?.filter(tag => tag.id === 'USLT' || tag.id === 'SYLT')).toEqual([
+      { id: 'USLT', value: { language: 'zho', descriptor: '原文', text: '[00:01.250]第一行' } }
+    ]);
+    expect(lrc.common.lyrics).toEqual([synchronized]);
+
+    const { text, ...timed } = synchronized;
+    const both = await updateBuffer(wav(), { lyrics: [{ language: 'zho', descriptor: '原文', text }, timed] });
     const bothMetadata = await parseBuffer(both, { mimeType: 'audio/wav' });
     expect(bothMetadata.native['ID3v2.4']?.filter(tag => tag.id === 'USLT')).toHaveLength(1);
     expect(bothMetadata.native['ID3v2.4']?.filter(tag => tag.id === 'SYLT')).toHaveLength(1);

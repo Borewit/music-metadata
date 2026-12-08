@@ -63,8 +63,12 @@ export type SynchronizedLyricsText = ILyricsText;
  *
  * - MP3/ADTS AAC/WAV preserve `language`, `descriptor`, `contentType`, `timeStampFormat`
  *   and `syncText` by writing `USLT` and/or `SYLT` frames.
+ *   An entry as it is read from LRC text, with a `text` which holds the lines of `syncText`,
+ *   is written as LRC text in one `USLT` frame.
  * - FLAC stores `text` in `LYRICS`, or an LRC string when `syncText` is present.
  *   Language, descriptor, content type and timestamp format are not stored.
+ * - LRC text is written with a time of the form `[mm:ss.xxx]` for each line; lines of `text` without a time are kept,
+ *   LRC ID tags such as `[ar:Artist]` are not.
  * - WMA/ASF stores plain text in `WM/Lyrics`; synchronized lines are joined with newlines.
  *   Timing, language, descriptor and other ID3 attributes are not stored.
  * - APEv2 stores plain text in `Lyrics`; synchronized lines are joined with newlines.

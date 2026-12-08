@@ -433,7 +433,7 @@ describe('lyrics patch semantics', () => {
     ]);
   });
 
-  it('keeps text and synchronized frames for a combined entry and replaces each form independently', async () => {
+  it('writes a text entry and a synchronized entry as a frame each, and replaces each form independently', async () => {
     const combined = {
       language: 'zho',
       descriptor: '原文',
@@ -442,7 +442,8 @@ describe('lyrics patch semantics', () => {
       timeStampFormat: 2,
       syncText: [{ text: '第一行', timestamp: 1250 }]
     } as const;
-    const both = await updateBuffer(mp3(), { lyrics: combined });
+    const { text, ...timed } = combined;
+    const both = await updateBuffer(mp3(), { lyrics: [{ language: 'zho', descriptor: '原文', text }, timed] });
     const bothMetadata = await parseBuffer(both, { mimeType: 'audio/mpeg' });
     expect(nativeTags(bothMetadata, 'USLT')).toHaveLength(1);
     expect(nativeTags(bothMetadata, 'SYLT')).toHaveLength(1);
