@@ -697,7 +697,8 @@ describe('Parse Ogg', () => {
         assert.deepEqual(vorbis.DESCRIPTION, ['A remark about this file'], 'vorbis.DESCRIPTION');
         assert.deepEqual(vorbis.PUBLISHER, ['Test Label'], 'vorbis.PUBLISHER');
         assert.strictEqual(common.title, 'Vorbis Comment Test', 'common.title');
-        assert.deepEqual(common.comments, [{ text: 'A remark about this file' }], 'common.comment');
+        assert.deepEqual(common.description, ['A remark about this file'], 'common.description');
+        assert.isUndefined(common.comments, 'common.comments');
         assert.deepEqual(common.labels, ['Test Label'], 'common.label');
       });
     });

@@ -36,7 +36,6 @@ const formats: [name: string, file: string, aliases: Alias[]][] = [
       ['ALBUM ARTIST', 'albumArtist', 'Artist'],
       ['DISCOGS_RELEASED', 'date', '2020-01-02'],
       ['DISCOGS_DATE', 'originalDate', '2020-01-02'],
-      ['DESCRIPTION', 'comments', [{ text: 'Comment' }]],
       ['UNSYNCEDLYRICS', 'lyrics', [{ text: 'Words' }], [expect.objectContaining({ text: 'Words' })]],
       ['STYLE', 'genres', ['Rock', 'Blues']],
       ['ORGANIZATION', 'labels', ['Label']],
@@ -71,25 +70,39 @@ describe('a written common field does not read back from another native field', 
     });
   }
 
-  it('keeps the Vorbis fields which are written for a field of their own', async () => {
+  it('keeps the Vorbis field which is written for a field of its own', async () => {
     const file = 'flac/acoustid-fingerprint.flac';
-    const patch = {
-      comments: [{ text: 'Comment' }],
-      description: ['Description'],
-      labels: ['Label'],
-      publishers: ['Publisher']
-    };
+    const patch = { labels: ['Label'], publishers: ['Publisher'] };
     const { native } = await parseBuffer(await updateBuffer(await sample(file), patch), { path: file });
     const values = (id: string) => native.vorbis.filter(tag => tag.id === id).map(tag => tag.value);
-    expect(values('DESCRIPTION')).toEqual(['Description']);
     expect(values('PUBLISHER')).toEqual(['Publisher']);
+  });
+
+  it('reads a Vorbis description back as it is written, apart from the comments', async () => {
+    const file = 'flac/acoustid-fingerprint.flac';
+    const patch = { comments: [{ text: 'Comment' }], description: ['Description'] };
+    const tagged = await updateBuffer(await sample(file), patch);
+    const { common, native } = await parseBuffer(tagged, { path: file });
+    expect(common.description).toEqual(['Description']);
+    expect(common.comments).toEqual([{ text: 'Comment' }]);
+    expect(native.vorbis.filter(tag => tag.id === 'DESCRIPTION').map(tag => tag.value)).toEqual(['Description']);
+
+    // A change or removal of the comments leaves the description, which may hold application data
+    for (const comments of [[{ text: 'Other' }], null]) {
+      const { common } = await parseBuffer(await updateBuffer(tagged, { comments }), { path: file });
+      expect(common.description).toEqual(['Description']);
+    }
+    expect((await parseBuffer(await updateBuffer(tagged, { description: null }), { path: file })).common).toMatchObject(
+      { comments: [{ text: 'Comment' }] }
+    );
   });
 
   it('writes the common tags of a file back without adding to them', async () => {
     const file = 'flac/acoustid-fingerprint.flac';
-    const tagged = await updateBuffer(await sample(file), { native: { DESCRIPTION: 'Comment', STYLE: 'Blues' } });
+    const tagged = await updateBuffer(await sample(file), { native: { DESCRIPTION: 'Remark', STYLE: 'Blues' } });
     const { common } = await parseBuffer(tagged, { path: file });
-    const { comments, genres } = (await parseBuffer(await updateBuffer(tagged, common), { path: file })).common;
-    expect({ comments, genres }).toEqual({ comments: common.comments, genres: common.genres });
+    expect(common.description).toEqual(['Remark']);
+    const { description, genres } = (await parseBuffer(await updateBuffer(tagged, common), { path: file })).common;
+    expect({ description, genres }).toEqual({ description: common.description, genres: common.genres });
   });
 });

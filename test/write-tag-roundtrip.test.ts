@@ -166,15 +166,15 @@ function caseFor(
 }
 
 const cases: readonly FormatCase[] = [
-  caseFor('flac', 'flac/Lavf.flac', 'audio/flac', allFields, ['publishers', 'description']),
+  caseFor('flac', 'flac/Lavf.flac', 'audio/flac', allFields, ['publishers']),
   caseFor('mp3', "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3", 'audio/mpeg', allFields, [
     'publishers'
   ]),
   caseFor('aac', 'aac/adts-mpeg4-2.aac', 'audio/aac', allFields, ['publishers']),
   caseFor('wav', 'wav/pcm16-fact.wav', 'audio/wav', allFields, ['publishers']),
   caseFor('mp4', 'mp4/aac-faststart.m4a', 'audio/mp4', mp4Fields),
-  caseFor('ogg', 'ogg/generated-vorbis.ogg', 'audio/ogg', allFields, ['publishers', 'description']),
-  caseFor('ogg', 'ogg/generated-opus.opus', 'audio/ogg', allFields, ['publishers', 'description']),
+  caseFor('ogg', 'ogg/generated-vorbis.ogg', 'audio/ogg', allFields, ['publishers']),
+  caseFor('ogg', 'ogg/generated-opus.opus', 'audio/ogg', allFields, ['publishers']),
   caseFor('ape', 'ape/monkeysaudio-date.ape', 'audio/ape', [...apeFields, 'year', 'trackTotal', 'discTotal']),
   caseFor('wv', 'wavpack/unknown-count-multichannel.wv', 'audio/wavpack', [
     ...apeFields,
