@@ -49,7 +49,9 @@ function generateTable(previous: string): string {
     table.header.values.push(nativeType);
   }
 
-  for (const commonTagKey of commonTagsKeys) {
+  // In alphabetical order, as the table is used to look a tag up
+  const sortedKeys = [...commonTagsKeys].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+  for (const commonTagKey of sortedKeys) {
     // Chapters are structured metadata, documented separately from text-tag mappings.
     if (commonTagKey === 'chapters' || commonTagKey === 'customTags') {
       continue;
