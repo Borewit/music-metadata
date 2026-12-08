@@ -436,7 +436,7 @@ function applyPatch(items: Map<string, Item>, patch: InternalPatch): boolean {
       }
     }
   }
-  const structured = structuredText(patch);
+  const structured = structuredText(patch, 'mp3gain');
   for (const [field, value] of Object.entries(patch)) {
     if (field === 'native' || normalizedAliases.has(field)) {
       continue;

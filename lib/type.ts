@@ -545,6 +545,10 @@ export interface ICommonTagsResult {
   replayGainUndo?: {
     leftChannel: number;
     rightChannel: number;
+    /**
+     * True when MP3Gain wrapped the gain values instead of clipping them; ID3v2 and APEv2 hold it, MP4 and Vorbis do not
+     */
+    wrap?: boolean;
   };
 
   /**

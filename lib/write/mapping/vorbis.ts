@@ -180,7 +180,7 @@ export function applyVorbisPatch(
     }
   }
 
-  for (const [key, value] of Object.entries(structuredText(patch))) {
+  for (const [key, value] of Object.entries(structuredText(patch, 'plain'))) {
     setField(comments, COMMON_FIELDS[key as keyof typeof COMMON_FIELDS].vorbis, value === null ? null : [value]);
   }
   if (patch['performer:instrument'] !== undefined) {

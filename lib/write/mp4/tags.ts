@@ -208,7 +208,7 @@ export function editItems(
   const replacements = new Map<string, Uint8Array | null>();
   const canonical = (key: string) => (key.startsWith('----:') ? key.toLowerCase() : key);
   const replace = (key: string, value: Uint8Array | null) => replacements.set(canonical(key), value);
-  const entries: Record<string, unknown> = { ...patch, ...structuredText(patch) };
+  const entries: Record<string, unknown> = { ...patch, ...structuredText(patch, 'plain') };
   const aliases = new Set([
     'trackTotal',
     'discTotal',
