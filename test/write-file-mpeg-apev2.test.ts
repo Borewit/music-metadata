@@ -185,6 +185,33 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     expect(format.tagTypes).toEqual(['ID3v2.4', 'APEv2']);
   });
 
+  it('keeps a tag of 131 bytes, which ends like an ID3v1 tag, when the ID3 tag is replaced', async () => {
+    // A header, one item of 67 bytes and a footer: the last 128 bytes start with the 'TAG' of 'APETAGEX'
+    const key = Buffer.from('Encoder\0');
+    const item = Buffer.concat([Buffer.alloc(8), key, Buffer.alloc(67 - 8 - key.length, 'x')]);
+    item.writeUInt32LE(67 - 8 - key.length);
+    const preamble = (flags: number) => {
+      const bytes = Buffer.alloc(32);
+      bytes.write('APETAGEX');
+      bytes.writeUInt32LE(2000, 8);
+      bytes.writeUInt32LE(item.length + 32, 12);
+      bytes.writeUInt32LE(1, 16);
+      bytes.writeUInt32LE(flags, 20);
+      return bytes;
+    };
+    const tag = Buffer.concat([preamble(0xa0000000), item, preamble(0x80000000)]);
+    const input = Buffer.concat([aac.subarray(0, aac.indexOf('APETAGEX')), tag]);
+    expect(input.subarray(-128, -125).toString()).toBe('TAG');
+    const before = await apeItems(input);
+    expect(before).toHaveLength(1);
+
+    const replaced = await updateBuffer(input, { title: 'New title' }, { replaceId3: true });
+
+    expect(Buffer.from(replaced).subarray(-tag.length)).toEqual(tag);
+    expect(await apeItems(replaced)).toEqual(before);
+    expect((await parseBuffer(replaced)).common.title).toBe('New title');
+  });
+
   it('keeps the audio between the tags unchanged', async () => {
     const footer = footerOffset(aac);
     // The tag starts with a header of 32 bytes, which the size in the footer does not include

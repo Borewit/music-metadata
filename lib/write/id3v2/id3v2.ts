@@ -1,5 +1,7 @@
 import { TokenWriter } from 'strtok3';
 import { UINT8 } from 'token-types';
+import { apeTagPreamble } from '../../common/MediaFileType.js';
+import { isID3v1Header } from '../../id3v1/ID3v1Parser.js';
 import type { IFrameHeader } from '../../id3v2/FrameHeader.js';
 import { FrameParser } from '../../id3v2/FrameParser.js';
 import { type FrameWarningCollector, ID3v2Parser } from '../../id3v2/ID3v2Parser.js';
@@ -10,6 +12,7 @@ import { AdtsFrameHeader } from '../../mpeg/AdtsFrameHeader.js';
 import { MpegFrameHeader } from '../../mpeg/MpegFrameHeader.js';
 import { UINT32SYNCSAFE } from '../../tokens/id3v2.js';
 import type { AnyTagValue } from '../../type.js';
+import { decodeAscii } from '../core/bytes.js';
 import {
   InvalidFileError,
   InvalidPatchError,
@@ -317,8 +320,10 @@ export async function buildId3Update(
   const frames: Frame[] = [];
   let audioEnd = source.size;
   if (!embedded && options.replaceId3 && source.size >= 128) {
-    const tail = await source.read(source.size - 128, 3);
-    if (tail[0] === 84 && tail[1] === 65 && tail[2] === 71) {
+    const tail = await source.read(source.size - 128, 128);
+    // The last 128 bytes of a 131-byte APEv2 tag start with the 'TAG' of its header's 'APETAGEX', like an ID3v1 tag:
+    // a file which ends in an APE footer holds no ID3v1 tag, as the parser decides it
+    if (isID3v1Header(tail, 0) && decodeAscii(tail.subarray(96, 104)) !== apeTagPreamble) {
       audioEnd -= 128;
     }
   }
