@@ -1,3 +1,4 @@
+import { parseLrc } from '../../lrc/LyricsParser.js';
 import { InvalidPatchError } from './errors.js';
 import type { LyricsEntry, LyricsPatch, SynchronizedLyricsText } from './types.js';
 
@@ -45,24 +46,73 @@ export function lyricsText(entry: NormalizedLyricsEntry): string {
   return entry.syncText.map(line => line.text).join('\n');
 }
 
+function lrcLine(ms: number, text: string): string {
+  const seconds = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
+  return `[${String(Math.floor(ms / 60000)).padStart(2, '0')}:${seconds}]${text}`;
+}
+
 /** Serialize synchronized lyrics as LRC with millisecond timestamps. */
 export function lyricsToLrc(entry: NormalizedLyricsEntry): string {
   if (entry.timeStampFormat !== 2) {
     throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
   }
-  return entry.syncText
-    .map(line => {
-      if (line.timestamp === undefined) {
-        throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
-      }
-      if (/[\r\n]/.test(line.text)) {
-        throw new InvalidPatchError('Vorbis synchronized lyrics line text must not contain CR or LF');
-      }
-      const ms = line.timestamp;
-      const seconds = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
-      return `[${String(Math.floor(ms / 60000)).padStart(2, '0')}:${seconds}]${line.text}`;
-    })
-    .join('\n');
+  const lines = entry.syncText.map(line => {
+    if (line.timestamp === undefined) {
+      throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
+    }
+    if (/[\r\n]/.test(line.text)) {
+      throw new InvalidPatchError('Vorbis synchronized lyrics line text must not contain CR or LF');
+    }
+    return lrcLine(line.timestamp, line.text);
+  });
+  return combinedLrc(entry) ?? lines.join('\n');
+}
+
+/**
+ * The LRC text of an entry as the parser gives it for lyrics which are stored as LRC:
+ * `text` holds the lines of `syncText` in order, next to the lines which have no time.
+ * Stored as LRC again, the entry reads back as it is.
+ *
+ * @param entry - Lyrics entry
+ * @returns The LRC text, or undefined when the entry is not of this form
+ */
+export function combinedLrc(entry: NormalizedLyricsEntry): string | undefined {
+  const { text, syncText } = entry;
+  if (
+    text === undefined ||
+    syncText.length === 0 ||
+    (entry.timeStampFormat ?? 2) !== 2 ||
+    (entry.contentType ?? 1) !== 1
+  ) {
+    return;
+  }
+  const lines: string[] = [];
+  let index = 0;
+  for (const line of text.split('\n')) {
+    const timed = syncText[index];
+    if (timed?.timestamp !== undefined && timed.text === line) {
+      lines.push(lrcLine(timed.timestamp, line));
+      index++;
+    } else {
+      lines.push(line);
+    }
+  }
+  if (index !== syncText.length) {
+    return;
+  }
+  const lrc = lines.join('\n');
+  // Only when the parser reads the same text and lines from it
+  let parsed: ReturnType<typeof parseLrc>;
+  try {
+    parsed = parseLrc(lrc);
+  } catch {
+    return;
+  }
+  const same =
+    parsed.text === text &&
+    parsed.syncText.length === syncText.length &&
+    parsed.syncText.every((line, i) => line.text === syncText[i].text && line.timestamp === syncText[i].timestamp);
+  return same ? lrc : undefined;
 }
 
 function normalizeEntry(entry: string | LyricsEntry, index: number): NormalizedLyricsEntry {

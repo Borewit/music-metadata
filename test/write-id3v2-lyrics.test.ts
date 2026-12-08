@@ -212,6 +212,60 @@ describe('ID3 common lyrics writing', () => {
     expect(after.common.title).toBe('Original title');
   });
 
+  describe('LRC text in an un-synchronized lyrics frame', () => {
+    const lrc = '[ar:Artist]\nIntro\n[00:01.00]First line\n(spoken)\n[00:02.50]<00:02.50>Second <00:03.00>line\n';
+    const lyrics = {
+      language: 'eng',
+      descriptor: '',
+      text: 'Intro\nFirst line\n(spoken)\n<00:02.50>Second <00:03.00>line',
+      contentType: 1,
+      timeStampFormat: 2,
+      syncText: [
+        { timestamp: 1000, text: 'First line' },
+        { timestamp: 2500, text: '<00:02.50>Second <00:03.00>line' }
+      ]
+    };
+    const stored = 'Intro\n[00:01.000]First line\n(spoken)\n[00:02.500]<00:02.50>Second <00:03.00>line';
+
+    it.each([3, 4] as const)(
+      'keeps the time of each line when the common tags of ID3v2.%i are written back',
+      async version => {
+        const input = source(version, 3, [plain(lrc)]);
+        const { common } = await parseBuffer(input);
+        expect(common.lyrics).toEqual([lyrics]);
+
+        const updated = await updateBuffer(input, { ...common, title: 'New title' }, { replaceId3: version === 3 });
+
+        const after = await parseBuffer(updated);
+        expect(after.common.lyrics).toEqual([lyrics]);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT' || tag.id === 'SYLT')).toEqual([
+          { id: 'USLT', value: { language: 'eng', descriptor: '', text: stored } }
+        ]);
+      }
+    );
+
+    it('keeps the time of each line through MediaFile', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        await writeFile(filePath, source(3, 1, [plain(lrc)]));
+        const file = await MediaFile.open(filePath);
+        file.metadata.common.title = 'New title';
+        await file.save({ replaceId3: true });
+
+        expect((await parseFile(filePath)).common.lyrics).toEqual([lyrics]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('writes a frame each for a text which does not hold the synchronized lines', async () => {
+      const entry = { ...lyrics, text: 'Other words' };
+      const after = await parseBuffer(await updateBuffer(audio, { lyrics: entry }));
+      expect(lyricIds(after)).toEqual(['USLT', 'SYLT']);
+    });
+  });
+
   it('leaves lyrics unchanged when the patch omits them', async () => {
     const lyrics = [synchronized({ syncText: [] }), plain('Words')];
     const input = source(4, 3, lyrics);

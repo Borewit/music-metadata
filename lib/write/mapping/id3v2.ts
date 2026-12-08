@@ -1,7 +1,7 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
 import { isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
-import { normalizeLyrics } from '../core/lyrics.js';
+import { combinedLrc, normalizeLyrics } from '../core/lyrics.js';
 import {
   groupCustomTags,
   normalizeComments,
@@ -340,6 +340,14 @@ export function applyId3Patch(
     const lyrics = normalizeLyrics(patch.lyrics) ?? [];
     const replacementFrames: Frame[] = [];
     for (const entry of lyrics) {
+      // Lyrics which were read from LRC text are stored as LRC text again: one frame which holds the text and its times
+      const lrc = combinedLrc(entry);
+      if (lrc !== undefined) {
+        replacementFrames.push(
+          ...makeFrames('USLT', { language: entry.language, descriptor: entry.descriptor, text: lrc })
+        );
+        continue;
+      }
       // An empty SYLT still carries its timestamp format in common.lyrics.
       const synchronized = entry.syncText.length > 0 || entry.timeStampFormat === 1 || entry.timeStampFormat === 2;
       if (entry.text !== undefined || !synchronized) {
@@ -364,7 +372,7 @@ export function applyId3Patch(
       }
     }
     // Replace both forms together so interleaved common entries keep their order.
-    // A combined entry emits USLT followed by SYLT, while unrelated frames stay intact.
+    // An entry which is no LRC text emits USLT followed by SYLT, while unrelated frames stay intact.
     const index = frames.findIndex(frame => frame.id === 'USLT' || frame.id === 'SYLT');
     replace('USLT', null);
     replace('SYLT', null);

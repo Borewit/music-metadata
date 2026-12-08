@@ -1,6 +1,6 @@
 import { assert } from 'vitest';
 import { InvalidPatchError } from '../lib/write/core/errors.js';
-import { lyricsText, lyricsToLrc, normalizeLyrics } from '../lib/write/core/lyrics.js';
+import { combinedLrc, lyricsText, lyricsToLrc, normalizeLyrics } from '../lib/write/core/lyrics.js';
 
 const t = assert;
 
@@ -155,6 +155,39 @@ describe('write/core/lyrics', () => {
 
     it('returns empty string for empty syncText', () => {
       t.strictEqual(lyricsText({ syncText: [] }), '');
+    });
+  });
+
+  describe('combinedLrc', () => {
+    const entry = {
+      text: 'Intro\nFirst\nAside\nSecond',
+      timeStampFormat: 2,
+      syncText: [
+        { text: 'First', timestamp: 1000 },
+        { text: 'Second', timestamp: 61500 }
+      ]
+    };
+
+    it('places each line without a time where the text has it', () => {
+      expect(combinedLrc(entry)).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
+      expect(lyricsToLrc(entry)).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
+    });
+
+    it.each([
+      ['no text', { ...entry, text: undefined }],
+      ['no synchronized lines', { ...entry, syncText: [] }],
+      ['a text without the synchronized lines', { ...entry, text: 'Other' }],
+      ['timestamps which are no milliseconds', { ...entry, timeStampFormat: 1 }],
+      ['a content type other than lyrics', { ...entry, contentType: 3 }],
+      ['a line without a time', { ...entry, syncText: [{ text: 'First' }, { text: 'Second', timestamp: 2 }] }],
+      ['a line which reads as an LRC tag', { ...entry, text: '[ar:Artist]\nFirst\nSecond' }],
+      ['a time beyond what LRC holds', { ...entry, syncText: [entry.syncText[0], { text: 'Second', timestamp: 6e7 }] }]
+    ])('gives no LRC text for %s', (_, value) => {
+      expect(combinedLrc(value)).toBeUndefined();
+    });
+
+    it('leaves the synchronized lines alone when the text does not hold them', () => {
+      expect(lyricsToLrc({ ...entry, text: 'Other' })).toBe('[00:01.000]First\n[01:01.500]Second');
     });
   });
 
