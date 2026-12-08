@@ -1,4 +1,4 @@
-import type { IChapter, IComment, ICommonTagsResult, ICustomTag, ILyricsText, IPicture } from '../../type.js';
+import type { IChapter, IComment, ICommonTagsResult, ICustomTag, ILyricsText, IPicture, IUrlTag } from '../../type.js';
 
 /**
  * A tag value that may be set, replaced, or removed.
@@ -188,6 +188,11 @@ interface CustomTagPatch {
    * Undefined preserves the existing ones, null/[] removes them, an array replaces them.
    */
   customTags?: readonly ICustomTag[] | null;
+  /**
+   * Links to web pages, written to ID3v2 as URL link frames.
+   * Undefined preserves the existing ones, null/[] removes them, an array replaces them.
+   */
+  urls?: readonly IUrlTag[] | null;
   lyrics?: LyricsPatch;
   picture?: readonly Picture[] | null;
   movementIndex?: NumberPairPatch | null;

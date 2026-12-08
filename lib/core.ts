@@ -59,11 +59,13 @@ export {
   type ITrackInfo,
   type ITypedNativeTagDict,
   type ITypedNativeTags,
+  type IUrlTag,
   type IVideoTrack,
   type IVorbisNativeTagMap,
   LyricsContentType,
   TimestampFormat,
-  TrackType
+  TrackType,
+  type UrlType
 } from './type.js';
 export * from './write/browser.js';
 

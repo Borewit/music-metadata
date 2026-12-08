@@ -1,5 +1,6 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
 import { isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
+import type { IUrlTag, UrlType } from '../../type.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
 import { combinedLrc, normalizeLyrics } from '../core/lyrics.js';
 import {
@@ -7,7 +8,8 @@ import {
   normalizeComments,
   normalizeNumberPair,
   textValues,
-  validatePictures
+  validatePictures,
+  validateUrls
 } from '../core/patch.js';
 import type { TagPatch } from '../core/types.js';
 import { makeChapterFrames } from '../id3v2/chapters.js';
@@ -125,6 +127,30 @@ function isCustomFrame(frame: Frame): boolean {
     // A frame which cannot be identified is not read as a custom tag: preserve it.
     return false;
   }
+}
+
+/** Frame ID of each type of link */
+const urlFrameIds: Record<UrlType, string> = {
+  commercial: 'WCOM',
+  audioFile: 'WOAF',
+  audioSource: 'WOAS',
+  radioStation: 'WORS',
+  payment: 'WPAY',
+  publisher: 'WPUB',
+  user: 'WXXX'
+};
+const urlFrames = new Set(Object.values(urlFrameIds));
+
+/** Replace the URL link frames which are read into `urls`, at the place of the first one. */
+function replaceUrls(frames: Frame[], urls: readonly IUrlTag[]): void {
+  const replacement = urls.flatMap(link =>
+    makeFrames(link.type === 'user' ? `WXXX:${link.description ?? ''}` : urlFrameIds[link.type], link.url)
+  );
+  const isUrlFrame = (frame: Frame) => urlFrames.has(frame.id);
+  const retained = frames.filter(frame => !isUrlFrame(frame));
+  const index = frames.findIndex(isUrlFrame);
+  retained.splice(index < 0 ? retained.length : index, 0, ...replacement);
+  frames.splice(0, frames.length, ...retained);
 }
 
 function replaceCustomTags(frames: Frame[], tags: Map<string, string[]>): void {
@@ -290,6 +316,10 @@ export function applyId3Patch(
   const customTags = groupCustomTags(patch.customTags);
   if (customTags) {
     replaceCustomTags(frames, customTags);
+  }
+  const urls = validateUrls(patch.urls);
+  if (urls !== undefined) {
+    replaceUrls(frames, urls ?? []);
   }
   if (patch.comments !== undefined) {
     const comments = normalizeComments(patch.comments);

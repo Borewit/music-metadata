@@ -31,8 +31,6 @@ const ufid = Buffer.concat([latin('http://example.org\0'), Buffer.of(1, 2, 3)]);
 const carried: [string, Buffer][] = [
   ['GEOB', geob],
   ['PRIV', priv],
-  ['WXXX', wxxx],
-  ['WCOM', latin('https://example.org/buy')],
   ['TLEN', text('201000')],
   ['MCDI', mcdi],
   ['UFID', ufid]
@@ -83,8 +81,6 @@ function framesOf(data: Uint8Array): [string, Buffer][] {
 
 const v22Ids: Record<string, string> = {
   GEOB: 'GEO',
-  WXXX: 'WXX',
-  WCOM: 'WCM',
   TLEN: 'TLE',
   MCDI: 'MCI',
   UFID: 'UFI'
@@ -240,11 +236,16 @@ describe('frames without a common field are carried over by replaceId3', () => {
     expect((await parseBuffer(output)).common.lyrics?.[0].syncText).toEqual([{ text: 'Line', timestamp: 1000 }]);
   });
 
-  it('does not carry a URL frame of which the description has no known text encoding', async () => {
-    const unknown = Buffer.concat([Buffer.of(4), latin('Shop\0https://example.org/shop')]);
-    const source = tag(3, Buffer.concat([frame(3, 'WXXX', unknown), frame(3, 'WXXX', wxxx)]));
-    const output = await updateBuffer(source, { native: { 'WXXX:Other': null } }, { replaceId3: true, padding: 0 });
-    expect(framesOf(output)).toEqual([['WXXX', wxxx]]);
+  it('does not carry the URL frames, which the common links hold', async () => {
+    const source = tag(3, Buffer.concat([frame(3, 'WXXX', wxxx), frame(3, 'WCOM', latin('https://example.org/buy'))]));
+    expect(framesOf(await updateBuffer(source, {}, { replaceId3: true, padding: 0 }))).toEqual([]);
+    const { common } = await parseBuffer(source);
+    const output = await updateBuffer(source, { urls: common.urls }, { replaceId3: true, padding: 0 });
+    expect(framesOf(output).map(([id]) => id)).toEqual(['WXXX', 'WCOM']);
+    expect((await parseBuffer(output)).common.urls).toEqual([
+      { type: 'user', url: 'https://example.org/shop', description: 'Shop' },
+      { type: 'commercial', url: 'https://example.org/buy' }
+    ]);
   });
 
   it('carries the frames before a frame which exceeds the tag', async () => {
@@ -262,11 +263,11 @@ describe('frames without a common field are carried over by replaceId3', () => {
     const source = tag(3, Buffer.concat(carried.map(([id, data]) => frame(3, id, data))));
     const output = await updateBuffer(
       source,
-      { native: { GEOB: null, 'WXXX:Shop': null, TLEN: '1000' } },
+      { native: { GEOB: null, MCDI: null, TLEN: '1000' } },
       { replaceId3: true, padding: 0 }
     );
     const frames = framesOf(output);
-    expect(frames.map(([id]) => id)).toEqual(['PRIV', 'WCOM', 'TLEN', 'MCDI', 'UFID']);
+    expect(frames.map(([id]) => id)).toEqual(['PRIV', 'TLEN', 'UFID']);
     const { native } = await parseBuffer(output);
     expect(native['ID3v2.4']!.find(tag => tag.id === 'TLEN')?.value).toBe('1000');
   });

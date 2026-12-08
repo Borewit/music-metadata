@@ -53,7 +53,7 @@ function generateTable(previous: string): string {
   const sortedKeys = [...commonTagsKeys].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
   for (const commonTagKey of sortedKeys) {
     // Chapters are structured metadata, documented separately from text-tag mappings.
-    if (commonTagKey === 'chapters' || commonTagKey === 'customTags') {
+    if (commonTagKey === 'chapters' || commonTagKey === 'customTags' || commonTagKey === 'urls') {
       continue;
     }
     const tagInfo = commonDescriptionDict[commonTagKey];
@@ -101,6 +101,8 @@ const content =
   'Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.\n\n' +
   '## Custom tags\n\n' +
   '`common.customTags` lists the text tags which a user or an application defined (`ICustomTag[]`), each with a `name` and a `value`. It holds the ID3v2 user defined text frames (`TXXX`) which map to no common tag in the table below, and is written back to such frames. See [common.customTags](../README.md#metadatacommoncustomtags).\n\n' +
+  '## Links\n\n' +
+  '`common.urls` lists links to web pages (`IUrlTag[]`), each with a `type`, a `url`, and a `description` for a link of type `user`. It holds the ID3v2 URL link frames other than `WOAR` (`website`), `WCOP` (`license`) and `WFED` (`podcastUrl`), and is written back to such frames. See [common.urls](../README.md#metadatacommonurls).\n\n' +
   '## Tag mappings\n\n' +
   'The tag mapping is strongly inspired on the [MusicBrainz Picard tag-mapping](https://picard.musicbrainz.org/docs/mappings/).\n\n' +
   generateTable(previous);

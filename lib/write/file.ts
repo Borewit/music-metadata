@@ -17,6 +17,7 @@ interface DateReconciliation {
 export class FileTagSnapshot {
   private chapters: TagPatch['chapters'];
   private customTags: TagPatch['customTags'];
+  private urls: TagPatch['urls'];
   private year: number | undefined;
   private date: string | undefined;
   private readonly pendingDateReconciliations = new Set<DateReconciliation>();
@@ -26,6 +27,7 @@ export class FileTagSnapshot {
   constructor(common: CommonTags) {
     this.chapters = structuredClone(common.chapters);
     this.customTags = structuredClone(common.customTags);
+    this.urls = structuredClone(common.urls);
     const { movementNumber, movementTotal } = common;
     this.year = common.year;
     this.date = common.date;
@@ -42,6 +44,9 @@ export class FileTagSnapshot {
     // Custom tags which did not change keep their frames, unless the tag which holds them is replaced.
     if (!replaced && isDeepStrictEqual(patch.customTags, this.customTags)) {
       delete patch.customTags;
+    }
+    if (!replaced && isDeepStrictEqual(patch.urls, this.urls)) {
+      delete patch.urls;
     }
     if (
       this.movementNumber == null &&
@@ -106,6 +111,16 @@ export class FileTagSnapshot {
   recordCustomTags(customTags: TagPatch['customTags'], replaced = false): void {
     if (customTags !== undefined || replaced) {
       this.customTags = structuredClone(customTags);
+    }
+  }
+
+  /**
+   * @param urls Links which were written, undefined if these were left out
+   * @param replaced The tag was replaced: what was left out, is no longer in the file
+   */
+  recordUrls(urls: TagPatch['urls'], replaced = false): void {
+    if (urls !== undefined || replaced) {
+      this.urls = structuredClone(urls);
     }
   }
 
@@ -181,6 +196,16 @@ export async function writeFileTags(
         tag && typeof tag === 'object' ? { name: tag.name, value: tag.value } : tag
       );
     }
+    if (Array.isArray(submitted.urls)) {
+      // The links as these are now, also of a link which gives its fields through accessors
+      submitted.urls = submitted.urls.map(link => {
+        if (!link || typeof link !== 'object') {
+          return link;
+        }
+        const { type, url, description } = link;
+        return description === undefined ? { type, url } : { type, url, description };
+      });
+    }
     for (const field of ['track', 'disk', 'movementIndex'] as const) {
       const pair = submitted[field];
       if (pair && typeof pair === 'object' && !Array.isArray(pair)) {
@@ -240,6 +265,7 @@ export async function writeFileTags(
         snapshot?.recordSave(normalized.movementIndex);
         snapshot?.recordChapters(normalized.chapters, options.replaceId3);
         snapshot?.recordCustomTags(normalized.customTags, options.replaceId3);
+        snapshot?.recordUrls(normalized.urls, options.replaceId3);
         snapshot?.recordDate(input, submitted, normalized.date, dateReconciliation);
       }
       return { format: update.format, ...result, paddingBytes: update.paddingBytes };

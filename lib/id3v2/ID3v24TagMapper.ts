@@ -4,7 +4,7 @@ import { CommonTagMapper } from '../common/GenericTagMapper.js';
 import type { INativeTagMap } from '../common/GenericTagTypes.js';
 import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import { decodeString } from '../common/Util.js';
-import type { IRating, ITag } from '../type.js';
+import type { IRating, ITag, IUrl, IUrlTag, UrlType } from '../type.js';
 import type { ICustomDataTag, IIdentifierTag, IPopularimeter } from './FrameParser.js';
 
 /**
@@ -176,11 +176,47 @@ export const id3v24TagMap: INativeTagMap = {
   TGID: 'podcastId',
   TKWD: 'keywords',
   WFED: 'podcastUrl',
+  // Further links, see ID3v24TagMapper.postMap
+  WCOM: 'urls',
+  WOAF: 'urls',
+  WOAS: 'urls',
+  WORS: 'urls',
+  WPAY: 'urls',
+  WPUB: 'urls',
+  WXXX: 'urls',
 
   GRP1: 'grouping',
 
   PCNT: 'playCounter'
 };
+
+/** The type of the link of each URL link frame with a fixed meaning, which maps to `urls` */
+export const urlTypes: Record<string, UrlType> = {
+  WCOM: 'commercial',
+  WOAF: 'audioFile',
+  WOAS: 'audioSource',
+  WORS: 'radioStation',
+  WPAY: 'payment',
+  WPUB: 'publisher',
+  // ID3v2.2
+  WCM: 'commercial',
+  WAF: 'audioFile',
+  WAS: 'audioSource',
+  WPB: 'publisher'
+};
+
+/**
+ * The value of a URL link frame which maps to `urls`, as a link
+ * @param tag URL link frame
+ * @return The link, or undefined for another frame
+ */
+export function toUrlTag(tag: ITag): IUrlTag | undefined {
+  if (tag.id === 'WXXX' || tag.id === 'WXX') {
+    const { url, description } = tag.value as IUrl;
+    return { type: 'user', url, description };
+  }
+  return Object.hasOwn(urlTypes, tag.id) ? { type: urlTypes[tag.id], url: tag.value as string } : undefined;
+}
 
 const mappedIds = new Set(Object.keys(id3v24TagMap).map(id => id.toUpperCase()));
 
@@ -254,6 +290,7 @@ export class ID3v24TagMapper extends CaseInsensitiveTagMap {
         break;
 
       default:
+        tag.value = toUrlTag(tag) ?? tag.value;
         break;
     }
   }

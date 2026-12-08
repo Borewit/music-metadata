@@ -1,3 +1,4 @@
+import type { IUrlTag } from '../../type.js';
 import { InvalidPatchError } from './errors.js';
 import type { Comment, NumberPairPatch, Picture, TagPatch, TextPatch } from './types.js';
 
@@ -86,6 +87,73 @@ export function groupCustomTags(value: TagPatch['customTags']): Map<string, stri
     }
   }
   return tags;
+}
+
+/** URL types of which a tag holds one link at most */
+const singleUrlTypes = new Set(['audioFile', 'audioSource', 'radioStation', 'payment', 'publisher']);
+const urlTypeNames = new Set([
+  'commercial',
+  'audioFile',
+  'audioSource',
+  'radioStation',
+  'payment',
+  'publisher',
+  'user'
+]);
+
+/**
+ * Validate the links of a patch, as ID3v2 can hold them.
+ * @return Copies of the links, of the fields as these were validated; null to remove them, or undefined to leave them
+ */
+export function validateUrls(value: TagPatch['urls']): readonly IUrlTag[] | null | undefined {
+  if (value === undefined || value === null) {
+    return value;
+  }
+  if (!Array.isArray(value)) {
+    throw new InvalidPatchError('urls must be an array or null');
+  }
+  const seen = new Set<string>();
+  const links: IUrlTag[] = [];
+  for (const entry of value as readonly IUrlTag[]) {
+    if (typeof entry !== 'object' || entry === null) {
+      throw new InvalidPatchError(`Each URL requires a type of ${[...urlTypeNames].join(', ')}`);
+    }
+    // Each field is read once: a field given through an accessor is validated and written with the same value
+    const link: IUrlTag = { type: entry.type, url: entry.url, description: entry.description };
+    if (!urlTypeNames.has(link.type)) {
+      throw new InvalidPatchError(`Each URL requires a type of ${[...urlTypeNames].join(', ')}`);
+    }
+    if (typeof link.url !== 'string' || link.url.includes('\0') || /[^\u0000-\u00ff]/.test(link.url)) {
+      throw new InvalidPatchError('A URL must be a string of Latin-1 characters without a null character');
+    }
+    const { description } = link;
+    if (description !== undefined && (typeof description !== 'string' || description.includes('\0'))) {
+      throw new InvalidPatchError('A URL description must be a string without a null character');
+    }
+    if (link.type !== 'user' && description) {
+      throw new InvalidPatchError('Only a URL of type user has a description');
+    }
+    // A frame of an empty URL would have no body, which ID3v2 does not allow
+    if (link.type !== 'user' && link.url === '') {
+      throw new InvalidPatchError(`A URL of type ${link.type} cannot be empty`);
+    }
+    // ID3v2: one frame per type, one per description, and no two equal frames
+    const key = singleUrlTypes.has(link.type)
+      ? link.type
+      : link.type === 'user'
+        ? `user:${description ?? ''}`
+        : `${link.type}:${link.url}`;
+    if (seen.has(key)) {
+      throw new InvalidPatchError(
+        link.type === 'user'
+          ? 'Each URL of type user requires a different description'
+          : `Duplicate URL of type ${link.type}`
+      );
+    }
+    seen.add(key);
+    links.push(link);
+  }
+  return links;
 }
 
 export function validatePictures(value: readonly Picture[] | null | undefined): Picture[] | null | undefined {
