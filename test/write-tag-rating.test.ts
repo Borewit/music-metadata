@@ -234,3 +234,33 @@ it('preserves MP4 application ratings as native-only freeform metadata', async (
   data = await updateBuffer(data, { native: { [key]: null } });
   expect(orderTags((await readTags(data)).native.iTunes ?? [])[key]).toBeUndefined();
 });
+
+describe('a rating out of range', () => {
+  it('is kept as a native tag only', async () => {
+    // Holds RATING=-1
+    const { common, native } = await parseBuffer(
+      new Uint8Array(await readFile(new URL('./samples/ogg/issue_70.ogg', import.meta.url)))
+    );
+    expect(common.rating).toBeUndefined();
+    expect(native.vorbis.filter(tag => tag.id === 'RATING').map(tag => tag.value)).toEqual(['-1']);
+  });
+
+  it('is not read from a RIFF INFO RATE, which has no defined scale', async () => {
+    const info = Buffer.concat([Buffer.from('INFO'), chunk('RATE', Buffer.from('-1\0'))]);
+    const input = wav([chunk('LIST', info)]);
+    const { common, native } = await parseBuffer(input);
+    expect(common.rating).toBeUndefined();
+    expect(native.exif.filter(tag => tag.id === 'RATE').map(tag => tag.value)).toEqual(['-1']);
+    await expect(updateBuffer(input, common)).resolves.toBeInstanceOf(Uint8Array);
+  });
+
+  it('does not stop the parsed common from being written back', async () => {
+    const input = await updateBuffer(await readFile(new URL('./samples/ogg/generated-vorbis.ogg', import.meta.url)), {
+      native: { RATING: '-1' }
+    });
+    const { common } = await parseBuffer(input);
+    expect(common.rating).toBeUndefined();
+    const written = await parseBuffer(await updateBuffer(input, common));
+    expect(written.native.vorbis.filter(tag => tag.id === 'RATING').map(tag => tag.value)).toEqual(['-1']);
+  });
+});

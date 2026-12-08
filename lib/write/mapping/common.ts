@@ -311,8 +311,18 @@ export const EXTRA_COMMON_FIELDS = [
   'playCounter'
 ] as const;
 
+/**
+ * How the MP3Gain values are written.
+ * `mp3gain`: as MP3Gain writes ID3 and APEv2 items, `%+04d,%+04d,%c` and `%03d,%03d`, which it reads back by those widths.
+ * `plain`: `%d,%d`, as aacgain writes MP4 items.
+ */
+export type GainFormat = 'mp3gain' | 'plain';
+
+const signed = (n: number) => `${n < 0 ? '-' : '+'}${String(Math.abs(n)).padStart(3, '0')}`;
+const unsigned = (n: number) => (n < 0 ? `-${String(-n).padStart(2, '0')}` : String(n).padStart(3, '0'));
+
 /** Scalar encodings shared with music-metadata's ReplayGain decoders. */
-export function structuredText(patch: TagPatch): Record<string, string | null> {
+export function structuredText(patch: TagPatch, format: GainFormat): Record<string, string | null> {
   const fields: Record<string, string | null> = {};
   for (const key of ['replayGainTrackMinMax', 'replayGainAlbumMinMax'] as const) {
     const value = patch[key];
@@ -320,15 +330,25 @@ export function structuredText(patch: TagPatch): Record<string, string | null> {
       if (value !== null && (value.length !== 2 || value.some(n => !Number.isSafeInteger(n)))) {
         throw new InvalidPatchError(`Invalid ${key}`);
       }
-      fields[key] = value === null ? null : value.join(',');
+      fields[key] = value === null ? null : value.map(format === 'mp3gain' ? unsigned : String).join(',');
     }
   }
   if (patch.replayGainUndo !== undefined) {
     const value = patch.replayGainUndo;
-    if (value !== null && (!Number.isSafeInteger(value.leftChannel) || !Number.isSafeInteger(value.rightChannel))) {
+    if (
+      value !== null &&
+      (!Number.isSafeInteger(value.leftChannel) ||
+        !Number.isSafeInteger(value.rightChannel) ||
+        (value.wrap !== undefined && typeof value.wrap !== 'boolean'))
+    ) {
       throw new InvalidPatchError('Invalid replaygain_undo');
     }
-    fields.replayGainUndo = value === null ? null : `${value.leftChannel},${value.rightChannel}`;
+    fields.replayGainUndo =
+      value === null
+        ? null
+        : format === 'mp3gain'
+          ? `${signed(value.leftChannel)},${signed(value.rightChannel)},${value.wrap ? 'W' : 'N'}`
+          : `${value.leftChannel},${value.rightChannel}`;
   }
   return fields;
 }

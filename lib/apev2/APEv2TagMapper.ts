@@ -1,8 +1,7 @@
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
-import type { IGenericTag, INativeTagMap } from '../common/GenericTagTypes.js';
-import type { IWarningCollector } from '../common/MetadataCollector.js';
+import type { INativeTagMap } from '../common/GenericTagTypes.js';
 import { VorbisTagMapper } from '../ogg/vorbis/VorbisTagMapper.js';
-import type { IPicture, IRating, ITag } from '../type.js';
+import type { IPicture, ITag } from '../type.js';
 
 /**
  * APEv2 tag mappings
@@ -109,18 +108,6 @@ export const apev2TagMap: INativeTagMap = {
 export class APEv2TagMapper extends CaseInsensitiveTagMap {
   public constructor() {
     super(['APEv2'], apev2TagMap);
-  }
-
-  public override mapGenericTag(tag: ITag, warnings: IWarningCollector): IGenericTag | null {
-    const generic = super.mapGenericTag(tag, warnings);
-    if (generic?.id === 'rating') {
-      // A rating which is not a number, or out of range, is kept as a native item only
-      const { rating } = generic.value as IRating;
-      if (rating === undefined || !Number.isFinite(rating) || rating < 0 || rating > 1) {
-        return null;
-      }
-    }
-    return generic;
   }
 
   protected override postMap(tag: ITag): void {

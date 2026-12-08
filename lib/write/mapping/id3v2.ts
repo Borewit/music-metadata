@@ -266,7 +266,7 @@ export function applyId3Patch(
     replace('TXXX:PERFORMER:INSTRUMENT', null);
     replace('TMCL', musicianCredits(commonText(patch['performer:instrument'], 'performer:instrument') ?? []));
   }
-  for (const [key, value] of Object.entries(structuredText(patch))) {
+  for (const [key, value] of Object.entries(structuredText(patch, 'mp3gain'))) {
     replace(COMMON_FIELDS[key as keyof typeof COMMON_FIELDS].id3, value);
   }
   if (patch.movementIndex !== undefined) {

@@ -11,6 +11,7 @@ import {
   type IOptions,
   type IPicture,
   type IQualityInformation,
+  type IRating,
   type ITrackInfo,
   type ITypedNativeTags,
   TrackTypeValueToKeyMap
@@ -358,11 +359,25 @@ export class MetadataCollector implements INativeMetadataCollector {
         break;
 
       case 'replayGainUndo': {
-        const minMix = (tag.value as string).split(',', 2).map(v => Number.parseInt(v, 10));
+        // MP3Gain writes "+004,+004,N", with W in place of N when the gain wrapped; aacgain writes "4,4"
+        const [left, right, wrap] = (tag.value as string).split(',', 3);
         tag.value = {
-          leftChannel: minMix[0],
-          rightChannel: minMix[1]
+          leftChannel: Number.parseInt(left, 10),
+          rightChannel: Number.parseInt(right, 10),
+          ...(wrap?.trim().toUpperCase() === 'W' ? { wrap: true } : {})
         };
+        break;
+      }
+
+      case 'rating': {
+        // A rating which is not a number, or out of range, is kept as a native tag only; an unrated entry stays
+        if (typeof tag.value !== 'object' || tag.value === null) {
+          return;
+        }
+        const { rating } = tag.value as IRating;
+        if (rating !== undefined && !(Number.isFinite(rating) && rating >= 0 && rating <= 1)) {
+          return;
+        }
         break;
       }
 
