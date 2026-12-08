@@ -19,8 +19,6 @@ import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from '
 
 const textFields = {
   title: 'TIT2',
-  artist: 'TPE1',
-  artists: 'TXXX:Artists',
   albumArtist: 'TPE2',
   albumArtists: 'TXXX:ALBUMARTISTS',
   album: 'TALB',
@@ -204,7 +202,7 @@ export function applyId3Patch(
   }
   for (const key of EXTRA_COMMON_FIELDS) {
     if (patch[key] !== undefined) {
-      if (key === 'djMixers') {
+      if (key === 'djMixers' || key === 'gapless') {
         continue;
       }
       if (key === 'averageLevel' || key === 'peakLevel') {
@@ -248,6 +246,9 @@ export function applyId3Patch(
       replace(id, null);
     }
   }
+  if (patch.artist !== undefined || patch.artists !== undefined) {
+    writeArtists(frames, patch, replace);
+  }
   for (const [key, frame] of Object.entries(textFields)) {
     const value = patch[key as keyof typeof textFields];
     if (value !== undefined) {
@@ -261,9 +262,9 @@ export function applyId3Patch(
     replace('TXXX:TECHNICIAN', textValues(patch.technicians));
   }
   if (patch['performer:instrument'] !== undefined) {
-    replace('TMCL', null);
     replace('TXXX:PERFORMER', null);
-    replace('TXXX:PERFORMER:INSTRUMENT', commonText(patch['performer:instrument'], 'performer:instrument'));
+    replace('TXXX:PERFORMER:INSTRUMENT', null);
+    replace('TMCL', musicianCredits(commonText(patch['performer:instrument'], 'performer:instrument') ?? []));
   }
   for (const [key, value] of Object.entries(structuredText(patch))) {
     replace(COMMON_FIELDS[key as keyof typeof COMMON_FIELDS].id3, value);
@@ -325,6 +326,8 @@ export function applyId3Patch(
     const comments = normalizeComments(patch.comments);
     const cddbComment = comments?.findLast(comment => comment.descriptor === 'iTunes_CDDB_1');
     const retainCddb = patch.itunesCddb1 === undefined && !cddbComment;
+    // The gapless flag is a comment as well: it is kept unless the patch writes it
+    const retainGapless = patch.gapless === undefined && !comments?.some(comment => comment.descriptor === 'iTunPGAP');
     if (patch.itunesCddb1 === undefined && cddbComment) {
       replace('TXXX:iTunes_CDDB_1', cddbComment.text ?? '');
     }
@@ -333,7 +336,7 @@ export function applyId3Patch(
         return false;
       }
       try {
-        return isCddbComment(frame) && retainCddb;
+        return (retainCddb && isCddbComment(frame)) || (retainGapless && commentDescriptor(frame) === 'iTunPGAP');
       } catch (error) {
         if (!(error instanceof InvalidFileError || error instanceof UnsupportedFeatureError)) {
           throw error;
@@ -344,6 +347,19 @@ export function applyId3Patch(
     });
     replace('COMM', comments);
     frames.push(...retainedComments);
+  }
+  if (patch.gapless !== undefined) {
+    // iTunes holds the gapless flag in a comment
+    replace('TXXX:GAPLESS', null);
+    for (let i = frames.length - 1; i >= 0; i--) {
+      if (hasCommentDescriptor(frames[i], 'iTunPGAP')) {
+        frames.splice(i, 1);
+      }
+    }
+    const gapless = commonText(patch.gapless, 'gapless');
+    if (gapless) {
+      frames.push(...makeFrames('COMM', { language: 'eng', descriptor: 'iTunPGAP', text: gapless[0] }));
+    }
   }
   if (patch.itunesCddb1 !== undefined) {
     // Preserve Picard's described comment representation when present, and
@@ -476,6 +492,10 @@ export function applyId3Patch(
 
 /** Identify the described comment without interpreting its free-text payload. */
 function isCddbComment(frame: Frame): boolean {
+  return commentDescriptor(frame) === 'iTunes_CDDB_1';
+}
+
+function commentDescriptor(frame: Frame): string {
   const data = decodeFrameData(frame);
   if (data.length < 4) {
     throw new InvalidFileError('Malformed COMM frame');
@@ -483,5 +503,84 @@ function isCddbComment(frame: Frame): boolean {
   const text = new Uint8Array(data.length - 3);
   text[0] = data[0];
   text.set(data.subarray(4), 1); // Skip the three-byte language code.
-  return decodeText(text).split('\0')[0] === 'iTunes_CDDB_1';
+  return decodeText(text).split('\0')[0];
+}
+
+/** The values of the text frames with this id */
+function frameValues(frames: Frame[], id: string): string[] {
+  return frames
+    .filter(frame => frame.id === id)
+    .flatMap(frame =>
+      decodeText(decodeFrameData(frame))
+        .split('\0')
+        .filter(value => value !== '')
+    );
+}
+
+/** Whether a comment frame has this descriptor; a frame which cannot be read has none */
+function hasCommentDescriptor(frame: Frame, descriptor: string): boolean {
+  try {
+    return frame.id === 'COMM' && commentDescriptor(frame) === descriptor;
+  } catch (error) {
+    if (!(error instanceof InvalidFileError || error instanceof UnsupportedFeatureError)) {
+      throw error;
+    }
+    return false;
+  }
+}
+
+/**
+ * Write the artist and the artists to the standard TPE1, which holds several values.
+ * The artists need a frame of their own, `TXXX:ARTISTS` as MusicBrainz Picard writes it, only for one artist,
+ * or for an artist which is not the first of the artists, such as `A feat. B`.
+ */
+function writeArtists(frames: Frame[], patch: InternalPatch, replace: (key: string, value: unknown) => void): void {
+  // The stored artists are read only when the patch leaves them: a frame which is replaced may not be readable
+  const stored = patch.artist === undefined || patch.artists === undefined ? frameValues(frames, 'TPE1') : [];
+  const artist = patch.artist === undefined ? stored.slice(0, 1) : (textValues(patch.artist) ?? []);
+  let artists: string[] | undefined;
+  if (patch.artists !== undefined) {
+    artists = textValues(patch.artists) ?? [];
+  } else if (stored.length > 1 && !frames.some(isUserArtists)) {
+    // The artists are held in TPE1, which the artist replaces
+    artists = stored;
+  }
+  if (artists === undefined) {
+    replace('TPE1', artist.length ? artist : null);
+    return;
+  }
+  // A description is matched without regard to case: this also replaces TXXX:Artists
+  replace('TXXX:ARTISTS', null);
+  // A removed artist is not written to TPE1, which would read as the artist again
+  const inTpe1 =
+    patch.artist !== null && (artist.length === 0 || artist.every((value, index) => value === artists[index]));
+  // A single value of TPE1 reads as the artist only
+  if (artists.length > 1 && inTpe1) {
+    replace('TPE1', artists);
+  } else {
+    replace('TPE1', artist.length ? artist : null);
+    replace('TXXX:ARTISTS', artists.length ? artists : null);
+  }
+}
+
+/** Descriptions of the user defined text frames which the reader reads as the artists */
+const userArtistsDescriptions = new Set(['artists', 'discogs_artists', 'discogs_artist_name']);
+
+function isUserArtists(frame: Frame): boolean {
+  return (
+    frame.id === 'TXXX' && userArtistsDescriptions.has(decodeText(decodeFrameData(frame)).split('\0')[0].toLowerCase())
+  );
+}
+
+/**
+ * The performers as musician credits: `Name (instrument)` is credited for the instrument, a name alone as performer.
+ */
+function musicianCredits(performers: string[]): Record<string, string[]> | null {
+  const credits = Object.create(null) as Record<string, string[]>;
+  for (const performer of performers) {
+    const match = /^(.+) \(([^()]+)\)$/.exec(performer);
+    const [name, role] = match ? [match[1], match[2]] : [performer, 'performer'];
+    (credits[role] ??= []).push(name);
+  }
+  return Object.keys(credits).length ? credits : null;
 }

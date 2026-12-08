@@ -390,7 +390,9 @@ export class MetadataCollector implements INativeMetadataCollector {
           this.setGenericTag(tagType, { id: 'itunesCddb1', value: (tag.value as IComment).text ?? '' });
         }
         if ((tag.value as IComment).descriptor === 'iTunPGAP') {
+          // The iTunes gapless flag is read as gapless only: written back, a comment would duplicate it
           this.setGenericTag(tagType, { id: 'gapless', value: (tag.value as IComment).text === '1' });
+          return;
         }
         break;
 
