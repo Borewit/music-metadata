@@ -118,7 +118,7 @@ export const TextEncodingToken: IGetToken<ITextEncoding> = {
  */
 export interface ITextHeader {
   encoding: ITextEncoding;
-  /** Three-letter language code; absent when the frame holds none, such as three NUL bytes */
+  /** Three-letter language code; absent when the frame holds none, such as three NUL bytes, or the unknown `XXX` */
   language?: string;
 }
 
@@ -132,7 +132,7 @@ export const TextHeader: IGetToken<ITextHeader> = {
     const language = new Token.StringType(3, 'latin1').get(uint8Array, off + 1);
     return {
       encoding: TextEncodingToken.get(uint8Array, off),
-      ...(/^[a-zA-Z]{3}$/.test(language) ? { language } : {})
+      ...(/^[a-zA-Z]{3}$/.test(language) && language.toUpperCase() !== 'XXX' ? { language } : {})
     };
   }
 };

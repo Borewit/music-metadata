@@ -145,7 +145,8 @@ export function makeFrames(key: string, value: unknown): Frame[] {
         if (!object) {
           throw new InvalidPatchError(`${id} requires text`);
         }
-        const language = object.language ?? 'eng';
+        // ID3v2.4: XXX when the language is not known
+        const language = object.language ?? 'XXX';
         if (typeof language !== 'string' || !/^[a-zA-Z]{3}$/.test(language)) {
           throw new InvalidPatchError('Invalid ID3 language');
         }
@@ -153,7 +154,8 @@ export function makeFrames(key: string, value: unknown): Frame[] {
         break;
       }
       case 'SYLT': {
-        const language = object.language ?? 'eng';
+        // ID3v2.4: XXX when the language is not known
+        const language = object.language ?? 'XXX';
         const format = object.timeStampFormat;
         const contentType = object.contentType;
         if (

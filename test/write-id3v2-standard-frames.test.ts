@@ -176,11 +176,11 @@ describe('ID3v2 frames of artists, performers and gapless', () => {
       });
       const metadata = await write({ gapless: true }, source);
       expect(frames(metadata, /^(COMM|TXXX)/)).toEqual([
-        'COMM={"language":"eng","descriptor":"","text":"Comment"}',
+        'COMM={"descriptor":"","text":"Comment"}',
         'COMM={"language":"eng","descriptor":"iTunPGAP","text":"1"}'
       ]);
       expect(metadata.common.gapless).toBe(true);
-      expect(metadata.common.comments).toEqual([{ language: 'eng', descriptor: '', text: 'Comment' }]);
+      expect(metadata.common.comments).toEqual([{ descriptor: '', text: 'Comment' }]);
     });
 
     it('keeps it when only the comments are written', async () => {
