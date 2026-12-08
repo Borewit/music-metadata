@@ -43,7 +43,7 @@ tags to the destination container’s native representation and copies the audio
 | MP3/ID3v2.4 | `lib/write/id3v2/id3v2.ts` | Replaces the leading ID3v2 tags by one, optionally removes a trailing ID3v1; frames via `frames.ts`. |
 | WAV | `lib/write/wav/wav.ts` | Rewrites the `id3 ` chunk and copies all other chunks, including LIST/INFO, unchanged. |
 | MP4 | `lib/write/mp4/mp4.ts` | Box-based rebuild; tags via `tags.ts`, atoms via `atoms.ts`. |
-| Ogg Vorbis/Opus | `lib/write/ogg/ogg.ts` | Page-based rebuild; Vorbis comments via `vorbis/comment.ts`. |
+| Ogg Vorbis/Opus/Speex/FLAC | `lib/write/ogg/ogg.ts` | Page-based rebuild; Vorbis comments via `vorbis/comment.ts`, FLAC metadata blocks via `flac/flac.ts`. |
 
 ### Common mapping (`lib/write/mapping/`)
 

@@ -128,7 +128,38 @@ export async function buildFlacUpdate(
   const id3Prefix = options.stripFlacId3 ? new Uint8Array(0) : parsed.id3Prefix;
   const paddingTarget = validatePadding(options.padding);
 
-  let blocks = parsed.blocks.map(block => ({ type: block.type, data: block.data }));
+  const blocks = applyFlacPatch(parsed.blocks, patch);
+
+  const oldMetadataSize = parsed.audioOffset - parsed.id3Prefix.length;
+  const nonPadding = blocks.filter(block => block.type !== BLOCK_TYPE.PADDING);
+  const nonPaddingSize = 4 + nonPadding.reduce((sum, block) => sum + 4 + block.data.length, 0);
+  const padding = calculatePadding(oldMetadataSize, nonPaddingSize, paddingTarget);
+
+  if (padding.length > 0) {
+    nonPadding.push({ type: BLOCK_TYPE.PADDING, data: padding });
+  }
+
+  const metadata = serializeFlac(id3Prefix, nonPadding);
+  return {
+    id3Prefix,
+    blocks: nonPadding,
+    metadata,
+    audioOffset: parsed.audioOffset,
+    audioLength: parsed.audioLength,
+    paddingBytes: padding.length,
+    bytesWritten: metadata.length + parsed.audioLength
+  };
+}
+
+/**
+ * Apply a patch to the metadata blocks of a FLAC stream, native FLAC or FLAC in Ogg.
+ *
+ * @param source - Metadata blocks, the STREAMINFO block first
+ * @param patch - Tags to write
+ * @returns The blocks to write
+ */
+export function applyFlacPatch(source: readonly FlacBlock[], patch: InternalPatch): FlacBlock[] {
+  const blocks = source.map(block => ({ type: block.type, data: block.data }));
   const commentIndex = blocks.findIndex(block => block.type === BLOCK_TYPE.VORBIS_COMMENT);
 
   const currentFields =
@@ -153,27 +184,7 @@ export async function buildFlacUpdate(
     blocks.splice(1, 0, { type: BLOCK_TYPE.VORBIS_COMMENT, data: commentData });
   }
 
-  blocks = applyPicturePatch(blocks, pictures);
-
-  const oldMetadataSize = parsed.audioOffset - parsed.id3Prefix.length;
-  const nonPadding = blocks.filter(block => block.type !== BLOCK_TYPE.PADDING);
-  const nonPaddingSize = 4 + nonPadding.reduce((sum, block) => sum + 4 + block.data.length, 0);
-  const padding = calculatePadding(oldMetadataSize, nonPaddingSize, paddingTarget);
-
-  if (padding.length > 0) {
-    nonPadding.push({ type: BLOCK_TYPE.PADDING, data: padding });
-  }
-
-  const metadata = serializeFlac(id3Prefix, nonPadding);
-  return {
-    id3Prefix,
-    blocks: nonPadding,
-    metadata,
-    audioOffset: parsed.audioOffset,
-    audioLength: parsed.audioLength,
-    paddingBytes: padding.length,
-    bytesWritten: metadata.length + parsed.audioLength
-  };
+  return applyPicturePatch(blocks, pictures);
 }
 
 function hasNativePicture(native: TagPatch['native']): boolean {

@@ -760,8 +760,8 @@ For the internal design and dependencies, see the [architecture guide](doc/archi
 
 ### Writing metadata
 
-Write tags without re-encoding audio in FLAC, Ogg Vorbis/Opus, MP3, ADTS AAC,
-WAV, WMA/ASF, MP4/M4A/M4B, Monkey’s Audio, WavPack and Musepack files.
+Write tags without re-encoding audio in FLAC, Ogg (Vorbis, Opus, Speex, FLAC), MP3,
+ADTS AAC, WAV, WMA/ASF, MP4/M4A/M4B, Monkey’s Audio, WavPack and Musepack files.
 
 #### Update existing metadata
 
@@ -915,7 +915,7 @@ still describe the original file; reopen it to inspect saved tags.
 
 #### Format limits
 
-Ogg writing supports single Vorbis or Opus streams only; chained and multiplexed
+Ogg writing supports a single Vorbis, Opus, Speex or FLAC stream only; chained and multiplexed
 streams are unsupported.
 
 MP3, ADTS AAC and WAV write ID3v2.4. Existing ID3v2.2/2.3 tags require
