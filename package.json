@@ -130,7 +130,6 @@
   "dependencies": {
     "@borewit/text-codec": "^0.2.3",
     "@tokenizer/token": "^0.3.0",
-    "content-type": "^3.1.1",
     "debug": "^4.4.3",
     "media-typer": "^2.0.0",
     "strtok3": "^10.8.0",
@@ -155,7 +154,7 @@
     "vitest": "5.1.2"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=20"
   },
   "repository": {
     "type": "git",

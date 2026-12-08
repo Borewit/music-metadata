@@ -466,15 +466,39 @@ describe('MimeType', () => {
       const mime = parseHttpContentType('message/external-body; access-type=URL');
       assert.equal(mime.type, 'message');
       assert.equal(mime.subtype, 'external-body');
-      assert.deepEqual(mime.parameters, { 'access-type': 'URL' });
+      assert.deepEqual({ ...mime.parameters }, { 'access-type': 'URL' });
     }
 
     {
       const mime = parseHttpContentType('Text/HTML;Charset="utf-8"');
       assert.equal(mime.type, 'text');
       assert.equal(mime.subtype, 'html');
-      assert.deepEqual(mime.parameters, { charset: 'utf-8' });
+      assert.deepEqual({ ...mime.parameters }, { charset: 'utf-8' });
     }
+  });
+
+  it('decodes quoted parameter values, and parameters separated by white space', () => {
+    const mime = parseHttpContentType('audio/ogg ; Codecs="opus, \\"x\\"" ;\trate=48000 ');
+    assert.equal(mime.type, 'audio');
+    assert.equal(mime.subtype, 'ogg');
+    assert.deepEqual({ ...mime.parameters }, { codecs: 'opus, "x"', rate: '48000' });
+  });
+
+  it('skips empty parameters', () => {
+    assert.deepEqual({ ...parseHttpContentType('audio/mpeg;').parameters }, {});
+    assert.deepEqual({ ...parseHttpContentType('audio/mpeg;; rate=48000 ;').parameters }, { rate: '48000' });
+  });
+
+  it.each([
+    'audio',
+    'audio/mpeg; rate',
+    'audio/mpeg; =1',
+    'audio/mpeg; rate=4 8',
+    'audio/mpeg; codecs="opus',
+    'audio/ogg; codecs="op\u0000us"',
+    'audio/ogg; codecs="op\\\u0001us"'
+  ])('rejects the invalid Content-Type %s', contentType => {
+    assert.throws(() => parseHttpContentType(contentType), TypeError);
   });
 
   it('should be able to decode MIME-type suffix', () => {
