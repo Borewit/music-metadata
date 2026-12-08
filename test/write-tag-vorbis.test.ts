@@ -206,6 +206,71 @@ describe('Vorbis tag mapping', () => {
     expect(updated.comments).toEqual([]);
   });
 
+  describe('keeps the part of a number and total, held in one field, which the patch leaves', () => {
+    const combined = {
+      vendor: 'v',
+      comments: [
+        { key: 'TRACKNUMBER', value: '1/12' },
+        { key: 'DISCNUMBER', value: '2/3' }
+      ]
+    };
+    const fields = (patch: Parameters<typeof applyVorbisPatch>[1]) =>
+      applyVorbisPatch(combined, patch).comments.map(({ key, value }) => `${key}=${value}`);
+
+    it.each([
+      ['the number', { track: { no: 7 } }, ['TRACKNUMBER=7', 'DISCNUMBER=2/3', 'TRACKTOTAL=12', 'TOTALTRACKS=12']],
+      ['the total', { track: { of: 9 } }, ['TRACKNUMBER=1', 'DISCNUMBER=2/3', 'TRACKTOTAL=9', 'TOTALTRACKS=9']],
+      ['a removed number', { track: { no: null } }, ['DISCNUMBER=2/3', 'TRACKTOTAL=12', 'TOTALTRACKS=12']],
+      ['a removed total', { track: { no: 7, of: null } }, ['TRACKNUMBER=7', 'DISCNUMBER=2/3']],
+      ['the disc number', { disk: { no: 1 } }, ['TRACKNUMBER=1/12', 'DISCNUMBER=1', 'DISCTOTAL=3', 'TOTALDISCS=3']],
+      ['both removed', { track: null }, ['DISCNUMBER=2/3']]
+    ] as const)('for %s', (_case, patch, expected) => {
+      expect(fields(patch)).toEqual(expected);
+    });
+
+    it('lets a stored total field take precedence over the total in the number field', () => {
+      const updated = applyVorbisPatch(
+        {
+          vendor: 'v',
+          comments: [
+            { key: 'TRACKNUMBER', value: '1/12' },
+            { key: 'TRACKTOTAL', value: '10' }
+          ]
+        },
+        { track: { no: 7 } }
+      );
+      expect(updated.comments).toEqual([
+        { key: 'TRACKNUMBER', value: '7' },
+        { key: 'TRACKTOTAL', value: '10' }
+      ]);
+    });
+
+    it('lets a native total alias take precedence over the total it splits', () => {
+      expect(fields({ track: { no: 7 }, native: { TOTALTRACKS: '9' } })).toEqual([
+        'TRACKNUMBER=7',
+        'DISCNUMBER=2/3',
+        'TRACKTOTAL=9',
+        'TOTALTRACKS=9'
+      ]);
+      expect(fields({ disk: { no: 1 }, native: { TOTALDISCS: null } })).toEqual(['TRACKNUMBER=1/12', 'DISCNUMBER=1']);
+      expect(fields({ track: { no: 7 }, native: { totaltracks: null } })).toEqual(['TRACKNUMBER=7', 'DISCNUMBER=2/3']);
+    });
+
+    it('keeps the total of a file, patched with the track number alone', async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'mm-vorbis-total-'));
+      try {
+        const file = path.join(dir, 'issue-2638.ogg');
+        await writeFile(file, await readFile(path.join(import.meta.dirname, 'samples', 'ogg', 'issue-2638.ogg')));
+        await updateFile(file, { trackNumber: 7, discNumber: 2 });
+        const { common } = await parseFile(file);
+        expect([common.trackNumber, common.trackTotal]).toEqual([7, 1]);
+        expect([common.discNumber, common.discTotal]).toEqual([2, 1]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
   it('maps ratings and rejects invalid normalized values', () => {
     expect(
       applyVorbisPatch(

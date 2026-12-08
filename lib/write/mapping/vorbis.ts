@@ -301,39 +301,8 @@ export function applyVorbisPatch(
     }
   }
 
-  const track = normalizeNumberPair(patch.track, 'track');
-  if (track !== undefined) {
-    if (track === null) {
-      removeField(comments, 'TRACKNUMBER');
-      removeField(comments, 'TRACKTOTAL');
-      removeField(comments, 'TOTALTRACKS');
-    } else {
-      if (track.no !== undefined) {
-        setField(comments, 'TRACKNUMBER', track.no === null ? null : [String(track.no)]);
-      }
-      if (track.of !== undefined) {
-        setField(comments, 'TRACKTOTAL', track.of === null ? null : [String(track.of)]);
-        setField(comments, 'TOTALTRACKS', track.of === null ? null : [String(track.of)]);
-      }
-    }
-  }
-
-  const disk = normalizeNumberPair(patch.disk, 'disk');
-  if (disk !== undefined) {
-    if (disk === null) {
-      removeField(comments, 'DISCNUMBER');
-      removeField(comments, 'DISCTOTAL');
-      removeField(comments, 'TOTALDISCS');
-    } else {
-      if (disk.no !== undefined) {
-        setField(comments, 'DISCNUMBER', disk.no === null ? null : [String(disk.no)]);
-      }
-      if (disk.of !== undefined) {
-        setField(comments, 'DISCTOTAL', disk.of === null ? null : [String(disk.of)]);
-        setField(comments, 'TOTALDISCS', disk.of === null ? null : [String(disk.of)]);
-      }
-    }
-  }
+  applyNumberPair(comments, normalizeNumberPair(patch.track, 'track'), 'TRACKNUMBER', ['TRACKTOTAL', 'TOTALTRACKS']);
+  applyNumberPair(comments, normalizeNumberPair(patch.disk, 'disk'), 'DISCNUMBER', ['DISCTOTAL', 'TOTALDISCS']);
 
   // Ogg supplies pictures as base64 comments and FLAC writes native PICTURE
   // blocks. Remove all artwork fields when the caller explicitly updates
@@ -373,28 +342,21 @@ export function applyVorbisPatch(
     }
   }
 
-  // Keep track total aliases consistent when native overrides one of them.
-  // If native explicitly set TRACKTOTAL or TOTALTRACKS, ensure the other matches.
-  // If neither was explicitly set via native but common patch provided a total,
-  // both will already be consistent from the common patch logic above.
+  // Keep the total aliases consistent when native overrides one of them: the alias native sets takes precedence
   const nativeKeys =
-    patch.native && typeof patch.native === 'object' ? new Set(Object.keys(patch.native)) : new Set<string>();
-  if (nativeKeys.has('TRACKTOTAL') || nativeKeys.has('TOTALTRACKS')) {
-    const trackTotalValue = findFieldValue(comments, 'TRACKTOTAL');
-    const totalTracksValue = findFieldValue(comments, 'TOTALTRACKS');
-    const resolvedValue = trackTotalValue ?? totalTracksValue;
-    if (resolvedValue !== undefined) {
-      setField(comments, 'TRACKTOTAL', resolvedValue === null ? null : [resolvedValue]);
-      setField(comments, 'TOTALTRACKS', resolvedValue === null ? null : [resolvedValue]);
-    }
-  }
-  if (nativeKeys.has('DISCTOTAL') || nativeKeys.has('TOTALDISCS')) {
-    const discTotalValue = findFieldValue(comments, 'DISCTOTAL');
-    const totalDiscsValue = findFieldValue(comments, 'TOTALDISCS');
-    const resolvedValue = discTotalValue ?? totalDiscsValue;
-    if (resolvedValue !== undefined) {
-      setField(comments, 'DISCTOTAL', resolvedValue === null ? null : [resolvedValue]);
-      setField(comments, 'TOTALDISCS', resolvedValue === null ? null : [resolvedValue]);
+    patch.native && typeof patch.native === 'object'
+      ? new Set(Object.keys(patch.native).map(key => key.toUpperCase()))
+      : new Set<string>();
+  for (const aliases of [
+    ['TRACKTOTAL', 'TOTALTRACKS'],
+    ['DISCTOTAL', 'TOTALDISCS']
+  ]) {
+    const source = aliases.find(alias => nativeKeys.has(alias));
+    if (source !== undefined) {
+      const value = findFieldValue(comments, source);
+      for (const alias of aliases) {
+        setField(comments, alias, value == null ? null : [value]);
+      }
     }
   }
 
@@ -407,6 +369,48 @@ export function applyVorbisPatch(
   }
 
   return { vendor: fields.vendor, comments };
+}
+
+/**
+ * Write a number and its total, each to its own field.
+ * A number field can hold the total as well, as `1/10`: the part which the patch leaves is kept, in its own field.
+ */
+function applyNumberPair(
+  comments: VorbisComment[],
+  pair: ReturnType<typeof normalizeNumberPair>,
+  numberField: string,
+  totalFields: readonly string[]
+): void {
+  if (pair === undefined) {
+    return;
+  }
+  if (pair === null) {
+    for (const field of [numberField, ...totalFields]) {
+      removeField(comments, field);
+    }
+    return;
+  }
+  const stored = findFieldValue(comments, numberField);
+  const separator = stored?.indexOf('/') ?? -1;
+  let no: number | string | null | undefined = pair.no;
+  let of: number | string | null | undefined = pair.of;
+  if (stored != null && separator >= 0) {
+    // The combined field is split: what the patch does not change, is written as it was
+    if (no === undefined) {
+      no = stored.slice(0, separator).trim() || null;
+    }
+    if (of === undefined && totalFields.every(field => findFieldValue(comments, field) === undefined)) {
+      of = stored.slice(separator + 1).trim() || null;
+    }
+  }
+  if (no !== undefined) {
+    setField(comments, numberField, no === null ? null : [String(no)]);
+  }
+  if (of !== undefined) {
+    for (const field of totalFields) {
+      setField(comments, field, of === null ? null : [String(of)]);
+    }
+  }
 }
 
 function findFieldValue(comments: VorbisComment[], key: string): string | null | undefined {
