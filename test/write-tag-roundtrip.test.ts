@@ -170,7 +170,7 @@ const cases: readonly FormatCase[] = [
   caseFor('mp3', "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3", 'audio/mpeg', allFields),
   caseFor('aac', 'aac/adts-mpeg4-2.aac', 'audio/aac', allFields),
   caseFor('wav', 'wav/pcm16-fact.wav', 'audio/wav', allFields),
-  caseFor('mp4', 'mp4/aac-faststart.m4a', 'audio/mp4', mp4Fields),
+  caseFor('mp4', 'mp4/aac-faststart.m4a', 'audio/mp4', [...mp4Fields, 'rating']),
   caseFor('ogg', 'ogg/generated-vorbis.ogg', 'audio/ogg', allFields),
   caseFor('ogg', 'ogg/generated-opus.opus', 'audio/ogg', allFields),
   caseFor('ape', 'ape/monkeysaudio-date.ape', 'audio/ape', [...apeFields, 'year', 'trackTotal', 'discTotal']),
@@ -216,6 +216,9 @@ function actualValue(common: ICommonTagsResult, field: Field): unknown {
       return common.lyrics?.map(entry => entry.text);
     case 'comments':
       return common.comments?.map(entry => entry.text);
+    case 'rating':
+      // MP4 holds a rating without its source; write-tag-rating.test.ts checks the sources
+      return common.rating?.map(entry => entry.rating);
     default:
       return (common as unknown as Record<string, unknown>)[field];
   }
@@ -229,6 +232,8 @@ function normalizedExpected(field: Field): unknown {
       return patchLyrics.map(entry => entry.text);
     case 'comments':
       return patchComment.map(entry => entry.text);
+    case 'rating':
+      return completePatch.rating.map(entry => entry.rating);
     default:
       return expectedValue(field);
   }

@@ -120,11 +120,42 @@ describe.each(fixtures)('common rating round trips: %s', file => {
   });
 });
 
-it('rejects common rating writes for MP4, which has no writable common rating mapping', async () => {
-  const input = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
-  await expect(updateBuffer(input, { rating: [{ source: 'dopamine', rating: 0.5 }] })).rejects.toThrow(
-    'MP4 common field is not writable: rating'
-  );
+describe('MP4 rating', () => {
+  const m4a = () => readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+  const rate = async (data: Uint8Array) =>
+    (await parseBuffer(data, { mimeType: 'audio/mp4' })).native.iTunes
+      ?.filter(tag => tag.id === 'rate')
+      .map(tag => tag.value);
+
+  it('writes it as the rate item, a percentage, and reads it back', async () => {
+    const data = await updateBuffer(await m4a(), { rating: [{ source: 'dopamine', rating: 0.6 }] });
+    expect(await rate(data)).toEqual(['60']);
+    expect(await commonRatings(data)).toEqual([{ source: undefined, rating: 0.6 }]);
+  });
+
+  it('round-trips the rating of an MP4 file', async () => {
+    const input = await readFile(new URL('./samples/mp4/rating/testcase.m4a', import.meta.url));
+    const { common } = await parseBuffer(input, { mimeType: 'audio/mp4' });
+    const data = await updateBuffer(await m4a(), { rating: common.rating });
+    expect(await commonRatings(data)).toEqual([{ source: undefined, rating: 0.8 }]);
+  });
+
+  it.each([[null], [[]]] as const)('removes it with %j', async removal => {
+    const rated = await updateBuffer(await m4a(), { rating: [{ rating: 0.4 }] });
+    const data = await updateBuffer(rated, { rating: removal });
+    expect(await rate(data)).toEqual([]);
+    expect(await commonRatings(data)).toBeUndefined();
+  });
+
+  it.each([
+    ['two ratings', [{ rating: 0.2 }, { rating: 0.4 }], 'MP4 holds one rating'],
+    ['a rating above 1', [{ rating: 1.5 }], 'rating must be a number between 0 and 1'],
+    ['no array', { rating: 0.5 }, 'rating must be an array or null'],
+    ['a null entry', [null], 'Each rating must be an object'],
+    ['a number entry', [0.8], 'Each rating must be an object']
+  ])('rejects %s', async (_case, rating, message) => {
+    await expect(updateBuffer(await m4a(), { rating } as never)).rejects.toThrow(message);
+  });
 });
 
 // Supplementary native interoperability checks; these are not common rating round trips.
