@@ -127,7 +127,6 @@ const readAliases = {
   albumArtist: ['ALBUM ARTIST'],
   date: ['DISCOGS_RELEASED'],
   originalDate: ['DISCOGS_DATE'],
-  comments: ['DESCRIPTION'],
   lyrics: ['UNSYNCEDLYRICS'],
   genres: ['STYLE'],
   labels: ['ORGANIZATION', 'PUBLISHER', 'DISCOGS_LABEL'],
@@ -156,7 +155,7 @@ export function applyVorbisPatch(
 ): VorbisFields {
   const comments = fields.comments.map(comment => ({ ...comment }));
   // A changed or removed field would read back from these fields.
-  // They are removed first: DESCRIPTION and PUBLISHER are written for a common field of their own.
+  // They are removed first: PUBLISHER is written for a common field of its own.
   for (const [key, aliases] of Object.entries(readAliases)) {
     if (patch[key as keyof typeof readAliases] !== undefined) {
       for (const alias of aliases) {
