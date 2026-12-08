@@ -138,6 +138,30 @@ function item(key: string, value: unknown): Uint8Array {
   }
   return atom(key, ...payload);
 }
+/**
+ * The rating as the `rate` item, as Mp3tag writes it: a percentage, as text.
+ * It holds one rating, without its source.
+ */
+function ratingItem(value: TagPatch['rating']): Uint8Array | null {
+  if (value !== null && !Array.isArray(value)) {
+    throw new InvalidPatchError('rating must be an array or null');
+  }
+  if (value?.some(entry => typeof entry !== 'object' || entry === null)) {
+    throw new InvalidPatchError('Each rating must be an object');
+  }
+  const ratings = (value ?? []).filter(entry => entry.rating !== undefined);
+  if (ratings.length > 1) {
+    throw new InvalidPatchError('MP4 holds one rating');
+  }
+  if (ratings.length === 0) {
+    return null;
+  }
+  const { rating } = ratings[0];
+  if (typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 1) {
+    throw new InvalidPatchError('rating must be a number between 0 and 1');
+  }
+  return item('rate', String(Math.round(rating * 100)));
+}
 function itemKey(bytes: Uint8Array, box: Box, budget: AtomBudget): string {
   if (box.type !== '----') {
     return box.type;
@@ -211,7 +235,8 @@ export function editItems(
       field === 'podcast' ||
       field === 'showMovement' ||
       field === 'compilation' ||
-      field === 'gapless'
+      field === 'gapless' ||
+      field === 'rating'
     ) {
       continue;
     }
@@ -224,6 +249,9 @@ export function editItems(
       continue;
     }
     replace(key, value === null || value === '' ? null : item(key, value));
+  }
+  if (patch.rating !== undefined) {
+    replace('rate', ratingItem(patch.rating));
   }
   if (patch.lyrics !== undefined) {
     const lyrics = normalizeLyrics(patch.lyrics);
