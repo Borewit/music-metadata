@@ -137,12 +137,43 @@ export const COMMON_FIELDS = {
 
 export const canonicalNumberClears = Symbol('canonicalNumberClears');
 
+/** A number in decimal notation, as `String` writes it but without an exponent. */
+function decimalText(value: number): string {
+  const text = String(value);
+  const match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (!match) {
+    return text;
+  }
+  const [, sign, integer, fraction = '', exponentText] = match;
+  const digits = integer + fraction;
+  const exponent = Number(exponentText);
+  // String uses an exponent only below 1e-6 and from 1e21, beyond the digits it holds
+  return exponent < 0 ? `${sign}0.${'0'.repeat(-exponent - 1)}${digits}` : sign + digits.padEnd(exponent + 1, '0');
+}
+
+/** A number with at least `decimals` decimals, as ReplayGain writes it, and without rounding away a more precise value. */
+function withDecimals(value: number, decimals: number): string {
+  const [integer, fraction = ''] = decimalText(value).split('.');
+  return `${integer}.${fraction.padEnd(decimals, '0')}`;
+}
+
+// ReplayGain values are text in every tag format: a gain or level with two decimals and its unit, a peak with six
+const decibelText = (dB: number) => `${withDecimals(dB, 2)} dB`;
+const peakText = (ratio: number) => withDecimals(ratio, 6);
+
 export function normalizeCommonPatch(input: TagPatch): InternalPatch {
   const patch = { ...input } as InternalPatch;
-  for (const key of ['replayGainTrackRange', 'replayGainAlbumRange'] as const) {
+  const text = patch as Record<string, unknown>;
+  for (const key of ['replayGainTrackRange', 'replayGainAlbumRange', 'replayGainReferenceLoudness'] as const) {
     const value = patch[key];
-    if (value != null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+    if (
+      value != null &&
+      (typeof value !== 'number' || !Number.isFinite(value) || (key !== 'replayGainReferenceLoudness' && value < 0))
+    ) {
       throw new InvalidPatchError(`Invalid ${key}`);
+    }
+    if (typeof value === 'number') {
+      text[key] = decibelText(value);
     }
   }
   for (const key of [
@@ -159,7 +190,7 @@ export function normalizeCommonPatch(input: TagPatch): InternalPatch {
       if (!Number.isFinite(number)) {
         throw new InvalidPatchError(`Invalid ${key}`);
       }
-      patch[key] = `${number}${isGain ? ' dB' : ''}`;
+      patch[key] = isGain ? decibelText(number) : peakText(number);
     }
   }
   if (patch.publishers !== undefined) {
@@ -217,11 +248,14 @@ export function normalizeCommonPatch(input: TagPatch): InternalPatch {
     if (ratio !== null && !(typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0)) {
       throw new InvalidPatchError('Invalid replaygain_track_gain_ratio');
     }
-    patch.replayGainTrackGain = ratio === null ? null : `${ratioToDb(ratio)} dB`;
+    patch.replayGainTrackGain = ratio === null ? null : decibelText(ratioToDb(ratio));
   }
   if (patch.replayGainTrackPeakRatio !== undefined && patch.replayGainTrackPeak === undefined) {
     const ratio = patch.replayGainTrackPeakRatio;
-    patch.replayGainTrackPeak = ratio === null ? null : String(ratio);
+    if (ratio !== null && !(typeof ratio === 'number' && Number.isFinite(ratio) && ratio >= 0)) {
+      throw new InvalidPatchError('Invalid replaygain_track_peak_ratio');
+    }
+    patch.replayGainTrackPeak = ratio === null ? null : peakText(ratio);
   }
   return patch;
 }
