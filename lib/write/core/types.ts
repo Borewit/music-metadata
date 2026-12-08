@@ -280,13 +280,13 @@ export interface WriteOptions {
   /**
    * Target amount of padding to keep or add, in bytes. Defaults to 0.
    * ASF adds a Padding Object when padding is greater than 0.
-   * MP4, Ogg Vorbis/Opus and APEv2 do not add padding and reject this option.
+   * MP4, Ogg and APEv2 do not add padding and reject this option.
    */
   padding?: PaddingOption;
   /**
    * Write through a temporary file and rename it into place. Defaults to
    * `true`. Only applies to `updateFile`. When false, stage output in memory
-   * and overwrite the existing file in place; MP4, WMA/ASF and Ogg Vorbis/Opus instead
+   * and overwrite the existing file in place; MP4, WMA/ASF and Ogg instead
    * stage on disk, requiring directory write access and space for a second
    * copy. Neither overwrite is crash-atomic.
    */

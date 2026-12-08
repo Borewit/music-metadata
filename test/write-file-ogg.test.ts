@@ -422,6 +422,18 @@ describe.each(['vorbis.ogg', 'opus.opus'])('Ogg %s', codec => {
     ).rejects.toThrow('Ogg header packet exceeds 64 MiB');
   }, 30000);
 
+  it('accepts headers of 64 MiB together, which can be edited again, and rejects a byte more', async () => {
+    const limit = 64 * 1024 * 1024;
+    const headerSize = (data: Uint8Array) => packets(data).reduce((sum, packet) => sum + packet.length, 0);
+    const base = headerSize(await updateBuffer(await fixture(), { title: 'x' })) - 1;
+    const saved = await updateBuffer(await fixture(), { title: 'x'.repeat(limit - base) });
+    expect(headerSize(saved)).toBe(limit);
+    expect((await readTags(await updateBuffer(saved, { title: null }))).common.title).toBeUndefined();
+    await expect(
+      updateBuffer(await fixture(), { title: 'x'.repeat(limit - base + 1) }).then(() => 'accepted')
+    ).rejects.toThrow('Ogg header packet exceeds 64 MiB');
+  }, 60000);
+
   it('preserves audio pages and timing when comments grow', async () => {
     const input = await fixture();
     const output = await updateBuffer(input, { title: 'x'.repeat(100000) });
@@ -760,3 +772,239 @@ it('rejects a final comment count above the parser limit before replacing a file
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
+
+describe.each(['audio.flac.ogg', 'audio.speex.ogg', 'speex-with-comments.spx'])('Ogg %s', name => {
+  const fixture = () => readFile(new URL(`./samples/ogg/${name}`, import.meta.url));
+  const flac = name.includes('flac');
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  const cover = { format: 'image/png', type: 'Cover (front)', description: 'Cover', data: png };
+  const audioPages = (data: Uint8Array) =>
+    readPages(data)
+      .filter(page => pageGranule(page) > 0n)
+      .map(page => {
+        const copy = Uint8Array.from(data.subarray(page.offset, page.end));
+        copy.fill(0, 18, 26); // Sequence and CRC change after repagination.
+        return Array.from(copy);
+      });
+
+  it('grows comments across pages, removes fields and keeps the audio pages', async () => {
+    const input = await fixture();
+    const before = await parseBuffer(input);
+    const saved = await updateBuffer(input, { title: 'x'.repeat(100000), native: { CUSTOM: ['one', 'two'] } });
+    expectValidPages(saved);
+    expect(audioPages(saved)).toEqual(audioPages(input));
+    const tags = await readTags(saved);
+    expect(tags.common.title).toHaveLength(100000);
+    const { format } = await parseBuffer(saved);
+    expect(format.duration).toBe(before.format.duration);
+    expect(format.codec).toBe(before.format.codec);
+
+    const cleared = await updateBuffer(saved, { title: null });
+    expectValidPages(cleared);
+    expect(audioPages(cleared)).toEqual(audioPages(input));
+    const clearedTags = await readTags(cleared);
+    expect(clearedTags.common.title).toBeUndefined();
+    expect(orderTags(clearedTags.native.vorbis ?? []).CUSTOM).toEqual(['one', 'two']);
+  });
+
+  it('writes the same bytes for a patch which changes nothing', async () => {
+    const saved = await updateBuffer(await fixture(), { title: 'Title' });
+    expect(Buffer.from(await updateBuffer(saved, {}))).toEqual(Buffer.from(saved));
+  });
+
+  it('round-trips pictures and preserves them on unrelated edits', async () => {
+    const saved = await updateBuffer(await fixture(), { picture: [cover] });
+    const changed = await updateBuffer(saved, { title: 'Unicode 日本語' });
+    expectValidPages(changed);
+    const tags = await readTags(changed);
+    expect(tags.common.title).toBe('Unicode 日本語');
+    expect(tags.common.picture).toHaveLength(1);
+    expect(tags.common.picture![0]).toMatchObject({ format: 'image/png', description: 'Cover' });
+    expect(Buffer.from(tags.common.picture![0]!.data)).toEqual(png);
+    // FLAC holds a picture in a metadata block, the other codecs in a comment
+    const pictureComments = tags.native.vorbis?.filter(tag => tag.id === 'METADATA_BLOCK_PICTURE') ?? [];
+    const pictureBlocks = packets(changed).filter(packet => (packet[0]! & 0x7f) === 6);
+    expect(flac ? pictureBlocks : pictureComments).toHaveLength(1);
+
+    const removed = await updateBuffer(changed, { picture: null });
+    expect((await readTags(removed)).common.picture).toBeUndefined();
+    expect(audioPages(removed)).toEqual(audioPages(await fixture()));
+  });
+
+  it('preserves EOS on a stream of header packets alone', async () => {
+    const input = await fixture();
+    const pages = readPages(input);
+    const audioIndex = pages.findIndex(page => pageGranule(page) > 0n);
+    const lastHeader = pages[audioIndex - 1]!;
+    lastHeader.header[5] = lastHeader.header[5]! | 4;
+    const headerOnly = Buffer.concat([
+      input.subarray(0, lastHeader.offset),
+      buildPage(lastHeader.header, lastHeader.laces, lastHeader.body)
+    ]);
+    expectValidPages(headerOnly);
+    const grown = await updateBuffer(headerOnly, { title: 'x'.repeat(100000) });
+    expectValidPages(grown);
+    expectValidPages(await updateBuffer(grown, { title: null }));
+  });
+
+  it('rejects a header packet which shares its page with audio', async () => {
+    const input = await fixture();
+    const pages = readPages(input);
+    const audioIndex = pages.findIndex(page => pageGranule(page) > 0n);
+    const lastHeader = pages[audioIndex - 1]!;
+    const shared = Buffer.concat([
+      input.subarray(0, lastHeader.offset),
+      buildPage(lastHeader.header, [...lastHeader.laces, 1], Buffer.concat([lastHeader.body, Buffer.from([0])])),
+      input.subarray(lastHeader.end)
+    ]);
+    await expect(updateBuffer(shared, { title: 'Title' })).rejects.toThrow(
+      'Shared header/audio pages are not supported'
+    );
+  });
+});
+
+/** The packets of the leading pages of an Ogg stream, up to the first page which holds audio */
+function packets(data: Uint8Array): Uint8Array[] {
+  const result: Uint8Array[] = [];
+  let parts: Uint8Array[] = [];
+  for (const page of readPages(data)) {
+    if (pageGranule(page) > 0n) {
+      break;
+    }
+    let offset = 0;
+    for (const length of page.laces) {
+      parts.push(page.body.subarray(offset, offset + length));
+      offset += length;
+      if (length < 255) {
+        result.push(Buffer.concat(parts));
+        parts = [];
+      }
+    }
+  }
+  return result;
+}
+
+describe('Ogg FLAC metadata blocks', () => {
+  const fixture = () => readFile(new URL('./samples/ogg/flac-metadata-packets.ogg', import.meta.url));
+  const types = (data: Uint8Array) =>
+    packets(data).map((packet, index) => (index === 0 ? packet[13]! : packet[0]!) & 0x7f);
+  const lastFlags = (data: Uint8Array) =>
+    packets(data).map((packet, index) => ((index === 0 ? packet[13]! : packet[0]!) & 0x80) !== 0);
+  const headerCount = (data: Uint8Array) => Buffer.from(packets(data)[0]!).readUInt16BE(7);
+
+  it('keeps the other blocks, flags the last block and counts the header packets', async () => {
+    const input = await fixture();
+    const before = types(input);
+    const saved = await updateBuffer(input, {
+      title: 'Title',
+      picture: [
+        { format: 'image/png', type: 'Cover (front)', data: Buffer.from('89504e470d0a1a0a', 'hex') },
+        { format: 'image/png', type: 'Cover (back)', data: Buffer.from('89504e470d0a1a0a', 'hex') }
+      ]
+    });
+    expectValidPages(saved);
+    const after = types(saved);
+    expect(after.filter(type => type === 6)).toHaveLength(2);
+    expect(after.filter(type => type !== 6)).toEqual(before.filter(type => type !== 6));
+    expect(lastFlags(saved)).toEqual(after.map((_, index) => index === after.length - 1));
+    expect(headerCount(saved)).toBe(after.length - 1);
+    const tags = await readTags(saved);
+    expect(tags.common.title).toBe('Title');
+    expect(tags.common.picture?.map(picture => picture.type)).toEqual(['Cover (front)', 'Cover (back)']);
+
+    const removed = await updateBuffer(saved, { picture: null });
+    expect(types(removed)).toEqual(before.filter(type => type !== 6));
+    expect(headerCount(removed)).toBe(types(removed).length - 1);
+    expect(lastFlags(removed).at(-1)).toBe(true);
+  });
+
+  it('adds a comment block to a stream which holds the stream information alone', async () => {
+    const input = await readFile(new URL('./samples/ogg/audio.flac.ogg', import.meta.url));
+    const pages = readPages(input);
+    const audioIndex = pages.findIndex(page => pageGranule(page) > 0n);
+    const first = pages[0]!;
+    const body = Uint8Array.from(first.body);
+    body[13] = body[13]! | 0x80; // The stream information is the last metadata block
+    const audio = pages.slice(audioIndex).map((page, index) => {
+      new DataView(page.header.buffer).setUint32(18, index + 1, true);
+      return buildPage(page.header, page.laces, page.body);
+    });
+    const bare = Buffer.concat([buildPage(first.header, first.laces, body), ...audio]);
+    expectValidPages(bare);
+    expect((await readTags(bare)).common.title).toBeUndefined();
+
+    const saved = await updateBuffer(bare, { title: 'Title' });
+    expectValidPages(saved);
+    expect(types(saved)).toEqual([0, 4]);
+    expect(lastFlags(saved)).toEqual([false, true]);
+    expect(headerCount(saved)).toBe(1);
+    expect((await readTags(saved)).common.title).toBe('Title');
+  });
+
+  it.each([
+    ['a repeated stream information block', (packet: Uint8Array) => packet.fill(0, 0, 1)],
+    ['a block length which differs from its packet', (packet: Uint8Array) => packet.fill(0, 1, 4)]
+  ])('rejects %s', async (_, damage) => {
+    const input = await readFile(new URL('./samples/ogg/audio.flac.ogg', import.meta.url));
+    const second = readPages(input)[1]!;
+    const body = Uint8Array.from(second.body);
+    damage(body);
+    const damaged = Buffer.concat([
+      input.subarray(0, second.offset),
+      buildPage(second.header, second.laces, body),
+      input.subarray(second.end)
+    ]);
+    await expect(updateBuffer(damaged, { title: 'Title' })).rejects.toThrow('Invalid Ogg FLAC metadata block');
+  });
+});
+
+describe('Ogg codec detection', () => {
+  it('rejects a stream of another codec', async () => {
+    const input = await readFile(new URL('./samples/ogg/ogg-theora-skeleton-v3.ogg', import.meta.url));
+    await expect(updateBuffer(input, { title: 'Title' })).rejects.toThrow(
+      'Expected Ogg Vorbis, Opus, Speex or FLAC headers'
+    );
+  });
+});
+
+describe('Ogg header validation', () => {
+  const sample = (name: string) => readFile(new URL(`./samples/ogg/${name}`, import.meta.url));
+  /** Replace the body of a page which holds one packet */
+  async function withPageBody(name: string, index: number, change: (body: Uint8Array) => Uint8Array) {
+    const input = await sample(name);
+    const page = readPages(input)[index]!;
+    expect(page.laces).toHaveLength(1);
+    const body = change(Uint8Array.from(page.body));
+    return Buffer.concat([
+      input.subarray(0, page.offset),
+      buildPage(page.header, [body.length], body),
+      input.subarray(page.end)
+    ]);
+  }
+  const set =
+    (offset: number, ...bytes: number[]) =>
+    (body: Uint8Array) => {
+      body.set(bytes, offset);
+      return body;
+    };
+
+  it.each([
+    ['generated-opus.opus', 0, set(8, 16), 'Invalid Opus identification header'],
+    ['generated-opus.opus', 1, set(7, 0x7a), 'Invalid Opus header'],
+    ['generated-vorbis.ogg', 0, (body: Uint8Array) => body.subarray(0, 29), 'Invalid Vorbis identification header'],
+    ['audio.speex.ogg', 0, (body: Uint8Array) => body.subarray(0, 79), 'Invalid Speex identification header'],
+    ['audio.speex.ogg', 0, set(68, 255, 255, 255, 255), 'Invalid Speex identification header'],
+    ['audio.flac.ogg', 0, set(5, 2), 'Invalid Ogg FLAC identification header'],
+    ['audio.flac.ogg', 0, set(9, 0x46), 'Invalid Ogg FLAC identification header'],
+    ['audio.flac.ogg', 1, (body: Uint8Array) => body.subarray(0, 3), 'Truncated Ogg FLAC metadata block']
+  ])('rejects %s with a damaged header packet %i: %s', async (name, index, change, message) => {
+    await expect(updateBuffer(await withPageBody(name, index, change), { title: 'Title' })).rejects.toThrow(message);
+  });
+
+  it('rejects a picture which does not fit a FLAC metadata block', async () => {
+    const picture = [{ format: 'image/png', type: 'Cover (front)', data: new Uint8Array(0x1000000) }];
+    await expect(updateBuffer(await sample('audio.flac.ogg'), { picture }).then(() => 'accepted')).rejects.toThrow(
+      'FLAC metadata block is too large'
+    );
+  });
+});

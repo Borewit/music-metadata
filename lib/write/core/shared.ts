@@ -130,7 +130,7 @@ export function assertPatch(patch: TagPatch): void {
 export function assertSupported(format: ContainerFormat): asserts format is Exclude<ContainerFormat, 'unknown'> {
   if (format === 'unknown') {
     throw new UnsupportedFormatError(
-      'Unsupported audio format; supported formats are FLAC, Ogg Vorbis/Opus, WAV, WMA/ASF, MP4, MP3, ADTS AAC (ID3v2.4), Monkey’s Audio, WavPack and Musepack (APEv2)'
+      'Unsupported audio format; supported formats are FLAC, Ogg (Vorbis, Opus, Speex, FLAC), WAV, WMA/ASF, MP4, MP3, ADTS AAC (ID3v2.4), Monkey’s Audio, WavPack and Musepack (APEv2)'
     );
   }
 }
