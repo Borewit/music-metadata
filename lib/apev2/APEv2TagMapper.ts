@@ -1,6 +1,8 @@
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
-import type { INativeTagMap } from '../common/GenericTagTypes.js';
-import type { IPicture, ITag } from '../type.js';
+import type { IGenericTag, INativeTagMap } from '../common/GenericTagTypes.js';
+import type { IWarningCollector } from '../common/MetadataCollector.js';
+import { VorbisTagMapper } from '../ogg/vorbis/VorbisTagMapper.js';
+import type { IPicture, IRating, ITag } from '../type.js';
 
 /**
  * APEv2 tag mappings
@@ -100,12 +102,25 @@ export const apev2TagMap: INativeTagMap = {
   REPLAYGAIN_ALBUM_PEAK: 'replayGainAlbumPeak',
   MP3GAIN_ALBUM_MINMAX: 'replayGainAlbumMinMax',
   MP3GAIN_MINMAX: 'replayGainTrackMinMax',
-  MP3GAIN_UNDO: 'replayGainUndo'
+  MP3GAIN_UNDO: 'replayGainUndo',
+  RATING: 'rating'
 };
 
 export class APEv2TagMapper extends CaseInsensitiveTagMap {
   public constructor() {
     super(['APEv2'], apev2TagMap);
+  }
+
+  public override mapGenericTag(tag: ITag, warnings: IWarningCollector): IGenericTag | null {
+    const generic = super.mapGenericTag(tag, warnings);
+    if (generic?.id === 'rating') {
+      // A rating which is not a number, or out of range, is kept as a native item only
+      const { rating } = generic.value as IRating;
+      if (rating === undefined || !Number.isFinite(rating) || rating < 0 || rating > 1) {
+        return null;
+      }
+    }
+    return generic;
   }
 
   protected override postMap(tag: ITag): void {
@@ -116,6 +131,13 @@ export class APEv2TagMapper extends CaseInsensitiveTagMap {
       tag.value !== null
     ) {
       (tag.value as IPicture).type = key === 'COVER ART (FRONT)' ? 'Cover (front)' : 'Cover (back)';
+    }
+    // A rating as in a Vorbis comment: RATING as a percentage, RATING:<source> as a fraction
+    if (key === 'RATING') {
+      tag.value = VorbisTagMapper.toRating(undefined, tag.value as string, 100);
+    } else if (key.startsWith('RATING:')) {
+      tag.value = VorbisTagMapper.toRating(tag.id.slice('RATING:'.length), tag.value as string, 1);
+      tag.id = 'RATING';
     }
   }
 }

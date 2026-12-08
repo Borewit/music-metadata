@@ -158,6 +158,55 @@ describe('MP4 rating', () => {
   });
 });
 
+describe('APEv2 rating', () => {
+  const ape = () => readFile(new URL('./samples/ape/monkeysaudio-date.ape', import.meta.url));
+  const ratingItems = async (data: Uint8Array) =>
+    (await parseBuffer(data, { mimeType: 'audio/ape' })).native.APEv2?.filter(tag => /^RATING/i.test(tag.id));
+
+  it('writes it as in a Vorbis comment: a fraction per source, a percentage without', async () => {
+    const rating = [
+      { source: 'listener@example.com', rating: 0.6 },
+      { source: undefined, rating: 0.8 }
+    ];
+    const data = await updateBuffer(await ape(), { rating });
+    const { native, common } = await parseBuffer(data, { mimeType: 'audio/ape' });
+    expect(native.APEv2?.filter(tag => /^RATING/i.test(tag.id))).toEqual([
+      { id: 'RATING:listener@example.com', value: '0.6' },
+      { id: 'RATING', value: '80' }
+    ]);
+    expect(common.rating).toEqual(rating);
+  });
+
+  it('replaces the previous ratings, and removes them with null', async () => {
+    const rated = await updateBuffer(await ape(), {
+      rating: [{ source: 'a@example.com', rating: 0.2 }],
+      native: { RATING: '40' }
+    });
+    const replaced = await updateBuffer(rated, { rating: [{ source: 'b@example.com', rating: 1 }] });
+    expect(await ratingItems(replaced)).toEqual([{ id: 'RATING:b@example.com', value: '1' }]);
+    const removed = await updateBuffer(replaced, { rating: null });
+    expect(await ratingItems(removed)).toEqual([]);
+    expect(await commonRatings(removed)).toBeUndefined();
+  });
+
+  it('reads no rating from an item which holds no valid rating', async () => {
+    const data = await updateBuffer(await ape(), { native: { RATING: ['', 'x'], 'RATING:a@example.com': '2' } });
+    expect(await ratingItems(data)).toHaveLength(3);
+    expect(await commonRatings(data)).toBeUndefined();
+  });
+
+  it('skips a rating entry without a score', async () => {
+    const data = await updateBuffer(await ape(), { rating: [{ source: 'a@example.com' }, { rating: 0.4 }] });
+    expect(await ratingItems(data)).toEqual([{ id: 'RATING', value: '40' }]);
+  });
+
+  it('rejects two ratings of one source', async () => {
+    await expect(updateBuffer(await ape(), { rating: [{ rating: 0.2 }, { rating: 0.4 }] })).rejects.toThrow(
+      'Duplicate rating source'
+    );
+  });
+});
+
 // Supplementary native interoperability checks; these are not common rating round trips.
 it('preserves native POPM owner and counter for all Dopamine half-star bytes', async () => {
   let data: Uint8Array = await readFile(new URL(`./samples/${fixtures[0]}`, import.meta.url));

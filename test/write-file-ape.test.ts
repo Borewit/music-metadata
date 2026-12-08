@@ -481,7 +481,16 @@ describe('APEv2 writing', () => {
   });
 
   const invalidPatches: [string, TagPatch, typeof InvalidPatchError | typeof UnsupportedFeatureError][] = [
-    ['unmapped common field', { rating: [] }, UnsupportedFeatureError],
+    ['unmapped common field', { tvShow: 'Show' }, UnsupportedFeatureError],
+    ['rating with a non-ASCII source', { rating: [{ source: 'é', rating: 0.5 }] }, InvalidPatchError],
+    ['rating above 1', { rating: [{ rating: 2 }] }, InvalidPatchError],
+    ['rating which is not an array', { rating: { rating: 0.5 } } as unknown as TagPatch, InvalidPatchError],
+    ['rating entry which is not an object', { rating: [0.5] } as unknown as TagPatch, InvalidPatchError],
+    [
+      'rating source which is not a string',
+      { rating: [{ source: 1, rating: 0.5 }] } as unknown as TagPatch,
+      InvalidPatchError
+    ],
     ['reserved native key', { native: { ID3: 'bad' } }, InvalidPatchError],
     ['short native key', { native: { X: 'bad' } }, InvalidPatchError],
     ['non-ASCII native key', { native: { Éditeur: 'bad' } }, InvalidPatchError],
