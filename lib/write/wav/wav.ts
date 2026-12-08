@@ -87,7 +87,8 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
   let update: Awaited<ReturnType<typeof buildId3Update>>;
   try {
     update = await buildId3Update(tagSource, patch, options, true);
-    if (update.audioLength !== 0) {
+    // Zero bytes may follow the tag within its chunk, as padding
+    if (tag.subarray(tag.length - update.audioLength).some(byte => byte !== 0)) {
       throw new InvalidFileError('Unexpected bytes after WAV ID3 tag');
     }
   } finally {

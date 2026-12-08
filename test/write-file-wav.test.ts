@@ -121,6 +121,33 @@ describe('WAV ID3v2.4 writing', () => {
     }
   });
 
+  describe('bytes which follow the tag within its chunk', () => {
+    const title = Buffer.concat([Buffer.from('TIT2'), Buffer.from([0, 0, 0, 4, 0, 0, 3]), Buffer.from('Old')]);
+    const tag = (version: number) => Buffer.concat([Buffer.from([73, 68, 51, version, 0, 0, 0, 0, 0, 14]), title]);
+
+    it.each([
+      [4, 1],
+      [3, 1],
+      [4, 6]
+    ])('updates an ID3v2.%i tag which is followed by %i zero bytes', async (version, count) => {
+      const input = wav([chunk('id3 ', Buffer.concat([tag(version), Buffer.alloc(count)]))]);
+      const output = await updateBuffer(input, { artist: 'Artist' }, { replaceId3: version === 3 });
+      const { common } = await parseBuffer(output, { mimeType: 'audio/wav' });
+      expect(common.artist).toBe('Artist');
+      if (version === 4) {
+        expect(common.title).toBe('Old');
+      }
+      const id3 = chunks(output).filter(c => c.id === 'id3 ');
+      expect(id3).toHaveLength(1);
+      expect(id3[0].data.at(-1)).not.toBe(0);
+    });
+
+    it('rejects other bytes', async () => {
+      const input = wav([chunk('id3 ', Buffer.concat([tag(4), Buffer.from([0, 1])]))]);
+      await expect(updateBuffer(input, { artist: 'Artist' })).rejects.toThrow('Unexpected bytes after WAV ID3 tag');
+    });
+  });
+
   it('replaces uppercase legacy chunks only with explicit opt-in', async () => {
     const legacy = Buffer.from([73, 68, 51, 3, 0, 0, 0, 0, 0, 0]);
     const input = wav([chunk('ID3 ', legacy)]);
