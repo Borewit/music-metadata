@@ -28,6 +28,15 @@ import { decodeFrameData, decodeText, encodeFrame, type Frame, makeFrames, syncS
 const MAX_TAG_SIZE = 64 * 1024 * 1024;
 /** How far behind the ID3 tag the first audio frame, or behind zero bytes a further tag, may start. */
 const MAX_AUDIO_SEARCH = 1024 * 1024;
+// Without a tag nothing else tells the file is audio: search no further than file-type does, and require more frames
+const MAX_UNTAGGED_SEARCH = 4096;
+const UNTAGGED_FRAMES = 3;
+
+interface FoundAudio {
+  format: 'mp3' | 'aac';
+  /** Offset of the first frame */
+  offset: number;
+}
 const SEARCH_BLOCK = 64 * 1024;
 
 function ratingBody(data: Uint8Array, unsynchronised: boolean, hasLengthIndicator: boolean): Uint8Array {
@@ -243,7 +252,7 @@ function isMpegHeader(header: Uint8Array): boolean {
 function describeFrame(
   header: Uint8Array
 ): { format: 'mp3' | 'aac'; length: number; shared: [number, number] } | undefined {
-  if (header.length >= 7 && (header[1] & 0xf6) === 0xf0 && (header[2] & 0x3c) < 0x34) {
+  if (header.length >= 7 && header[0] === 255 && (header[1] & 0xf6) === 0xf0 && (header[2] & 0x3c) < 0x34) {
     const length = ((header[3] & 3) << 11) | (header[4] << 3) | (header[5] >> 5);
     return length > (header[1] & 1 ? 7 : 9) ? { format: 'aac', length, shared: [0xff, 0xfc] } : undefined;
   }
@@ -254,32 +263,64 @@ function describeFrame(
   return { format: 'mp3', length: new MpegFrameHeader(header).frameSize, shared: [0xfe, 0x0c] };
 }
 
+/** The format of the frame `header` describes at `offset`, when `count - 1` more frames of that stream follow it. */
+async function frameChain(
+  source: ByteSource,
+  header: Uint8Array,
+  offset: number,
+  end: number,
+  count: number
+): Promise<'mp3' | 'aac' | undefined> {
+  const first = describeFrame(header);
+  if (!first) {
+    return;
+  }
+  for (let n = 1, at = offset, frame = first; n < count; n++) {
+    at += frame.length;
+    if (at + 4 > end) {
+      return;
+    }
+    const following = await source.read(at, Math.min(7, end - at));
+    const next = describeFrame(following);
+    if (
+      next?.format !== first.format ||
+      ((following[1] ^ header[1]) & first.shared[0]) !== 0 ||
+      ((following[2] ^ header[2]) & first.shared[1]) !== 0
+    ) {
+      return;
+    }
+    frame = next;
+  }
+  return first.format;
+}
+
 /**
  * Find the audio behind bytes which are not audio, as the parser does.
- * A sync word can occur in such bytes: a frame counts when the next frame follows it.
+ * A sync word can occur in such bytes: a frame counts when the next `frames - 1` frames follow it.
  */
-async function searchAudio(source: ByteSource, start: number, end: number): Promise<'mp3' | 'aac' | undefined> {
-  const limit = Math.min(end, start + MAX_AUDIO_SEARCH + 1);
+async function searchAudio(
+  source: ByteSource,
+  start: number,
+  end: number,
+  window = MAX_AUDIO_SEARCH,
+  frames = 2
+): Promise<FoundAudio | undefined> {
+  const limit = Math.min(end, start + window + 1);
   for (let base = start; base < limit; base += SEARCH_BLOCK) {
     const block = await source.read(base, Math.min(SEARCH_BLOCK + 6, end - base));
     const stop = Math.min(SEARCH_BLOCK, limit - base);
     for (let index = block.indexOf(255); index >= 0 && index < stop; index = block.indexOf(255, index + 1)) {
-      const header = block.subarray(index, index + 7);
-      const frame = describeFrame(header);
-      const next = base + index + (frame?.length ?? 0);
-      if (!frame || next + 4 > end) {
-        continue;
-      }
-      const following = await source.read(next, Math.min(7, end - next));
-      if (
-        describeFrame(following)?.format === frame.format &&
-        ((following[1] ^ header[1]) & frame.shared[0]) === 0 &&
-        ((following[2] ^ header[2]) & frame.shared[1]) === 0
-      ) {
-        return frame.format;
+      const format = await frameChain(source, block.subarray(index, index + 7), base + index, end, frames);
+      if (format) {
+        return { format, offset: base + index };
       }
     }
   }
+}
+
+/** MPEG or ADTS AAC audio of a file without an ID3v2 tag, behind bytes which are not audio. */
+export async function findUntaggedAudio(source: ByteSource): Promise<'mp3' | 'aac' | undefined> {
+  return (await searchAudio(source, 0, source.size, MAX_UNTAGGED_SEARCH, UNTAGGED_FRAMES))?.format;
 }
 
 /** The offset of an ID3v2 tag which follows `offset`, directly or behind zero bytes as the parser accepts them. */
@@ -296,16 +337,21 @@ async function findNextTag(source: ByteSource, offset: number, end: number): Pro
   }
 }
 
-/** Validate the audio which follows the tag, directly or behind other bytes which are kept as they are. */
-async function detectAudio(source: ByteSource, offset: number, end: number): Promise<'mp3' | 'aac'> {
+/** Validate the audio which follows the tag, or the start of a file without a tag, directly or behind other bytes. */
+async function detectAudio(source: ByteSource, offset: number, end: number): Promise<FoundAudio> {
   try {
-    return validateAudioHeader(await source.read(offset, Math.min(7, end - offset)), end - offset);
+    return { format: validateAudioHeader(await source.read(offset, Math.min(7, end - offset)), end - offset), offset };
   } catch (error) {
-    const format = error instanceof UnsupportedFormatError ? await searchAudio(source, offset, end) : undefined;
-    if (!format) {
+    const found =
+      error instanceof UnsupportedFormatError
+        ? offset === 0
+          ? await searchAudio(source, 0, end, MAX_UNTAGGED_SEARCH, UNTAGGED_FRAMES)
+          : await searchAudio(source, offset, end)
+        : undefined;
+    if (!found) {
       throw error;
     }
-    return format;
+    return found;
   }
 }
 
@@ -422,7 +468,15 @@ export async function buildId3Update(
     }
     tagOffset = embedded ? undefined : await findNextTag(source, audioOffset, audioEnd);
   }
-  const format: 'mp3' | 'aac' | 'wav' = embedded ? 'wav' : await detectAudio(source, audioOffset, audioEnd);
+  let format: 'mp3' | 'aac' | 'wav' = 'wav';
+  if (!embedded) {
+    const audio = await detectAudio(source, audioOffset, audioEnd);
+    format = audio.format;
+    // Bytes behind a tag are kept as they are; bytes before the audio of a file without a tag are not
+    if (audioOffset === 0) {
+      audioOffset = audio.offset;
+    }
+  }
   // A patch replaces one key at a time: decode the description of a frame once, not for each key
   const descriptions = new WeakMap<Uint8Array, string | undefined>();
   const descriptionOf = (frame: Frame): string | undefined => {

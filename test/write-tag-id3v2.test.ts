@@ -780,11 +780,68 @@ describe('audio which does not directly follow the ID3 tag', () => {
     ['a sync word which starts no frame', Buffer.concat([junk, Buffer.from([0xff, 0xfb, 0x90, 0]), junk])]
   ])('finds MPEG audio behind %s', async (_name, bytes) => {
     const audio = Buffer.concat([bytes, payload]);
-    for (const source of [Buffer.concat([emptyTag, audio]), audio.subarray(bytes.length - 10)]) {
+    // Behind a tag the bytes are kept; a file without a tag loses them, and the tag goes in front of the first frame
+    for (const [source, kept] of [
+      [Buffer.concat([emptyTag, audio]), audio],
+      [audio.subarray(bytes.length - 10), payload],
+      [audio, payload]
+    ]) {
       const output = await updateBuffer(source, { title: 'Found' });
-      expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(audioOffset(source)));
+      expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(kept);
       expect((await parseBuffer(output)).common.title).toBe('Found');
     }
+  });
+
+  it('writes an MP3 without a tag which starts with other bytes, and removes them', async () => {
+    // 215 bytes, zero bytes first, before the first frame
+    const source = await readFile(path.join(samples, 'layer3', 'sin1k0db.mp3'));
+    const output = await updateBuffer(source, { title: 'Sine' });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(215));
+    // The reader needs the type to find the audio of the source, as the writer may not
+    const [before, after] = await Promise.all(
+      [source, output].map(data => parseBuffer(data, { mimeType: 'audio/mpeg' }, { duration: true }))
+    );
+    expect(after.common.title).toBe('Sine');
+    expect(after.format.numberOfSamples).toBe(before.format.numberOfSamples);
+  });
+
+  it('writes ADTS AAC without a tag behind other bytes, and removes them', async () => {
+    const output = await updateBuffer(Buffer.concat([junk, aacBare]), { title: 'Found' });
+    expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(aacBare);
+  });
+
+  it.each([
+    ['two frames only', () => Buffer.concat([junk, payload.subarray(0, 2 * new MpegFrameHeader(payload).frameSize)])],
+    ['audio more than 4 KiB in', () => Buffer.concat([Buffer.alloc(4096 + 1, 0x55), payload])],
+    ['other data', () => Buffer.alloc(4096, 0x55)],
+    [
+      'audio in a HEIF image',
+      () => {
+        const ftyp = Buffer.alloc(16);
+        ftyp.writeUInt32BE(16);
+        ftyp.write('ftypheic', 4);
+        return Buffer.concat([ftyp, payload]);
+      }
+    ],
+    [
+      'audio in a HEIF image whose file type box declares no size',
+      () => {
+        const ftyp = Buffer.alloc(16);
+        ftyp.write('ftypheic', 4);
+        return Buffer.concat([ftyp, payload]);
+      }
+    ],
+    [
+      'an ADTS frame followed by bytes which only look like ADTS without the sync byte',
+      () => {
+        const length = ((aacBare[3] & 3) << 11) | (aacBare[4] << 3) | (aacBare[5] >> 5);
+        const frames = Buffer.from(aacBare.subarray(0, 3 * length));
+        frames[length] = 0x55; // The second frame loses its first sync byte
+        return Buffer.concat([junk, frames]);
+      }
+    ]
+  ])('refuses a file without a tag which holds %s', async (_name, source) => {
+    await expect(updateBuffer(source(), { title: 'Refused' })).rejects.toThrow('Unsupported audio format');
   });
 
   it('finds audio which starts 1 MiB behind the tag', async () => {

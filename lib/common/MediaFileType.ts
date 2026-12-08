@@ -20,6 +20,11 @@ function matches(data: Uint8Array, signature: string | readonly number[], offset
 
 export const apeTagPreamble = 'APETAGEX';
 
+/** Whether the data starts with an ISO file type box, whatever size it declares. */
+export function hasFileTypeBox(data: Uint8Array): boolean {
+  return matches(data, 'ftyp', 4);
+}
+
 export function getFileTypeBoxSize(data: Uint8Array): number {
   return matches(data, 'ftyp', 4) ? data[0] * 0x1000000 + data[1] * 0x10000 + data[2] * 0x100 + data[3] : 0;
 }
