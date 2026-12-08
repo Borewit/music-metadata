@@ -254,6 +254,66 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
   });
 
+  it('removes the items of a tag with reserved bytes which are set', async () => {
+    const input = Buffer.from(aac);
+    const header = input.indexOf('APETAGEX');
+    const footer = footerOffset(input);
+    expect(footer).toBeGreaterThan(header);
+    input[header + 31] = 0x18;
+    input[footer + 31] = 0x18;
+    const before = await apeItems(input);
+    expect((await parseBuffer(input)).common.title).toBe('Home');
+
+    const updated = await updateBuffer(input, { title: 'New title' });
+
+    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
+    expect(Buffer.from(updated).subarray(footerOffset(updated) + 24, footerOffset(updated) + 32)).toEqual(
+      Buffer.alloc(8)
+    );
+  });
+
+  it('does not take such a tag for an ID3v1 tag when an item holds TAG 128 bytes before the end', async () => {
+    const input = Buffer.from(aac);
+    input[footerOffset(input) + 31] = 0x18;
+    // Inside the value of the release group id
+    input.write('TAG', input.length - 128, 'latin1');
+    const before = await apeItems(input);
+    expect(before).toContainEqual(['Musicbrainz_Releasegroupid', 'afe7c5d8-f8TAG32cf-b77d-8fb8561989a7']);
+
+    const updated = await updateBuffer(input, { title: 'New title' });
+
+    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
+  });
+
+  it('removes the items of a tag with a header which differs from its footer', async () => {
+    // As written by some taggers: the header gives its own size, and holds other bytes where zeros are expected
+    const input = Buffer.from(aac);
+    const header = input.indexOf('APETAGEX');
+    input.writeUInt32LE(32, header + 12);
+    input.fill(0xbc, header + 26, header + 32);
+    const before = await apeItems(input);
+
+    const updated = await updateBuffer(input, { title: 'New title' });
+
+    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
+    const written = Buffer.from(updated);
+    expect(written.subarray(written.indexOf('APETAGEX') + 12, written.indexOf('APETAGEX') + 20)).toEqual(
+      written.subarray(footerOffset(updated) + 12, footerOffset(updated) + 20)
+    );
+  });
+
+  it('leaves a tag as it is when its footer declares a header which is not there', async () => {
+    const input = Buffer.from(aac);
+    input.write('XXXXXXXX', input.indexOf('APETAGEX'), 'latin1');
+
+    const updated = await updateBuffer(input, { title: 'New title' });
+
+    expect(await apeItems(updated)).toEqual(await apeItems(input));
+  });
+
   it('leaves a tag of an unknown version as it is', async () => {
     const input = footerOnly(3000);
     const updated = await updateBuffer(input, { title: 'New title' });

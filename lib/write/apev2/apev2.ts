@@ -194,12 +194,17 @@ function aliasesOf(field: string): string[] {
 }
 
 /**
- * @param lenient Read what the parser reads as well: APEv1, an item count which exceeds the items, and item flags
- *   which are not defined. The tag is written as APEv2, with its items as they are.
+ * @param lenient Read what the parser reads as well: APEv1, an item count which exceeds the items, item flags
+ *   which are not defined, reserved bytes which are set, and a header which differs from the footer.
+ *   The tag is written as APEv2, with its items as they are.
  */
 async function readTag(source: ByteSource, lenient = false): Promise<Tag> {
   let end = source.size;
-  if (end >= 128 && decodeAscii(await source.read(end - 128, 3)) === 'TAG' && !(await endsInApeTag(source, 128))) {
+  if (
+    end >= 128 &&
+    decodeAscii(await source.read(end - 128, 3)) === 'TAG' &&
+    !(await endsInApeTag(source, 128, lenient))
+  ) {
     end -= 128;
   }
   const tag: Tag = { start: end, end, readOnly: false, items: new Map() };
@@ -222,9 +227,16 @@ async function readTag(source: ByteSource, lenient = false): Promise<Tag> {
   }
   if (flags & HAS_HEADER) {
     const header = await source.read(tag.start, 32);
-    const parsed = validateFooter(header, true, lenient);
-    if (parsed.size !== size || parsed.count !== count || parsed.flags !== (flags | IS_HEADER) >>> 0) {
-      throw new InvalidFileError('APEv2 header and footer disagree');
+    if (lenient) {
+      // The parser reads the tag from its footer alone: only require that the header is there to be replaced.
+      if (decodeAscii(header.subarray(0, 8)) !== 'APETAGEX') {
+        throw new InvalidFileError('Missing APEv2 header');
+      }
+    } else {
+      const parsed = validateFooter(header, true);
+      if (parsed.size !== size || parsed.count !== count || parsed.flags !== (flags | IS_HEADER) >>> 0) {
+        throw new InvalidFileError('APEv2 header and footer disagree');
+      }
     }
   }
   // Bound allocation and item traversal before reading the payload.
@@ -280,13 +292,13 @@ async function readTag(source: ByteSource, lenient = false): Promise<Tag> {
  * Whether the file ends in an APEv2 tag of at least `length` bytes.
  * The last 128 bytes of a 131-byte tag start with the 'TAG' of its header's 'APETAGEX', like an ID3v1 tag.
  */
-async function endsInApeTag(source: ByteSource, length: number): Promise<boolean> {
+async function endsInApeTag(source: ByteSource, length: number, lenient = false): Promise<boolean> {
   const footer = await source.read(source.size - 32, 32);
   if (decodeAscii(footer.subarray(0, 8)) !== 'APETAGEX') {
     return false;
   }
   try {
-    const { size, flags } = validateFooter(footer, false);
+    const { size, flags } = validateFooter(footer, false, lenient);
     return size + (flags & HAS_HEADER ? 32 : 0) >= length;
   } catch {
     // An ID3v1 comment may hold the preamble.
@@ -313,7 +325,7 @@ function validateFooter(
   if (
     Boolean(flags & IS_HEADER) !== header ||
     (flags & ~(HAS_HEADER | IS_HEADER | 1)) !== 0 ||
-    bytes.subarray(24).some(byte => byte !== 0)
+    (!lenient && bytes.subarray(24).some(byte => byte !== 0))
   ) {
     throw new InvalidFileError('Invalid APEv2 header/footer flags or reserved bytes');
   }
