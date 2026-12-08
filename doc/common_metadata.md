@@ -37,6 +37,10 @@ Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lis
 
 `common.customTags` lists the text tags which a user or an application defined (`ICustomTag[]`), each with a `name` and a `value`. It holds the ID3v2 user defined text frames (`TXXX`) which map to no common tag in the table below, and is written back to such frames. See [common.customTags](../README.md#metadatacommoncustomtags).
 
+## Links
+
+`common.urls` lists links to web pages (`IUrlTag[]`), each with a `type`, a `url`, and a `description` for a link of type `user`. It holds the ID3v2 URL link frames other than `WOAR` (`website`), `WCOP` (`license`) and `WFED` (`podcastUrl`), and is written back to such frames. See [common.urls](../README.md#metadatacommonurls).
+
 ## Tag mappings
 
 The tag mapping is strongly inspired on the [MusicBrainz Picard tag-mapping](https://picard.musicbrainz.org/docs/mappings/).

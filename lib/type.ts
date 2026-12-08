@@ -153,6 +153,10 @@ export interface ICommonTagsResult {
    */
   customTags?: ICustomTag[];
   /**
+   * Links to web pages about the recording, other than `website`, `license` and `podcastUrl`
+   */
+  urls?: IUrlTag[];
+  /**
    * List of comments
    */
   comments?: IComment[];
@@ -1832,6 +1836,25 @@ export interface ICustomTag {
    */
   name: string;
   value: string;
+}
+
+/**
+ * Kind of a link, after the ID3v2 URL link frame which holds it:
+ * `commercial` (`WCOM`), `audioFile` (`WOAF`), `audioSource` (`WOAS`), `radioStation` (`WORS`),
+ * `payment` (`WPAY`), `publisher` (`WPUB`), `user` (`WXXX`)
+ */
+export type UrlType = 'commercial' | 'audioFile' | 'audioSource' | 'radioStation' | 'payment' | 'publisher' | 'user';
+
+/**
+ * Link to a web page
+ */
+export interface IUrlTag {
+  type: UrlType;
+  url: string;
+  /**
+   * Description of a link of type `user`
+   */
+  description?: string;
 }
 
 export interface IComment {

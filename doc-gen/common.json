@@ -5,6 +5,9 @@
   "customTags": {
     "description": "Text tags defined by a user or an application, which map to no other common tag. See common.customTags in the README."
   },
+  "urls": {
+    "description": "Links to web pages, with their type. See common.urls in the README."
+  },
   "year": {
     "description": "Year"
   },

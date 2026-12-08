@@ -429,7 +429,13 @@ export class FrameParser {
         break;
       }
 
-      // W-Frames:
+      // W-Frames, with the ID3v2.2 identifiers:
+      case 'WAF':
+      case 'WAR':
+      case 'WAS':
+      case 'WCM':
+      case 'WCP':
+      case 'WPB':
       case 'WCOM':
       case 'WCOP':
       case 'WOAF':
@@ -442,6 +448,7 @@ export class FrameParser {
         output = FrameParser.readNullTerminatedString(uint8Array, urlEnc).text;
         break;
 
+      case 'WXX':
       case 'WXXX': {
         // [encoding] <description> 0x00/0x00 0x00 <url>
         const encoding = TextEncodingToken.get(uint8Array, 0);

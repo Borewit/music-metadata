@@ -717,6 +717,35 @@ With `replaceId3: true` the new tag holds only what is written to it: without `c
 A name which occurs more than once gives a tag with multiple values.
 Other formats reject an update with `customTags`.
 
+##### `metadata.common.urls`
+
+Links to web pages, as a list of `{ type, url, description }`.
+They are read from, and written to, the URL link frames of ID3v2:
+
+| `type`         | ID3v2 frame | Link                                   |
+|----------------|-------------|----------------------------------------|
+| `commercial`   | `WCOM`      | Commercial information                 |
+| `audioFile`    | `WOAF`      | Official web page of the audio file    |
+| `audioSource`  | `WOAS`      | Official web page of the audio source  |
+| `radioStation` | `WORS`      | Official web page of the radio station |
+| `payment`      | `WPAY`      | Payment                                |
+| `publisher`    | `WPUB`      | Official web page of the publisher     |
+| `user`         | `WXXX`      | Link with a `description`              |
+
+```js
+await updateFile('track.mp3', {
+  urls: [{ type: 'user', url: 'https://example.org/', description: 'Homepage' }]
+});
+```
+
+The official web page of the artist, the license and the podcast feed are `website`, `license` and `podcastUrl`.
+The list replaces the links of the file; `null` or `[]` removes them, and without `urls` they stay as they are.
+With `replaceId3: true` the new tag holds only what is written to it: without `urls` the links are removed.
+`MediaFile.save()` writes the links it loaded, so these are kept.
+A URL holds Latin-1 characters only.
+ID3v2 holds one link of the types `audioFile`, `audioSource`, `radioStation`, `payment` and `publisher`, and one link of type `user` per description.
+Other formats reject an update with `urls`.
+
 #### Examples
 
 For streamed formats that need file size to calculate duration, pass the size in

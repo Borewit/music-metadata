@@ -33,6 +33,9 @@ export async function buildUpdate(
   if (patch.customTags !== undefined && !['mp3', 'aac', 'id3', 'wav'].includes(format)) {
     throw new UnsupportedFeatureError('Custom tag writing is only supported for ID3v2');
   }
+  if (patch.urls !== undefined && !['mp3', 'aac', 'id3', 'wav'].includes(format)) {
+    throw new UnsupportedFeatureError('URL writing is only supported for ID3v2');
+  }
   switch (format) {
     case 'ape':
     case 'wv':
