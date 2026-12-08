@@ -125,7 +125,7 @@
     "test-coverage:compiled": "vitest run --coverage",
     "typecheck": "tsc --project ./lib/tsconfig.json --noEmit && tsc --project ./test/tsconfig.json --noEmit",
     "deps:refresh": "yarn up -R '**' && yarn dedupe",
-    "update-biome": "yarn add -D --exact @biomejs/biome && npx @biomejs/biome migrate --write"
+    "update:biome": "yarn add -D --exact @biomejs/biome && npx @biomejs/biome migrate --write"
   },
   "dependencies": {
     "@borewit/text-codec": "^0.2.3",
@@ -137,7 +137,7 @@
     "win-guid": "^0.2.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.10",
     "@types/debug": "^4.1.13",
     "@types/media-typer": "^1.1.3",
     "@types/node": "^26.6.6",
