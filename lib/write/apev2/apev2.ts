@@ -133,7 +133,12 @@ export async function buildShadowedApeUpdate(
     if (field === 'native' || value === undefined || untouched.has(field)) {
       continue;
     }
-    const keys = field === 'movementIndex' ? ['movementNumber', 'movementTotal'].flatMap(aliasesOf) : aliasesOf(field);
+    const keys =
+      field === 'movementIndex'
+        ? ['movementNumber', 'movementTotal'].flatMap(aliasesOf)
+        : field === 'rating'
+          ? ratingKeys(tag.items)
+          : aliasesOf(field);
     for (const key of keys) {
       const item = tag.items.get(key.toUpperCase());
       if (!item) {
@@ -439,6 +444,13 @@ function applyPatch(items: Map<string, Item>, patch: InternalPatch): boolean {
     if (field === 'movementIndex' || value === undefined) {
       continue;
     }
+    if (field === 'rating') {
+      replace(ratingKeys(items));
+      for (const item of ratingItems(patch.rating)) {
+        replace([item.key], item);
+      }
+      continue;
+    }
     const keys = aliases.get(field);
     if (!keys) {
       throw new UnsupportedFeatureError(`APEv2 does not support common field: ${field}; use native for unmapped items`);
@@ -530,6 +542,49 @@ function applyPatch(items: Map<string, Item>, patch: InternalPatch): boolean {
     }
   }
   return changed;
+}
+
+/** Keys of the rating items: RATING, and RATING:<source> */
+function ratingKeys(items: Map<string, Item>): string[] {
+  return [...items.values()].map(item => item.key).filter(key => /^RATING(:|$)/i.test(key));
+}
+
+/**
+ * The ratings as items, as in a Vorbis comment: RATING:<source> holds a fraction, as MusicBrainz Picard writes it;
+ * RATING without a source holds a percentage.
+ */
+function ratingItems(value: InternalPatch['rating']): Item[] {
+  if (value !== null && !Array.isArray(value)) {
+    throw new InvalidPatchError('rating must be an array or null');
+  }
+  const items = new Map<string, Item>();
+  for (const entry of value ?? []) {
+    if (typeof entry !== 'object' || entry === null) {
+      throw new InvalidPatchError('Each rating must be an object');
+    }
+    const { rating, source } = entry;
+    if (rating === undefined) {
+      continue;
+    }
+    if (typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 1) {
+      throw new InvalidPatchError('rating must be a number between 0 and 1');
+    }
+    if (source !== undefined && typeof source !== 'string') {
+      throw new InvalidPatchError('rating source must be a string');
+    }
+    const key = source ? `RATING:${source}` : 'RATING';
+    if (!validKey(key)) {
+      throw new InvalidPatchError(`Invalid APEv2 rating source: ${source}`);
+    }
+    if (items.has(key.toUpperCase())) {
+      throw new InvalidPatchError(`Duplicate rating source: ${source ?? '(none)'}`);
+    }
+    const item = textItem(key, [String(source ? rating : rating * 100)]);
+    if (item) {
+      items.set(key.toUpperCase(), item);
+    }
+  }
+  return [...items.values()];
 }
 
 function textItem(key: string, values: string[] | null | undefined): Item | undefined {

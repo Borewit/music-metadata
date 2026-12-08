@@ -129,6 +129,18 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     }
   });
 
+  it('removes the rating items of the APEv2 tag when the rating is written to the ID3 tag', async () => {
+    const input = withItems([
+      ['Title', 'Kept'],
+      ['RATING', '40'],
+      ['RATING:a@example.com', '0.2']
+    ]);
+    expect((await parseBuffer(input)).common.rating).toHaveLength(2);
+    const updated = await updateBuffer(input, { rating: [{ source: 'b@example.com', rating: 1 }] });
+    expect(await apeItems(updated)).toEqual([['Title', 'Kept']]);
+    expect((await parseBuffer(updated)).common.rating).toEqual([{ source: 'b@example.com', rating: 1 }]);
+  });
+
   it('rejects a number item of too many values', async () => {
     const input = withItems([['Track', '1\0'.repeat(1000)]]);
     await expect(updateBuffer(input, { trackNumber: 3 })).rejects.toThrow(UnsupportedFeatureError);
