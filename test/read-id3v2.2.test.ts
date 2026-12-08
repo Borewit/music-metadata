@@ -56,7 +56,13 @@ describe('ID3v2Parser', () => {
     ];
 
     assert.deepEqual(id3v22.COM, expectedComment, "['ID3v2.2']['COM']");
-    assert.deepEqual(metadata.common.comments, expectedComment, 'common.comment');
+    // The iTunes gapless flag reads as gapless, not as a comment
+    assert.deepEqual(
+      metadata.common.comments,
+      expectedComment.filter(comment => comment.descriptor !== 'iTunPGAP'),
+      'common.comment'
+    );
+    assert.strictEqual(metadata.common.gapless, false, 'common.gapless');
   });
 
   it("should decode file 'id3v2.2.mp3'", async () => {
@@ -77,11 +83,6 @@ describe('ID3v2Parser', () => {
     assert.deepEqual(
       metadata.common.comments,
       [
-        {
-          descriptor: 'iTunPGAP',
-          language: 'eng',
-          text: '0'
-        },
         {
           descriptor: 'iTunNORM',
           language: 'eng',

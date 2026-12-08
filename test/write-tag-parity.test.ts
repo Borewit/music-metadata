@@ -223,6 +223,7 @@ const nativeOverrides: Record<string, string> = {
   arrangers: 'TIPL',
   mixers: 'TIPL',
   djMixers: 'TIPL',
+  gapless: 'COMM',
   trackNumber: 'TRCK',
   trackTotal: 'TRCK',
   discNumber: 'TPOS',

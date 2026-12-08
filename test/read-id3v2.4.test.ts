@@ -44,11 +44,6 @@ describe('Decode MP3/ID3v2.4', () => {
       common.comments,
       [
         {
-          descriptor: 'iTunPGAP',
-          language: 'eng',
-          text: '0'
-        },
-        {
           descriptor: 'iTunNORM',
           language: 'eng',
           text: ' 000003B5 000003DA 00002F21 00003563 000023B6 0000D74E 00007267 000077A0 0000D7B6 0000D7B6'
