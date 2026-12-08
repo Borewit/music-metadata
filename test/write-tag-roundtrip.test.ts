@@ -15,7 +15,7 @@ type Format = WriteResult['format'];
 type Field = keyof typeof completePatch;
 
 const allFields = Object.keys(completePatch) as Field[];
-const allAliases = ['replayGainTrackGainRatio', 'replayGainTrackPeakRatio'] as const;
+const allAliases = ['replayGainTrackGainRatio', 'replayGainTrackPeakRatio', 'publishers'] as const;
 
 const apeFields = [...new Set(Object.values(apev2TagMap).filter(field => field !== undefined))].map(String);
 const asfFields = [...new Set(Object.values(asfTagMap).filter(field => field !== undefined))].map(String);
@@ -166,15 +166,13 @@ function caseFor(
 }
 
 const cases: readonly FormatCase[] = [
-  caseFor('flac', 'flac/Lavf.flac', 'audio/flac', allFields, ['publishers']),
-  caseFor('mp3', "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3", 'audio/mpeg', allFields, [
-    'publishers'
-  ]),
-  caseFor('aac', 'aac/adts-mpeg4-2.aac', 'audio/aac', allFields, ['publishers']),
-  caseFor('wav', 'wav/pcm16-fact.wav', 'audio/wav', allFields, ['publishers']),
+  caseFor('flac', 'flac/Lavf.flac', 'audio/flac', allFields),
+  caseFor('mp3', "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3", 'audio/mpeg', allFields),
+  caseFor('aac', 'aac/adts-mpeg4-2.aac', 'audio/aac', allFields),
+  caseFor('wav', 'wav/pcm16-fact.wav', 'audio/wav', allFields),
   caseFor('mp4', 'mp4/aac-faststart.m4a', 'audio/mp4', mp4Fields),
-  caseFor('ogg', 'ogg/generated-vorbis.ogg', 'audio/ogg', allFields, ['publishers']),
-  caseFor('ogg', 'ogg/generated-opus.opus', 'audio/ogg', allFields, ['publishers']),
+  caseFor('ogg', 'ogg/generated-vorbis.ogg', 'audio/ogg', allFields),
+  caseFor('ogg', 'ogg/generated-opus.opus', 'audio/ogg', allFields),
   caseFor('ape', 'ape/monkeysaudio-date.ape', 'audio/ape', [...apeFields, 'year', 'trackTotal', 'discTotal']),
   caseFor('wv', 'wavpack/unknown-count-multichannel.wv', 'audio/wavpack', [
     ...apeFields,
@@ -312,6 +310,11 @@ it.each(aliasCases)('normalizes $field for $fixture', async ({ fixture, mimeType
       break;
     case 'replayGainTrackPeakRatio':
       expect(common.replayGainTrackPeak?.ratio).toBe(completePatch.replayGainTrackPeakRatio);
+      break;
+    case 'publishers':
+      // Deprecated: written and read as labels
+      expect(common.labels).toEqual(completePatch.publishers);
+      expect(common.publishers).toBeUndefined();
       break;
   }
 });

@@ -70,12 +70,30 @@ describe('a written common field does not read back from another native field', 
     });
   }
 
-  it('keeps the Vorbis field which is written for a field of its own', async () => {
+  describe.each(['flac/acoustid-fingerprint.flac', 'picard/home_id3v2.4.mp3', 'mp4/aac-faststart.m4a'])(
+    'the deprecated publishers of %s',
+    file => {
+      const labelsOf = async (data: Uint8Array) => (await parseBuffer(data, { path: file })).common.labels;
+
+      it('are written as labels', async () => {
+        const tagged = await updateBuffer(await sample(file), { publishers: ['Publisher'] });
+        expect(await labelsOf(tagged)).toEqual(['Publisher']);
+        expect(await labelsOf(await updateBuffer(tagged, { publishers: null }))).toBeUndefined();
+      });
+
+      it('give way to labels', async () => {
+        const tagged = await updateBuffer(await sample(file), { publishers: ['Publisher'], labels: ['Label'] });
+        expect(await labelsOf(tagged)).toEqual(['Label']);
+      });
+    }
+  );
+
+  it('writes the publishers of a Vorbis comment to LABEL, in place of PUBLISHER', async () => {
     const file = 'flac/acoustid-fingerprint.flac';
-    const patch = { labels: ['Label'], publishers: ['Publisher'] };
-    const { native } = await parseBuffer(await updateBuffer(await sample(file), patch), { path: file });
-    const values = (id: string) => native.vorbis.filter(tag => tag.id === id).map(tag => tag.value);
-    expect(values('PUBLISHER')).toEqual(['Publisher']);
+    const stored = await updateBuffer(await sample(file), { native: { PUBLISHER: ['Stored'] } });
+    const { native } = await parseBuffer(await updateBuffer(stored, { publishers: ['Publisher'] }), { path: file });
+    const ids = native.vorbis.filter(tag => tag.id === 'PUBLISHER' || tag.id === 'LABEL');
+    expect(ids).toEqual([{ id: 'LABEL', value: 'Publisher' }]);
   });
 
   it('reads a Vorbis description back as it is written, apart from the comments', async () => {

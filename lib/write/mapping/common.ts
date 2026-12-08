@@ -46,7 +46,7 @@ export const COMMON_FIELDS = {
   remixers: { id3: 'TPE4', vorbis: 'REMIXER' },
   arrangers: { id3: 'TIPL:arranger', vorbis: 'ARRANGER' },
   engineers: { id3: 'TIPL:engineer', vorbis: 'ENGINEER' },
-  publishers: { id3: 'TPUB', vorbis: 'PUBLISHER' },
+  publishers: { id3: 'TPUB', vorbis: 'LABEL' },
   producers: { id3: 'TIPL:producer', vorbis: 'PRODUCER' },
   djMixers: { id3: 'TIPL:DJ-mix', vorbis: 'DJMIXER' },
   mixers: { id3: 'TIPL:mix', vorbis: 'MIXER' },
@@ -158,6 +158,13 @@ export function normalizeCommonPatch(input: TagPatch): InternalPatch {
       }
       patch[key] = `${number}${isGain ? ' dB' : ''}`;
     }
+  }
+  if (patch.publishers !== undefined) {
+    // Deprecated: a publisher is read as a label, so it is written as one
+    if (patch.labels === undefined) {
+      patch.labels = patch.publishers as InternalPatch['labels'];
+    }
+    delete patch.publishers;
   }
   if (patch.year !== undefined && patch.date === undefined) {
     patch.date = patch.year === null ? null : String(patch.year);
