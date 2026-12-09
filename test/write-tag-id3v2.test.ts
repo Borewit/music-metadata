@@ -351,6 +351,34 @@ describe('ID3v2.4 metadata transfer', () => {
     expect(metadata.common.arrangers).toEqual(['Jeff Bova']);
   });
 
+  it('replaces a role which the reader matches through upper case', async () => {
+    // The dotless ı of `mıx` is I in upper case, so the reader reads it as the mixers
+    const credits = Buffer.from('\x03m\u0131x\0Old', 'utf8');
+    const source = tag(encodeFrame({ id: 'TIPL', flags: 0, data: new Uint8Array(credits) }));
+    expect((await parseBuffer(source, { mimeType: 'audio/mpeg' })).common.mixers).toEqual(['Old']);
+
+    const metadata = await parseBuffer(await updateBuffer(source, { mixers: ['New'] }), { mimeType: 'audio/mpeg' });
+    expect(metadata.common.mixers).toEqual(['New']);
+    expect(metadata.native['ID3v2.4'].find(tag => tag.id === 'TIPL')?.value).toEqual({ mix: ['New'] });
+  });
+
+  it('replaces a role stored with other case, and keeps the order of the credits', async () => {
+    const credits = Buffer.from('\x03producer\0First\0engineer\0Engineer\0Producer\0Second\0guitar\0Guitarist', 'utf8');
+    const source = tag(encodeFrame({ id: 'TIPL', flags: 0, data: new Uint8Array(credits) }));
+    const { common } = await parseBuffer(source, { mimeType: 'audio/mpeg' });
+    expect(common.producers).toEqual(['First', 'Second']);
+
+    const output = await updateBuffer(source, { ...common, title: 'New title' });
+
+    const metadata = await parseBuffer(output, { mimeType: 'audio/mpeg' });
+    expect(metadata.common.producers).toEqual(['First', 'Second']);
+    expect(metadata.native['ID3v2.4'].find(tag => tag.id === 'TIPL')?.value).toEqual({
+      producer: ['First', 'Second'],
+      engineer: ['Engineer'],
+      guitar: ['Guitarist']
+    });
+  });
+
   it.each([
     ['UTF-8', Buffer.from('\x032/12\0', 'latin1')],
     ['Latin-1', Buffer.from('\x002/12\0', 'latin1')],
