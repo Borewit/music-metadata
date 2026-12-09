@@ -215,7 +215,6 @@ describe('complete common-tag writing', () => {
 });
 
 const nativeOverrides: Record<string, string> = {
-  albumArtists: 'TXXX:ALBUMARTISTS',
   isrcs: 'TSRC',
   acoustId: 'TXXX:Acoustid Id',
   producers: 'TIPL',

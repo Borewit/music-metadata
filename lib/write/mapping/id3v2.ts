@@ -19,8 +19,6 @@ import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from '
 
 const textFields = {
   title: 'TIT2',
-  albumArtist: 'TPE2',
-  albumArtists: 'TXXX:ALBUMARTISTS',
   album: 'TALB',
   date: 'TDRC',
   originalDate: 'TDOR',
@@ -246,8 +244,10 @@ export function applyId3Patch(
       replace(id, null);
     }
   }
-  if (patch.artist !== undefined || patch.artists !== undefined) {
-    writeArtists(frames, patch, replace);
+  for (const role of artistRoles) {
+    if (patch[role.singular] !== undefined || patch[role.plural] !== undefined) {
+      writeArtists(frames, patch, replace, role);
+    }
   }
   for (const [key, frame] of Object.entries(textFields)) {
     const value = patch[key as keyof typeof textFields];
@@ -529,46 +529,80 @@ function hasCommentDescriptor(frame: Frame, descriptor: string): boolean {
   }
 }
 
+interface ArtistRole {
+  singular: 'artist' | 'albumArtist';
+  plural: 'artists' | 'albumArtists';
+  /** The standard text frame, which holds several values */
+  frame: 'TPE1' | 'TPE2';
+  /** The user defined text frame for the list, as MusicBrainz Picard writes it */
+  userFrame: string;
+  /** Descriptions of the user defined text frames which the reader reads as the list */
+  userDescriptions: ReadonlySet<string>;
+}
+
+const artistRoles: readonly ArtistRole[] = [
+  {
+    singular: 'artist',
+    plural: 'artists',
+    frame: 'TPE1',
+    userFrame: 'TXXX:ARTISTS',
+    userDescriptions: new Set(['artists', 'discogs_artists', 'discogs_artist_name'])
+  },
+  {
+    singular: 'albumArtist',
+    plural: 'albumArtists',
+    frame: 'TPE2',
+    userFrame: 'TXXX:ALBUMARTISTS',
+    userDescriptions: new Set(['albumartists', 'discogs_album_artists'])
+  }
+];
+
 /**
- * Write the artist and the artists to the standard TPE1, which holds several values.
- * The artists need a frame of their own, `TXXX:ARTISTS` as MusicBrainz Picard writes it, only for one artist,
+ * Write the artist and the artists to the standard TPE1, or the album artist and the album artists to TPE2,
+ * which holds several values.
+ * The list needs a frame of its own, as MusicBrainz Picard writes it, only for one artist,
  * or for an artist which is not the first of the artists, such as `A feat. B`.
  */
-function writeArtists(frames: Frame[], patch: InternalPatch, replace: (key: string, value: unknown) => void): void {
+function writeArtists(
+  frames: Frame[],
+  patch: InternalPatch,
+  replace: (key: string, value: unknown) => void,
+  role: ArtistRole
+): void {
+  const { frame, userFrame } = role;
+  const singular = patch[role.singular];
+  const plural = patch[role.plural];
   // The stored artists are read only when the patch leaves them: a frame which is replaced may not be readable
-  const stored = patch.artist === undefined || patch.artists === undefined ? frameValues(frames, 'TPE1') : [];
-  const artist = patch.artist === undefined ? stored.slice(0, 1) : (textValues(patch.artist) ?? []);
+  const stored = singular === undefined || plural === undefined ? frameValues(frames, frame) : [];
+  const artist = singular === undefined ? stored.slice(0, 1) : (textValues(singular) ?? []);
   let artists: string[] | undefined;
-  if (patch.artists !== undefined) {
-    artists = textValues(patch.artists) ?? [];
-  } else if (stored.length > 1 && !frames.some(isUserArtists)) {
-    // The artists are held in TPE1, which the artist replaces
+  if (plural !== undefined) {
+    artists = textValues(plural) ?? [];
+  } else if (stored.length > 1 && !frames.some(f => isUserArtists(f, role))) {
+    // The artists are held in the standard frame, which the artist replaces
     artists = stored;
   }
   if (artists === undefined) {
-    replace('TPE1', artist.length ? artist : null);
+    replace(frame, artist.length ? artist : null);
     return;
   }
   // A description is matched without regard to case: this also replaces TXXX:Artists
-  replace('TXXX:ARTISTS', null);
-  // A removed artist is not written to TPE1, which would read as the artist again
-  const inTpe1 =
-    patch.artist !== null && (artist.length === 0 || artist.every((value, index) => value === artists[index]));
-  // A single value of TPE1 reads as the artist only
-  if (artists.length > 1 && inTpe1) {
-    replace('TPE1', artists);
+  replace(userFrame, null);
+  // A removed artist is not written to the standard frame, which would read as the artist again
+  const inFrame =
+    singular !== null && (artist.length === 0 || artist.every((value, index) => value === artists[index]));
+  // A single value of the standard frame reads as the artist only
+  if (artists.length > 1 && inFrame) {
+    replace(frame, artists);
   } else {
-    replace('TPE1', artist.length ? artist : null);
-    replace('TXXX:ARTISTS', artists.length ? artists : null);
+    replace(frame, artist.length ? artist : null);
+    replace(userFrame, artists.length ? artists : null);
   }
 }
 
-/** Descriptions of the user defined text frames which the reader reads as the artists */
-const userArtistsDescriptions = new Set(['artists', 'discogs_artists', 'discogs_artist_name']);
-
-function isUserArtists(frame: Frame): boolean {
+function isUserArtists(frame: Frame, role: ArtistRole): boolean {
   return (
-    frame.id === 'TXXX' && userArtistsDescriptions.has(decodeText(decodeFrameData(frame)).split('\0')[0].toLowerCase())
+    frame.id === 'TXXX' && role.userDescriptions.has(decodeText(decodeFrameData(frame)).split('\0')[0].toLowerCase())
   );
 }
 
