@@ -27,7 +27,7 @@ See [audio properties](#metadataformat) for details. Custom tokenizers are also
 supported.
 
 Native tags map to common fields in `metadata.common`: APEv2 `Title`, Vorbis
-`TITLE` and ID3v2 `TIT2` all become `title`. Writers map common fields back to the
+`TITLE` and ID3v2 `TIT2` all become [`title`](https://borewit.github.io/music-metadata/doc/mapping/#title). Writers map common fields back to the
 file's conventional tag format. Legacy tags remain readable; new tags use current
 formats. Update files in Node.js or return new buffers in Node.js and browsers;
 see [Writing metadata](#writing-metadata) for supported formats.
@@ -69,15 +69,15 @@ for write support and examples.
 ### Supported tag headers
 
 Supported tag formats:
-- [APE](https://wikipedia.org/wiki/APE_tag)
-- [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format)
+- [APE](https://wikipedia.org/wiki/APE_tag) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2))
+- [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf))
 - EXIF 2.3
-- [ID3](https://wikipedia.org/wiki/ID3): ID3v1, ID3v1.1, ID3v2.2, [ID3v2.3](http://id3.org/id3v2.3.0), [ID3v2.4](http://id3.org/id3v2.4.0-frames) and [ID3v2 Chapters 1.0](https://mutagen-specs.readthedocs.io/en/latest/id3/id3v2-chapters-1.0.html)
-- [iTunes](https://github.com/sergiomb2/libmp4v2/wiki/iTunesMetadata)
-- [RIFF](https://wikipedia.org/wiki/Resource_Interchange_File_Format)/INFO
-- [Vorbis comment](https://wikipedia.org/wiki/Vorbis_comment)
-- [AIFF](https://wikipedia.org/wiki/Audio_Interchange_File_Format)
-- [CAF](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html)
+- [ID3](https://wikipedia.org/wiki/ID3): ID3v1, ID3v1.1, ID3v2.2, [ID3v2.3](http://id3.org/id3v2.3.0), [ID3v2.4](http://id3.org/id3v2.4.0-frames) and [ID3v2 Chapters 1.0](https://mutagen-specs.readthedocs.io/en/latest/id3/id3v2-chapters-1.0.html) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1,ID3v2.2,ID3v2.3,ID3v2.4))
+- [iTunes](https://github.com/sergiomb2/libmp4v2/wiki/iTunesMetadata) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes))
+- [RIFF](https://wikipedia.org/wiki/Resource_Interchange_File_Format)/INFO ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=exif))
+- [Vorbis comment](https://wikipedia.org/wiki/Vorbis_comment) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=vorbis))
+- [AIFF](https://wikipedia.org/wiki/Audio_Interchange_File_Format) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=AIFF))
+- [CAF](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=CAF))
 
 Supported lyric formats:
 - [LRC](https://en.wikipedia.org/wiki/LRC_(file_format))
@@ -948,7 +948,7 @@ still describe the original file; reopen it to inspect saved tags.
 Ogg writing supports a single Vorbis, Opus, Speex or FLAC stream only; chained and multiplexed
 streams are unsupported.
 
-MP3, ADTS AAC and WAV write ID3v2.4. Existing ID3v2.2/2.3 tags require
+MP3, ADTS AAC and WAV write [ID3v2.4](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.4). Existing ID3v2.2/2.3 tags require
 `replaceId3: true`, which discards unspecified common fields and removes trailing
 ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved.
 Frames which hold no common field, such as application data (`GEOB`, `PRIV`), are carried over to the new tag;
@@ -965,11 +965,11 @@ Raw `.aac` writing supports ADTS MPEG-2/MPEG-4, not ADIF or LOAS/LATM. It valida
 the first ADTS header without decoding frames or checking audio CRCs. The result
 has `format: 'aac'`, including for files with leading ID3 tags.
 
-WAV files keep their RIFF INFO list, which is read next to the ID3 chunk. The INFO
+WAV files keep their [RIFF INFO](https://borewit.github.io/music-metadata/doc/mapping/?formats=exif) list, which is read next to the ID3 chunk. The INFO
 fields of the fields which are written are removed from it, so a removed field
 does not come back with its INFO value.
 
-MP4 writing requires self-contained files and uses iTunes metadata. Fragmented
+MP4 writing requires self-contained files and uses [iTunes metadata](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes). Fragmented
 files are supported, with these limits:
 
 - A file with a segment index (`sidx`) preceding the movie (`moov`) is rejected,
@@ -983,12 +983,12 @@ files are supported, with these limits:
   sides of the movie. An edit which keeps the size of the movie is not affected.
 
 Monkey’s Audio 3.98+ (`.ape`), WavPack (`.wv`) and Musepack SV7/SV8 (`.mpc`) write
-APEv2 tail tags with common fields, native fields and front/back cover art.
+APEv2 tail tags with [common fields](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2), native fields and front/back cover art.
 Trailing ID3v1 tags are preserved. APEv1 and files with leading ID3 tags are not
 supported for writing.
 
 WMA writing supports complete, unencrypted, audio-only ASF files and returns
-`format: 'asf'`. Common fields use the reader's ASF mappings; unsupported fields
+`format: 'asf'`. Common fields use the reader's [ASF mappings](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf); unsupported fields
 are rejected.
 
 #### MP4 chapters
