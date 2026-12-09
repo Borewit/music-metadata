@@ -312,10 +312,10 @@ describe('ID3v2.4 metadata transfer', () => {
   it('rejects truncated sizes, invalid sync-safe sizes, and unsupported tag features', async () => {
     const truncated = input.subarray(0, 20);
     await expect(updateBuffer(truncated, {})).rejects.toThrow('exceeds file size');
-    for (const flag of [0x80, 0x40, 0x10]) {
+    for (const flag of [0x01, 0x08]) {
       const source = Buffer.from(input);
       source[5] = flag;
-      await expect(updateBuffer(source, {})).rejects.toThrow('flags');
+      await expect(updateBuffer(source, {})).rejects.toThrow('Invalid ID3 header');
     }
     for (const version of [2, 3]) {
       const source = Buffer.from(input);
@@ -425,6 +425,77 @@ function tag(body: Uint8Array): Uint8Array {
   UINT32SYNCSAFE.put(header, 6, body.length);
   return Buffer.concat([header, body, payload]);
 }
+
+describe('extended header, footer and unsynchronisation of an ID3v2.4 tag', () => {
+  /** Unsynchronisation: a zero byte after each 0xFF */
+  const unsync = (data: Uint8Array) => Uint8Array.from([...data].flatMap(byte => (byte === 0xff ? [0xff, 0] : [byte])));
+  const artist = 'ÿÿ Artist';
+  // In ID3v2.4 each unsynchronised frame has its own flag; the flag of the tag tells that all of them have it
+  const artistFrame = encodeFrame({ id: 'TPE1', flags: 2, data: unsync(Buffer.from(`\0${artist}`, 'latin1')) });
+
+  function flaggedTag(flags: number, extendedHeader: Uint8Array, footer = (flags & 0x10) !== 0): Uint8Array {
+    const body = Buffer.concat([extendedHeader, artistFrame]);
+    const header = Uint8Array.of(73, 68, 51, 4, 0, flags, 0, 0, 0, 0);
+    UINT32SYNCSAFE.put(header, 6, body.length);
+    const parts = [header, body];
+    if (footer) {
+      parts.push(Uint8Array.of(51, 68, 73, ...header.subarray(3)));
+    }
+    return Buffer.concat([...parts, payload]);
+  }
+  // Size 6, one flag byte, no flags
+  const extendedHeader = Uint8Array.of(0, 0, 0, 6, 1, 0);
+
+  it('edits a tag with all three, and writes it without them', async () => {
+    const source = flaggedTag(0xd0, extendedHeader);
+    expect((await parseBuffer(source)).common.artist).toBe(artist);
+
+    const output = await updateBuffer(source, { title: 'Title' });
+    expect(output[5]).toBe(0);
+    const metadata = await parseBuffer(output);
+    expect(metadata.common.title).toBe('Title');
+    expect(metadata.common.artist).toBe(artist);
+    expect(metadata.quality.warnings).toEqual([]);
+    expect(Buffer.from(output.subarray(output.length - payload.length))).toEqual(Buffer.from(payload));
+  });
+
+  for (const file of ['id3v2.4-extended-header.mp3', 'id3v2.4-unsync-extended-header.mp3', 'id3v2-xheader.mp3']) {
+    it(`edits ${file} and keeps the other fields`, async () => {
+      const source = await readFile(path.join(import.meta.dirname, 'samples', 'mp3', file));
+      const before = await parseBuffer(source);
+      const output = await updateBuffer(source, { title: 'Title' });
+      const after = await parseBuffer(output);
+      expect(after.common).toEqual({ ...before.common, title: 'Title' });
+      expect(after.native['ID3v2.4'].filter(tag => tag.id !== 'TIT2')).toEqual(
+        before.native['ID3v2.4'].filter(tag => tag.id !== 'TIT2')
+      );
+    });
+  }
+
+  it('rejects an extended header of an invalid size', async () => {
+    for (const size of [5, 64]) {
+      const source = flaggedTag(0x40, Uint8Array.of(0, 0, 0, size, 1, 0));
+      await expect(updateBuffer(source, { title: 'Title' })).rejects.toThrow('Invalid ID3 extended header size');
+    }
+  });
+
+  it('rejects an extended header flag on a tag too short to hold one', async () => {
+    const source = Buffer.concat([Uint8Array.of(73, 68, 51, 4, 0, 0x40, 0, 0, 0, 2, 0, 0), payload]);
+    await expect(updateBuffer(source, { title: 'Title' })).rejects.toThrow('Invalid ID3 extended header size');
+  });
+
+  it('rejects an unknown revision of ID3v2.4', async () => {
+    const source = Buffer.from(flaggedTag(0, new Uint8Array(0)));
+    source[4] = 1;
+    await expect(updateBuffer(source, { title: 'Title' })).rejects.toThrow('Unsupported ID3v2.4 revision');
+  });
+
+  it('rejects a footer which does not repeat the header', async () => {
+    const source = Buffer.from(flaggedTag(0x10, new Uint8Array(0)));
+    source[10 + artistFrame.length + 5] = 0;
+    await expect(updateBuffer(source, { title: 'Title' })).rejects.toThrow('Invalid ID3 footer');
+  });
+});
 
 describe('user text frames of a large tag', () => {
   it('identifies each existing user text frame once for a patch of several fields', async () => {

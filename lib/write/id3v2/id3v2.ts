@@ -130,6 +130,28 @@ function isNotCarried(frameId: string, data: Uint8Array, major: ID3v2MajorVersio
   );
 }
 
+/** The size of the ID3v2.4 extended header at the start of a tag body, which includes its size field */
+function extendedHeaderSize(body: Uint8Array): number {
+  const size = body.length >= 4 ? syncSafe(body, 0) : 0;
+  if (size < 6 || size > body.length) {
+    throw new InvalidFileError('Invalid ID3 extended header size');
+  }
+  return size;
+}
+
+/** Check that the footer of an ID3v2.4 tag repeats its header */
+async function checkFooter(source: ByteSource, offset: number, header: Uint8Array): Promise<void> {
+  const footer = await source.read(offset, 10);
+  if (
+    footer[0] !== 51 ||
+    footer[1] !== 68 ||
+    footer[2] !== 73 ||
+    !footer.subarray(3).every((value, index) => value === header[index + 3])
+  ) {
+    throw new InvalidFileError('Invalid ID3 footer');
+  }
+}
+
 /**
  * Collect from the tag which is replaced what the patch cannot supply:
  * the frames which the reader does not turn into a common field, converted to ID3v2.4,
@@ -400,35 +422,36 @@ export async function buildId3Update(
         throw new InvalidFileError('ID3 tag exceeds file size');
       }
       if (hasFooter) {
-        const footer = await source.read(audioOffset - 10, 10);
-        if (
-          footer[0] !== 51 ||
-          footer[1] !== 68 ||
-          footer[2] !== 73 ||
-          !footer.subarray(3).every((value, index) => value === header[index + 3])
-        ) {
-          throw new InvalidFileError('Invalid ID3 footer');
-        }
+        await checkFooter(source, audioOffset - 10, header);
       }
       collectReplacedFrames(frames, header, await source.read(tagOffset + 10, length), !!patch.rating?.length);
     } else {
       if (header[3] !== 4) {
         throw new UnsupportedFeatureError('Only ID3v2.4 tags are writable');
       }
-      if (header[4] !== 0 || (header[5] & ~0x20) !== 0) {
-        throw new UnsupportedFeatureError('ID3 tag flags, extended headers and footers are not supported');
+      if (header[4] !== 0) {
+        throw new UnsupportedFeatureError('Unsupported ID3v2.4 revision');
       }
+      if ((header[5] & 0x0f) !== 0) {
+        throw new InvalidFileError('Invalid ID3 header');
+      }
+      // The tag is written again without an extended header, which holds a CRC and restrictions of the old tag,
+      // and without a footer. Its unsynchronisation flag only tells that each frame has its own flag set.
+      const hasFooter = (header[5] & 0x10) !== 0;
       const length = syncSafe(header, 6);
       if (length > MAX_TAG_SIZE) {
         throw new InvalidFileError('ID3 tag exceeds 64 MiB');
       }
-      audioOffset = tagOffset + 10 + length;
+      audioOffset = tagOffset + 10 + length + (hasFooter ? 10 : 0);
       if (audioOffset > source.size) {
         throw new InvalidFileError('ID3 tag exceeds file size');
       }
+      if (hasFooter) {
+        await checkFooter(source, audioOffset - 10, header);
+      }
       oldLength = audioOffset - 10;
       const data = await source.read(tagOffset + 10, length);
-      let offset = 0;
+      let offset = (header[5] & 0x40) !== 0 ? extendedHeaderSize(data) : 0;
       while (offset < data.length) {
         if (data[offset] === 0) {
           if (data.subarray(offset).some(byte => byte !== 0)) {
