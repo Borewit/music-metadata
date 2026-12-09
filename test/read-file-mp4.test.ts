@@ -4914,6 +4914,71 @@ describe('QuickTime chapter edit parsing', () => {
     }
   });
 
+  it.each([false, true])(
+    'keeps a last chapter without duration which starts at the end of the edit (stream=%s)',
+    async stream => {
+      // As in an Audible audiobook: the last chapter sample has no duration, and the edit ends where it starts
+      const data = alter(await chapterFixture(), (box, payload) => {
+        if (box.type === 'stts' && Token.UINT32_BE.get(payload, 4) === 3) {
+          const table = Buffer.from(payload);
+          table.writeUInt32BE(0, 8 + 2 * 8 + 4);
+          return table;
+        }
+        if (box.type === 'tkhd' && (Token.UINT24_BE.get(payload, 1) & 1) === 0) {
+          const header = Buffer.from(payload);
+          header.writeUInt32BE(7 * second, 20);
+          return header;
+        }
+        if (isChapterEdit(box, payload)) {
+          const edit = Buffer.from(payload);
+          edit.writeUInt32BE(7 * second, 8);
+          return edit;
+        }
+        return payload;
+      });
+      const metadata = await parse(data, stream);
+      expect(
+        metadata.common.chapters?.map(({ title, start, end, timeScale }) => ({ title, start, end, timeScale }))
+      ).toEqual([
+        { title: 'Opening', start: 0, end: 3 * second, timeScale: second },
+        { title: 'Middle', start: 3 * second, end: 7 * second, timeScale: second },
+        { title: 'Finale', start: 7 * second, end: undefined, timeScale: second }
+      ]);
+      // The fixture ends inside its media data, which a stream reports as it does without the change
+      expect(metadata.quality.warnings).toEqual((await parse(await chapterFixture(), stream)).quality.warnings);
+    }
+  );
+
+  it.each([false, true])(
+    'drops a chapter without duration which starts after the end of the edit (stream=%s)',
+    async stream => {
+      // The edit ends inside the second chapter, and the last chapter, without duration, starts after it
+      const data = alter(await chapterFixture(), (box, payload) => {
+        if (box.type === 'stts' && Token.UINT32_BE.get(payload, 4) === 3) {
+          const table = Buffer.from(payload);
+          table.writeUInt32BE(0, 8 + 2 * 8 + 4);
+          return table;
+        }
+        if (box.type === 'tkhd' && (Token.UINT24_BE.get(payload, 1) & 1) === 0) {
+          const header = Buffer.from(payload);
+          header.writeUInt32BE(5 * second, 20);
+          return header;
+        }
+        if (isChapterEdit(box, payload)) {
+          const edit = Buffer.from(payload);
+          edit.writeUInt32BE(5 * second, 8);
+          return edit;
+        }
+        return payload;
+      });
+      const metadata = await parse(data, stream);
+      expect(metadata.common.chapters?.map(({ title, end }) => ({ title, end }))).toEqual([
+        { title: 'Opening', end: 3 * second },
+        { title: 'Middle', end: 5 * second }
+      ]);
+    }
+  );
+
   it.each([false, true])('recovers inside a validated unrelated edts boundary (stream=%s)', async stream => {
     const data = Buffer.from(await chapterFixture());
     const baseline = await parse(data, stream);

@@ -1500,6 +1500,8 @@ export class MP4Parser extends BasicParser {
         this.addWarning(`Cannot map chapter edit list: ${error.message}; retaining unedited chapter timestamps`);
       }
     }
+    // Where each sample starts without clipping: a clipped sample sets start to the end of the edit
+    let mediaStart = start;
     const chunkRuns = chapterTrack.sampleToChunkTable;
     for (let run = 0; run < chunkRuns.length && sampleIndex < sampleCount; ++run) {
       const { firstChunk, samplesPerChunk } = chunkRuns[run];
@@ -1524,7 +1526,10 @@ export class MP4Parser extends BasicParser {
             throw new Mp4ContentError('Missing chapter sample timing');
           }
           const size = chapterTrack.sampleSize || chapterTrack.sampleSizeTable[sampleIndex];
-          const selected = start < selectionEnd;
+          // A sample without duration at the exact end of the edit marks a chapter which starts there,
+          // as the last chapter of an audiobook often is
+          const selected =
+            start < selectionEnd || (timing.duration === 0 && editEndRemainder === 0 && mediaStart === editEndTick);
           const clipped = selected && timing.duration >= selectionEnd - start;
           let nextStart = start;
           if (selected) {
@@ -1570,6 +1575,7 @@ export class MP4Parser extends BasicParser {
           }
           offset += size;
           start = nextStart;
+          mediaStart += timing.duration;
           --samplesInTimeRun;
           ++sampleIndex;
         }
