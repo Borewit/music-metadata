@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tag mapping · music-metadata</title>
+  <meta name="description" content="Which native tags music-metadata reads into each common tag, per tag format.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --line: #d1d9e0;
+      --head: #f6f8fa;
+      --accent: #0969da;
+      --chip-on: #ddf4ff;
+      --mark: #fff8c5;
+      --target: #fff8c5;
+      --code: #eff1f3;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --fg: #e6edf3;
+        --muted: #9198a1;
+        --line: #3d444d;
+        --head: #151b23;
+        --accent: #4493f8;
+        --chip-on: #12263f;
+        --mark: #5a4b0e;
+        --target: #2e2a12;
+        --code: #262c36;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+    }
+    a { color: var(--accent); }
+    header { padding: 16px 20px 8px; }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    header p { margin: 0; color: var(--muted); max-width: 70em; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 20px 12px; }
+    #search {
+      flex: 1 1 22em;
+      max-width: 36em;
+      padding: 6px 10px;
+      font: inherit;
+      color: inherit;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    .formats { display: flex; flex-wrap: wrap; gap: 4px; }
+    .formats button {
+      font: inherit;
+      font-size: 12px;
+      padding: 2px 8px;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .formats button[aria-pressed="true"] { color: var(--fg); background: var(--chip-on); border-color: var(--accent); }
+    #count { color: var(--muted); font-size: 12px; }
+    .wrap { overflow: auto; max-height: calc(100vh - 150px); border-top: 1px solid var(--line); }
+    table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+    th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; text-align: left; }
+    thead th { position: sticky; top: 0; z-index: 2; background: var(--head); white-space: nowrap; }
+    thead th small { display: block; font-weight: normal; color: var(--muted); white-space: normal; min-width: 8em; }
+    th.common, td.common { position: sticky; left: 0; z-index: 1; background: var(--bg); min-width: 15em; max-width: 22em; }
+    thead th.common { z-index: 3; background: var(--head); }
+    td.common a { font-weight: 600; text-decoration: none; }
+    td.common .n { margin-left: 6px; font-size: 11px; color: var(--muted); }
+    td.common p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    td.native { white-space: nowrap; }
+    td.native code { display: block; width: fit-content; margin: 1px 0; padding: 0 4px; font-size: 12px; background: var(--code); border-radius: 4px; }
+    td.empty { color: var(--muted); }
+    tr.target td { background: var(--target); }
+    td.common p code { font-size: 11px; padding: 0 3px; background: var(--code); border-radius: 4px; }
+    mark { background: var(--mark); color: inherit; }
+    footer { padding: 10px 20px 20px; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>music-metadata tag mapping</h1>
+    <p>
+      The native tags which are read into each common tag of <code>metadata.common</code>, per tag type of <code>metadata.native</code>.
+      Search for a common or a native tag, and choose the tag types to compare.
+      Chapters, custom tags and links are described in <a href="https://borewit.github.io/music-metadata/doc/common_metadata.html">Common Metadata</a>.
+    </p>
+  </header>
+  <div class="controls">
+    <input id="search" type="search" placeholder="Search, e.g. mood or TXXX:MOOD" aria-label="Search common and native tags" autocomplete="off">
+    <div class="formats" id="formats" role="group" aria-label="Tag types"></div>
+    <span id="count" aria-live="polite"></span>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <footer id="footer"></footer>
+  <script src="viewer.js"></script>
+</body>
+</html>

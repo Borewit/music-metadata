@@ -207,7 +207,7 @@
     "description": "See [releases status](https://wiki.musicbrainz.org/History:Release_Status)"
   },
   "releaseType": {
-    "description": "[Release type](https://musicbrainz.org/doc/Release_Group/Type), e,g,: Album"
+    "description": "[Release type](https://musicbrainz.org/doc/Release_Group/Type), e.g.: Album"
   },
   "releaseCountry": {
     "description": "[Release country](https://wiki.musicbrainz.org/Release_Country) describes the country in which an album was released."
@@ -282,22 +282,22 @@
     "description": "[Work](https://musicbrainz.org/doc/Work) [MBID](https://musicbrainz.org/doc/MusicBrainz_Identifier)"
   },
   "mbTrmId": {
-    "description": "[TRM (TRM Recognizes Music)]((https://musicbrainz.org/doc/Fingerprinting#TRM)) IDs were MusicBrainz\u2019 first audio fingerprinting system."
+    "description": "[TRM (TRM Recognizes Music)](https://musicbrainz.org/doc/Fingerprinting#TRM) IDs were MusicBrainz\u2019 first audio fingerprinting system."
   },
   "mbDiscId": {
     "description": "[Disc ID](https://musicbrainz.org/doc/Disc_ID) is the code number which MusicBrainz uses to link a physical CD"
   },
   "acoustId": {
-    "description": "(AcoustID)[https://en.wikipedia.org/wiki/Acoustic_fingerprint] is MusicBrainz\u2019 third and most recent audio fingerprinting system."
+    "description": "[AcoustID](https://en.wikipedia.org/wiki/Acoustic_fingerprint) is MusicBrainz\u2019 third and most recent audio fingerprinting system."
   },
   "acoustIdFingerprint": {
-    "description": "[AcoustID Fingerprint](https://picard.musicbrainz.org/docs/mappings/). _ToDo: Same as acoustid_id._"
+    "description": "[AcoustID fingerprint](https://picard.musicbrainz.org/docs/mappings/)"
   },
   "musicIpPuid": {
     "description": "[PUIDs](https://musicbrainz.org/doc/Fingerprinting#PUID) were MusicBrainz\u2019 second audio fingerprinting system."
   },
   "musicIpFingerprint": {
-    "description": "MusicIP Fingerprint), not sure which algorithm."
+    "description": "MusicIP fingerprint"
   },
   "website": {
     "description": "URL of website"
