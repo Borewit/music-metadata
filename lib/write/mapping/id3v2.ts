@@ -173,6 +173,7 @@ const readAliases = {
   catalogNumber: ['TXXX:DISCOGS_CATALOG', 'TXXX:CATALOGID'],
   releaseCountry: ['TXXX:RELEASECOUNTRY', 'TXXX:DISCOGS_COUNTRY'],
   isrcs: ['TXXX:ISRC'],
+  mood: ['TXXX:MOOD'],
   acoustId: ['TXXX:ACOUSTID_ID']
 } as const;
 
