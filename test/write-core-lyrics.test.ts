@@ -1,6 +1,6 @@
 import { assert } from 'vitest';
 import { InvalidPatchError } from '../lib/write/core/errors.js';
-import { combinedLrc, lyricsText, lyricsToLrc, normalizeLyrics } from '../lib/write/core/lyrics.js';
+import { combinedLrc, lyricsText, lyricsToLrc, normalizeLyrics, storedLrc } from '../lib/write/core/lyrics.js';
 
 const t = assert;
 
@@ -224,6 +224,45 @@ describe('write/core/lyrics', () => {
         () => lyricsToLrc({ timeStampFormat: 2, syncText: [{ text: 'line\n', timestamp: 1000 }] }),
         InvalidPatchError
       );
+    });
+  });
+
+  describe('storedLrc', () => {
+    const source = '[ar:Artist]\n[00:01.00] First\n[00:02.5]Second';
+    const entry = {
+      text: 'First\nSecond',
+      timeStampFormat: 2,
+      contentType: 1,
+      syncText: [
+        { timestamp: 1000, text: 'First' },
+        { timestamp: 2500, text: 'Second' }
+      ]
+    };
+
+    it('finds the stored text which reads as the entry', () => {
+      t.strictEqual(storedLrc(entry, ['Other', source]), source);
+    });
+
+    it('finds none for lines with another time', () => {
+      const moved = { ...entry, syncText: [entry.syncText[0], { timestamp: 2600, text: 'Second' }] };
+      t.strictEqual(storedLrc(moved, [source]), undefined);
+    });
+
+    it.each([
+      ['a string', 'First'],
+      ['null', null],
+      ['an array', [entry]],
+      ['an entry without lines', { ...entry, syncText: [] }],
+      ['an entry without text', { ...entry, text: undefined }],
+      ['an entry with seconds as time', { ...entry, timeStampFormat: 1 }],
+      ['an entry of other content', { ...entry, contentType: 2 }]
+    ])('finds none for %s', (_case, value) => {
+      t.strictEqual(storedLrc(value, [source]), undefined);
+    });
+
+    it('skips a stored text which the parser rejects, as it has more lines than the entry limit', () => {
+      const lines = Array.from({ length: 100_001 }, () => '').join('\n');
+      t.strictEqual(storedLrc(entry, [lines, source]), source);
     });
   });
 });

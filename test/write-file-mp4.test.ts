@@ -689,6 +689,18 @@ describe('MP4 metadata', () => {
     }
   });
 
+  it('writes a replaced item in its place, and a new item last', async () => {
+    const input = await updateBuffer(await fixture('aac-faststart'), { title: 'Title', lyrics: 'Words' });
+    const ids = async (bytes: Uint8Array) => (await parseBuffer(bytes)).native.iTunes.map(tag => tag.id);
+    const before = await ids(input);
+    expect(before.indexOf('©nam')).toBeLessThan(before.indexOf('©lyr'));
+
+    const updated = await updateBuffer(input, { title: 'Other title', album: 'New' });
+
+    expect(await ids(updated)).toEqual([...before, '©alb']);
+    expect(await updateBuffer(updated, { title: 'Other title' })).toEqual(updated);
+  });
+
   it('removes MP4 movement name and index tags when cleared', async () => {
     const input = await updateBuffer(await fixture('aac-faststart'), {
       movement: 'Allegro',

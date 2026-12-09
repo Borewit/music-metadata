@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { UnsupportedFormatError, updateBuffer, updateFile } from '../lib/index.js';
+import { MediaFile, UnsupportedFormatError, updateBuffer, updateFile } from '../lib/index.js';
 import { BlockHeader, BlockType, decodePicture, PICTURE_TYPES, pictureTypeToNumber } from '../lib/tokens/flac.js';
 import { AttachedPictureType } from '../lib/tokens/id3v2.js';
 import { encodePicture } from '../lib/write/flac/write.js';
@@ -451,6 +451,22 @@ describe('FLAC file updates', () => {
     expect(backup).toEqual(Buffer.from(original));
     await stat(`${filePath}.bak`);
   });
+
+  it('keeps the time tags of LRC lyrics when MediaFile saves another field', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'music-metadata-editor-'));
+    temporaryDirectories.push(directory);
+    const filePath = path.join(directory, 'sample.flac');
+    const lrc = '[00:00.00] 作词 : ZAQ\n[00:00.30] 作曲 : ZAQ\n[00:00.920]歪んだ憂い';
+    await writeFile(filePath, makeFlac({ comments: [{ key: 'LYRICS', value: lrc }] }));
+
+    const file = await MediaFile.open(filePath);
+    file.metadata.common.title = 'New';
+    await file.save();
+
+    const metadata = await readTags(filePath);
+    expect(metadata.common.title).toBe('New');
+    expect(metadata.native.vorbis?.filter(tag => tag.id === 'LYRICS')).toEqual([{ id: 'LYRICS', value: lrc }]);
+  });
 });
 
 describe('FLAC block headers', () => {
@@ -611,6 +627,47 @@ describe('competing FLAC tag families', () => {
     expect(deleted.native['ID3v2.4']).toBeUndefined();
     expect(vorbisValues(deleted, 'TITLE')).toEqual([]);
   });
+  it('writes the lyrics of a stripped ID3 tag to the Vorbis comments when MediaFile saves another field', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'music-metadata-editor-'));
+    temporaryDirectories.push(directory);
+    const filePath = path.join(directory, 'sample.flac');
+    const frame = encodeFrame({ id: 'USLT', flags: 0, data: Buffer.from('\x03eng\0Words') });
+    const prefix = Buffer.concat([makeId3Prefix(frame.length).subarray(0, 10), frame]);
+    await writeFile(filePath, makeFlac({ id3Prefix: prefix, comments: [{ key: 'TITLE', value: 'Old' }] }));
+
+    const file = await MediaFile.open(filePath);
+    expect(file.metadata.common.lyrics?.map(lyrics => lyrics.text)).toEqual(['Words']);
+    file.metadata.common.title = 'New';
+    await file.save({ stripFlacId3: true });
+
+    const metadata = await readTags(filePath);
+    expect(metadata.native['ID3v2.4']).toBeUndefined();
+    expect(vorbisValues(metadata, 'LYRICS')).toEqual(['Words']);
+    expect(metadata.common.title).toBe('New');
+  });
+
+  it('keeps the stored LRC text of the Vorbis comments after a save which strips the ID3 tag without the lyrics', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'music-metadata-editor-'));
+    temporaryDirectories.push(directory);
+    const filePath = path.join(directory, 'sample.flac');
+    const frame = encodeFrame({ id: 'TIT2', flags: 0, data: Buffer.from('\x03Prefix title') });
+    const prefix = Buffer.concat([makeId3Prefix(frame.length).subarray(0, 10), frame]);
+    const lrc = '[ar:Artist]\n[00:01.00]Words';
+    await writeFile(filePath, makeFlac({ id3Prefix: prefix, comments: [{ key: 'LYRICS', value: lrc }] }));
+
+    const file = await MediaFile.open(filePath);
+    const lyrics = file.metadata.common.lyrics;
+    delete file.metadata.common.lyrics;
+    await file.save({ stripFlacId3: true });
+    file.metadata.common.lyrics = lyrics;
+    file.metadata.common.title = 'New';
+    await file.save();
+
+    const metadata = await readTags(filePath);
+    expect(metadata.native['ID3v2.4']).toBeUndefined();
+    expect(vorbisValues(metadata, 'LYRICS')).toEqual([lrc]);
+  });
+
   const partialEditFlacFixtures = [
     'flac/Lavf.flac',
     "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac",
