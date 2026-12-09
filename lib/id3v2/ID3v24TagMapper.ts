@@ -126,6 +126,8 @@ export const id3v24TagMap: INativeTagMap = {
   'TIPL:DJ-mix': 'djMixers',
   'TIPL:mix': 'mixers',
   TMOO: 'mood',
+  // ID3v2.3 has no TMOO: Picard writes the mood as TXXX:mood
+  'TXXX:MOOD': 'mood',
 
   // additional mappings:
   SYLT: 'lyrics',

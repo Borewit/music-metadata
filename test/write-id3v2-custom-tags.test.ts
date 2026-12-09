@@ -55,14 +55,14 @@ const source = tagged(
   ...makeFrames('TIT2', 'Title'),
   ...makeFrames('TXXX:Rip date', '2010-05-10'),
   ...makeFrames('TXXX:BARCODE', '0123456789012'),
-  ...makeFrames('TXXX:MOOD', ['Calm', 'Warm']),
+  ...makeFrames('TXXX:OCCASION', ['Calm', 'Warm']),
   ...makeFrames('TXXX:', 'No description'),
   ...makeFrames('TALB', 'Album')
 );
 const sourceTags: ICustomTag[] = [
   { name: 'Rip date', value: '2010-05-10' },
-  { name: 'MOOD', value: 'Calm' },
-  { name: 'MOOD', value: 'Warm' },
+  { name: 'OCCASION', value: 'Calm' },
+  { name: 'OCCASION', value: 'Warm' },
   { name: '', value: 'No description' }
 ];
 
@@ -147,8 +147,8 @@ describe('custom tags of ID3v2', () => {
   it('writes them back as they were read', async () => {
     const output = await updateBuffer(source, { customTags: sourceTags });
     // The custom frames follow each other, where the first one was
-    const [title, ripDate, barcode, mood, unnamed, album] = framesOf(source);
-    expect(framesOf(output)).toEqual([title, ripDate, mood, unnamed, barcode, album]);
+    const [title, ripDate, barcode, occasion, unnamed, album] = framesOf(source);
+    expect(framesOf(output)).toEqual([title, ripDate, occasion, unnamed, barcode, album]);
     expect((await parseBuffer(output)).common.customTags).toEqual(sourceTags);
   });
 
