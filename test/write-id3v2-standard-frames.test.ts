@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -93,6 +93,60 @@ describe('ID3v2 frames of artists, performers and gapless', () => {
       const legacy = await updateBuffer(audio, { artist: 'A feat. B', native: { 'TXXX:Artists': ['A', 'B'] } });
       const metadata = await write({ artists: ['C', 'D'] }, legacy);
       expect(frames(metadata, /^(TPE1|TXXX)/)).toEqual(['TPE1=A feat. B', 'TXXX:ARTISTS=C', 'TXXX:ARTISTS=D']);
+    });
+  });
+
+  describe('album artists', () => {
+    it.each([
+      ['several album artists, in TPE2', { albumArtists: ['A', 'B'] }, ['TPE2=A', 'TPE2=B']],
+      [
+        'an album artist which is the first of them',
+        { albumArtist: 'A', albumArtists: ['A', 'B'] },
+        ['TPE2=A', 'TPE2=B']
+      ],
+      [
+        'an album artist of its own',
+        { albumArtist: 'A & B', albumArtists: ['A', 'B'] },
+        ['TPE2=A & B', 'TXXX:ALBUMARTISTS=A', 'TXXX:ALBUMARTISTS=B']
+      ],
+      ['one album artist', { albumArtist: 'A', albumArtists: ['A'] }, ['TPE2=A', 'TXXX:ALBUMARTISTS=A']],
+      [
+        'a removed album artist',
+        { albumArtist: null, albumArtists: ['A', 'B'] },
+        ['TXXX:ALBUMARTISTS=A', 'TXXX:ALBUMARTISTS=B']
+      ]
+    ] as const)('writes %s', async (_case, patch, expected) => {
+      const metadata = await write(patch);
+      expect(frames(metadata, /^(TPE2|TXXX)/)).toEqual(expected);
+      expect(metadata.common.albumArtists).toEqual(patch.albumArtists);
+    });
+
+    it('keeps the album artists held in TPE2 when only the album artist is written', async () => {
+      const several = await updateBuffer(audio, { albumArtists: ['A', 'B'] });
+      const metadata = await write({ albumArtist: 'Z' }, several);
+      expect(frames(metadata, /^(TPE2|TXXX)/)).toEqual(['TPE2=Z', 'TXXX:ALBUMARTISTS=A', 'TXXX:ALBUMARTISTS=B']);
+      expect([metadata.common.albumArtist, metadata.common.albumArtists]).toEqual(['Z', ['A', 'B']]);
+    });
+
+    it('leaves the album artists of a Discogs frame when only the album artist is written', async () => {
+      const source = await updateBuffer(audio, {
+        albumArtists: ['A', 'B'],
+        native: { 'TXXX:DISCOGS_ALBUM_ARTISTS': ['X', 'Y'] }
+      });
+      const metadata = await write({ albumArtist: 'Z' }, source);
+      expect(frames(metadata, /^(TPE2|TXXX)/)).toEqual([
+        'TPE2=Z',
+        'TXXX:DISCOGS_ALBUM_ARTISTS=X',
+        'TXXX:DISCOGS_ALBUM_ARTISTS=Y'
+      ]);
+    });
+
+    it('writes the album artists of TPE2 back as they are', async () => {
+      const sample = await readFile(path.join(samples, 'mp3/id3v2.4-with-multiple-album-artists-null-separated.mp3'));
+      const { common } = await parseBuffer(sample, { mimeType: 'audio/mpeg' });
+      const metadata = await write({ ...common, title: 'New title' }, sample);
+      expect(frames(metadata, /^(TPE2|TXXX:ALBUMARTISTS)/)).toEqual(['TPE2=ArtistOne', 'TPE2=ArtistTwo']);
+      expect(metadata.common.albumArtists).toEqual(common.albumArtists);
     });
   });
 

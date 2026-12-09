@@ -650,10 +650,11 @@ Per-track properties from `ITrackInfo`:
 See the generated [common tag reference](doc/common_metadata.md).
 
 Artist credits (`artist`, `albumArtist`) and name lists (`artists`, `albumArtists`)
-are independent when writing: editing one does not change the other. Writers use
-Picard-compatible `ARTISTS` and `ALBUMARTISTS` fields in ID3 TXXX frames, MP4 iTunes
-freeform atoms, Vorbis/APEv2 tags and ASF `WM/` attributes. Legacy list aliases are
-readable and replaced when the list is edited.
+are independent when writing: editing one does not change the other. ID3 holds a
+list in `TPE1` or `TPE2`, or in a Picard-compatible TXXX frame when the credit is not
+the first name of the list. The other writers use Picard-compatible `ARTISTS` and
+`ALBUMARTISTS` fields in MP4 iTunes freeform atoms, Vorbis/APEv2 tags and ASF `WM/`
+attributes. Legacy list aliases are readable and replaced when the list is edited.
 
 If only a list is stored, the reader derives a display credit from it. Clearing a
 list removes its fields and aliases, but repeated legacy display values can still
