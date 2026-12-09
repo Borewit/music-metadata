@@ -595,9 +595,13 @@ describe.each(['vorbis.ogg', 'opus.opus'])('Ogg %s', codec => {
   it('rejects truncated pages, missing EOS and unsupported write options', async () => {
     const input = await fixture();
     await expect(updateBuffer(input.subarray(0, input.length - 1), {})).rejects.toThrow();
-    for (const options of [{ padding: 0 }, { replaceId3: true }, { stripFlacId3: true }]) {
+    for (const options of [{ padding: 0 }, { replaceId3: true }]) {
       await expect(updateBuffer(input, {}, options)).rejects.toThrow('Ogg does not support');
     }
+    // An option for FLAC only is ignored
+    expect(await updateBuffer(input, { title: 'Title' }, { stripFlacId3: true })).toEqual(
+      await updateBuffer(input, { title: 'Title' })
+    );
     // Removing the last complete page leaves valid checksums but no end of stream.
     let offset = 0;
     let last = 0;

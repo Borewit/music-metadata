@@ -280,7 +280,7 @@ export interface WriteOptions {
    * - ID3v2.2 frames with a different layout in ID3v2.4, and frames which cannot be decoded.
    */
   replaceId3?: boolean;
-  /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. */
+  /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. Ignored for other formats. */
   stripFlacId3?: boolean;
   /**
    * Target amount of padding to keep or add, in bytes. Defaults to 0.

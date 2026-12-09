@@ -524,12 +524,18 @@ describe('APEv2 writing', () => {
     expect(ape).toEqual(original);
   });
 
-  it.each([{ padding: 0 }, { replaceId3: true }, { stripFlacId3: true }] satisfies WriteOptions[])(
+  it.each([{ padding: 0 }, { replaceId3: true }] satisfies WriteOptions[])(
     'rejects unsupported options %j',
     async options => {
       await expect(updateBuffer(ape, {}, options)).rejects.toThrow(UnsupportedFeatureError);
     }
   );
+
+  it('ignores an option for FLAC only', async () => {
+    expect(await updateBuffer(ape, { title: 'Title' }, { stripFlacId3: true })).toEqual(
+      await updateBuffer(ape, { title: 'Title' })
+    );
+  });
 
   it('rejects a leading ID3 tag rather than mixing separately writable tag systems', async () => {
     const id3 = Buffer.from('49443304000000000000', 'hex');

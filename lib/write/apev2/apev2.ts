@@ -61,7 +61,7 @@ export async function buildApeUpdate(
   options: WriteOptions,
   format: 'ape' | 'wv' | 'mpc'
 ): Promise<{ chunks: WriteChunk[]; paddingBytes: number }> {
-  if (options.padding !== undefined || options.replaceId3 || options.stripFlacId3) {
+  if (options.padding !== undefined || options.replaceId3) {
     throw new UnsupportedFeatureError('APEv2 does not support padding or ID3 options');
   }
   if (decodeAscii(await source.read(0, 3)) === 'ID3') {
