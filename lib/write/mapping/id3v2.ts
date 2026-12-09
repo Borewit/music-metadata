@@ -465,25 +465,47 @@ export function applyId3Patch(
   }
   const roles = ['producers', 'engineers', 'arrangers', 'mixers', 'djMixers'] as const;
   if (roles.some(role => patch[role] !== undefined)) {
-    const people = Object.create(null) as Record<string, string[]>;
+    const stored = new Map<string, string[]>();
     for (const frame of frames.filter(frame => frame.id === 'TIPL')) {
       if (frame.flags & 0x4f) {
         throw new UnsupportedFeatureError('Cannot edit flagged TIPL');
       }
       const pairs = decodeText(frame.data).split('\0');
       for (let i = 0; i + 1 < pairs.length; i += 2) {
-        (people[pairs[i]] ??= []).push(pairs[i + 1]);
+        const values = stored.get(pairs[i]);
+        if (values) {
+          values.push(pairs[i + 1]);
+        } else {
+          stored.set(pairs[i], [pairs[i + 1]]);
+        }
       }
     }
+    // The written roles, by the upper case name, as the reader matches a role without regard to case
+    const written = new Map<string, { name: string; values: string[] }>();
     for (const role of roles) {
-      if (patch[role] === undefined) {
-        continue;
+      if (patch[role] !== undefined) {
+        const name = role === 'mixers' ? 'mix' : role === 'djMixers' ? 'DJ-mix' : role.slice(0, -1);
+        written.set(name.toUpperCase(), { name, values: textValues(patch[role]) ?? [] });
       }
-      const name = role === 'mixers' ? 'mix' : role === 'djMixers' ? 'DJ-mix' : role.slice(0, -1);
-      const values = textValues(patch[role]);
-      delete people[name];
-      if (values?.length) {
+    }
+    // A written role takes the place of the first role it replaces, so the order of the credits is kept
+    const people = Object.create(null) as Record<string, string[]>;
+    for (const [name, values] of stored) {
+      const role = written.get(name.toUpperCase());
+      if (!role) {
         people[name] = values;
+      } else if (!(role.name in people)) {
+        people[role.name] = role.values;
+      }
+    }
+    for (const { name, values } of written.values()) {
+      if (!(name in people)) {
+        people[name] = values;
+      }
+    }
+    for (const [name, values] of Object.entries(people)) {
+      if (values.length === 0) {
+        delete people[name];
       }
     }
     replace('TIPL', Object.keys(people).length ? people : null);
