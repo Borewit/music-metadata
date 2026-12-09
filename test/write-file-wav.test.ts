@@ -112,7 +112,8 @@ describe('WAV ID3v2.4 writing', () => {
     const textMetadata = await parseBuffer(textOnly, { mimeType: 'audio/wav' });
     expect(textMetadata.native['ID3v2.4']?.filter(tag => tag.id === 'USLT')).toHaveLength(1);
     expect(textMetadata.native['ID3v2.4']?.some(tag => tag.id === 'SYLT')).toBe(false);
-    expect(textMetadata.common.lyrics?.[0]?.language).toBe('eng');
+    // No language is known: written as XXX, which reads as none
+    expect(textMetadata.common.lyrics?.[0]?.language).toBeUndefined();
 
     for (const value of ['', [], null] as const) {
       const cleared = await updateBuffer(both, { lyrics: value });

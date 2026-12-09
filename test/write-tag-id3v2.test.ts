@@ -94,7 +94,7 @@ for (const flags of [1, 2, 3]) {
     const output = await updateBuffer(source, { comments: 'New comment' });
     const common = (await parseBuffer(output)).common;
     expect(common.itunesCddb1).toBe('ÿà');
-    expect(common.comments).toContainEqual({ descriptor: '', language: 'eng', text: 'New comment' });
+    expect(common.comments).toContainEqual({ descriptor: '', text: 'New comment' });
     expect(Buffer.from(output).includes(Buffer.from(cddb))).toBe(true);
     const edited = (await parseBuffer(await updateBuffer(source, { itunesCddb1: 'Updated CDDB' }))).common;
     expect(edited.itunesCddb1).toBe('Updated CDDB');
@@ -120,7 +120,7 @@ for (const itunesCddb1 of [undefined, 'Explicit CDDB', null]) {
     expect(common.itunesCddb1).toBe(expected);
     expect(common.comments).toEqual([
       ...(expected === undefined ? [] : [{ descriptor, language: 'eng', text: expected }]),
-      { descriptor: '', language: 'eng', text: 'Ordinary comment' }
+      { descriptor: '', text: 'Ordinary comment' }
     ]);
     // Read the TXXX representation independently, without a COMM value masking it.
     const withoutComments = await updateBuffer(output, { native: { COMM: null } });
@@ -153,9 +153,7 @@ for (const frame of [
       );
       const { common } = await parseBuffer(readable);
       expect(common.itunesCddb1).toBe(cddb.text);
-      expect(common.comments).toEqual(
-        comment === null ? [cddb] : [{ descriptor: '', language: 'eng', text: comment }, cddb]
-      );
+      expect(common.comments).toEqual(comment === null ? [cddb] : [{ descriptor: '', text: comment }, cddb]);
     });
   }
 }

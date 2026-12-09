@@ -1,53 +1,58 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseBuffer, updateBuffer } from '../lib/index.js';
+import { samplePath } from './helpers/util.js';
 
-const audio = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
+const mp3 = () => readFile(path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3"));
 
-function frame(id: string, body: Uint8Array): Buffer {
-  const header = Buffer.alloc(10);
-  header.write(id, 0, 'ascii');
-  header.writeUInt32BE(body.length, 4);
-  return Buffer.concat([header, body]);
-}
-
-/** An ID3v2.3 tag with a comment, lyrics and synchronized lyrics which share one language field */
-function file(language: string): Buffer {
-  const header = Buffer.concat([Buffer.from([0]), Buffer.from(language, 'latin1')]);
-  const timestamp = Buffer.from([0, 0, 3, 232]);
-  const frames = Buffer.concat([
-    frame('COMM', Buffer.concat([header, Buffer.from('\0A comment', 'latin1')])),
-    frame('USLT', Buffer.concat([header, Buffer.from('\0A line', 'latin1')])),
-    frame('SYLT', Buffer.concat([header, Buffer.from([2, 1]), Buffer.from('\0Sung\0', 'latin1'), timestamp]))
-  ]);
-  const size = Buffer.from([0, 0, (frames.length >>> 7) & 127, frames.length & 127]);
-  return Buffer.concat([Buffer.from('ID3\x03\0\0', 'latin1'), size, frames, audio]);
-}
-
-describe('ID3v2 language of comments and lyrics', () => {
-  it.each(['\0\0\0', 'en\0', '   '])('omits %j, which is no language code', async language => {
-    const { native, common } = await parseBuffer(file(language), 'audio/mpeg');
-
-    for (const { id, value } of native['ID3v2.3']) {
-      expect(value, id).not.toHaveProperty('language');
+/** The language bytes of each frame with the given id: the 3 bytes behind the text encoding. */
+function languages(data: Uint8Array, id: string): string[] {
+  const bytes = Buffer.from(data);
+  const end = 10 + ((bytes[6] << 21) | (bytes[7] << 14) | (bytes[8] << 7) | bytes[9]);
+  const found: string[] = [];
+  for (let offset = 10; offset + 10 <= end && bytes[offset] !== 0; ) {
+    const size = (bytes[offset + 4] << 21) | (bytes[offset + 5] << 14) | (bytes[offset + 6] << 7) | bytes[offset + 7];
+    if (bytes.toString('latin1', offset, offset + 4) === id) {
+      found.push(bytes.toString('latin1', offset + 11, offset + 14));
     }
-    expect(common.comments).toEqual([{ descriptor: '', text: 'A comment' }]);
-    expect(common.lyrics?.map(entry => entry.language)).toEqual([undefined, undefined]);
+    offset += 10 + size;
+  }
+  return found;
+}
+
+/** ID3v2.4 asks for XXX when the language of a comment or lyrics is not known. */
+describe('an unknown ID3v2 language', () => {
+  it('is written as XXX, and read as no language', async () => {
+    const data = await updateBuffer(await mp3(), {
+      comments: [{ text: 'Comment' }],
+      lyrics: [{ text: 'Plain' }, { contentType: 1, timeStampFormat: 2, syncText: [{ text: 'Line', timestamp: 0 }] }]
+    });
+    expect(languages(data, 'COMM')).toEqual(['XXX']);
+    expect(languages(data, 'USLT')).toEqual(['XXX']);
+    expect(languages(data, 'SYLT')).toEqual(['XXX']);
+    const { common } = await parseBuffer(data);
+    expect(common.comments).toEqual([{ descriptor: '', text: 'Comment' }]);
+    expect(common.lyrics?.map(lyrics => lyrics.language)).toEqual([undefined, undefined]);
   });
 
-  it('keeps a three-letter language code', async () => {
-    const { native, common } = await parseBuffer(file('nld'), 'audio/mpeg');
-
-    expect(native['ID3v2.3'].map(tag => (tag.value as { language?: string }).language)).toEqual(['nld', 'nld', 'nld']);
-    expect(common.comments).toEqual([{ language: 'nld', descriptor: '', text: 'A comment' }]);
+  it('is not written in place of a known language', async () => {
+    const data = await updateBuffer(await mp3(), { comments: [{ language: 'nld', text: 'Opmerking' }] });
+    expect(languages(data, 'COMM')).toEqual(['nld']);
+    expect((await parseBuffer(data)).common.comments).toEqual([{ language: 'nld', descriptor: '', text: 'Opmerking' }]);
   });
 
-  it('writes the common tags of a tag without a language back', async () => {
-    const { common } = await parseBuffer(file('\0\0\0'), 'audio/mpeg');
+  it.each(['XXX', 'xxx'])('is read from %s as no language', async language => {
+    const data = await updateBuffer(await mp3(), { native: { COMM: [{ language, descriptor: '', text: 'Comment' }] } });
+    expect((await parseBuffer(data)).common.comments).toEqual([{ descriptor: '', text: 'Comment' }]);
+  });
 
-    const updated = await updateBuffer(file('\0\0\0'), common, { replaceId3: true });
-
-    const result = await parseBuffer(updated, 'audio/mpeg');
-    expect(result.common.comments?.map(comment => comment.text)).toEqual(['A comment']);
-    expect(result.common.lyrics?.map(entry => entry.text ?? entry.syncText[0].text)).toEqual(['A line', 'Sung']);
+  it('keeps a comment from an ID3v1 tag without a language when it is written back', async () => {
+    const input = new Uint8Array(await readFile(path.join(samplePath, 'aac/id3v1.aac')));
+    const { common } = await parseBuffer(input);
+    expect(common.comments).toEqual([{ text: 'ID3v1 comment' }]);
+    const written = await parseBuffer(await updateBuffer(input, common));
+    // An ID3v2 comment always holds a descriptor, empty here
+    expect(written.common.comments).toEqual([{ descriptor: '', text: 'ID3v1 comment' }]);
   });
 });

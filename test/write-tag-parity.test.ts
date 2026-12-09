@@ -399,7 +399,7 @@ describe('lyrics patch semantics', () => {
   const nativeTags = (metadata: Awaited<ReturnType<typeof parseBuffer>>, id: string) =>
     metadata.native['ID3v2.4']?.filter(tag => tag.id === id) ?? [];
 
-  it('writes plain strings as English USLT and replaces synchronized lyrics', async () => {
+  it('writes plain strings as USLT of an unknown language and replaces synchronized lyrics', async () => {
     const synchronized = await updateBuffer(mp3(), {
       lyrics: {
         language: 'zho',
@@ -413,9 +413,7 @@ describe('lyrics patch semantics', () => {
 
     const output = await updateBuffer(synchronized, { lyrics: 'Plain lyrics' });
     const metadata = await parseBuffer(output, { mimeType: 'audio/mpeg' });
-    expect(nativeTags(metadata, 'USLT')).toEqual([
-      { id: 'USLT', value: { language: 'eng', descriptor: '', text: 'Plain lyrics' } }
-    ]);
+    expect(nativeTags(metadata, 'USLT')).toEqual([{ id: 'USLT', value: { descriptor: '', text: 'Plain lyrics' } }]);
     expect(nativeTags(metadata, 'SYLT')).toHaveLength(0);
   });
 

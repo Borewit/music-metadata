@@ -190,7 +190,8 @@ describe('ID3 common lyrics writing', () => {
   it.each([{}, { syncText: [] }, { text: '' }])('keeps an explicit empty plain entry: %j', async lyrics => {
     const after = await parseBuffer(await updateBuffer(audio, { lyrics }));
     expect(lyricIds(after)).toEqual(['USLT']);
-    expect(after.common.lyrics).toEqual([plain('')]);
+    // No language is known: written as XXX, which reads as none
+    expect(after.common.lyrics).toEqual([{ ...plain(''), language: undefined }]);
   });
 
   it.each([1, 2])(
@@ -199,7 +200,7 @@ describe('ID3 common lyrics writing', () => {
       const after = await parseBuffer(await updateBuffer(audio, { lyrics: { timeStampFormat, contentType: 0 } }));
       expect(lyricIds(after)).toEqual(['SYLT']);
       expect(after.common.lyrics).toEqual([
-        synchronized({ descriptor: '', timeStampFormat, contentType: 0, syncText: [] })
+        synchronized({ language: undefined, descriptor: '', timeStampFormat, contentType: 0, syncText: [] })
       ]);
     }
   );
