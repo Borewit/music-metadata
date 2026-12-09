@@ -254,7 +254,185 @@ describe('ID3 common lyrics writing', () => {
         file.metadata.common.title = 'New title';
         await file.save({ replaceId3: true });
 
-        expect((await parseFile(filePath)).common.lyrics).toEqual([lyrics]);
+        const after = await parseFile(filePath);
+        expect(after.common.lyrics).toEqual([lyrics]);
+        // The stored text is kept, with its time tags, spacing and ID tags
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT')).toEqual([
+          { id: 'USLT', value: { language: 'eng', descriptor: '', text: lrc } }
+        ]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('keeps the stored text of each of two entries with the same lines through MediaFile', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        const first = '[ar:First]\n[00:01.00]Words';
+        const second = '[ar:Second]\n[00:01.00]Words';
+        await writeFile(filePath, source(3, 1, [plain(first, 'A'), plain(second, 'B')]));
+        const file = await MediaFile.open(filePath);
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+          { language: 'eng', descriptor: 'A', text: first },
+          { language: 'eng', descriptor: 'B', text: second }
+        ]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('keeps the stored text of the remaining entry when MediaFile saves without the other one', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        const second = '[ar:Second]\n[00:01.00]Words';
+        await writeFile(filePath, source(3, 1, [plain('[ar:First]\n[00:01.00]Words', 'A'), plain(second, 'B')]));
+        const file = await MediaFile.open(filePath);
+        file.metadata.common.lyrics = file.metadata.common.lyrics?.slice(1);
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+          { language: 'eng', descriptor: 'B', text: second }
+        ]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('does not take the stored text of a comment for the lyrics through MediaFile', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        const lyricsText = '[ar:Lyrics]\n[00:01.00]Words';
+        const comment = frame(
+          3,
+          'COMM',
+          Buffer.concat([
+            Buffer.from([3]),
+            Buffer.from('eng'),
+            text('', 3, true),
+            text('[ar:Comment]\n[00:01.00]Words', 3)
+          ])
+        );
+        const body = Buffer.concat([comment, lyricsFrame(3, 3, plain(lyricsText))]);
+        await writeFile(
+          filePath,
+          Buffer.concat([Buffer.from([73, 68, 51, 3, 0, 0]), syncSafe(body.length), body, audio])
+        );
+        const file = await MediaFile.open(filePath);
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+          { language: 'eng', descriptor: '', text: lyricsText }
+        ]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('keeps the stored text when only the descriptor changes through MediaFile', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        const stored = '[ar:Artist]\n[00:01.00]Words';
+        await writeFile(filePath, source(3, 1, [plain(stored, 'A')]));
+        const file = await MediaFile.open(filePath);
+        file.metadata.common.lyrics = file.metadata.common.lyrics?.map(entry => ({ ...entry, descriptor: 'B' }));
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+          { language: 'eng', descriptor: 'B', text: stored }
+        ]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('keeps the stored text of an unchanged entry when another entry is changed to the same lines', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        const second = '[ar:Second]\n[00:02.00]Two';
+        await writeFile(filePath, source(3, 1, [plain('[ar:First]\n[00:01.00]One', 'A'), plain(second, 'B')]));
+        const file = await MediaFile.open(filePath);
+        const [a, b] = file.metadata.common.lyrics ?? [];
+        file.metadata.common.lyrics = [{ ...a, text: b.text, syncText: b.syncText }, b];
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toContainEqual({
+          language: 'eng',
+          descriptor: 'B',
+          text: second
+        });
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('keeps the LRC text of an earlier save when MediaFile saves again', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        await writeFile(filePath, source(3, 1, [plain('[ar:Old]\n[00:01.00]Words')]));
+        const file = await MediaFile.open(filePath);
+        const edited = '[ar:New]\n[00:01.00]Words';
+        file.metadata.common.lyrics = [
+          { ...file.metadata.common.lyrics?.[0], text: edited, syncText: [], timeStampFormat: 0 }
+        ];
+        await file.save({ replaceId3: true });
+        file.metadata.common.lyrics = (await parseFile(filePath)).common.lyrics;
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+          { language: 'eng', descriptor: '', text: edited }
+        ]);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('leaves the lyrics frames of an MP3 as they are, as stripFlacId3 is for FLAC only', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lyrics.mp3');
+      try {
+        const input = source(4, 1, [plain('Words')]);
+        await writeFile(filePath, input);
+        const uslt = (data: Buffer) =>
+          data.subarray(data.indexOf('USLT'), data.indexOf('USLT') + 10 + data[data.indexOf('USLT') + 7]!);
+        const file = await MediaFile.open(filePath);
+        file.metadata.common.title = 'New title';
+        await file.save({ stripFlacId3: true });
+
+        expect(uslt(await readFile(filePath))).toEqual(uslt(input));
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+
+    it('writes the edited lines through MediaFile', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
+      const filePath = path.join(directory, 'lrc.mp3');
+      try {
+        await writeFile(filePath, source(3, 1, [plain(lrc)]));
+        const file = await MediaFile.open(filePath);
+        const edited = { ...lyrics, syncText: [lyrics.syncText[0], { ...lyrics.syncText[1], timestamp: 2600 }] };
+        file.metadata.common.lyrics = [edited];
+        await file.save({ replaceId3: true });
+
+        const after = await parseFile(filePath);
+        expect(after.common.lyrics).toEqual([edited]);
+        expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT')).toEqual([
+          { id: 'USLT', value: { language: 'eng', descriptor: '', text: stored.replace('02.500', '02.600') } }
+        ]);
       } finally {
         await rm(directory, { recursive: true });
       }

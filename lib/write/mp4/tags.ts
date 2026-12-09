@@ -456,9 +456,25 @@ export function editItems(
     }
     replace(key, value === null ? null : value instanceof Uint8Array ? rawItem(key, value) : item(key, value));
   }
-  return atom(
-    'ilst',
-    ...existing.filter(e => !replacements.has(canonical(e.key))).map(e => e.bytes),
-    ...[...replacements.values()].filter((v): v is Uint8Array => v !== null)
-  );
+  // A replaced item takes the place of the first item it replaces, so a rewrite keeps the order; a new item is added last
+  const items: Uint8Array[] = [];
+  const placed = new Set<string>();
+  for (const e of existing) {
+    const key = canonical(e.key);
+    if (!replacements.has(key)) {
+      items.push(e.bytes);
+    } else if (!placed.has(key)) {
+      placed.add(key);
+      const value = replacements.get(key);
+      if (value) {
+        items.push(value);
+      }
+    }
+  }
+  for (const [key, value] of replacements) {
+    if (value && !placed.has(key)) {
+      items.push(value);
+    }
+  }
+  return atom('ilst', ...items);
 }

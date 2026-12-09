@@ -112,9 +112,8 @@ export interface LyricsEntry {
  * ID3 writing preserves the order of reader-produced lyrics entries, including empty synchronized entries.
  * A combined entry is written as `USLT` followed by `SYLT` and reads back as two common entries.
  *
- * Reading FLAC LRC text through `music-metadata` and writing it back normalizes
- * timestamps (for example `[00:01.25]` becomes `[00:01.250]`). Use the native
- * `LYRICS` field when byte-identical LRC text is required.
+ * Writing parsed LRC lyrics back normalizes the timestamps (for example `[00:01.25]` becomes `[00:01.250]`).
+ * `MediaFile.save()` keeps the stored LRC text of lyrics which were not changed.
  */
 export type LyricsPatch = string | LyricsEntry | readonly (string | LyricsEntry)[] | null;
 

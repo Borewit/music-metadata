@@ -115,6 +115,42 @@ export function combinedLrc(entry: NormalizedLyricsEntry): string | undefined {
   return same ? lrc : undefined;
 }
 
+/**
+ * The stored LRC text from which an entry was read, so it is written back with its own time tags and spacing.
+ *
+ * @param entry - Lyrics entry, as the parser gives it for LRC text
+ * @param sources - LRC texts as these are stored in the file
+ * @returns The stored text, or undefined when none of the sources reads as this entry
+ */
+export function storedLrc(entry: unknown, sources: readonly string[]): string | undefined {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    return;
+  }
+  const { text, syncText, timeStampFormat, contentType } = entry as LyricsEntry;
+  if (
+    typeof text !== 'string' ||
+    !Array.isArray(syncText) ||
+    syncText.length === 0 ||
+    (timeStampFormat ?? 2) !== 2 ||
+    (contentType ?? 1) !== 1
+  ) {
+    return;
+  }
+  return sources.find(source => {
+    let parsed: ReturnType<typeof parseLrc>;
+    try {
+      parsed = parseLrc(source);
+    } catch {
+      return false;
+    }
+    return (
+      parsed.text === text &&
+      parsed.syncText.length === syncText.length &&
+      parsed.syncText.every((line, i) => line.text === syncText[i]?.text && line.timestamp === syncText[i]?.timestamp)
+    );
+  });
+}
+
 function normalizeEntry(entry: string | LyricsEntry, index: number): NormalizedLyricsEntry {
   if (typeof entry === 'string') {
     return { text: entry, syncText: [] };

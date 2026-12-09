@@ -1,7 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
+import { CombinedTagMapper } from '../common/CombinedTagMapper.js';
+import type { TagType } from '../common/GenericTagTypes.js';
+import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
+import { isLrc } from '../lrc/LyricsParser.js';
+import type { INativeTags, ITag } from '../type.js';
+import { storedLrc } from './core/lyrics.js';
 import { assertPatch, buildUpdate } from './core/shared.js';
 import { openSource } from './core/source.js';
-import type { CommonTags, TagPatch, WriteOptions, WriteResult } from './core/types.js';
+import type { CommonTags, LyricsEntry, TagPatch, WriteOptions, WriteResult } from './core/types.js';
 import { writeChunks } from './core/writer.js';
 import { normalizeCommonPatch } from './mapping/common.js';
 
@@ -14,18 +20,105 @@ interface DateReconciliation {
   expectedYear: TagPatch['year'];
 }
 
+interface LrcSource {
+  text: string;
+  /** Tag type which holds the text, undefined for a text this snapshot saw written */
+  tagType?: string;
+  language?: string;
+  descriptor?: string;
+}
+
+const tagMapper = new CombinedTagMapper();
+const ignoreWarnings = { addWarning: () => undefined } as unknown as INativeMetadataCollector;
+
+/** Whether the reader reads a native tag as lyrics */
+function isLyricsTag(tagType: string, tag: ITag): boolean {
+  try {
+    return tagMapper.mapTag(tagType as TagType, tag, ignoreWarnings)?.id === 'lyrics';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The stored LRC text of each entry, each used once: first of the lyrics tag with the same language and descriptor,
+ * then, for an entry left without, the only stored text left which reads as the entry
+ * @return The stored text by entry index
+ */
+function matchSources(entries: readonly unknown[], lrcSources: readonly LrcSource[]): Map<number, LrcSource> {
+  const sources = [...lrcSources];
+  const matched = new Map<number, LrcSource>();
+  const claim = (index: number, source: LrcSource | undefined) => {
+    if (source) {
+      matched.set(index, source);
+      sources.splice(sources.indexOf(source), 1);
+    }
+  };
+  const lyricsEntries = entries.map(entry =>
+    typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? (entry as LyricsEntry) : undefined
+  );
+  lyricsEntries.forEach((entry, index) => {
+    if (entry) {
+      const same = sources.filter(
+        source =>
+          (source.language ?? '') === (entry.language ?? '') && (source.descriptor ?? '') === (entry.descriptor ?? '')
+      );
+      const text = storedLrc(
+        entry,
+        same.map(source => source.text)
+      );
+      claim(
+        index,
+        same.find(source => text !== undefined && source.text === text)
+      );
+    }
+  });
+  lyricsEntries.forEach((entry, index) => {
+    if (entry && !matched.has(index)) {
+      const matches = sources.filter(source => storedLrc(entry, [source.text]) !== undefined);
+      claim(index, matches.length === 1 ? matches[0] : undefined);
+    }
+  });
+  return matched;
+}
+
 export class FileTagSnapshot {
   private chapters: TagPatch['chapters'];
   private customTags: TagPatch['customTags'];
   private urls: TagPatch['urls'];
+  private lyrics: TagPatch['lyrics'];
+  /** LRC texts as these are stored in the lyrics tags of the file */
+  private lrcSources: LrcSource[] = [];
+  /** The file is FLAC, of which a leading ID3 tag can be stripped */
+  private readonly flac: boolean;
+  /** The Vorbis comments hold lyrics, which stay when a leading ID3 tag is stripped */
+  private vorbisLyrics: boolean;
   private year: number | undefined;
   private date: string | undefined;
   private readonly pendingDateReconciliations = new Set<DateReconciliation>();
   private movementNumber: TagPatch['movementNumber'];
   private movementTotal: TagPatch['movementTotal'];
 
-  constructor(common: CommonTags) {
+  /**
+   * @param common - Common tags as these were read
+   * @param native - Native tags as these were read, to keep the time tags of stored LRC text
+   * @param container - Container of the file, as the parser reports it
+   */
+  constructor(common: CommonTags, native: INativeTags = {}, container?: string) {
+    this.flac = container === 'FLAC';
     this.chapters = structuredClone(common.chapters);
+    this.lyrics = structuredClone(common.lyrics);
+    for (const [tagType, tags] of Object.entries(native)) {
+      for (const tag of tags) {
+        const { value } = tag;
+        const text = typeof value === 'object' && value !== null ? (value as { text?: unknown }).text : value;
+        if (typeof text === 'string' && isLrc(text) && isLyricsTag(tagType, tag)) {
+          const { language, descriptor } = (typeof value === 'object' ? value : {}) as Partial<LrcSource>;
+          this.lrcSources.push({ text, tagType, language, descriptor });
+        }
+      }
+    }
+    this.vorbisLyrics = (native.vorbis ?? []).some(tag => isLyricsTag('vorbis', tag));
     this.customTags = structuredClone(common.customTags);
     this.urls = structuredClone(common.urls);
     const { movementNumber, movementTotal } = common;
@@ -35,7 +128,13 @@ export class FileTagSnapshot {
     this.movementTotal = movementTotal;
   }
 
-  normalize(patch: TagPatch, replaced = false): void {
+  /**
+   * @param patch The common tags to save, without what did not change
+   * @param replaced The tag is replaced: it holds only what is written
+   * @param stripFlacId3 A leading ID3 tag of FLAC is removed: what was read from it is written to the Vorbis comments
+   */
+  normalize(patch: TagPatch, replaced = false, stripFlacId3 = false): void {
+    const stripped = stripFlacId3 && this.flac;
     // An unrelated metadata save must not regenerate chapters (or change their format).
     // A tag which is replaced holds only what is written: its chapters are kept by writing them.
     if (!replaced && isDeepStrictEqual(patch.chapters, this.chapters)) {
@@ -47,6 +146,18 @@ export class FileTagSnapshot {
     }
     if (!replaced && isDeepStrictEqual(patch.urls, this.urls)) {
       delete patch.urls;
+    }
+    if (!replaced && !stripped && isDeepStrictEqual(patch.lyrics, this.lyrics)) {
+      delete patch.lyrics;
+    } else if (Array.isArray(patch.lyrics) && this.lrcSources.length > 0) {
+      // Lyrics read from LRC text are written as that text, with its own time tags and spacing
+      const matched = matchSources(patch.lyrics, this.lrcSources);
+      patch.lyrics = patch.lyrics.map((entry, index) => {
+        const source = matched.get(index);
+        return source && typeof entry === 'object'
+          ? { ...entry, text: source.text, syncText: [], timeStampFormat: undefined }
+          : entry;
+      });
     }
     if (
       this.movementNumber == null &&
@@ -124,6 +235,46 @@ export class FileTagSnapshot {
     }
   }
 
+  /**
+   * @param lyrics Lyrics which were written, undefined if these were left out
+   * @param replaced The tag was replaced: what was left out, is no longer in the file
+   * @param stripFlacId3 A leading ID3 tag was removed, if the file is FLAC: what was left out, is no longer in the file
+   */
+  recordLyrics(lyrics: TagPatch['lyrics'], replaced = false, stripFlacId3 = false): void {
+    // Lyrics read from a stripped ID3 tag are gone, lyrics of the Vorbis comments stay
+    if (lyrics !== undefined || replaced || (stripFlacId3 && this.flac && !this.vorbisLyrics)) {
+      this.lyrics = structuredClone(lyrics);
+    }
+  }
+
+  /**
+   * @param written Lyrics as these were written, with a stored LRC text in place of the lines it holds;
+   *   undefined if these were left out
+   * @param replaced The tag was replaced
+   * @param stripFlacId3 A leading ID3 tag was removed, if the file is FLAC
+   */
+  recordWrittenLyrics(written: TagPatch['lyrics'], replaced = false, stripFlacId3 = false): void {
+    if (written === undefined) {
+      if (replaced) {
+        this.lrcSources = [];
+      } else if (stripFlacId3 && this.flac) {
+        this.lrcSources = this.lrcSources.filter(source => !source.tagType?.startsWith('ID3'));
+      }
+      return;
+    }
+    // FLAC holds the written lyrics in the Vorbis comments; an empty string or list removes them
+    this.vorbisLyrics = this.flac && [written ?? []].flat().some(entry => entry !== '');
+    // The LRC texts which are now stored as they are
+    this.lrcSources = [];
+    for (const entry of [written ?? []].flat()) {
+      const { text, language, descriptor, syncText } =
+        typeof entry === 'string' ? { text: entry } : (entry as LyricsEntry);
+      if (typeof text === 'string' && isLrc(text) && !syncText?.length) {
+        this.lrcSources.push({ text, language, descriptor });
+      }
+    }
+  }
+
   recordDate(input: TagPatch, submitted: TagPatch, date: TagPatch['date'], reconciliation?: DateReconciliation): void {
     if (typeof date === 'string' || date === null) {
       this.date = typeof date === 'string' ? date : undefined;
@@ -190,6 +341,9 @@ export async function writeFileTags(
     if (submitted.chapters !== undefined) {
       submitted.chapters = structuredClone(submitted.chapters);
     }
+    if (submitted.lyrics !== undefined) {
+      submitted.lyrics = structuredClone(submitted.lyrics);
+    }
     if (Array.isArray(submitted.customTags)) {
       // The name and value as these are now, also of a tag which gives them through accessors
       submitted.customTags = submitted.customTags.map(tag =>
@@ -249,7 +403,7 @@ export async function writeFileTags(
     }
     // Earlier date saves can establish the baseline for a queued year-only edit.
     snapshot?.normalizeDate(patch, dateReconciliation);
-    snapshot?.normalize(patch, options.replaceId3);
+    snapshot?.normalize(patch, options.replaceId3, options.stripFlacId3);
     const normalized = normalizeCommonPatch(patch);
     const source = await openSource(filePath);
     try {
@@ -266,6 +420,12 @@ export async function writeFileTags(
         snapshot?.recordChapters(normalized.chapters, options.replaceId3);
         snapshot?.recordCustomTags(normalized.customTags, options.replaceId3);
         snapshot?.recordUrls(normalized.urls, options.replaceId3);
+        snapshot?.recordLyrics(
+          patch.lyrics === undefined ? undefined : submitted.lyrics,
+          options.replaceId3,
+          options.stripFlacId3
+        );
+        snapshot?.recordWrittenLyrics(patch.lyrics, options.replaceId3, options.stripFlacId3);
         snapshot?.recordDate(input, submitted, normalized.date, dateReconciliation);
       }
       return { format: update.format, ...result, paddingBytes: update.paddingBytes };
