@@ -763,7 +763,10 @@ describe('WMA / ASF metadata writing', () => {
     await expect(updateBuffer(input, { chapters: [] })).rejects.toBeInstanceOf(UnsupportedFeatureError);
     await expect(updateBuffer(input, { movementTotal: 2 })).rejects.toBeInstanceOf(UnsupportedFeatureError);
     await expect(updateBuffer(input, {}, { replaceId3: true })).rejects.toBeInstanceOf(UnsupportedFeatureError);
-    await expect(updateBuffer(input, {}, { stripFlacId3: true })).rejects.toBeInstanceOf(UnsupportedFeatureError);
+    // An option for FLAC only is ignored
+    expect(await updateBuffer(input, { title: 'Title' }, { stripFlacId3: true })).toEqual(
+      await updateBuffer(input, { title: 'Title' })
+    );
     for (const padding of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       await expect(updateBuffer(input, {}, { padding })).rejects.toBeInstanceOf(InvalidPatchError);
     }

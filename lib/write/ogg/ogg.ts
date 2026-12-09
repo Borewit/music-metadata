@@ -195,7 +195,7 @@ export async function buildOggUpdate(
   patch: TagPatch,
   options: WriteOptions = {}
 ): Promise<OggUpdate> {
-  if (options.padding !== undefined || options.replaceId3 || options.stripFlacId3) {
+  if (options.padding !== undefined || options.replaceId3) {
     throw new UnsupportedFeatureError('Ogg does not support padding or ID3 options');
   }
   const chunks: WriteChunk[] = [];

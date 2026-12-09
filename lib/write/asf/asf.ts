@@ -23,7 +23,7 @@ export async function buildAsfUpdate(
   patch: InternalPatch,
   options: WriteOptions
 ): Promise<{ chunks: WriteChunk[]; paddingBytes: number }> {
-  if (options.replaceId3 || options.stripFlacId3) {
+  if (options.replaceId3) {
     throw new UnsupportedFeatureError('ASF does not support ID3 options');
   }
   if (options.padding !== undefined && (!Number.isSafeInteger(options.padding) || options.padding < 0)) {
