@@ -80,6 +80,63 @@ describe('custom tags of ID3v2', () => {
     expect(common.customTags?.map(tag => tag.name)).not.toContain('DISCOGS_RELEASE_ID');
   });
 
+  describe('from an ID3v2.2 tag', () => {
+    const frame = (id: string, text: string) => {
+      const body = Buffer.concat([Buffer.of(0), Buffer.from(text, 'latin1')]);
+      const header = Buffer.alloc(6);
+      header.write(id, 0, 'latin1');
+      header.writeUIntBE(body.length, 3, 3);
+      return Buffer.concat([header, body]);
+    };
+    const body = Buffer.concat([
+      frame('TT2', 'Title'),
+      frame('TXX', 'MY FIELD\0my value'),
+      frame('TXX', 'BARCODE\0' + '0123456789012'),
+      frame('TXX', 'ARTISTS\0A/B')
+    ]);
+    const v22 = Buffer.concat([
+      Buffer.of(73, 68, 51, 2, 0, 0, 0, 0, (body.length >> 7) & 127, body.length & 127),
+      body,
+      audio
+    ]);
+
+    it('reads a user defined text frame as TXX with its description, as TXXX', async () => {
+      const { common, native } = await parseBuffer(v22, { mimeType: 'audio/mpeg' });
+      expect(native['ID3v2.2']).toContainEqual({ id: 'TXX:MY FIELD', value: 'my value' });
+      const { nativeTyped } = await parseBuffer(v22, { mimeType: 'audio/mpeg' });
+      const field: string[] | undefined = nativeTyped['ID3v2.2']?.['TXX:MY FIELD'];
+      expect(field).toEqual(['my value']);
+      expect(common.customTags).toEqual([{ name: 'MY FIELD', value: 'my value' }]);
+      expect(common.barcode).toBe('0123456789012');
+      // Picard's list separator, as for TXXX of ID3v2.3
+      expect(common.artists).toEqual(['A', 'B']);
+    });
+
+    it('skips a user defined text frame with an invalid string, and reads the rest of the tag', async () => {
+      const invalid = Buffer.concat([Buffer.from('TXX'), Buffer.of(0, 0, 6, 1, 0xfe, 0xff, 0, 0x41, 0)]);
+      const tag = Buffer.concat([invalid, frame('TT2', 'Title')]);
+      const file = Buffer.concat([
+        Buffer.of(73, 68, 51, 2, 0, 0, 0, 0, (tag.length >> 7) & 127, tag.length & 127),
+        tag,
+        audio
+      ]);
+      const metadata = await parseBuffer(file, { mimeType: 'audio/mpeg' });
+      expect(metadata.common.title).toBe('Title');
+      expect(metadata.quality.warnings.map(warning => warning.message)).toContainEqual(
+        expect.stringContaining('type=TXX header has invalid string value')
+      );
+    });
+
+    it('keeps them when the tag is replaced', async () => {
+      const { common } = await parseBuffer(v22, { mimeType: 'audio/mpeg' });
+      const output = await updateBuffer(v22, common, { replaceId3: true });
+      const after = await parseBuffer(output, { mimeType: 'audio/mpeg' });
+      expect(after.native['ID3v2.4']).toContainEqual({ id: 'TXXX:MY FIELD', value: 'my value' });
+      expect(after.common.customTags).toEqual([{ name: 'MY FIELD', value: 'my value' }]);
+      expect(after.common.barcode).toBe('0123456789012');
+    });
+  });
+
   it('does not map a native tag to a custom tag by default', () => {
     const mapper = new CommonTagMapper(['CAF'], { title: 'title' });
     expect(

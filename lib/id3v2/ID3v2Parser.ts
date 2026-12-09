@@ -144,6 +144,7 @@ export class ID3v2Parser extends BasicParser {
     const tags = this.parseMetadata(uint8Array);
     for (const tag of tags) {
       switch (tag.id) {
+        case 'TXX':
         case 'TXXX':
           if (tag.value) {
             await this.handleTag(tag, (tag.value as ITextTag).text, () => (tag.value as ITextTag).description);
