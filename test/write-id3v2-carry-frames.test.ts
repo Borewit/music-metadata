@@ -118,7 +118,7 @@ describe('frames without a common field are carried over by replaceId3', () => {
       Buffer.concat([
         frame(2, 'TT2', text('Old title')),
         ...legacy.map(([id, data]) => frame(2, v22Ids[id], data)),
-        // User-defined text is not carried, and no ID3v2.4 frame takes the body of the others
+        // User-defined text is written through the custom tags, and no ID3v2.4 frame takes the body of the others
         frame(2, 'TXX', text('MY FIELD\0my value')),
         frame(2, 'CRM', Buffer.of(1, 2, 3)),
         frame(2, 'XYZ', Buffer.of(1, 2, 3))
@@ -126,8 +126,10 @@ describe('frames without a common field are carried over by replaceId3', () => {
     );
     const before = await parseBuffer(source);
     const output = await updateBuffer(source, { ...before.common }, { replaceId3: true, padding: 0 });
-    expect(framesOf(output).filter(([id]) => id !== 'TIT2')).toEqual(legacy);
-    expect((await parseBuffer(output)).common.title).toBe('Old title');
+    expect(framesOf(output).filter(([id]) => id !== 'TIT2' && id !== 'TXXX')).toEqual(legacy);
+    const after = await parseBuffer(output);
+    expect(after.common.title).toBe('Old title');
+    expect(after.common.customTags).toEqual([{ name: 'MY FIELD', value: 'my value' }]);
   });
 
   it('from an unsynchronised ID3v2.3 tag with an extended header', async () => {

@@ -184,7 +184,7 @@ export class FrameParser {
     let fzero: number;
 
     debug(`Parsing tag type=${type}, encoding=${encoding}, bom=${bom}`);
-    switch (type !== 'TXXX' && type[0] === 'T' ? 'T*' : type) {
+    switch (type !== 'TXXX' && type !== 'TXX' && type[0] === 'T' ? 'T*' : type) {
       case 'T*': // 4.2.1. Text information frames - details
       case 'GRP1': // iTunes-specific ID3v2 grouping field
       case 'GP1': // iTunes-specific ID3v2.2 grouping field
@@ -254,16 +254,23 @@ export class FrameParser {
         break;
       }
 
+      case 'TXX': // v2.2: User defined text information frame
       case 'TXXX': {
-        const idAndData = FrameParser.readIdentifierAndData(uint8Array.subarray(1), encoding);
-        output = {
-          description: idAndData.id,
-          text: this.splitValue(
-            type,
-            FrameParser.trimNullPadding(util.decodeString(idAndData.data, encoding)),
-            idAndData.id
-          )
-        };
+        let description: string;
+        let text: string;
+        try {
+          const idAndData = FrameParser.readIdentifierAndData(uint8Array.subarray(1), encoding);
+          description = idAndData.id;
+          text = FrameParser.trimNullPadding(util.decodeString(idAndData.data, encoding));
+        } catch (error) {
+          // As for other text frames: the frame is skipped, the rest of the tag is read
+          this.warningCollector.addWarning(
+            `id3v2.${this.major} type=${type} header has invalid string value: ${(error as Error).message}`
+          );
+          output = null;
+          break;
+        }
+        output = { description, text: this.splitValue(type, text, description) };
         break;
       }
 
@@ -679,7 +686,7 @@ export class FrameParser {
         // Preserve arbitrary TXXX text (XML, URLs, paths, etc.). Only known list
         // descriptions retain compatibility with Picard's legacy '/' separator.
         // https://picard-docs.musicbrainz.org/en/v2.13/config/options_tags_compatibility_id3.html
-        (tag === 'TXXX' &&
+        ((tag === 'TXXX' || tag === 'TXX') &&
           [
             'ARTISTS',
             'MUSICBRAINZ ARTIST ID',

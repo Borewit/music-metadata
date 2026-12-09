@@ -865,6 +865,9 @@ export interface IID3v22NativeTagMap {
   CNT: number;
   IPL: Record<string, string[]>;
   PCS: number;
+  TXX: string;
+
+  [id: `TXX:${string}`]: string;
 }
 
 /**
