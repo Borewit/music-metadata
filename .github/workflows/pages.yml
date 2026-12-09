@@ -1,0 +1,67 @@
+name: Pages
+
+# Publishes https://borewit.github.io/music-metadata/: the README, the documents in doc/,
+# and the tag mapping viewer with its mapping.json, generated from the tag mappers on master.
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # The site documents master; a manual run from another branch is skipped
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Yarn install
+        run: yarn install --immutable
+
+      - name: Generate the tag mapping
+        run: |
+          yarn run compile-src:dev
+          yarn run build:mapping
+
+      - name: Collect the site
+        # The tracked files, which the documents link to, without the samples; and the generated mapping
+        run: |
+          mkdir site
+          git ls-files -z -- ':!:test/samples/**' | xargs -0 cp --parents -t site
+          cp doc/mapping/mapping.json site/doc/mapping/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./site
+          destination: ./_site
+
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

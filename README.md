@@ -647,7 +647,7 @@ Per-track properties from `ITrackInfo`:
 
 ##### `metadata.common`
 
-See the generated [common tag reference](doc/common_metadata.md).
+See the [tag mapping](https://borewit.github.io/music-metadata/doc/mapping/) for the common tags and the native tags they are read from, and [Common Metadata](doc/common_metadata.md) for chapters, custom tags and links.
 
 Artist credits (`artist`, `albumArtist`) and name lists (`artists`, `albumArtists`)
 are independent when writing: editing one does not change the other. ID3 holds a
@@ -830,7 +830,7 @@ await updateFile('track.flac', {
 }, { backup: true });
 ```
 
-Use [common field names](doc/common_metadata.md) such as `title`, `artists` and
+Use [common field names](https://borewit.github.io/music-metadata/doc/mapping/) such as `title`, `artists` and
 `album`. Supplied fields are added or updated, omitted fields are preserved, and
 `null` removes a field.
 
@@ -902,7 +902,7 @@ a `Blob` in browsers. The input is unchanged. Root exports select the
 implementation for your environment, and named imports allow tree-shaking.
 
 Omitted or `undefined` fields are preserved; `null` removes a field. Common fields
-use the [reader's field names](doc/common_metadata.md). Writable fields include
+use the [reader's field names](https://borewit.github.io/music-metadata/doc/mapping/). Writable fields include
 AcoustID/MusicIP identifiers and fingerprints, MusicBrainz TRM IDs, DJ mixers,
 TV/podcast metadata, and ReplayGain min/max and undo values. TV season and episode
 numbers must be non-negative safe integers; podcast flags must be booleans.

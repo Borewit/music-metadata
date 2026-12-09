@@ -16,8 +16,10 @@ import { samplePath } from './helpers/util.js';
 describe('GenericTagMap', () => {
   const combinedTagMapper = new CombinedTagMapper();
 
-  it('documents every common tag used by the documentation generator', async () => {
-    const descriptions = JSON.parse(await readFile(new URL('../doc-gen/common.json', import.meta.url), 'utf8'));
+  it('describes every common tag for the tag mapping viewer', async () => {
+    const descriptions = JSON.parse(
+      await readFile(new URL('../doc/mapping/descriptions.json', import.meta.url), 'utf8')
+    );
     for (const key of commonTagsKeys) {
       assert.isString(descriptions[key]?.description, `Missing documentation for ${key}`);
       assert.isNotEmpty(descriptions[key].description.trim(), `Empty documentation for ${key}`);
