@@ -97,6 +97,10 @@ export class FlacParser extends AbstractID3v1Parser {
     }
     // Only advance over bytes whose presence the peek has already established.
     cache.tokenizer.setPosition(this.tokenizer.position + token.len);
+    if (token instanceof VorbisPictureToken) {
+      // A picture retains its image data, which must not change when the read-ahead is refilled.
+      return token.get(cache.data.slice(offset, offset + token.len), 0);
+    }
     return token.get(cache.data, offset);
   }
 
