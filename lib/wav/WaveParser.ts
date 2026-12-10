@@ -165,6 +165,9 @@ export class WaveParser extends BasicParser {
           debug(`Ignore padding chunk: RIFF/${header.chunkID} of ${header.chunkSize} bytes`);
           this.metadata.addWarning(`Ignore chunk: RIFF/${header.chunkID}`);
           await this.tokenizer.ignore(header.chunkSize);
+          if (header.chunkSize === 0) {
+            remaining -= await this.skipZeroChunkHeaders(remaining);
+          }
           break;
 
         default:
@@ -178,6 +181,30 @@ export class WaveParser extends BasicParser {
         await this.tokenizer.ignore(1);
       }
     }
+  }
+
+  /**
+   * Skip the empty chunk headers of zero padding at once, instead of reading them one by one.
+   * @param remaining Bytes left in the RIFF chunk
+   * @returns Number of bytes skipped: whole 8-byte headers of zeros only
+   */
+  private async skipZeroChunkHeaders(remaining: number): Promise<number> {
+    let skipped = 0;
+    const probe = new Uint8Array(4096);
+    while (remaining - skipped >= riff.Header.len) {
+      const length = await this.tokenizer.peekBuffer(probe, {
+        length: Math.min(probe.length, remaining - skipped),
+        mayBeLess: true
+      });
+      const zeros = probe.subarray(0, length).findIndex(byte => byte !== 0);
+      const headers = Math.floor((zeros < 0 ? length : zeros) / riff.Header.len) * riff.Header.len;
+      await this.tokenizer.ignore(headers);
+      skipped += headers;
+      if (zeros >= 0 || headers === 0) {
+        break;
+      }
+    }
+    return skipped;
   }
 
   /**
