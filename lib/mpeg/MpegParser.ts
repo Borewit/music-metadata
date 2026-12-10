@@ -33,6 +33,7 @@ export class MpegParser extends AbstractID3v1Parser {
   private audioEnd?: number;
 
   private calculateEofDuration = false;
+  private adts = false;
   private countBuffer?: Uint8Array;
   private countRetry = 0;
   private samplesPerFrame: number | null = null;
@@ -147,6 +148,14 @@ export class MpegParser extends AbstractID3v1Parser {
       if (this.audioEnd !== undefined) {
         length = Math.min(length, this.audioEnd - this.tokenizer.position);
       }
+      if (this.adts) {
+        const counts = await this.countAdtsFrames(buffer, length);
+        counted ||= counts;
+        if (!counts) {
+          return counted;
+        }
+        continue;
+      }
       let batch = this.walkFrames(buffer, length);
       if (!batch.header) {
         return counted;
@@ -201,6 +210,62 @@ export class MpegParser extends AbstractID3v1Parser {
       constantBitrate &&= next.bitrate === this.firstBitrate;
     }
     return { offset, frames, constantBitrate, header };
+  }
+
+  /**
+   * Count the ADTS frames which are completely within the first `length` bytes of the lookahead.
+   * @return Whether a frame was counted
+   */
+  private async countAdtsFrames(buffer: Uint8Array, length: number): Promise<boolean> {
+    let batch = this.walkAdtsFrames(buffer, length);
+    if (batch.frames === 0) {
+      return false;
+    }
+    const consumed = await this.tokenizer.ignore(batch.offset);
+    const short = consumed !== batch.offset;
+    if (short) {
+      // Keep only the frames the source has given out completely
+      batch = this.walkAdtsFrames(buffer, consumed);
+    }
+    this.frameCount += batch.frames;
+    this.totalDataLength += batch.offset;
+    const sampleRate = this.metadata.format.sampleRate;
+    if (batch.frames > 0 && sampleRate !== undefined && this.samplesPerFrame !== null) {
+      const bytesPerFrame = this.totalDataLength / this.frameCount;
+      this.metadata.setFormat('bitrate', 8 * bytesPerFrame * (sampleRate / this.samplesPerFrame) + 0.5);
+    }
+    if (short) {
+      throw new EndOfStreamError();
+    }
+    return batch.frames > 0;
+  }
+
+  /**
+   * Walk the consecutive ADTS frames which are completely within the first `length` bytes of the buffer.
+   * A frame with another sampling rate, or an invalid length, is left to the frame by frame parsing.
+   */
+  private walkAdtsFrames(buffer: Uint8Array, length: number) {
+    const sampleRate = this.metadata.format.sampleRate;
+    let offset = 0;
+    let frames = 0;
+    while (
+      offset + 7 <= length &&
+      buffer[offset] === 0xff &&
+      (buffer[offset + 1] & 0xe0) === 0xe0 &&
+      AdtsFrameHeader.matches(buffer.subarray(offset, offset + 4))
+    ) {
+      const header = new AdtsFrameHeader(buffer.subarray(offset, offset + 4));
+      if ((header.samplingRate ?? undefined) !== sampleRate) {
+        break;
+      }
+      const frameLength = header.frameLength + common.getBitAllignedNumber(buffer, offset + 4, 0, 11);
+      if (frameLength <= header.headerLength || offset + frameLength > length) {
+        break;
+      }
+      offset += frameLength;
+      ++frames;
+    }
+    return { offset, frames };
   }
 
   /** A lookahead which ends at the end of the source shows whether an ID3v1 tag follows the audio. */
@@ -464,6 +529,7 @@ export class MpegParser extends AbstractID3v1Parser {
     // Do not let a rejected partial frame override the rate of complete frames.
     this.metadata.setFormat('sampleRate', header.samplingRate ?? undefined);
     // Only complete frames contribute samples, including clips shorter than three frames.
+    this.adts = true;
     this.frameCount++;
     this.totalDataLength += frameLength;
     this.samplesPerFrame = 1024;
