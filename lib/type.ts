@@ -1738,6 +1738,14 @@ export interface IOptions {
   duration?: boolean;
 
   /**
+   * default: `false`, if set to `true` together with `duration`, an MPEG audio stream without a VBR header
+   * whose leading frames share one bitrate takes its duration from the file size, as it does without `duration`,
+   * instead of counting all its frames. Faster on large files, but junk or damaged data between the frames
+   * makes the estimate deviate from the decoded duration.
+   */
+  estimateCbrDuration?: boolean;
+
+  /**
    * default: `false`, if set to `true`, it will skip parsing covers.
    */
   skipCovers?: boolean;

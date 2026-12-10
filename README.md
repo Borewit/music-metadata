@@ -462,6 +462,14 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   [`format.trackInfo`](#metadataformattrackinfo). Estimates may be approximate;
   a single block without duration information remains unknown.
 
+- `estimateCbrDuration`: `boolean` (default: `false`)
+
+  With `duration`, takes the duration of a constant bitrate MPEG audio stream
+  without a VBR header from the file size, instead of counting all its frames,
+  as already happens without `duration`. Much faster on large files, but junk or
+  damaged data between the frames makes the estimate deviate from the decoded
+  duration, typically by a fraction of a second.
+
 - `includeChapters`: `boolean` (default: `false`)
   Reads MP4 [QuickTime chapter tracks and Nero `chpl` lists](#metadatacommonchapters),
   preferring a usable QuickTime track. Files, buffers and Blobs support either
