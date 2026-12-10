@@ -448,7 +448,10 @@ export class MpegParser extends AbstractID3v1Parser {
         const estimateDuration =
           this.options.duration && this.options.estimateCbrDuration && this.tokenizer.fileInfo.size !== undefined;
         const estimate = !this.options.duration || estimateDuration;
-        const constant = !estimate || this.walkFrames(ahead, ahead.length, filled).constantBitrate;
+        // With the duration option, this frame is not compared yet: applyMpegFormat follows below.
+        const constant =
+          !estimate ||
+          (header.bitrate === this.firstBitrate && this.walkFrames(ahead, ahead.length, filled).constantBitrate);
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
         if (estimateDuration && constant) {
           // Estimate the duration from the file size in finalize, as without the duration option.

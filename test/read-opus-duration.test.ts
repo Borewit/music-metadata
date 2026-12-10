@@ -344,6 +344,20 @@ describe('Opus duration tail lookup', () => {
     assert.strictEqual(actual.format.trackInfo[1].duration, 58);
   });
 
+  it('takes the final page only for the stream it belongs to', async () => {
+    // The second stream continues long after the first one ended: its final page is looked up
+    const first = opusPages(1, 49);
+    const second = opusPages(2, 99, Buffer.alloc(80));
+    const input = Buffer.concat(
+      second.flatMap((value, index) => (index < first.length ? [first[index], value] : [value]))
+    );
+    const expected = await parseSequential(input);
+    const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
+    assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
+    assert.strictEqual(actual.format.trackInfo[0].duration, 48);
+    assert.strictEqual(actual.format.trackInfo[1].duration, 98);
+  });
+
   it('continues sequentially when a tokenizer has no known size', async () => {
     const tokenizer = fromBuffer(data);
     delete tokenizer.fileInfo.size;

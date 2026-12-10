@@ -248,6 +248,14 @@ describe('MPEG lookahead regressions', () => {
       assert.strictEqual(format.numberOfSamples, 412 * 1152);
     });
 
+    it('counts all frames when only the fourth frame has a different bitrate', async () => {
+      const mixed = [...frames];
+      mixed[3] = makeFrame(0xfb, 0, 0x10);
+      const { format } = await mm.parseBuffer(Buffer.concat(mixed), 'audio/mpeg', options);
+      assert.strictEqual(format.codecProfile, 'VBR');
+      assert.strictEqual(format.numberOfSamples, 400 * 1152);
+    });
+
     it('counts all frames of a stream of unknown size, as there is no size to estimate from', async () => {
       const { format } = await mm.parseStream(Readable.from([cbr], { objectMode: false }), 'audio/mpeg', options);
       assert.strictEqual(format.duration, (400 * 1152) / 44100);

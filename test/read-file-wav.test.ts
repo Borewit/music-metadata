@@ -728,5 +728,33 @@ describe('Parse RIFF/WAVE audio format', () => {
         }
       });
     }
+
+    describe('zero padding with a buffer limit below the padding size', () => {
+      const padding = Buffer.alloc(8 * 255);
+      const info = chunk('LIST', Buffer.concat([Buffer.from('INFO'), chunk('INAM', Buffer.from('After\0'))]));
+      const data = wave(chunk('data', Buffer.alloc(8)), padding, info);
+
+      it('respects the maxMemoryAllocation option', async () => {
+        const { common, quality } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/wav', {
+          maxMemoryAllocation: 1024
+        });
+        assert.strictEqual(common.title, 'After');
+        assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }]);
+      });
+
+      it('respects a smaller limit of a caller-provided tokenizer', async () => {
+        const tokenizer = await fromStream(Readable.from([data], { objectMode: false }), {
+          fileInfo: { mimeType: 'audio/wav' },
+          maxBufferSize: 100
+        });
+        try {
+          const { common, quality } = await mm.parseFromTokenizer(tokenizer);
+          assert.strictEqual(common.title, 'After');
+          assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }]);
+        } finally {
+          await tokenizer.close();
+        }
+      });
+    });
   });
 });

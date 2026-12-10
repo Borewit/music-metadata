@@ -167,7 +167,8 @@ export class OggParser extends BasicParser {
     let endOfStream = false;
     let stoppedEarly = false;
     let tailLookupAttempted = false;
-    let tailHeader: IPageHeader | undefined;
+    // The final page of the file, and the logical stream it belongs to
+    let tail: { stream: OggStream; header: IPageHeader } | undefined;
     // Coalesce the fixed header and its lacing table into one I/O operation.
     // A peek retains any following payload bytes for sequential tokenizers.
     const headerBuffer =
@@ -198,10 +199,10 @@ export class OggParser extends BasicParser {
           stream.pageConsumer.isMetadataComplete
         ) {
           tailLookupAttempted = true;
-          const tail = await this.peekTail(header);
-          if (tail) {
-            tailHeader = tail.header;
-            stream.pageBytes += tail.pageBytes;
+          const final = await this.peekTail(header);
+          if (final) {
+            tail = { stream, header: final.header };
+            stream.pageBytes += final.pageBytes;
             stream.closed = true;
             stoppedEarly = true;
             break;
@@ -240,6 +241,8 @@ export class OggParser extends BasicParser {
         }
         await stream.pageConsumer?.flush();
       }
+      // Another stream which ended earlier has its own last page
+      const tailHeader = tail?.stream === stream ? tail.header : undefined;
       if (stream.pageConsumer instanceof OpusStream) {
         stream.pageConsumer.calculateDuration(endOfStream, tailHeader ?? stream.lastPageHeader);
       } else if (stream.pageConsumer instanceof VorbisStream && tailHeader) {
