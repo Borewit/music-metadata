@@ -191,7 +191,8 @@ export class OggParser extends BasicParser {
         if (
           this.options.duration &&
           !tailLookupAttempted &&
-          this.streams.size === 1 &&
+          // The remaining pages belong to this stream once every other logical stream ended.
+          [...this.streams.values()].every(other => other === stream || other.closed) &&
           !stream.closed &&
           supportsTailLookup(stream.pageConsumer) &&
           stream.pageConsumer.isMetadataComplete

@@ -181,6 +181,36 @@ describe('Vorbis duration tail lookup', () => {
     assert.strictEqual(actual.format.duration, 48);
   });
 
+  it('takes the duration from the final page once every other logical stream has ended', async () => {
+    const [identificationPage, ...rest] = vorbisPages();
+    const skeleton = Buffer.alloc(64);
+    skeleton.write('fishead\0');
+    const input = Buffer.concat([
+      identificationPage,
+      page(2, 0, 2, 0, [skeleton]),
+      page(2, 1, 4, 0, [Buffer.alloc(0)]),
+      ...rest
+    ]);
+    const expected = await parseSequential(input, true);
+    const { metadata, readCount } = await parseWithReadCount(input);
+    assert.strictEqual(metadata.format.duration, 48);
+    assert.isBelow(readCount, 20, 'do not read remaining pages individually');
+
+    const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
+    assert.deepEqual(actual.format, expected.format);
+    assert.deepEqual(actual.quality.warnings, expected.quality.warnings);
+  });
+
+  it('reads the pages one by one while another logical stream continues', async () => {
+    const [identificationPage, ...rest] = vorbisPages();
+    const skeleton = Buffer.alloc(64);
+    skeleton.write('fishead\0');
+    const input = Buffer.concat([identificationPage, page(2, 0, 2, 0, [skeleton]), ...rest]);
+    const { metadata, readCount } = await parseWithReadCount(input);
+    assert.strictEqual(metadata.format.duration, 48);
+    assert.isAbove(readCount, 40, 'the open stream may own any later page');
+  });
+
   it('takes the duration from the final page, without looking for an earlier same-serial EOS', async () => {
     const pages = vorbisPages();
     pages[10] = page(1, 10, 4, 9 * sampleRate, [audio()]);
