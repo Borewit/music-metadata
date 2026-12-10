@@ -181,7 +181,7 @@ export class MetadataCollector implements INativeMetadataCollector {
     if ((value === null || typeof value !== 'object') && Object.is(this.format[key], value)) {
       return;
     }
-    debug(`format: ${key} = ${value}`);
+    debug('format: %s = %s', key, value);
     // Allow internal writes while preserving each property's value type.
     (this.format as { -readonly [P in keyof IFormat]: IFormat[P] })[key] = value;
 
@@ -601,7 +601,7 @@ export class MetadataCollector implements INativeMetadataCollector {
    * Set generic tag
    */
   private setGenericTag(tagType: TagType | 'artificial', tag: IGenericTag) {
-    debug(`common.${tag.id} = ${tag.value}`);
+    debug('common.%s = %s', tag.id, tag.value);
     const prio0 = this.commonOrigin[tag.id] || 1000;
     const prio1 = this.originPriority[tagType];
 
@@ -610,21 +610,21 @@ export class MetadataCollector implements INativeMetadataCollector {
         (this.common[tag.id] as unknown) = tag.value;
         this.commonOrigin[tag.id] = prio1;
       } else {
-        return debug(`Ignore native tag (singleton): ${tagType}.${tag.id} = ${tag.value}`);
+        return debug('Ignore native tag (singleton): %s.%s = %s', tagType, tag.id, tag.value);
       }
     } else {
       if (prio1 === prio0) {
         if (!isUnique(tag.id) || (this.common[tag.id] as unknown[]).indexOf(tag.value) === -1) {
           (this.common[tag.id] as unknown[]).push(tag.value);
         } else {
-          return debug(`Ignore duplicate value: ${tagType}.${tag.id} = ${tag.value}`);
+          return debug('Ignore duplicate value: %s.%s = %s', tagType, tag.id, tag.value);
         }
         // no effect? this.commonOrigin[tag.id] = prio1;
       } else if (prio1 < prio0) {
         (this.common[tag.id] as unknown[]) = [tag.value];
         this.commonOrigin[tag.id] = prio1;
       } else {
-        return debug(`Ignore native tag (list): ${tagType}.${tag.id} = ${tag.value}`);
+        return debug('Ignore native tag (list): %s.%s = %s', tagType, tag.id, tag.value);
       }
     }
     this.notifyCommonTag(tag);

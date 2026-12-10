@@ -118,9 +118,9 @@ export class VorbisStream implements IPageConsumer {
         }
         throw error;
       }
-      debug(`Push picture: id=${id}, format=${value.format}`);
+      debug('Push picture: id=%s, format=%s', id, value.format);
     } else {
-      debug(`Push tag: id=${id}, value=${value}`);
+      debug('Push tag: id=%s, value=%s', id, value);
     }
 
     await this.metadata.addTag('vorbis', id, value);

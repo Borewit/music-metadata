@@ -321,9 +321,9 @@ export class MpegParser extends AbstractID3v1Parser {
             throw new EndOfStreamError();
           }
           await this.tokenizer.ignore(bo);
-          debug(`Sync at offset=${this.tokenizer.position - 1}, frameCount=${this.frameCount}`);
+          debug('Sync at offset=%s, frameCount=%s', this.tokenizer.position - 1, this.frameCount);
           if (this.syncFrameCount === this.frameCount) {
-            debug(`Re-synced MPEG stream, frameCount=${this.frameCount}`);
+            debug('Re-synced MPEG stream, frameCount=%s', this.frameCount);
             this.frameCount = 0;
             this.frameSize = 0;
           }
@@ -540,7 +540,7 @@ export class MpegParser extends AbstractID3v1Parser {
       const bytesPerFrame = this.totalDataLength / this.frameCount;
       const bitrate = 8 * bytesPerFrame * framesPerSec + 0.5;
       this.metadata.setFormat('bitrate', bitrate);
-      debug(`frame-count=${this.frameCount}, size=${frameLength} bytes, bit-rate=${bitrate}`);
+      debug('frame-count=%s, size=%s bytes, bit-rate=%s', this.frameCount, frameLength, bitrate);
     }
 
     if (this.frameCount === 1) {

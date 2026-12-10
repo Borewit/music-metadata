@@ -204,7 +204,7 @@ export class FlacParser extends AbstractID3v1Parser {
   }
 
   private async parseDataBlock(blockHeader: Flac.IBlockHeader): Promise<void> {
-    debug(`blockHeader type=${blockHeader.type}, length=${blockHeader.length}`);
+    debug('blockHeader type=%s, length=%s', blockHeader.type, blockHeader.length);
     switch (blockHeader.type) {
       case Flac.BlockType.STREAMINFO:
         return this.readBlockStreamInfo(blockHeader.length);
