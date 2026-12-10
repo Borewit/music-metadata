@@ -29,6 +29,47 @@ describe('local file read-ahead', () => {
     expect(peek).toHaveBeenCalledTimes(3);
   });
 
+  it('reads the head, the tail and the window after the first large read ahead of the parser', async () => {
+    const data = Uint8Array.from({ length: 1024 }, (_, index) => index & 0xff);
+    const source = fromBuffer(data);
+    const peek = vi.spyOn(source, 'peekBuffer');
+    const tokenizer = new FileReadAhead(source, 32);
+    tokenizer.prefetch(16);
+    // Both reads start at once, before the parser asks for any bytes.
+    expect(peek.mock.calls.map(([, options]) => [options?.position, options?.length ?? 0])).toEqual([
+      [0, 0],
+      [1008, 0]
+    ]);
+    expect(peek.mock.calls.map(([bytes]) => bytes.length)).toEqual([32, 16]);
+
+    const buffer = new Uint8Array(4);
+    await tokenizer.readBuffer(buffer);
+    expect([...buffer]).toEqual([0, 1, 2, 3]);
+    await tokenizer.peekBuffer(buffer, { position: 1020 });
+    expect([...buffer]).toEqual([252, 253, 254, 255]);
+    expect(peek).toHaveBeenCalledTimes(2);
+
+    // A large read also reads the window after it; a second large read does not.
+    const body = new Uint8Array(100);
+    await tokenizer.readBuffer(body, { position: 4 });
+    await tokenizer.readBuffer(buffer);
+    expect([...buffer]).toEqual([104, 105, 106, 107]);
+    expect(peek).toHaveBeenCalledTimes(4);
+    await tokenizer.readBuffer(body, { position: 200 });
+    expect(peek).toHaveBeenCalledTimes(5);
+    await tokenizer.settle();
+  });
+
+  it('reports a failed read ahead when the parser reads those bytes', async () => {
+    const source = fromBuffer(new Uint8Array(64));
+    const failure = new Error('read failed');
+    vi.spyOn(source, 'peekBuffer').mockRejectedValue(failure);
+    const tokenizer = new FileReadAhead(source, 32);
+    tokenizer.prefetch(16);
+    await tokenizer.settle();
+    await expect(tokenizer.readBuffer(new Uint8Array(4))).rejects.toBe(failure);
+  });
+
   it('preserves short reads, token limits and the cursor at physical EOF', async () => {
     const source = fromBuffer(Uint8Array.of(10, 11, 12));
     source.fileInfo.size = 8;
