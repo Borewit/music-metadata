@@ -618,7 +618,9 @@ Per-track properties from `ITrackInfo`:
 - `trackInfo.codecName?: string` Codec name
 - `trackInfo.codecProfile?: string` Codec profile
 - `trackInfo.duration?: number` Track duration in seconds
-- `trackInfo.bitrate?: number` Encoded track bitrate in bits per second
+- `trackInfo.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this
+  includes the Ogg page framing of the stream (page headers and lacing tables), under 1% at 128 kbit/s,
+  so the pages between the first and the final page need not be read
 - `trackInfo.lossless?: boolean` Whether the track uses lossless compression
 - `trackInfo.codecSettings?: string` Codec settings
 - `trackInfo.flagEnabled?: boolean` Whether the track is enabled; Matroska defaults to `true`, MPEG-4 uses the track header flag
