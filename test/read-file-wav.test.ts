@@ -718,7 +718,10 @@ describe('Parse RIFF/WAVE audio format', () => {
           const { common, format, quality } = await mm.parseFromTokenizer(tokenizer);
           assert.strictEqual(format.numberOfSamples, 4);
           assert.strictEqual(common.title, 'After');
-          assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore chunk: RIFF/\0\0\0\0' }]);
+          assert.includeDeepMembers(quality.warnings, [
+            { message: 'Ignore chunk: RIFF/\0\0\0\0' },
+            { message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }
+          ]);
           assert.isBelow(reads, 40, 'reads');
         } finally {
           await tokenizer.close();

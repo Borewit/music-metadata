@@ -32,8 +32,8 @@ export class FileReadAhead extends AbstractTokenizer {
   }
 
   /**
-   * Read the head and the tail of the file in parallel, and along with the first large read, such as a
-   * leading tag, the window following it. Independent local file reads overlap their latencies.
+   * Read the head and the tail of the file in parallel, and along with the first large consuming read,
+   * such as a leading tag, the window following it. Independent local file reads overlap their latencies.
    * Call settle() before closing the file.
    * @param tailLength Length of the tail to read, e.g. to cover trailing tags
    */
@@ -76,7 +76,7 @@ export class FileReadAhead extends AbstractTokenizer {
     advance: boolean
   ): Promise<number> {
     const { length, position, mayBeLess } = this.normalizeOptions(buffer, options);
-    const count = await this.readAt(buffer, length, position);
+    const count = await this.readAt(buffer, length, position, advance);
     if (advance) {
       this.position = position + count;
     }
@@ -112,7 +112,7 @@ export class FileReadAhead extends AbstractTokenizer {
     return position >= start && position + count <= start + length;
   }
 
-  private async readAt(buffer: Uint8Array, length: number, position: number): Promise<number> {
+  private async readAt(buffer: Uint8Array, length: number, position: number, advance: boolean): Promise<number> {
     if (length === 0) {
       return 0;
     }
@@ -131,8 +131,9 @@ export class FileReadAhead extends AbstractTokenizer {
     const available = this.fileInfo.size - position;
     if (length >= this.windowSize || length > available) {
       const next = position + length;
-      if (this.prefetchAfterLargeRead && next < this.fileInfo.size) {
+      if (this.prefetchAfterLargeRead && advance && next < this.fileInfo.size) {
         // A tag body is followed by the audio headers: read those along with it.
+        // Only a read which consumes the bytes: a peek, like a frame count lookahead, reads them again.
         this.prefetchAfterLargeRead = false;
         this.startRead(next, Math.min(this.windowSize, this.fileInfo.size - next));
       }

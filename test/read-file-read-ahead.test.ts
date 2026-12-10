@@ -60,6 +60,18 @@ describe('local file read-ahead', () => {
     await tokenizer.settle();
   });
 
+  it('does not read ahead after a large peek, such as a frame count lookahead', async () => {
+    const source = fromBuffer(new Uint8Array(1024));
+    const peek = vi.spyOn(source, 'peekBuffer');
+    const tokenizer = new FileReadAhead(source, 32);
+    tokenizer.prefetch(16);
+    await tokenizer.peekBuffer(new Uint8Array(100), { position: 4 });
+    expect(peek).toHaveBeenCalledTimes(3);
+    await tokenizer.readBuffer(new Uint8Array(100), { position: 4 });
+    expect(peek).toHaveBeenCalledTimes(5);
+    await tokenizer.settle();
+  });
+
   it('reports a failed read ahead when the parser reads those bytes', async () => {
     const source = fromBuffer(new Uint8Array(64));
     const failure = new Error('read failed');

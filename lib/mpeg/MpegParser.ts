@@ -444,10 +444,13 @@ export class MpegParser extends AbstractID3v1Parser {
         const ahead = this.frameReader.ahead(header.frameSize - MpegFrameHeader.len);
         // A lookahead which is not filled ends at the end of the source: a frame cut off there is incomplete.
         const filled = this.frameReader.length === this.frameReader.buffer.length;
-        const estimate = !this.options.duration || this.options.estimateCbrDuration;
+        // The estimate in finalize needs the size of the file; without it, a full scan counts the frames.
+        const estimateDuration =
+          this.options.duration && this.options.estimateCbrDuration && this.tokenizer.fileInfo.size !== undefined;
+        const estimate = !this.options.duration || estimateDuration;
         const constant = !estimate || this.walkFrames(ahead, ahead.length, filled).constantBitrate;
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
-        if (this.options.duration && this.options.estimateCbrDuration && constant) {
+        if (estimateDuration && constant) {
           // Estimate the duration from the file size in finalize, as without the duration option.
           this.applyMpegFormat(header);
           return true;

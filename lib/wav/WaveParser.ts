@@ -166,7 +166,11 @@ export class WaveParser extends BasicParser {
           this.metadata.addWarning(`Ignore chunk: RIFF/${header.chunkID}`);
           await this.tokenizer.ignore(header.chunkSize);
           if (header.chunkSize === 0) {
-            remaining -= await this.skipZeroChunkHeaders(remaining);
+            const skipped = await this.skipZeroChunkHeaders(remaining);
+            if (skipped > 0) {
+              remaining -= skipped;
+              this.metadata.addWarning(`Ignore ${skipped / riff.Header.len} more empty chunks: RIFF/${header.chunkID}`);
+            }
           }
           break;
 

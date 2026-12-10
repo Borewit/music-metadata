@@ -248,6 +248,11 @@ describe('MPEG lookahead regressions', () => {
       assert.strictEqual(format.numberOfSamples, 412 * 1152);
     });
 
+    it('counts all frames of a stream of unknown size, as there is no size to estimate from', async () => {
+      const { format } = await mm.parseStream(Readable.from([cbr], { objectMode: false }), 'audio/mpeg', options);
+      assert.strictEqual(format.duration, (400 * 1152) / 44100);
+    });
+
     it('changes nothing without the duration option', async () => {
       const without = await mm.parseBuffer(cbr, 'audio/mpeg', { estimateCbrDuration: true });
       const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');
