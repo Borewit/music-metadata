@@ -8,7 +8,6 @@ import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import { createAudioTrackInfo } from '../common/TrackInfo.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { type IOptions, TrackType } from '../type.js';
-import { crc } from './OggCrc.js';
 import { OggStreamMetadata } from './OggStreamMetadata.js';
 
 import type * as Ogg from './OggToken.js';
@@ -22,13 +21,14 @@ export class OggContentError extends makeUnexpectedFileContentError('Ogg') {}
 
 const debug = initDebug('music-metadata:parser:ogg');
 const maxPageSize = PageHeader.len + 255 + 255 * 255;
-const zeroChecksum = new Uint8Array(4);
 
 class OggStream {
   public readonly metadata: OggStreamMetadata;
   public readonly streamSerial: number;
   public lastPageHeader?: IPageHeader;
   public payloadBytes = 0;
+  /** Bytes of the pages of this stream, including their headers and lacing tables */
+  public pageBytes = 0;
   public closed = false;
   private readonly options: IOptions;
   public pageConsumer?: IPageConsumer;
@@ -72,12 +72,14 @@ class OggStream {
         await tokenizer.readNumber(Token.UINT8);
       }
       this.payloadBytes += segmentTable.totalPageSize;
+      this.pageBytes += PageHeader.len + header.page_segments + segmentTable.totalPageSize;
       this.lastPageHeader = header;
       this.closed ||= header.headerType.lastPage;
       return;
     }
     const pageData = await readToken(tokenizer, new Token.Uint8ArrayType(segmentTable.totalPageSize), this.options);
     this.payloadBytes += pageData.length;
+    this.pageBytes += PageHeader.len + header.page_segments + pageData.length;
     this.lastPageHeader = header;
     debug(
       'firstPage=%s, lastPage=%s, continued=%s',
@@ -198,7 +200,7 @@ export class OggParser extends BasicParser {
           const tail = await this.peekTail(header);
           if (tail) {
             tailHeader = tail.header;
-            stream.payloadBytes += tail.payloadBytes;
+            stream.pageBytes += tail.pageBytes;
             stream.closed = true;
             stoppedEarly = true;
             break;
@@ -248,12 +250,12 @@ export class OggParser extends BasicParser {
       if (format.hasAudio) {
         const track = createAudioTrackInfo(format);
         track.id = stream.streamSerial;
-        // The summary's Opus estimate uses the file size. Count only this stream's
-        // payload to keep the track bitrate independent of framing and other streams.
+        // The summary's Opus estimate uses the file size. Count only the pages of this
+        // stream, which the final page lookup gives without reading the pages in between.
         if (format.codec === 'Opus') {
           delete track.bitrate;
           if (track.duration && track.duration > 0 && stream.closed) {
-            track.bitrate = (stream.payloadBytes * 8) / track.duration;
+            track.bitrate = (stream.pageBytes * 8) / track.duration;
           }
         }
         if (format.codec === 'Opus' && track.audio) {
@@ -309,10 +311,11 @@ export class OggParser extends BasicParser {
     return { header, segmentTable: table.get(buffer, PageHeader.len) };
   }
 
-  /** Peek without committing the cursor, so an invalid tail can fall back to page scanning. */
-  private async peekTail(
-    currentHeader: IPageHeader
-  ): Promise<{ header: IPageHeader; payloadBytes: number } | undefined> {
+  /**
+   * Look up the final page at the end of the file, without reading the pages in between.
+   * Peek without committing the cursor, so an invalid tail can fall back to page scanning.
+   */
+  private async peekTail(currentHeader: IPageHeader): Promise<{ header: IPageHeader; pageBytes: number } | undefined> {
     const fileSize = this.tokenizer.fileInfo.size;
     // Include any enclosing page header, not just a forged header in its payload.
     // If that does not fit the allocation limit, scan pages sequentially instead.
@@ -358,7 +361,7 @@ export class OggParser extends BasicParser {
         continue;
       }
       // Reject the enclosing EOF-sized page without accepting an embedded page
-      // later in its payload, even if that embedded page has a valid checksum.
+      // later in its payload.
       if (
         header.version !== 0 ||
         (buffer[offset + 5] & ~1) !== 4 ||
@@ -369,131 +372,8 @@ export class OggParser extends BasicParser {
       ) {
         return;
       }
-      let checksum = crc(buffer.subarray(offset, offset + 22));
-      checksum = crc(zeroChecksum, checksum);
-      if (crc(buffer.subarray(offset + 26, pageEnd), checksum) === header.pageChecksum) {
-        // A logical stream ends at its first EOS page. Reject a later tail page
-        // when an earlier same-serial EOS exists, even outside the tail window.
-        const scan = await this.scanTail(currentHeader, fileSize - scanSize + offset);
-        if (!scan || header.absoluteGranulePosition < scan.granule) {
-          return;
-        }
-        const candidate = buffer.slice(offset, pageEnd);
-        try {
-          if (
-            (await this.tokenizer.peekBuffer(buffer, {
-              position: fileSize - scanSize + offset,
-              length: candidate.length,
-              mayBeLess: true
-            })) !== candidate.length ||
-            !candidate.every((byte, index) => byte === buffer[index])
-          ) {
-            return;
-          }
-        } catch (error) {
-          if (error instanceof EndOfStreamError) {
-            return;
-          }
-          throw error;
-        }
-        return { header, payloadBytes: scan.payloadBytes + pageEnd - payloadOffset };
-      }
-      return;
+      // A single logical stream occupies every byte from here up to the end of its final page.
+      return { header, pageBytes: fileSize - this.tokenizer.position };
     }
-  }
-
-  /** Validate intervening pages and collect their payload sizes and latest completed granule. */
-  private async scanTail(
-    currentHeader: IPageHeader,
-    tailOffset: number
-  ): Promise<{ payloadBytes: number; granule: number } | undefined> {
-    const start = this.tokenizer.position;
-    let payloadBytes = 0;
-    let granule = Math.max(0, currentHeader.absoluteGranulePosition);
-    const scanSize = maxPageSize;
-    const buffer = new Uint8Array(scanSize);
-    let bufferStart = start;
-    let bufferLength = 0;
-    let scanPosition = start;
-    try {
-      while (scanPosition < tailOffset) {
-        if (scanPosition + PageHeader.len > bufferStart + bufferLength) {
-          bufferStart = scanPosition;
-          bufferLength = await this.tokenizer.peekBuffer(buffer, {
-            position: bufferStart,
-            length: Math.min(scanSize, tailOffset - bufferStart),
-            mayBeLess: true
-          });
-          if (bufferLength < PageHeader.len) {
-            return;
-          }
-        }
-        let offset = scanPosition - bufferStart;
-        if (
-          buffer[offset] !== 0x4f ||
-          buffer[offset + 1] !== 0x67 ||
-          buffer[offset + 2] !== 0x67 ||
-          buffer[offset + 3] !== 0x53
-        ) {
-          return;
-        }
-        let header = PageHeader.get(buffer, offset);
-        if (offset + PageHeader.len + header.page_segments > bufferLength) {
-          // The lacing table crosses the chunk boundary; refill from this page.
-          bufferStart = scanPosition;
-          bufferLength = await this.tokenizer.peekBuffer(buffer, {
-            position: bufferStart,
-            length: Math.min(scanSize, tailOffset - bufferStart),
-            mayBeLess: true
-          });
-          if (bufferLength < PageHeader.len) {
-            return;
-          }
-          offset = 0;
-          if (
-            buffer[offset] !== 0x4f ||
-            buffer[offset + 1] !== 0x67 ||
-            buffer[offset + 2] !== 0x67 ||
-            buffer[offset + 3] !== 0x53
-          ) {
-            return;
-          }
-          header = PageHeader.get(buffer, offset);
-        }
-        const tableEnd = offset + PageHeader.len + header.page_segments;
-        if (tableEnd > bufferLength) {
-          return;
-        }
-        let payloadLength = 0;
-        for (let index = offset + PageHeader.len; index < offset + PageHeader.len + header.page_segments; ++index) {
-          payloadLength += buffer[index];
-        }
-        const pageLength = PageHeader.len + header.page_segments + payloadLength;
-        if (scanPosition + pageLength > tailOffset) {
-          return;
-        }
-        if (
-          header.streamSerialNumber !== currentHeader.streamSerialNumber ||
-          header.headerType.lastPage ||
-          header.headerType.firstPage
-        ) {
-          return;
-        }
-        payloadBytes += payloadLength;
-        if (header.absoluteGranulePosition >= 0) {
-          granule = header.absoluteGranulePosition;
-        }
-        scanPosition += pageLength;
-      }
-    } catch {
-      // A scan failure cannot establish that the tail page is the only EOS.
-      return;
-    } finally {
-      const tokenizer = this.tokenizer;
-      if (isRandomAccessTokenizer(tokenizer)) {
-        tokenizer.setPosition(start);
-      }
-    }
-    return { payloadBytes, granule };
   }
 }

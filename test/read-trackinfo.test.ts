@@ -266,6 +266,9 @@ describe('format.trackInfo', () => {
       });
     }
 
+    /** A page with a payload has a 27-byte header and one lacing value; Opus track bitrates include both */
+    const pageFraming = 28;
+
     function page(serial: number, flags: number, granule: number, data: Uint8Array = new Uint8Array()): Uint8Array {
       const result = new Uint8Array(27 + (data.length > 0 ? 1 : 0) + data.length);
       const view = new DataView(result.buffer);
@@ -375,7 +378,11 @@ describe('format.trackInfo', () => {
               )
             : await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
           assert.lengthOf(format.trackInfo, 1);
-          assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((19 + 16 + 40) * 8) / 2 });
+          assert.include(format.trackInfo[0], {
+            id: 1,
+            duration: 2,
+            bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
+          });
         }
       }
     });
@@ -393,7 +400,7 @@ describe('format.trackInfo', () => {
       assert.isUndefined(early.format.trackInfo[0].bitrate);
       const complete = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
       assert.strictEqual(complete.format.trackInfo[0].duration, 13);
-      assert.strictEqual(complete.format.trackInfo[0].bitrate, ((19 + 16 + 13 * 40) * 8) / 13);
+      assert.strictEqual(complete.format.trackInfo[0].bitrate, ((15 * pageFraming + 19 + 16 + 13 * 40) * 8) / 13);
     });
 
     it('omits Opus bitrate when EOF arrives before the logical stream EOS', async () => {
@@ -426,7 +433,7 @@ describe('format.trackInfo', () => {
         page(2, 0, 48000 + 312, new Uint8Array(80))
       ]);
       const { format } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((19 + 16 + 40) * 8) / 2 });
+      assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2 });
       assert.include(format.trackInfo[1], { id: 2, duration: 1 });
       assert.isUndefined(format.trackInfo[1].bitrate);
     });
@@ -442,7 +449,7 @@ describe('format.trackInfo', () => {
       const early = await mm.parseBuffer(data, { mimeType: 'audio/ogg' });
       const complete = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
       assert.strictEqual(early.format.trackInfo[0].duration, 12);
-      assert.strictEqual(early.format.trackInfo[0].bitrate, ((19 + 16 + 12 * 40) * 8) / 12);
+      assert.strictEqual(early.format.trackInfo[0].bitrate, ((14 * pageFraming + 19 + 16 + 12 * 40) * 8) / 12);
       assert.deepEqual(early.format.trackInfo, complete.format.trackInfo);
     });
 
@@ -460,7 +467,7 @@ describe('format.trackInfo', () => {
         pages.push(next);
       }
       const { format } = await mm.parseBuffer(Buffer.concat(pages), { mimeType: 'audio/ogg' });
-      assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((19 + 16 + 40) * 8) / 2 });
+      assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2 });
       assert.isUndefined(format.trackInfo[1].bitrate);
     });
 
@@ -474,8 +481,8 @@ describe('format.trackInfo', () => {
         page(2, 4, 48000 + 312, new Uint8Array(80))
       ]);
       const { format } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((19 + 16 + 40) * 8) / 2 });
-      assert.include(format.trackInfo[1], { id: 2, duration: 1, bitrate: (19 + 16 + 80) * 8 });
+      assert.include(format.trackInfo[0], { id: 1, duration: 2, bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2 });
+      assert.include(format.trackInfo[1], { id: 2, duration: 1, bitrate: (3 * pageFraming + 19 + 16 + 80) * 8 });
     });
 
     function theora(revision = 1, shift = 6, denominator = 1): Uint8Array {
