@@ -281,6 +281,10 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     assert.deepEqual(lrcToLyrics(lrc!)?.syncText, [{ text: '[Verse 1] Words', timestamp: 59_999_999 }]);
   });
 
+  it('writes a time of zero', () => {
+    assert.strictEqual(lyricsToLrc(synced([{ text: 'Line', timestamp: 0 }])), '[00:00.000]Line');
+  });
+
   it('writes a line break in the text of a line as a space', () => {
     // ID3 SYLT starts a new line with a line feed
     const lyrics = synced([
@@ -296,6 +300,9 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     ['a line without a time', synced([{ text: 'Line', timestamp: 10 }, { text: 'Other' }])],
     ['no lines', synced([])],
     ['a time beyond 999:59.999', synced([{ text: 'Line', timestamp: 60_000_000 }])],
+    ['a negative time', synced([{ text: 'Line', timestamp: -1 }])],
+    ['a time which is no number', synced([{ text: 'Line', timestamp: Number.NaN }])],
+    ['a time with a fraction of a millisecond', synced([{ text: 'Line', timestamp: 1.5 }])],
     ['a line which starts with a time tag', synced([{ text: '[00:02.000]Words', timestamp: 1000 }])]
   ])('gives no LRC text for %s', (_, lyrics) => {
     assert.isUndefined(lyricsToLrc(lyrics));

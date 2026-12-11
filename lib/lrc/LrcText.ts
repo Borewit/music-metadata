@@ -90,10 +90,11 @@ export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
   for (const line of syncText) {
     const text = line.text.replace(/^(?:\r\n?|\n)/, '').replace(/\r\n?|\n/g, ' ');
     // LRC holds up to 999:59.999; a text which starts with a time tag would read back as another line
-    if (line.timestamp === undefined || line.timestamp > maxLrcTime || LEADING_TIME_TAG.test(text)) {
+    const time = line.timestamp;
+    if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime || LEADING_TIME_TAG.test(text)) {
       return;
     }
-    lines.push(lrcLine(line.timestamp, text));
+    lines.push(lrcLine(time, text));
   }
   return combinedLrc(lyrics) ?? lines.join('\n');
 }
