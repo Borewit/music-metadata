@@ -253,20 +253,27 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     const { common } = await parseFile(
       fileURLToPath(new URL('./samples/flac/Dance In The Game - ZAQ - LRC.flac', import.meta.url))
     );
-    const lyrics = common.lyrics?.[0];
-    assert.isDefined(lyrics, 'common.lyrics');
-    const lrc = lyricsToLrc(lyrics!);
-    assert.isString(lrc);
-    const back = lrcToLyrics(lrc!);
-    assert.deepEqual(back?.syncText, lyrics!.syncText, 'syncText');
-    assert.strictEqual(back?.text, lyrics!.text, 'text');
+    const [lyrics] = common.lyrics ?? [];
+    if (lyrics === undefined) {
+      throw new Error('Expected lyrics in common.lyrics');
+    }
+    const lrc = lyricsToLrc(lyrics);
+    if (lrc === undefined) {
+      throw new Error('Expected LRC text');
+    }
+    const back = lrcToLyrics(lrc);
+    assert.deepEqual(back?.syncText, lyrics.syncText, 'syncText');
+    assert.strictEqual(back?.text, lyrics.text, 'text');
   });
 
   it('keeps the lines without a time of a text which was stored as LRC', () => {
     const lrc = 'Intro\n[00:01.000]First\nAside\n[01:01.500]Second';
     const lyrics = lrcToLyrics(lrc);
-    assert.strictEqual(lyrics?.timeStampFormat, TimestampFormat.milliseconds);
-    assert.strictEqual(lyricsToLrc(lyrics!), lrc);
+    if (lyrics === undefined) {
+      throw new Error('Expected a lyrics entry');
+    }
+    assert.strictEqual(lyrics.timeStampFormat, TimestampFormat.milliseconds);
+    assert.strictEqual(lyricsToLrc(lyrics), lrc);
     // LRC ID tags are no lyrics
     assert.strictEqual(lyricsToLrc(lrcToLyrics(`[ar:Artist]\n${lrc}`)!), lrc);
   });
