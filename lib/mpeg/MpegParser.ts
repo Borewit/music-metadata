@@ -24,6 +24,8 @@ export class MpegParser extends AbstractID3v1Parser {
   private frameCount = 0;
   /** Offset after the last frame counted */
   private frameEnd = 0;
+  /** Header of the frame before the last frame counted */
+  private priorFrameHeader?: MpegFrameHeader;
   private syncFrameCount = -1;
   private totalDataLength = 0;
 
@@ -84,6 +86,10 @@ export class MpegParser extends AbstractID3v1Parser {
         if (this.frameCount > 0 && this.frameCount < 4 && !(await this.endsInFile(this.frameEnd))) {
           // A size which exceeds the physical file let the last frame pass as complete
           --this.frameCount;
+          this.audioFrameHeader = this.priorFrameHeader;
+          if (this.priorFrameHeader) {
+            this.applyMpegFormat(this.priorFrameHeader);
+          }
         }
         const header = this.audioFrameHeader;
         const shortStream =
@@ -407,6 +413,7 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('lossless', false);
     this.frameCount++;
     const previousHeader = this.audioFrameHeader;
+    this.priorFrameHeader = previousHeader;
     try {
       return await this.parseMpegFrame(header);
     } catch (error) {
