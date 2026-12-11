@@ -22,6 +22,10 @@ function getVbrCodecProfile(vbrScale: number): string {
 
 export class MpegParser extends AbstractID3v1Parser {
   private frameCount = 0;
+  /** Offset after the last frame counted */
+  private frameEnd = 0;
+  /** Header of the frame before the last frame counted */
+  private priorFrameHeader?: MpegFrameHeader;
   private syncFrameCount = -1;
   private totalDataLength = 0;
 
@@ -78,6 +82,23 @@ export class MpegParser extends AbstractID3v1Parser {
     } catch (err) {
       if (err instanceof EndOfStreamError) {
         debug('End-of-stream');
+        // The stream ended before the fourth frame: all its frames are counted
+        if (this.frameCount > 0 && this.frameCount < 4 && !(await this.endsInFile(this.frameEnd))) {
+          // A size which exceeds the physical file let the last frame pass as complete
+          --this.frameCount;
+          this.audioFrameHeader = this.priorFrameHeader;
+          if (this.priorFrameHeader) {
+            this.applyMpegFormat(this.priorFrameHeader);
+          }
+        }
+        const header = this.audioFrameHeader;
+        const shortStream =
+          this.frameCount > 0 && this.frameCount < 4 && header !== undefined && !this.metadata.format.duration;
+        if (shortStream) {
+          this.samplesPerFrame = header.samplesPerFrame;
+          // The count is exact: no estimate from the file size in finalize
+          this.calculateEofDuration = true;
+        }
         if (this.calculateEofDuration) {
           if (this.samplesPerFrame !== null) {
             const numberOfSamples = this.frameCount * this.samplesPerFrame;
@@ -297,7 +318,8 @@ export class MpegParser extends AbstractID3v1Parser {
         this.findTrailer(buffer, length);
       }
       const audioEndReached = this.audioEnd !== undefined && this.tokenizer.position >= this.audioEnd;
-      const fullMpegScan = this.calculateEofDuration && this.audioFrameHeader !== undefined;
+      // Before the fourth frame, the frames in the tail are counted: they may be all frames of a short stream
+      const fullMpegScan = this.frameCount < 4 || (this.calculateEofDuration && this.audioFrameHeader !== undefined);
       const id3v1Tail = isID3v1Header(buffer, 0);
       if (
         length < 2 ||
@@ -390,11 +412,18 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('codec', header.codec);
     this.metadata.setFormat('lossless', false);
     this.frameCount++;
+    const previousHeader = this.audioFrameHeader;
+    this.priorFrameHeader = previousHeader;
     try {
       return await this.parseMpegFrame(header);
     } catch (error) {
       if (error instanceof EndOfStreamError) {
+        // An incomplete frame is not counted, nor does its header give the samples per frame
         --this.frameCount;
+        this.audioFrameHeader = previousHeader;
+        if (previousHeader) {
+          this.metadata.setFormat('codec', previousHeader.codec);
+        }
       }
       throw error;
     }
@@ -673,5 +702,22 @@ export class MpegParser extends AbstractID3v1Parser {
     } else if ((await this.tokenizer.ignore(frameDataLeft)) !== frameDataLeft) {
       throw new EndOfStreamError();
     }
+    this.frameEnd = this.tokenizer.position;
+  }
+
+  /**
+   * Whether the physical input holds the bytes up to an offset; a stream is read up to it.
+   * @param end Offset
+   */
+  private async endsInFile(end: number): Promise<boolean> {
+    if (end === 0 || !isRandomAccessTokenizer(this.tokenizer)) {
+      return true;
+    }
+    const count = await this.tokenizer.readBuffer(this.sideInfoBuffer, {
+      position: end - 1,
+      length: 1,
+      mayBeLess: true
+    });
+    return count === 1;
   }
 }
