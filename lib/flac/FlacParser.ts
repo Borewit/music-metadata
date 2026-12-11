@@ -97,6 +97,10 @@ export class FlacParser extends AbstractID3v1Parser {
     }
     // Only advance over bytes whose presence the peek has already established.
     cache.tokenizer.setPosition(this.tokenizer.position + token.len);
+    if (token instanceof VorbisPictureToken) {
+      // A picture retains its image data, which must not change when the read-ahead is refilled.
+      return token.get(cache.data.slice(offset, offset + token.len), 0);
+    }
     return token.get(cache.data, offset);
   }
 
@@ -204,7 +208,7 @@ export class FlacParser extends AbstractID3v1Parser {
   }
 
   private async parseDataBlock(blockHeader: Flac.IBlockHeader): Promise<void> {
-    debug(`blockHeader type=${blockHeader.type}, length=${blockHeader.length}`);
+    debug('blockHeader type=%s, length=%s', blockHeader.type, blockHeader.length);
     switch (blockHeader.type) {
       case Flac.BlockType.STREAMINFO:
         return this.readBlockStreamInfo(blockHeader.length);

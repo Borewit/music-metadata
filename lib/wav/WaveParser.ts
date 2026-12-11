@@ -3,7 +3,7 @@ import initDebug from 'debug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { parseAviHeader } from '../avi/AviHeader.js';
-import { getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
+import { getMaxMemoryAllocation, getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { FourCcToken } from '../common/FourCC.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
@@ -165,6 +165,13 @@ export class WaveParser extends BasicParser {
           debug(`Ignore padding chunk: RIFF/${header.chunkID} of ${header.chunkSize} bytes`);
           this.metadata.addWarning(`Ignore chunk: RIFF/${header.chunkID}`);
           await this.tokenizer.ignore(header.chunkSize);
+          if (header.chunkSize === 0) {
+            const skipped = await this.skipZeroChunkHeaders(remaining);
+            if (skipped > 0) {
+              remaining -= skipped;
+              this.metadata.addWarning(`Ignore ${skipped / riff.Header.len} more empty chunks: RIFF/${header.chunkID}`);
+            }
+          }
           break;
 
         default:
@@ -178,6 +185,40 @@ export class WaveParser extends BasicParser {
         await this.tokenizer.ignore(1);
       }
     }
+  }
+
+  /**
+   * Skip the empty chunk headers of zero padding at once, instead of reading them one by one.
+   * @param remaining Bytes left in the RIFF chunk
+   * @returns Number of bytes skipped: whole 8-byte headers of zeros only
+   */
+  private async skipZeroChunkHeaders(remaining: number): Promise<number> {
+    let skipped = 0;
+    // A stream tokenizer limits a peek to the allocation limit, or to a smaller limit of its own.
+    let probe = new Uint8Array(Math.min(4096, getMaxMemoryAllocation(this.options)));
+    while (remaining - skipped >= riff.Header.len) {
+      let length: number;
+      try {
+        length = await this.tokenizer.peekBuffer(probe, {
+          length: Math.min(probe.length, remaining - skipped),
+          mayBeLess: true
+        });
+      } catch (error) {
+        if (!(error instanceof strtok3.BufferSizeError) || error.maxBufferSize >= probe.length) {
+          throw error;
+        }
+        probe = probe.subarray(0, error.maxBufferSize);
+        continue;
+      }
+      const zeros = probe.subarray(0, length).findIndex(byte => byte !== 0);
+      const headers = Math.floor((zeros < 0 ? length : zeros) / riff.Header.len) * riff.Header.len;
+      await this.tokenizer.ignore(headers);
+      skipped += headers;
+      if (zeros >= 0 || headers === 0) {
+        break;
+      }
+    }
+    return skipped;
   }
 
   /**

@@ -700,6 +700,61 @@ describe('Parse RIFF/WAVE audio format', () => {
           await tokenizer.close();
         }
       });
+
+      it(`skips zero padding at once and parses the chunk after it (${source})`, async () => {
+        // Zero padding reads as a run of empty chunks with a zero ID
+        const padding = Buffer.alloc(8 * 255);
+        const info = chunk('LIST', Buffer.concat([Buffer.from('INFO'), chunk('INAM', Buffer.from('After\0'))]));
+        const tokenizer = await tokenize(wave(chunk('data', Buffer.alloc(8)), padding, info));
+        let reads = 0;
+        for (const method of ['readBuffer', 'peekBuffer'] as const) {
+          const read = tokenizer[method].bind(tokenizer);
+          tokenizer[method] = async (buffer, options) => {
+            ++reads;
+            return read(buffer, options);
+          };
+        }
+        try {
+          const { common, format, quality } = await mm.parseFromTokenizer(tokenizer);
+          assert.strictEqual(format.numberOfSamples, 4);
+          assert.strictEqual(common.title, 'After');
+          assert.includeDeepMembers(quality.warnings, [
+            { message: 'Ignore chunk: RIFF/\0\0\0\0' },
+            { message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }
+          ]);
+          assert.isBelow(reads, 40, 'reads');
+        } finally {
+          await tokenizer.close();
+        }
+      });
     }
+
+    describe('zero padding with a buffer limit below the padding size', () => {
+      const padding = Buffer.alloc(8 * 255);
+      const info = chunk('LIST', Buffer.concat([Buffer.from('INFO'), chunk('INAM', Buffer.from('After\0'))]));
+      const data = wave(chunk('data', Buffer.alloc(8)), padding, info);
+
+      it('respects the maxMemoryAllocation option', async () => {
+        const { common, quality } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/wav', {
+          maxMemoryAllocation: 1024
+        });
+        assert.strictEqual(common.title, 'After');
+        assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }]);
+      });
+
+      it('respects a smaller limit of a caller-provided tokenizer', async () => {
+        const tokenizer = await fromStream(Readable.from([data], { objectMode: false }), {
+          fileInfo: { mimeType: 'audio/wav' },
+          maxBufferSize: 100
+        });
+        try {
+          const { common, quality } = await mm.parseFromTokenizer(tokenizer);
+          assert.strictEqual(common.title, 'After');
+          assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }]);
+        } finally {
+          await tokenizer.close();
+        }
+      });
+    });
   });
 });

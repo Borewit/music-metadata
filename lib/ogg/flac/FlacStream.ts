@@ -143,7 +143,7 @@ export class FlacStream implements Ogg.IPageConsumer {
   }
 
   private async parseDataBlock(blockHeader: Flac.IBlockHeader, pageData: Uint8Array): Promise<void> {
-    debug(`blockHeader type=${blockHeader.type}, length=${blockHeader.length}`);
+    debug('blockHeader type=%s, length=%s', blockHeader.type, blockHeader.length);
     switch (blockHeader.type) {
       case Flac.BlockType.STREAMINFO: {
         const streamInfo = Flac.BlockStreamInfo.get(pageData, 0);

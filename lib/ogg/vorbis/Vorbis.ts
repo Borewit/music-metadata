@@ -38,7 +38,11 @@ export class VorbisPictureToken implements IGetToken<IVorbisPicture> {
   }
 
   public get(buffer: Uint8Array, offset: number): IVorbisPicture {
-    return decodePicture(buffer.subarray(offset, offset + this.len), 0, this.options) as IVorbisPicture;
+    // A token owns the buffer it is given, so the image data need not be copied.
+    return decodePicture(buffer.subarray(offset, offset + this.len), 0, {
+      ...this.options,
+      shareData: true
+    }) as IVorbisPicture;
   }
 }
 

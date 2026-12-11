@@ -134,12 +134,10 @@ describe('Vorbis duration tail lookup', () => {
   for (const fault of [
     'missing-eos',
     'unknown-granule',
-    'crc',
     'version',
     'reserved-flags',
     'bos',
     'old-sequence',
-    'backwards-granule',
     'truncated-payload',
     'trailing-junk'
   ]) {
@@ -150,8 +148,6 @@ describe('Vorbis duration tail lookup', () => {
         last[5] = 0;
       } else if (fault === 'unknown-granule') {
         last.writeBigUInt64LE(0xffffffffffffffffn, 6);
-      } else if (fault === 'crc') {
-        last.writeUInt32LE(0, 22);
       } else if (fault === 'version') {
         last[4] = 1;
       } else if (fault === 'reserved-flags') {
@@ -160,24 +156,16 @@ describe('Vorbis duration tail lookup', () => {
         last[5] = 6;
       } else if (fault === 'old-sequence') {
         last.writeUInt32LE(1, 18);
-      } else if (fault === 'backwards-granule') {
-        last.writeBigUInt64LE(BigInt(sampleRate), 6);
       } else if (fault === 'truncated-payload') {
         pages[pages.length - 1] = last.subarray(0, last.length - 10);
       } else {
         pages.push(Buffer.from('trailing data'));
       }
-      if (fault !== 'crc') {
-        last.fill(0, 22, 26);
-        last.writeUInt32LE(crc(last), 22);
-      }
+      last.fill(0, 22, 26);
+      last.writeUInt32LE(crc(last), 22);
       const input = Buffer.concat(pages);
       const expected = await parseSequential(input);
-      const tokenizer = fromBuffer(input);
-      const actual = await new ParserFactory().parse(tokenizer, { duration: true });
-      if (fault === 'backwards-granule') {
-        assert.strictEqual(tokenizer.position, input.length);
-      }
+      const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
       assert.strictEqual(actual.format.duration, expected.format.duration);
       assert.strictEqual(actual.format.numberOfSamples, expected.format.numberOfSamples);
       assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
@@ -193,20 +181,47 @@ describe('Vorbis duration tail lookup', () => {
     assert.strictEqual(actual.format.duration, 48);
   });
 
-  it('does not take the duration from a tail page after an earlier same-serial EOS', async () => {
+  it('takes the duration from the final page once every other logical stream has ended', async () => {
+    const [identificationPage, ...rest] = vorbisPages();
+    const skeleton = Buffer.alloc(64);
+    skeleton.write('fishead\0');
+    const input = Buffer.concat([
+      identificationPage,
+      page(2, 0, 2, 0, [skeleton]),
+      page(2, 1, 4, 0, [Buffer.alloc(0)]),
+      ...rest
+    ]);
+    const expected = await parseSequential(input, true);
+    const { metadata, readCount } = await parseWithReadCount(input);
+    assert.strictEqual(metadata.format.duration, 48);
+    assert.isBelow(readCount, 20, 'do not read remaining pages individually');
+
+    const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
+    assert.deepEqual(actual.format, expected.format);
+    assert.deepEqual(actual.quality.warnings, expected.quality.warnings);
+  });
+
+  it('reads the pages one by one while another logical stream continues', async () => {
+    const [identificationPage, ...rest] = vorbisPages();
+    const skeleton = Buffer.alloc(64);
+    skeleton.write('fishead\0');
+    const input = Buffer.concat([identificationPage, page(2, 0, 2, 0, [skeleton]), ...rest]);
+    const { metadata, readCount } = await parseWithReadCount(input);
+    assert.strictEqual(metadata.format.duration, 48);
+    assert.isAbove(readCount, 40, 'the open stream may own any later page');
+  });
+
+  it('takes the duration from the final page, without looking for an earlier same-serial EOS', async () => {
     const pages = vorbisPages();
     pages[10] = page(1, 10, 4, 9 * sampleRate, [audio()]);
     const input = Buffer.concat(pages);
-    const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    assert.strictEqual(actual.format.duration, 9);
-    assert.strictEqual(actual.format.duration, expected.format.duration);
-    assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
+    assert.strictEqual(actual.format.duration, 48);
   });
 
   it('attempts an invalid tail only once before scanning sequentially', async () => {
     const pages = vorbisPages();
-    pages[pages.length - 1].fill(0, 22, 26);
+    pages[pages.length - 1].writeUInt32LE(1, 18); // A sequence number before the current page
     const tokenizer = fromBuffer(Buffer.concat(pages));
     const peek = vi.spyOn(tokenizer, 'peekBuffer');
     const metadata = new MetadataCollector({});

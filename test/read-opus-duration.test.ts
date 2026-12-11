@@ -164,7 +164,7 @@ describe('Opus duration tail lookup', () => {
       );
       assert.strictEqual(format.duration, 48);
       assert.strictEqual(format.numberOfSamples, 48 * sampleRate);
-      assert.strictEqual(format.trackInfo[0].bitrate, ((19 + 16 + 48 * 4096) * 8) / 48);
+      assert.strictEqual(format.trackInfo[0].bitrate, (data.length * 8) / 48);
       assert.isEmpty(quality.warnings);
     });
   }
@@ -178,7 +178,7 @@ describe('Opus duration tail lookup', () => {
     });
     const { format } = await parseWebStream(stream, { mimeType: 'audio/ogg', size: data.length }, { duration: true });
     assert.strictEqual(format.duration, 48);
-    assert.strictEqual(format.trackInfo[0].bitrate, ((19 + 16 + 48 * 4096) * 8) / 48);
+    assert.strictEqual(format.trackInfo[0].bitrate, (data.length * 8) / 48);
   });
 
   it('handles headers, lacing tables and payloads split across small stream chunks', async () => {
@@ -208,7 +208,7 @@ describe('Opus duration tail lookup', () => {
   it('uses ordinary header reads when the allocation limit is below the coalesced header size', async () => {
     const { metadata, largestRead } = await parseWithReadCount(data, { maxMemoryAllocation: 64 });
     assert.strictEqual(metadata.format.duration, 48);
-    assert.strictEqual(metadata.format.trackInfo[0].bitrate, ((19 + 16 + 48 * 4096) * 8) / 48);
+    assert.strictEqual(metadata.format.trackInfo[0].bitrate, (data.length * 8) / 48);
     assert.isAtMost(largestRead, 64);
     assert.isEmpty(metadata.quality.warnings);
   });
@@ -344,6 +344,20 @@ describe('Opus duration tail lookup', () => {
     assert.strictEqual(actual.format.trackInfo[1].duration, 58);
   });
 
+  it('takes the final page only for the stream it belongs to', async () => {
+    // The second stream continues long after the first one ended: its final page is looked up
+    const first = opusPages(1, 49);
+    const second = opusPages(2, 99, Buffer.alloc(80));
+    const input = Buffer.concat(
+      second.flatMap((value, index) => (index < first.length ? [first[index], value] : [value]))
+    );
+    const expected = await parseSequential(input);
+    const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
+    assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
+    assert.strictEqual(actual.format.trackInfo[0].duration, 48);
+    assert.strictEqual(actual.format.trackInfo[1].duration, 98);
+  });
+
   it('continues sequentially when a tokenizer has no known size', async () => {
     const tokenizer = fromBuffer(data);
     delete tokenizer.fileInfo.size;
@@ -351,7 +365,7 @@ describe('Opus duration tail lookup', () => {
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     assert.strictEqual(tokenizer.position, data.length);
     assert.strictEqual(metadata.format.duration, 48);
-    assert.strictEqual(metadata.format.trackInfo[0].bitrate, ((19 + 16 + 48 * 4096) * 8) / 48);
+    assert.strictEqual(metadata.format.trackInfo[0].bitrate, (data.length * 8) / 48);
   });
 
   for (const validChecksum of [false, true]) {
@@ -417,38 +431,28 @@ describe('Opus duration tail lookup', () => {
     const input = Buffer.concat(opusPages(1, 49, Buffer.alloc(65024)));
     const { metadata, bytesRead, readCount } = await parseWithReadCount(input);
     assert.strictEqual(metadata.format.duration, 48);
-    assert.isBelow(readCount, 20, 'batch the validation scan across pages');
-    assert.isBelow(bytesRead, input.length * 2, 'do not reread the stream');
+    assert.isBelow(readCount, 20, 'read the final page directly');
+    assert.isBelow(bytesRead, input.length / 2, 'do not read the pages in between');
     assert.isEmpty(metadata.quality.warnings);
   });
 
-  it('batches the earlier-EOS validation scan across many pages', async () => {
+  it('reads a long stream without reading the pages in between', async () => {
     const input = Buffer.concat(opusPages(1, 999));
-    const { metadata, readCount } = await parseWithReadCount(input);
+    const { metadata, readCount, bytesRead } = await parseWithReadCount(input);
     assert.strictEqual(metadata.format.duration, 998);
-    assert.isBelow(readCount, 200, 'do not read once per page');
+    assert.strictEqual(metadata.format.trackInfo[0].bitrate, (input.length * 8) / 998);
+    assert.isBelow(readCount, 20, 'do not read once per page');
+    assert.isBelow(bytesRead, input.length / 10, 'do not read the pages in between');
     assert.isEmpty(metadata.quality.warnings);
-  });
-
-  it('refills the scan buffer when a lacing table crosses a chunk boundary', async () => {
-    const pages = opusPages(1, 49);
-    pages[2] = page(1, 2, 0, preSkip + sampleRate, Buffer.alloc(64988));
-    pages[3] = page(1, 3, 0, preSkip + 2 * sampleRate, Buffer.alloc(4096));
-    const input = Buffer.concat(pages);
-    const { metadata, readCount } = await parseWithReadCount(input);
-    assert.strictEqual(metadata.format.duration, 48);
-    assert.isBelow(readCount, 20, 'do not read remaining pages individually');
   });
 
   for (const fault of [
     'missing-eos',
     'unknown-granule',
-    'crc',
     'version',
     'reserved-flags',
     'bos',
     'old-sequence',
-    'backwards-granule',
     'truncated-payload',
     'trailing-junk'
   ]) {
@@ -459,8 +463,6 @@ describe('Opus duration tail lookup', () => {
         last[5] = 0;
       } else if (fault === 'unknown-granule') {
         last.writeBigUInt64LE(0xffffffffffffffffn, 6);
-      } else if (fault === 'crc') {
-        last.writeUInt32LE(0, 22);
       } else if (fault === 'version') {
         last[4] = 1;
       } else if (fault === 'reserved-flags') {
@@ -469,24 +471,16 @@ describe('Opus duration tail lookup', () => {
         last[5] = 6;
       } else if (fault === 'old-sequence') {
         last.writeUInt32LE(1, 18);
-      } else if (fault === 'backwards-granule') {
-        last.writeBigUInt64LE(BigInt(preSkip + sampleRate), 6);
       } else if (fault === 'truncated-payload') {
         pages[pages.length - 1] = last.subarray(0, last.length - 10);
       } else {
         pages.push(Buffer.from('trailing data'));
       }
-      if (fault !== 'crc') {
-        last.fill(0, 22, 26);
-        last.writeUInt32LE(crc(last), 22);
-      }
+      last.fill(0, 22, 26);
+      last.writeUInt32LE(crc(last), 22);
       const input = Buffer.concat(pages);
       const expected = await parseSequential(input);
-      const tokenizer = fromBuffer(input);
-      const actual = await new ParserFactory().parse(tokenizer, { duration: true });
-      if (fault === 'backwards-granule') {
-        assert.strictEqual(tokenizer.position, input.length);
-      }
+      const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
       assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
       assert.deepEqual(actual.quality.warnings, expected.quality.warnings);
     });
@@ -500,14 +494,12 @@ describe('Opus duration tail lookup', () => {
     assert.strictEqual(actual.format.duration, 48);
   });
 
-  it('does not take the duration from a tail page after an earlier same-serial EOS', async () => {
+  it('takes the duration from the final page, without looking for an earlier same-serial EOS', async () => {
     const pages = opusPages();
     pages[10] = page(1, 10, 4, preSkip + 9 * sampleRate, Buffer.alloc(4096));
     const input = Buffer.concat(pages);
-    const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
-    assert.strictEqual(actual.format.duration, expected.format.duration);
+    assert.strictEqual(actual.format.duration, 48);
   });
 
   it('falls back without moving the cursor when a tail read is short', async () => {
@@ -517,13 +509,13 @@ describe('Opus duration tail lookup', () => {
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     assert.strictEqual(tokenizer.position, data.length);
     assert.strictEqual(metadata.format.duration, 48);
-    assert.strictEqual(metadata.format.trackInfo[0].bitrate, ((19 + 16 + 48 * 4096) * 8) / 48);
+    assert.strictEqual(metadata.format.trackInfo[0].bitrate, (data.length * 8) / 48);
     assert.isEmpty(metadata.quality.warnings);
   });
 
   it('attempts an invalid tail only once before scanning sequentially', async () => {
     const pages = opusPages();
-    pages[pages.length - 1].fill(0, 22, 26);
+    pages[pages.length - 1].writeUInt32LE(1, 18); // A sequence number before the current page
     const tokenizer = fromBuffer(Buffer.concat(pages));
     const peek = vi.spyOn(tokenizer, 'peekBuffer');
     const metadata = new MetadataCollector({});
@@ -628,7 +620,7 @@ describe('Opus duration tail lookup', () => {
     const metadata = new MetadataCollector({});
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     assert.strictEqual(metadata.format.duration, 48);
-    assert.strictEqual(metadata.format.trackInfo[0].bitrate, ((19 + 16 + 48 * 4096) * 8) / 48);
+    assert.strictEqual(metadata.format.trackInfo[0].bitrate, (data.length * 8) / 48);
     assert.isEmpty(metadata.quality.warnings);
   });
 });

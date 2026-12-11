@@ -1,4 +1,4 @@
-import { StringType } from 'token-types';
+import { type SupportedEncoding, textDecode } from '@borewit/text-codec';
 import { FieldDecodingError } from '../ParseError.js';
 import type { INativeTag, INativeTagDict, INativeTags, IRatio, ITag, ITypedNativeTags } from '../type.js';
 
@@ -147,9 +147,10 @@ export function decodeString(uint8Array: Uint8Array, encoding: StringEncoding): 
     if ((uint8Array.length & 1) !== 0) {
       throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
     }
-    return new StringType(uint8Array.length, 'utf-16le').get(swapBytes(Uint8Array.from(uint8Array)), 0);
+    return textDecode(swapBytes(Uint8Array.from(uint8Array)), 'utf-16le');
   }
-  return new StringType(uint8Array.length, encoding).get(uint8Array, 0);
+  // An encoding the decoder does not support throws a RangeError, as through a StringType token.
+  return textDecode(uint8Array, encoding as SupportedEncoding);
 }
 
 export function stripNulls(str: string): string {

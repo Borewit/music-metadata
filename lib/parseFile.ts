@@ -26,17 +26,23 @@ export async function parseFile(filePath: string, options: IOptions = {}): Promi
   });
 
   const parserFactory = new ParserFactory();
+  let readAhead: FileReadAhead | undefined;
 
   try {
     // MP3 scans revisit the leading tag, audio headers and trailer. Content detection still selects the parser.
-    const tokenizer = /\.mp3$/i.test(filePath) ? new FileReadAhead(fileTokenizer, maxBufferSize) : fileTokenizer;
-    return await parserFactory.parse(tokenizer, options);
+    if (/\.mp3$/i.test(filePath)) {
+      readAhead = new FileReadAhead(fileTokenizer, maxBufferSize);
+      // The trailer scan always reads the end of the file, for ID3v1, Lyrics3 and APEv2 tags.
+      readAhead.prefetch(4096);
+    }
+    return await parserFactory.parse(readAhead ?? fileTokenizer, options);
   } catch (error: unknown) {
     if (error instanceof CouldNotDetermineFileTypeError || error instanceof UnsupportedFileTypeError) {
       error.message += `: ${filePath}`;
     }
     throw error;
   } finally {
+    await readAhead?.settle();
     await fileTokenizer.close();
   }
 }

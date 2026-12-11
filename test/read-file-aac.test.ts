@@ -102,6 +102,26 @@ describe('Parse ADTS/AAC', () => {
       const { format } = await mm.parseBuffer(data, 'audio/aac', { duration: true });
       assert.strictEqual(format.numberOfSamples, 88 * 1024);
     });
+    it('counts the frames of a long stream in lookaheads, not one read per frame', async () => {
+      const file = await readFile(filename);
+      const audio = file.subarray(10 + file[9]);
+      const copies = 40;
+      const data = Buffer.concat(Array.from({ length: copies }, () => audio));
+      const tokenizer = fromBuffer(data);
+      let reads = 0;
+      for (const method of ['readBuffer', 'peekBuffer'] as const) {
+        const read = tokenizer[method].bind(tokenizer);
+        tokenizer[method] = async (buffer, options) => {
+          ++reads;
+          return read(buffer, options);
+        };
+      }
+      const metadata = new MetadataCollector();
+      await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
+      assert.strictEqual(metadata.format.numberOfSamples, copies * 88 * 1024);
+      assert.strictEqual(metadata.format.sampleRate, 44100);
+      assert.isBelow(reads, (copies * 88) / 10, 'reads');
+    });
     for (const source of ['buffer', 'stream']) {
       it(`excludes a partial frame reported by a custom ${source} tokenizer`, async () => {
         const file = await readFile(filename);

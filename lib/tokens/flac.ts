@@ -149,6 +149,8 @@ export interface PictureDecodeOptions {
   createError?: (message: string) => Error;
   /** Reject trailing bytes after the picture payload. */
   requireExactData?: boolean;
+  /** Return the image data as a view of `buffer` instead of a copy, for a buffer owned by the picture. */
+  shareData?: boolean;
 }
 
 /**
@@ -192,7 +194,9 @@ export function decodePicture(buffer: Uint8Array, offset = 0, options: PictureDe
   cursor += 4;
 
   ensureAvailable(buffer, cursor, dataLength, createError);
-  const data = new Uint8Array(buffer.subarray(cursor, cursor + dataLength));
+  const data = options.shareData
+    ? buffer.subarray(cursor, cursor + dataLength)
+    : new Uint8Array(buffer.subarray(cursor, cursor + dataLength));
   cursor += dataLength;
 
   if (options.requireExactData && cursor !== buffer.length) {

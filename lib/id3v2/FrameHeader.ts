@@ -253,13 +253,22 @@ export function readFrameHeader(
   }
 }
 
+// The callers ensure a complete frame header: decode its bytes directly, as this runs for every frame.
+const frameIdV22 = /^[A-Z0-9]{3}$/;
+const frameIdV23V24 = /^[A-Z0-9]{4}$/;
+
+/** Decode a frame ID like the ASCII text decoder, which drops the high bit */
+function asciiCode(uint8Array: Uint8Array, offset: number): number {
+  return uint8Array[offset] & 0x7f;
+}
+
 function parseFrameHeaderV22(uint8Array: Uint8Array, majorVer: 2, warningCollector: IWarningCollector): IFrameHeader {
   const header: IFrameHeader = {
-    id: textDecode(uint8Array.subarray(0, 3), 'ascii'),
-    length: Token.UINT24_BE.get(uint8Array, 3)
+    id: String.fromCharCode(asciiCode(uint8Array, 0), asciiCode(uint8Array, 1), asciiCode(uint8Array, 2)),
+    length: (uint8Array[3] << 16) | (uint8Array[4] << 8) | uint8Array[5]
   };
 
-  if (!header.id.match(/^[A-Z0-9]{3}$/)) {
+  if (!frameIdV22.test(header.id)) {
     warningCollector.addWarning(`Invalid ID3v2.${majorVer} frame-header-ID: ${header.id}`);
   }
 
@@ -272,12 +281,20 @@ function parseFrameHeaderV23V24(
   warningCollector: IWarningCollector
 ): IFrameHeader {
   const header: IFrameHeader = {
-    id: textDecode(uint8Array.subarray(0, 4), 'ascii'),
-    length: (majorVer === 4 ? UINT32SYNCSAFE : Token.UINT32_BE).get(uint8Array, 4),
+    id: String.fromCharCode(
+      asciiCode(uint8Array, 0),
+      asciiCode(uint8Array, 1),
+      asciiCode(uint8Array, 2),
+      asciiCode(uint8Array, 3)
+    ),
+    length:
+      majorVer === 4
+        ? UINT32SYNCSAFE.get(uint8Array, 4)
+        : uint8Array[4] * 0x1000000 + ((uint8Array[5] << 16) | (uint8Array[6] << 8) | uint8Array[7]),
     flags: readFrameFlags(uint8Array.subarray(8, 10), majorVer)
   };
 
-  if (!header.id.match(/^[A-Z0-9]{4}$/)) {
+  if (!frameIdV23V24.test(header.id)) {
     warningCollector.addWarning(`Invalid ID3v2.${majorVer} frame-header-ID: ${header.id}`);
   }
 

@@ -183,7 +183,7 @@ export class FrameParser {
     const nullTerminatorLength = FrameParser.getNullTerminatorLength(encoding);
     let fzero: number;
 
-    debug(`Parsing tag type=${type}, encoding=${encoding}, bom=${bom}`);
+    debug('Parsing tag type=%s, encoding=%s, bom=%s', type, encoding, bom);
     switch (type !== 'TXXX' && type !== 'TXX' && type[0] === 'T' ? 'T*' : type) {
       case 'T*': // 4.2.1. Text information frames - details
       case 'GRP1': // iTunes-specific ID3v2 grouping field

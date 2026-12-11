@@ -214,6 +214,60 @@ describe('MPEG lookahead regressions', () => {
     assert.strictEqual(cbr.format.duration, (400 * 1152) / 44100);
   });
 
+  describe('estimateCbrDuration', () => {
+    // Junk between the frames counts towards the estimate from the file size, not towards the frame count.
+    const frames = Array.from({ length: 400 }, () => makeFrame(0xfb, 0, 0xe0));
+    const cbr = Buffer.concat([...frames.slice(0, 200), Buffer.alloc(frames[0].length * 10), ...frames.slice(200)]);
+    const options = { duration: true, estimateCbrDuration: true };
+
+    it('estimates the duration of a constant bitrate stream from the file size, without counting all frames', async () => {
+      const counted = await mm.parseBuffer(cbr, 'audio/mpeg', { duration: true });
+      assert.strictEqual(counted.format.duration, (400 * 1152) / 44100);
+
+      const tokenizer = fromBuffer(cbr);
+      let calls = 0;
+      for (const method of ['peekBuffer', 'readBuffer', 'ignore'] as const) {
+        const original = tokenizer[method].bind(tokenizer) as (...args: unknown[]) => unknown;
+        (tokenizer as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => {
+          ++calls;
+          return original(...args);
+        };
+      }
+      const { format } = await mm.parseFromTokenizer(tokenizer, options);
+      const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');
+      assert.strictEqual(format.codecProfile, 'CBR');
+      assert.strictEqual(format.duration, estimated.format.duration);
+      assert.strictEqual(format.duration, (410 * 1152) / 44100);
+      assert.isBelow(calls, 40);
+    });
+
+    it('counts all frames when the bitrate changes within the lookahead', async () => {
+      const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
+      const { format } = await mm.parseBuffer(Buffer.concat([...quiet, ...frames]), 'audio/mpeg', options);
+      assert.strictEqual(format.codecProfile, 'VBR');
+      assert.strictEqual(format.numberOfSamples, 412 * 1152);
+    });
+
+    it('counts all frames when only the fourth frame has a different bitrate', async () => {
+      const mixed = [...frames];
+      mixed[3] = makeFrame(0xfb, 0, 0x10);
+      const { format } = await mm.parseBuffer(Buffer.concat(mixed), 'audio/mpeg', options);
+      assert.strictEqual(format.codecProfile, 'VBR');
+      assert.strictEqual(format.numberOfSamples, 400 * 1152);
+    });
+
+    it('counts all frames of a stream of unknown size, as there is no size to estimate from', async () => {
+      const { format } = await mm.parseStream(Readable.from([cbr], { objectMode: false }), 'audio/mpeg', options);
+      assert.strictEqual(format.duration, (400 * 1152) / 44100);
+    });
+
+    it('changes nothing without the duration option', async () => {
+      const without = await mm.parseBuffer(cbr, 'audio/mpeg', { estimateCbrDuration: true });
+      const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');
+      assert.deepEqual(without.format, estimated.format);
+    });
+  });
+
   it('ignores the bitrate of a last frame which is cut off by the end of the file', async () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);

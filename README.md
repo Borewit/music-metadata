@@ -462,6 +462,14 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   [`format.trackInfo`](#metadataformattrackinfo). Estimates may be approximate;
   a single block without duration information remains unknown.
 
+- `estimateCbrDuration`: `boolean` (default: `false`)
+
+  With `duration`, takes the duration of a constant bitrate MPEG audio stream
+  without a VBR header from the file size, instead of counting all its frames,
+  as already happens without `duration`. Much faster on large files, but junk or
+  damaged data between the frames makes the estimate deviate from the decoded
+  duration, typically by a fraction of a second.
+
 - `includeChapters`: `boolean` (default: `false`)
   Reads MP4 [QuickTime chapter tracks and Nero `chpl` lists](#metadatacommonchapters),
   preferring a usable QuickTime track. Files, buffers and Blobs support either
@@ -610,7 +618,8 @@ Per-track properties from `ITrackInfo`:
 - `trackInfo.codecName?: string` Codec name
 - `trackInfo.codecProfile?: string` Codec profile
 - `trackInfo.duration?: number` Track duration in seconds
-- `trackInfo.bitrate?: number` Encoded track bitrate in bits per second
+- `trackInfo.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this
+  includes the Ogg page framing of the stream (page headers and lacing tables)
 - `trackInfo.lossless?: boolean` Whether the track uses lossless compression
 - `trackInfo.codecSettings?: string` Codec settings
 - `trackInfo.flagEnabled?: boolean` Whether the track is enabled; Matroska defaults to `true`, MPEG-4 uses the track header flag
