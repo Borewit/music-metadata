@@ -49,7 +49,6 @@ describe('atomic write failure safety', () => {
       const open = fs.open.bind(fs);
       let readCalls = 0;
       let writes = 0;
-      let closes = 0;
       let caught: unknown;
       vi.spyOn(sources, 'openSource').mockImplementation(async input => {
         const source = await openSource(input);
@@ -97,9 +96,10 @@ describe('atomic write failure safety', () => {
         if (failure === 'staged stat' && args[1] === 'wx') {
           vi.spyOn(handle, 'stat').mockRejectedValue(injected);
         }
+        let handleCloses = 0;
         vi.spyOn(handle, 'close').mockImplementation(async () => {
-          closes++;
-          if (failure === 'close' && closes === 1) {
+          // Fail the first close of the staged file, not the close of the write access check of the destination
+          if (failure === 'close' && args[1] === 'wx' && ++handleCloses === 1) {
             throw injected;
           }
           await close();
@@ -258,6 +258,24 @@ describe('atomic write failure safety', () => {
       }
     }
   );
+
+  // A privileged process may write any file, as it may with a write in place
+  it.skipIf(process.getuid?.() === 0)('refuses to replace a file which is not writable', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'atomic-read-only-'));
+    const target = path.join(directory, 'audio.mp3');
+    await fs.writeFile(target, original);
+    await fs.chmod(target, 0o444);
+    const { mode } = await fs.stat(target);
+    try {
+      await expect(updateFile(target, { title: 'Read-only' })).rejects.toBeInstanceOf(WriteError);
+      expect(await fs.readFile(target)).toEqual(original);
+      expect((await fs.stat(target)).mode).toBe(mode);
+      expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
+    } finally {
+      await fs.chmod(target, 0o644);
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
 
   it('commits without a backup when only the backup source stat reports ENOENT', async () => {
     const directory = await fs.mkdtemp(path.join(tmpdir(), 'atomic-backup-stat-'));
