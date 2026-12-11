@@ -11,6 +11,8 @@ const LINE_BREAK_REGEX = /\r\n?|\n/;
 // One or more leading time tags; several tags repeat the line at each timestamp
 const LEADING_TIME_TAGS_REGEX = new RegExp(`^\\uFEFF?[ \\t]*((?:${TIME_TAG}[ \\t]*)+)`);
 const TIME_TAG_REGEX = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]/g;
+// Time tag of a word, as enhanced LRC has it within a line: `<mm:ss.xx>`
+const WORD_TIME_TAG_REGEX = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
 // LRC ID tag, like `[ar:Artist]` or `[offset:+100]`. Other bracketed text, like `[Verse 1: Name]`, is lyrics.
 const ID_TAG_REGEX = /^\[(?:al|ar|au|by|id|la|length|lr|offset|re|ti|tool|ve|#):[^\]]*]$/i;
 
@@ -60,6 +62,72 @@ export function toUnsyncedLyrics(lyrics: string): ILyricsTag {
 interface ILrcEntry extends ILyricsText {
   /** Lines without a time tag which follow this entry */
   untimed: string[];
+  /** The words of the line which have a time of their own */
+  words?: ILyricsText[];
+}
+
+/**
+ * @returns The time of an LRC time tag in milliseconds
+ */
+function tagTime(minutes: string, seconds: string, fraction: string | undefined): number {
+  // The fraction is a decimal fraction of a second: `.5`, `.50` and `.500` are all 500 ms
+  const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
+  return (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
+}
+
+/** A word of a line of enhanced LRC; text before the first word time tag has no time of its own */
+interface ILrcWord {
+  timestamp?: number;
+  text: string;
+}
+
+/**
+ * Split a line of enhanced LRC into its words.
+ * A tag without text, as the one which ends a line, is skipped. As the text of a line, the words are trimmed at both ends of the line.
+ * @param text Text of the line, after its time tag
+ * @param maxWords Maximum number of words
+ * @returns The words, or undefined when the line has no word time tag
+ */
+function parseWords(text: string, maxWords: number): ILrcWord[] | undefined {
+  const words: ILrcWord[] = [];
+  // The limit must hold before more decoded data is retained
+  const addWord = (word: ILrcWord) => {
+    if (words.length >= maxWords) {
+      throw new LyricsContentError('Word count exceeds entry limit');
+    }
+    words.push(word);
+  };
+  let timestamp: number | undefined;
+  let offset = 0;
+  let tagged = false;
+  for (const match of text.matchAll(WORD_TIME_TAG_REGEX)) {
+    tagged = true;
+    if (match.index > offset) {
+      addWord({ timestamp, text: text.slice(offset, match.index) });
+    }
+    timestamp = tagTime(match[1], match[2], match[3]);
+    offset = match.index + match[0].length;
+  }
+  if (!tagged) {
+    return;
+  }
+  if (offset < text.length) {
+    addWord({ timestamp, text: text.slice(offset) });
+  }
+  let start = 0;
+  let end = words.length;
+  while (start < end && words[start].text.trim() === '') {
+    ++start;
+  }
+  while (end > start && words[end - 1].text.trim() === '') {
+    --end;
+  }
+  const line = words.slice(start, end);
+  if (line.length > 0) {
+    line[0].text = line[0].text.trimStart();
+    line[line.length - 1].text = line[line.length - 1].text.trimEnd();
+  }
+  return line;
 }
 
 /**
@@ -75,11 +143,14 @@ interface ILrcEntry extends ILyricsText {
  * @param lrcString
  * @param maxLines Maximum number of input lines, and of decoded entries
  * @param maxTextLength Maximum length of the decoded text; a line with several time tags is repeated in it
+ * @param wordTimes Read the word time tags of enhanced LRC, like `<00:12.50>`: each word becomes an entry of `syncText`,
+ *   and a line break at the start of an entry marks each following line; a single line ends with a line break
  */
 export function parseLrc(
   lrcString: string,
   maxLines = defaultMaxMetadataEntries,
-  maxTextLength = defaultMaxMemoryAllocation
+  maxTextLength = defaultMaxMemoryAllocation,
+  wordTimes = false
 ): ILyricsTag {
   // Count the lines before splitting, to reject excessive input without allocating it
   let lineCount = 1;
@@ -95,6 +166,9 @@ export function parseLrc(
   const entries: ILrcEntry[] = [];
   const leading: string[] = [];
   let repeatedLines = false;
+  // The number of entries of `syncText`: a line, or each of its words
+  let entryCount = 0;
+  let hasWords = false;
   // The length of the decoded text: its lines, with a line break between two of them
   let textLength = 0;
   let textLineCount = 0;
@@ -116,18 +190,24 @@ export function parseLrc(
       }
       continue;
     }
-    const text = line.slice(match[0].length).trim();
+    const source = line.slice(match[0].length).trim();
     let tagCount = 0;
+    // The words are read once per line, whatever the number of time tags which repeat it
+    const lineWords = wordTimes ? parseWords(source, maxLines - entryCount) : undefined;
     // Iterate lazily: the entry limit must hold before more decoded data is retained
     for (const [, minutes, seconds, fraction] of match[1].matchAll(TIME_TAG_REGEX)) {
-      if (entries.length >= maxLines) {
-        throw new LyricsContentError(`Line count ${entries.length + 1} exceeds entry limit ${maxLines}`);
+      const lineTime = tagTime(minutes, seconds, fraction);
+      entryCount += lineWords?.length || 1;
+      if (entryCount > maxLines) {
+        throw new LyricsContentError(`Line count ${entryCount} exceeds entry limit ${maxLines}`);
       }
-      // The fraction is a decimal fraction of a second: `.5`, `.50` and `.500` are all 500 ms
-      const ms = fraction ? Number.parseInt(fraction.padEnd(3, '0'), 10) : 0;
-      const timestamp = (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
+      // Text before the first word time tag has the time of the line
+      const words = lineWords?.map(word => ({ timestamp: word.timestamp ?? lineTime, text: word.text }));
+      const text = words ? words.map(word => word.text).join('') : source;
       addLine(text);
-      entries.push({ timestamp, text, untimed: [] });
+      // A line of words starts at its first word
+      entries.push({ timestamp: words?.[0]?.timestamp ?? lineTime, text, untimed: [], ...(words && { words }) });
+      hasWords ||= words !== undefined;
       ++tagCount;
     }
     repeatedLines ||= tagCount > 1;
@@ -140,12 +220,25 @@ export function parseLrc(
 
   const textLines = leading;
   const syncText: ILyricsText[] = [];
-  for (const { timestamp, text, untimed } of entries) {
-    syncText.push({ timestamp, text });
+  for (const { timestamp, text, untimed, words } of entries) {
+    if (hasWords) {
+      // As in ID3 SYLT: a line break at the start of an entry tells the lines apart
+      const lineBreak = syncText.length > 0 ? '\n' : '';
+      const parts = words?.length ? words : [{ timestamp, text }];
+      parts.forEach((word, index) => {
+        syncText.push({ timestamp: word.timestamp, text: index === 0 ? lineBreak + word.text : word.text });
+      });
+    } else {
+      syncText.push({ timestamp, text });
+    }
     textLines.push(text);
     for (const line of untimed) {
       textLines.push(line);
     }
+  }
+  if (hasWords && entries.length === 1 && syncText.length > 1) {
+    // No following line starts with a line break: the line break which ends the line tells its words from lines
+    syncText[syncText.length - 1].text += '\n';
   }
 
   return {

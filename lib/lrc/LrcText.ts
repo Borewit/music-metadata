@@ -8,6 +8,9 @@ const maxLrcTime = 999 * 60000 + 59999;
 /** A time tag at the start of a line, as the parser reads it */
 const LEADING_TIME_TAG = /^\uFEFF?[ \t]*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]/;
 
+/** A time tag of a word, as the parser reads it */
+const WORD_TIME_TAG = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/;
+
 /** A line break at the start or the end of the text of an entry */
 const LINE_BREAK_AT_EDGE = /^[\r\n]|[\r\n]$/;
 
@@ -25,8 +28,25 @@ interface ILrcEntry {
  * @param text - Text of the line
  */
 export function lrcLine(ms: number, text: string): string {
+  return `[${lrcTime(ms)}]${text}`;
+}
+
+/**
+ * @param ms - Time in milliseconds
+ * @returns The time as `mm:ss.xxx`
+ */
+function lrcTime(ms: number): string {
   const seconds = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
-  return `[${String(Math.floor(ms / 60000)).padStart(2, '0')}:${seconds}]${text}`;
+  return `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${seconds}`;
+}
+
+/** Options of `lyricsToLrc` and `lrcToLyrics` */
+export interface ILrcOptions {
+  /**
+   * Keep the time of each word, as enhanced LRC has it: `[00:01.000]Strang<00:01.300>ers`.
+   * Not every player reads these word time tags; default: `false`.
+   */
+  wordTimes?: boolean;
 }
 
 /**
@@ -80,19 +100,20 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
  * Lyrics as LRC text, such as an entry of `common.lyrics`.
  * A text which was stored as LRC keeps its lines without a time, the time tags are written as `[mm:ss.xxx]`.
  * Entries of words or syllables, as ID3 `SYLT` may hold, are joined to lines when line breaks mark the lines:
- * each line gets the time of its first word.
+ * each line gets the time of its first word. With `wordTimes` the other words keep their time, as `<mm:ss.xxx>`.
  * A line break within the text of an entry is written as a space, as LRC has one line per time tag.
  *
  * @param lyrics - Lyrics entry
+ * @param options - Options
  * @returns The LRC text, or undefined when the entry has no lines with a time in milliseconds
  */
-export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
+export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): string | undefined {
   const { syncText } = lyrics;
   if (lyrics.timeStampFormat !== TimestampFormat.milliseconds || syncText.length === 0) {
     return;
   }
   // Lines as a time and a text
-  const lines: { time: number; text: string }[] = [];
+  const lines: { time: number; text: string; plain: string }[] = [];
   // An ID3 SYLT entry can be a word or a syllable: a line break, at the start or the end of an entry, then tells the lines apart
   const hasLineBreaks = syncText.some(line => LINE_BREAK_AT_EDGE.test(line.text));
   let startsLine = true;
@@ -106,32 +127,60 @@ export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
     if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime) {
       return;
     }
+    if (options.wordTimes && WORD_TIME_TAG.test(text)) {
+      // Would read back as the time of another word
+      return;
+    }
     if (hasLineBreaks && !startsLine && !/^[\r\n]/.test(line.text)) {
-      // Continues the line: the time of the word is not kept
-      lines[lines.length - 1].text += text;
+      // Continues the line: the time of the word is kept on request
+      const last = lines[lines.length - 1];
+      last.text += options.wordTimes ? `<${lrcTime(time)}>${text}` : text;
+      last.plain += text;
     } else {
-      lines.push({ time, text });
+      lines.push({ time, text, plain: text });
     }
     startsLine = /[\r\n]$/.test(line.text);
   }
   // A text which starts with a time tag would read back as another line; so would a line without a time in the text
-  const untimed = lyrics.text?.split('\n') ?? [];
+  const untimed = lyrics.text?.split(/\r\n?|\n/) ?? [];
   if (
     lines.some(line => LEADING_TIME_TAG.test(line.text)) ||
     untimed.some(line => LEADING_TIME_TAG.test(line.trim()))
   ) {
     return;
   }
-  return combinedLrc(lyrics) ?? lines.map(line => lrcLine(line.time, line.text)).join('\n');
+  const lrc = combinedLrc(lyrics);
+  if (lrc !== undefined) {
+    return lrc;
+  }
+  // The lines of `text` which are none of the lines with a time have no time
+  const output: string[] = [];
+  let index = 0;
+  for (const plain of untimed) {
+    if (lines[index]?.plain === plain) {
+      const line = lines[index++];
+      output.push(lrcLine(line.time, line.text));
+    } else {
+      output.push(plain);
+    }
+  }
+  return index === lines.length && index > 0
+    ? output.join('\n')
+    : lines.map(line => lrcLine(line.time, line.text)).join('\n');
 }
 
 /**
  * Lyrics entry of LRC text, as the parser gives it for lyrics which are stored as LRC.
  * The entry can be written with `updateFile`, and gives the same lines with `lyricsToLrc`.
  *
+ * With `wordTimes` the word time tags of enhanced LRC are read: each word is an entry of `syncText`,
+ * and a line break at the start of an entry marks each following line, as in ID3 `SYLT`;
+ * a single line ends with a line break.
+ *
  * @param lrc - LRC text
+ * @param options - Options
  * @returns The lyrics entry, or undefined when the text has no line with a time tag
  */
-export function lrcToLyrics(lrc: string): ILyricsTag | undefined {
-  return isLrc(lrc) ? parseLrc(lrc) : undefined;
+export function lrcToLyrics(lrc: string, options: ILrcOptions = {}): ILyricsTag | undefined {
+  return isLrc(lrc) ? parseLrc(lrc, undefined, undefined, options.wordTimes) : undefined;
 }
