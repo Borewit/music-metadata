@@ -434,7 +434,7 @@ It returns `undefined` for lyrics without timestamps in milliseconds, or which L
 `lrcToLyrics` returns `undefined` for text without LRC time tags. LRC ID tags, such as `[ar:Artist]`, are not kept.
 
 With `wordTimes: true` the time of each word is kept, as enhanced LRC has it: `[00:01.000]Strang<00:01.300>ers`.
-`lrcToLyrics` then gives an entry per word, where a line break at the start of an entry marks a new line; a single line ends with one.
+`lrcToLyrics` then gives an entry per word.
 Not every player reads these word time tags.
 
 ```js

@@ -75,24 +75,29 @@ function tagTime(minutes: string, seconds: string, fraction: string | undefined)
   return (Number.parseInt(minutes, 10) * 60 + Number.parseInt(seconds, 10)) * 1000 + ms;
 }
 
+/** A word of a line of enhanced LRC; text before the first word time tag has no time of its own */
+interface ILrcWord {
+  timestamp?: number;
+  text: string;
+}
+
 /**
  * Split a line of enhanced LRC into its words.
- * Text before the first word time tag has the time of the line; a tag without text, as the one which ends a line, is skipped.
+ * A tag without text, as the one which ends a line, is skipped. As the text of a line, the words are trimmed at both ends of the line.
  * @param text Text of the line, after its time tag
- * @param lineTime Time of the line in milliseconds
  * @param maxWords Maximum number of words
  * @returns The words, or undefined when the line has no word time tag
  */
-function parseWords(text: string, lineTime: number, maxWords: number): ILyricsText[] | undefined {
-  const words: ILyricsText[] = [];
+function parseWords(text: string, maxWords: number): ILrcWord[] | undefined {
+  const words: ILrcWord[] = [];
   // The limit must hold before more decoded data is retained
-  const addWord = (word: ILyricsText) => {
+  const addWord = (word: ILrcWord) => {
     if (words.length >= maxWords) {
       throw new LyricsContentError('Word count exceeds entry limit');
     }
     words.push(word);
   };
-  let timestamp = lineTime;
+  let timestamp: number | undefined;
   let offset = 0;
   let tagged = false;
   for (const match of text.matchAll(WORD_TIME_TAG_REGEX)) {
@@ -109,7 +114,20 @@ function parseWords(text: string, lineTime: number, maxWords: number): ILyricsTe
   if (offset < text.length) {
     addWord({ timestamp, text: text.slice(offset) });
   }
-  return words;
+  let start = 0;
+  let end = words.length;
+  while (start < end && words[start].text.trim() === '') {
+    ++start;
+  }
+  while (end > start && words[end - 1].text.trim() === '') {
+    --end;
+  }
+  const line = words.slice(start, end);
+  if (line.length > 0) {
+    line[0].text = line[0].text.trimStart();
+    line[line.length - 1].text = line[line.length - 1].text.trimEnd();
+  }
+  return line;
 }
 
 /**
@@ -174,14 +192,17 @@ export function parseLrc(
     }
     const source = line.slice(match[0].length).trim();
     let tagCount = 0;
+    // The words are read once per line, whatever the number of time tags which repeat it
+    const lineWords = wordTimes ? parseWords(source, maxLines - entryCount) : undefined;
     // Iterate lazily: the entry limit must hold before more decoded data is retained
     for (const [, minutes, seconds, fraction] of match[1].matchAll(TIME_TAG_REGEX)) {
       const lineTime = tagTime(minutes, seconds, fraction);
-      const words = wordTimes ? parseWords(source, lineTime, maxLines - entryCount) : undefined;
-      entryCount += words?.length || 1;
+      entryCount += lineWords?.length || 1;
       if (entryCount > maxLines) {
         throw new LyricsContentError(`Line count ${entryCount} exceeds entry limit ${maxLines}`);
       }
+      // Text before the first word time tag has the time of the line
+      const words = lineWords?.map(word => ({ timestamp: word.timestamp ?? lineTime, text: word.text }));
       const text = words ? words.map(word => word.text).join('') : source;
       addLine(text);
       // A line of words starts at its first word

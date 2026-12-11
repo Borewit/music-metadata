@@ -393,6 +393,48 @@ describe('lyricsToLrc and lrcToLyrics', () => {
       );
     });
 
+    it('trims the words at both ends of a line, as the text of a line', () => {
+      const lyrics = lrcToLyrics('[00:01.000]<00:01.200> One<00:02.000> two <00:03.000>\n[00:04.000]Three', {
+        wordTimes: true
+      });
+      assert.deepEqual(lyrics?.syncText, [
+        { timestamp: 1200, text: 'One' },
+        { timestamp: 2000, text: ' two' },
+        { timestamp: 4000, text: '\nThree' }
+      ]);
+      const lrc = lyrics && lyricsToLrc(lyrics, { wordTimes: true });
+      assert.strictEqual(lrc, '[00:01.200]One<00:02.000> two\n[00:04.000]Three');
+      assert.deepEqual(lrc === undefined ? undefined : lrcToLyrics(lrc, { wordTimes: true }), lyrics);
+    });
+
+    it('skips words of only spaces at both ends of a line', () => {
+      const lyrics = lrcToLyrics('[00:01.000]<00:01.100> <00:01.200>One<00:02.000> two<00:03.000> <00:03.500>', {
+        wordTimes: true
+      });
+      assert.deepEqual(lyrics?.syncText, [
+        { timestamp: 1200, text: 'One' },
+        { timestamp: 2000, text: ' two\n' }
+      ]);
+    });
+
+    it('reads the words of a line once, whatever the number of time tags which repeat it', () => {
+      const count = 20_000;
+      const start = performance.now();
+      const lyrics = lrcToLyrics('[00:01.000]'.repeat(count) + '<00:01.000>'.repeat(count), { wordTimes: true });
+      assert.lengthOf(lyrics?.syncText ?? [], count);
+      assert.isBelow(performance.now() - start, 2000);
+    });
+
+    it('repeats the words of a line with several time tags', () => {
+      const lyrics = lrcToLyrics('[00:01.00][00:05.00]One<00:01.50> two', { wordTimes: true });
+      assert.deepEqual(lyrics?.syncText, [
+        { timestamp: 1000, text: 'One' },
+        { timestamp: 1500, text: ' two' },
+        { timestamp: 5000, text: '\nOne' },
+        { timestamp: 1500, text: ' two' }
+      ]);
+    });
+
     it('counts the words towards the entry limit', () => {
       assert.throws(() => parseLrc('[00:01.00]a<00:01.10>b<00:01.20>c', 2, undefined, true), LyricsContentError);
       assert.throws(() => parseLrc('[00:01.00]a\n[00:02.00]b<00:02.10>c', 2, undefined, true), LyricsContentError);
@@ -416,6 +458,11 @@ describe('lyricsToLrc and lrcToLyrics', () => {
       const entry = { ...words(['One', 1000], [' two', 1300], ['\nThree', 4000]), text: 'Other text' };
       assert.strictEqual(lyricsToLrc(entry), '[00:01.000]One two\n[00:04.000]Three');
     });
+  });
+
+  it('gives no LRC text for a line without a time which reads as a time tag after a carriage return', () => {
+    const entry = { ...synced([{ text: 'First', timestamp: 1000 }]), text: 'First\nAside\r[00:02.000]Extra' };
+    assert.isUndefined(lyricsToLrc(entry));
   });
 
   it('gives no LRC text for a line without a time which reads as a time tag', () => {

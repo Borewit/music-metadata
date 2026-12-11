@@ -142,7 +142,7 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
     startsLine = /[\r\n]$/.test(line.text);
   }
   // A text which starts with a time tag would read back as another line; so would a line without a time in the text
-  const untimed = lyrics.text?.split('\n') ?? [];
+  const untimed = lyrics.text?.split(/\r\n?|\n/) ?? [];
   if (
     lines.some(line => LEADING_TIME_TAG.test(line.text)) ||
     untimed.some(line => LEADING_TIME_TAG.test(line.trim()))
