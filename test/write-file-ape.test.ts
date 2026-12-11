@@ -248,6 +248,39 @@ describe('APEv2 writing', () => {
     expect(await updateBuffer(cleared, { native: { Unknown: undefined } } as unknown as TagPatch)).toEqual(cleared);
   });
 
+  it('writes a comment with a descriptor as COMMENT <descriptor>, as the reader reads it', async () => {
+    const comments = [
+      { text: 'plain' },
+      { descriptor: 'Songs-DB_Tempo', text: 'fast' },
+      { descriptor: 'Songs-DB_Tempo', text: 'faster' },
+      { descriptor: 'Ünïcode', text: 'kept as a plain comment' },
+      { descriptor: 'ITUNPGAP', text: 'not the gapless flag' }
+    ];
+    const input = await updateBuffer(ape, { comments, native: { 'COMMENT iTunPGAP': '1' } });
+    const tag = layout(input);
+    expect(itemValue(tag.items.get('COMMENT')!).toString()).toBe(
+      'plain\0kept as a plain comment\0not the gapless flag'
+    );
+    expect(itemValue(tag.items.get('COMMENT ITUNPGAP')!).toString()).toBe('1');
+    expect(itemValue(tag.items.get('COMMENT SONGS-DB_TEMPO')!).toString()).toBe('fast\0faster');
+    expect((await parseBuffer(input)).common.comments).toEqual([
+      { text: 'plain' },
+      { text: 'kept as a plain comment' },
+      { text: 'not the gapless flag' },
+      { descriptor: 'Songs-DB_Tempo', text: 'fast' },
+      { descriptor: 'Songs-DB_Tempo', text: 'faster' }
+    ]);
+    // A comments patch replaces the described comments too
+    const replaced = await updateBuffer(input, { comments: [{ text: 'only' }] });
+    expect([...layout(replaced).items.keys()].filter(key => key.startsWith('COMMENT')).sort()).toEqual([
+      'COMMENT',
+      'COMMENT ITUNPGAP'
+    ]);
+    expect((await parseBuffer(replaced)).common.comments).toEqual([{ text: 'only' }]);
+    // The iTunes gapless flag is not a comment: it stays
+    expect(itemValue(layout(replaced).items.get('COMMENT ITUNPGAP')!).toString()).toBe('1');
+  });
+
   it('checks the final aggregate byte budget before encoding patched values', async () => {
     const max = 64 * 1024 * 1024;
     const audio = ape.subarray(0, layout(ape).start);

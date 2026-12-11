@@ -105,6 +105,12 @@ export const apev2TagMap: INativeTagMap = {
   RATING: 'rating'
 };
 
+/**
+ * Descriptors, in upper case, of the iTunes comments which are read as another common field (gapless, itunesCddb1).
+ * An APEv2 COMMENT item with one of these is not read: it would take precedence over the field written to ID3v2.
+ */
+export const apev2ReservedCommentDescriptors: ReadonlySet<string> = new Set(['ITUNPGAP', 'ITUNES_CDDB_1']);
+
 export class APEv2TagMapper extends CaseInsensitiveTagMap {
   public constructor() {
     super(['APEv2'], apev2TagMap);
@@ -118,6 +124,15 @@ export class APEv2TagMapper extends CaseInsensitiveTagMap {
       tag.value !== null
     ) {
       (tag.value as IPicture).type = key === 'COVER ART (FRONT)' ? 'Cover (front)' : 'Cover (back)';
+    }
+    // A comment with a descriptor, as an ID3 comment frame holds it: COMMENT <descriptor>
+    if (
+      key.startsWith('COMMENT ') &&
+      !apev2ReservedCommentDescriptors.has(key.slice('COMMENT '.length)) &&
+      typeof tag.value === 'string'
+    ) {
+      tag.value = { descriptor: tag.id.slice('COMMENT '.length), text: tag.value };
+      tag.id = 'Comment';
     }
     // A rating as in a Vorbis comment: RATING as a percentage, RATING:<source> as a fraction
     if (key === 'RATING') {

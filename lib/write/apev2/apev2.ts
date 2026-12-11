@@ -1,5 +1,5 @@
 import { UINT32_LE } from 'token-types';
-import { apev2TagMap } from '../../apev2/APEv2TagMapper.js';
+import { apev2ReservedCommentDescriptors, apev2TagMap } from '../../apev2/APEv2TagMapper.js';
 import { DescriptorParser } from '../../apev2/APEv2Token.js';
 import { CommonTagMapper } from '../../common/GenericTagMapper.js';
 import { concatBytes, decodeAscii, decodeUtf8, encodeUtf8, readUInt32LE } from '../core/bytes.js';
@@ -138,7 +138,9 @@ export async function buildShadowedApeUpdate(
         ? ['movementNumber', 'movementTotal'].flatMap(aliasesOf)
         : field === 'rating'
           ? ratingKeys(tag.items)
-          : aliasesOf(field);
+          : field === 'comments'
+            ? commentKeys(tag.items)
+            : aliasesOf(field);
     for (const key of keys) {
       const item = tag.items.get(key.toUpperCase());
       if (!item) {
@@ -451,6 +453,13 @@ function applyPatch(items: Map<string, Item>, patch: InternalPatch): boolean {
       }
       continue;
     }
+    if (field === 'comments') {
+      replace(commentKeys(items));
+      for (const item of commentItems(patch.comments)) {
+        replace([item.key], item);
+      }
+      continue;
+    }
     const keys = aliases.get(field);
     if (!keys) {
       throw new UnsupportedFeatureError(`APEv2 does not support common field: ${field}; use native for unmapped items`);
@@ -508,8 +517,6 @@ function applyPatch(items: Map<string, Item>, patch: InternalPatch): boolean {
       const no = pair?.no !== undefined ? pair.no : existing.no;
       const of = pair?.of !== undefined ? pair.of : existing.of;
       values = pair === null || (no === null && of === null) ? null : [of === null ? String(no) : `${no ?? ''}/${of}`];
-    } else if (field === 'comments') {
-      values = normalizeComments(patch.comments)?.map(comment => comment.text ?? '') ?? null;
     } else if (field === 'lyrics') {
       values = normalizeLyrics(patch.lyrics)?.map(lyricsText) ?? null;
     } else {
@@ -547,6 +554,35 @@ function applyPatch(items: Map<string, Item>, patch: InternalPatch): boolean {
 /** Keys of the rating items: RATING, and RATING:<source> */
 function ratingKeys(items: Map<string, Item>): string[] {
   return [...items.values()].map(item => item.key).filter(key => /^RATING(:|$)/i.test(key));
+}
+
+/** Keys of the comment items: COMMENT, and COMMENT <descriptor>, but not the iTunes comments which are not read */
+function commentKeys(items: Map<string, Item>): string[] {
+  return [...items.values()]
+    .map(item => item.key)
+    .filter(
+      key =>
+        /^COMMENT( |$)/i.test(key) && !apev2ReservedCommentDescriptors.has(key.slice('COMMENT '.length).toUpperCase())
+    );
+}
+
+/**
+ * The comments as items: COMMENT <descriptor> holds the comments with that descriptor, as an ID3 comment frame,
+ * Comment the others. A descriptor which cannot be part of an item key, or is reserved, is not kept.
+ */
+function commentItems(value: InternalPatch['comments']): Item[] {
+  const groups = new Map<string, { key: string; values: string[] }>();
+  for (const comment of normalizeComments(value) ?? []) {
+    const descriptor = typeof comment.descriptor === 'string' ? comment.descriptor : '';
+    const key =
+      descriptor && validKey(`COMMENT ${descriptor}`) && !apev2ReservedCommentDescriptors.has(descriptor.toUpperCase())
+        ? `COMMENT ${descriptor}`
+        : 'Comment';
+    const group = groups.get(key.toUpperCase()) ?? { key, values: [] };
+    group.values.push(comment.text ?? '');
+    groups.set(key.toUpperCase(), group);
+  }
+  return [...groups.values()].flatMap(group => textItem(group.key, group.values) ?? []);
 }
 
 /**
