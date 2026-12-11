@@ -303,6 +303,14 @@ describe('lyricsToLrc and lrcToLyrics', () => {
       assert.strictEqual(lyricsToLrc(timed(words)), expected);
     });
 
+    it('gives no LRC text when the joined words start with a time tag', () => {
+      assert.isUndefined(lyricsToLrc(timed(['[00:', '02.000]Words\n'])));
+    });
+
+    it('does not join words without a line break to tell the lines apart', () => {
+      assert.strictEqual(lyricsToLrc(timed(['Hello', ' world'])), '[00:01.000]Hello\n[00:01.300] world');
+    });
+
     it('keeps a line per entry when every entry is a line', () => {
       const lrc = '[00:01.000]Strangers in the night\n[00:01.300]Exchanging glances';
       assert.strictEqual(lyricsToLrc(timed(['Strangers in the night', '\nExchanging glances'])), lrc);

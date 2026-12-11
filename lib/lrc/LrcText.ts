@@ -79,7 +79,8 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
 /**
  * Lyrics as LRC text, such as an entry of `common.lyrics`.
  * A text which was stored as LRC keeps its lines without a time, the time tags are written as `[mm:ss.xxx]`.
- * Entries of words or syllables, as ID3 `SYLT` may hold, are joined to lines: each line gets the time of its first word.
+ * Entries of words or syllables, as ID3 `SYLT` may hold, are joined to lines when line breaks mark the lines:
+ * each line gets the time of its first word.
  * A line break within the text of an entry is written as a space, as LRC has one line per time tag.
  *
  * @param lyrics - Lyrics entry
@@ -90,7 +91,8 @@ export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
   if (lyrics.timeStampFormat !== TimestampFormat.milliseconds || syncText.length === 0) {
     return;
   }
-  const lines: string[] = [];
+  // Lines as a time and a text
+  const lines: { time: number; text: string }[] = [];
   // An ID3 SYLT entry can be a word or a syllable: a line break, at the start or the end of an entry, then tells the lines apart
   const hasLineBreaks = syncText.some(line => LINE_BREAK_AT_EDGE.test(line.text));
   let startsLine = true;
@@ -99,20 +101,24 @@ export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
       .replace(/^(?:\r\n?|\n)/, '')
       .replace(/(?:\r\n?|\n)$/, '')
       .replace(/\r\n?|\n/g, ' ');
-    // LRC holds up to 999:59.999; a text which starts with a time tag would read back as another line
     const time = line.timestamp;
-    if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime || LEADING_TIME_TAG.test(text)) {
+    // LRC holds up to 999:59.999
+    if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime) {
       return;
     }
     if (hasLineBreaks && !startsLine && !/^[\r\n]/.test(line.text)) {
       // Continues the line: the time of the word is not kept
-      lines[lines.length - 1] += text;
+      lines[lines.length - 1].text += text;
     } else {
-      lines.push(lrcLine(time, text));
+      lines.push({ time, text });
     }
     startsLine = /[\r\n]$/.test(line.text);
   }
-  return combinedLrc(lyrics) ?? lines.join('\n');
+  // A text which starts with a time tag would read back as another line
+  if (lines.some(line => LEADING_TIME_TAG.test(line.text))) {
+    return;
+  }
+  return combinedLrc(lyrics) ?? lines.map(line => lrcLine(line.time, line.text)).join('\n');
 }
 
 /**
