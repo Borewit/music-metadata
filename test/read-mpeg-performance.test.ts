@@ -313,6 +313,28 @@ describe('MPEG lookahead regressions', () => {
     assert.deepEqual(metadata.quality.warnings, []);
   });
 
+  it('checks the physical end of a short file with an overstated size', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'mpeg-lookahead-'));
+    const filename = path.join(directory, 'short-truncated.mp3');
+    const frame = makeFrame();
+    // Two complete frames and a third which misses its last byte
+    await writeFile(filename, Buffer.concat([frame, frame, frame.subarray(0, -1)]));
+    const tokenizer = await fromFile(filename);
+    tokenizer.fileInfo.size = 3 * frame.length;
+    try {
+      for (const duration of [true, false]) {
+        tokenizer.setPosition(0);
+        const metadata = new MetadataCollector({ duration });
+        await new MpegParser(metadata, tokenizer, { duration }).parseAudioData();
+        assert.equal(metadata.format.numberOfSamples, 2 * 1152, `numberOfSamples (duration: ${duration})`);
+        assert.equal(metadata.format.duration, (2 * 1152) / 44100, `duration (duration: ${duration})`);
+      }
+    } finally {
+      await tokenizer.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('still checks the physical end of a file with an overstated size', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'mpeg-lookahead-'));
     const filename = path.join(directory, 'truncated.mp3');
