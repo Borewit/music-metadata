@@ -2,6 +2,7 @@ import initDebug from 'debug';
 import { type MediaType, parse as mimeTypeParse } from 'media-typer';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { aiffParserLoader } from './aiff/AiffLoader.js';
+import { amrParserLoader } from './amr/AmrLoader.js';
 import { apeParserLoader, apeTagLoader } from './apev2/Apev2Loader.js';
 import { asfParserLoader } from './asf/AsfLoader.js';
 import { cafParserLoader } from './caf/CafLoader.js';
@@ -112,7 +113,8 @@ export class ParserFactory {
       musepackParserLoader,
       dsfParserLoader,
       dsdiffParserLoader,
-      cafParserLoader
+      cafParserLoader,
+      amrParserLoader
     ].forEach(parser => {
       this.registerParser(parser);
     });

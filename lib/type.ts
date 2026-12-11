@@ -1713,7 +1713,8 @@ export type ParserType =
   | 'dsdiff'
   | 'adts'
   | 'matroska'
-  | 'caf';
+  | 'caf'
+  | 'amr';
 
 export interface IOptions {
   /**
