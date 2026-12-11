@@ -965,6 +965,7 @@ the `replaceId3` option of `WriteOptions` documents which frames are not. Withou
 option, `null` only removes the ID3v2 field, so a value may remain in ID3v1.
 Leading ID3v2 tags which follow each other are written as one tag. Bytes between
 the tag and the first audio frame are kept as they are.
+Text is written in UTF-8, or in UTF-16 with `id3TextEncoding: 'utf-16'`, which is more compact for scripts such as Chinese and is read by players which do not read UTF-8.
 
 A trailing APEv2 tag of an MP3 or ADTS AAC file takes precedence over ID3v2 when
 the file is read. The items of the fields which are written are removed from it;

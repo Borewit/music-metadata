@@ -330,6 +330,7 @@ export async function writeFileTags(
   // Each option is read by name, as an options object can give its values through accessors.
   options = {
     replaceId3: options.replaceId3,
+    id3TextEncoding: options.id3TextEncoding,
     stripFlacId3: options.stripFlacId3,
     padding: options.padding,
     atomic: options.atomic,

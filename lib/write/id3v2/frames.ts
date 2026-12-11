@@ -1,6 +1,7 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
 import { TokenWriter } from 'strtok3';
 import { UINT16_BE, UINT32_BE } from 'token-types';
+import { decodeUtf16Strings } from '../../common/Util.js';
 import { ID3v2Parser } from '../../id3v2/ID3v2Parser.js';
 import { normalizePictureMimeType, pictureTypeToNumber } from '../../tokens/flac.js';
 import { UINT32SYNCSAFE } from '../../tokens/id3v2.js';
@@ -48,11 +49,10 @@ export function decodeText(data: Uint8Array): string {
     case 0:
       return textDecode(bytes, 'latin1');
     case 1:
-      // biome-ignore lint/style/noRestrictedGlobals: Standard UTF decoding is supported in Node 22 and browsers.
-      return new TextDecoder(bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-16le').decode(bytes);
+      // Not fatal: a description can be followed by data in another encoding, such as the Latin-1 URL of WXXX
+      return decodeUtf16Strings(bytes, 'utf-16le', false);
     case 2:
-      // biome-ignore lint/style/noRestrictedGlobals: Standard UTF decoding is supported in Node 22 and browsers.
-      return new TextDecoder('utf-16be').decode(bytes);
+      return decodeUtf16Strings(bytes, 'utf-16be', false);
     case 3:
       return textDecode(bytes, 'utf-8');
     default:
@@ -82,10 +82,37 @@ function join(...parts: Uint8Array[]): Uint8Array {
   return writer.toUint8Array();
 }
 const zero = Uint8Array.of(0);
-const encoding = Uint8Array.of(3);
+
+/** Text encoding of the frames which are written */
+export type Id3TextEncoding = 'utf-8' | 'utf-16';
+
+/** The encoding byte, a string and its terminator in a text encoding */
+interface TextCodec {
+  encoding: Uint8Array;
+  text(value: unknown): Uint8Array;
+  terminator: Uint8Array;
+}
+
+const codecs: Record<Id3TextEncoding, TextCodec> = {
+  'utf-8': { encoding: Uint8Array.of(3), text: utf8, terminator: zero },
+  // Each string starts with a byte order mark, as ID3v2.4 requires for encoding 1
+  'utf-16': {
+    encoding: Uint8Array.of(1),
+    text: value => {
+      utf8(value); // The same validation for each encoding
+      return join(Uint8Array.of(0xff, 0xfe), textEncode(value as string, 'utf-16le'));
+    },
+    terminator: Uint8Array.of(0, 0)
+  }
+};
 
 /** Encode supported native frame shapes, or accept an explicit raw frame body. */
-export function makeFrames(key: string, value: unknown): Frame[] {
+export function makeFrames(key: string, value: unknown, textEncoding: Id3TextEncoding = 'utf-8'): Frame[] {
+  const codec = codecs[textEncoding];
+  if (!codec) {
+    throw new InvalidPatchError(`Unsupported ID3 text encoding: ${textEncoding}`);
+  }
+  const { encoding, text, terminator } = codec;
   const [id, ...descriptionParts] = key.split(':');
   if (!id || !/^[A-Z0-9]{4}$/.test(id)) {
     throw new InvalidPatchError(`Invalid ID3 frame ID: ${key}`);
@@ -102,10 +129,14 @@ export function makeFrames(key: string, value: unknown): Frame[] {
   }
   const values = Array.isArray(value) ? value : [value];
   if (id.startsWith('T') && id !== 'TIPL' && id !== 'TMCL') {
-    const strings = values.map(utf8);
-    const payload = join(...strings.flatMap((s, i) => (i ? [zero, s] : [s])));
+    const strings = values.map(text);
+    const payload = join(...strings.flatMap((s, i) => (i ? [terminator, s] : [s])));
     return [
-      { id, flags: 0, data: id === 'TXXX' ? join(encoding, utf8(description), zero, payload) : join(encoding, payload) }
+      {
+        id,
+        flags: 0,
+        data: id === 'TXXX' ? join(encoding, text(description), terminator, payload) : join(encoding, payload)
+      }
     ];
   }
   return values.map(value => {
@@ -126,16 +157,14 @@ export function makeFrames(key: string, value: unknown): Frame[] {
           throw new InvalidPatchError('APIC requires picture data');
         }
         const format = normalizePictureMimeType(String(object.format));
-        const description = utf8(object.description ?? '');
         // Some Windows thumbnail readers reject UTF-8 APIC frames with an empty description.
-        const pictureEncoding = description.length === 0 ? zero : encoding;
+        const empty = utf8(object.description ?? '').length === 0;
         data = join(
-          pictureEncoding,
+          empty ? zero : encoding,
           latin(format),
           zero,
           Uint8Array.of(pictureTypeToNumber(object.type as string | undefined)),
-          description,
-          zero,
+          empty ? zero : join(text(object.description), terminator),
           object.data
         );
         break;
@@ -150,7 +179,7 @@ export function makeFrames(key: string, value: unknown): Frame[] {
         if (typeof language !== 'string' || !/^[a-zA-Z]{3}$/.test(language)) {
           throw new InvalidPatchError('Invalid ID3 language');
         }
-        data = join(encoding, latin(language), utf8(object.descriptor ?? ''), zero, utf8(object.text));
+        data = join(encoding, latin(language), text(object.descriptor ?? ''), terminator, text(object.text));
         break;
       }
       case 'SYLT': {
@@ -173,8 +202,8 @@ export function makeFrames(key: string, value: unknown): Frame[] {
           encoding,
           latin(language),
           Uint8Array.of(Number(format), Number(contentType)),
-          utf8(object.descriptor ?? ''),
-          zero
+          text(object.descriptor ?? ''),
+          terminator
         ];
         for (const line of object.syncText) {
           if (!Number.isInteger(line.timestamp) || line.timestamp < 0 || line.timestamp > 0xffffffff) {
@@ -182,7 +211,7 @@ export function makeFrames(key: string, value: unknown): Frame[] {
           }
           const timestamp = new Uint8Array(4);
           UINT32_BE.put(timestamp, 0, line.timestamp);
-          parts.push(utf8(line.text), zero, timestamp);
+          parts.push(text(line.text), terminator, timestamp);
         }
         data = join(...parts);
         break;
@@ -206,7 +235,7 @@ export function makeFrames(key: string, value: unknown): Frame[] {
         break;
       case 'MVNM':
       case 'MVIN':
-        data = join(encoding, utf8(value));
+        data = join(encoding, text(value));
         break;
       case 'UFID': {
         if (!object || !(object.identifier instanceof Uint8Array) || object.identifier.length > 64) {
@@ -239,7 +268,7 @@ export function makeFrames(key: string, value: unknown): Frame[] {
             throw new InvalidPatchError('ID3 role values must be arrays');
           }
           for (const person of people) {
-            pairs.push(utf8(role), zero, utf8(person), zero);
+            pairs.push(text(role), terminator, text(person), terminator);
           }
         }
         data = join(encoding, ...pairs);
@@ -249,7 +278,7 @@ export function makeFrames(key: string, value: unknown): Frame[] {
         if (!id.startsWith('W')) {
           throw new UnsupportedFeatureError(`Writing ${id} requires a raw Uint8Array body`);
         }
-        data = id === 'WXXX' ? join(encoding, utf8(description), zero, latin(value)) : latin(value);
+        data = id === 'WXXX' ? join(encoding, text(description), terminator, latin(value)) : latin(value);
     }
     return { id, flags: 0, data };
   });

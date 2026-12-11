@@ -13,7 +13,7 @@ import {
 } from '../core/patch.js';
 import type { TagPatch } from '../core/types.js';
 import { makeChapterFrames } from '../id3v2/chapters.js';
-import { decodeFrameData, decodeText, type Frame, makeFrames } from '../id3v2/frames.js';
+import { decodeFrameData, decodeText, type Frame, type Id3TextEncoding, makeFrames } from '../id3v2/frames.js';
 import type { InternalPatch } from './common.js';
 import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from './common.js';
 
@@ -138,9 +138,9 @@ const urlFrameIds: Record<UrlType, string> = {
 const urlFrames = new Set(Object.values(urlFrameIds));
 
 /** Replace the URL link frames which are read into `urls`, at the place of the first one. */
-function replaceUrls(frames: Frame[], urls: readonly IUrlTag[]): void {
+function replaceUrls(frames: Frame[], urls: readonly IUrlTag[], textEncoding?: Id3TextEncoding): void {
   const replacement = urls.flatMap(link =>
-    makeFrames(link.type === 'user' ? `WXXX:${link.description ?? ''}` : urlFrameIds[link.type], link.url)
+    makeFrames(link.type === 'user' ? `WXXX:${link.description ?? ''}` : urlFrameIds[link.type], link.url, textEncoding)
   );
   const isUrlFrame = (frame: Frame) => urlFrames.has(frame.id);
   const retained = frames.filter(frame => !isUrlFrame(frame));
@@ -149,13 +149,13 @@ function replaceUrls(frames: Frame[], urls: readonly IUrlTag[]): void {
   frames.splice(0, frames.length, ...retained);
 }
 
-function replaceCustomTags(frames: Frame[], tags: Map<string, string[]>): void {
+function replaceCustomTags(frames: Frame[], tags: Map<string, string[]>, textEncoding?: Id3TextEncoding): void {
   const replacement: Frame[] = [];
   for (const [name, values] of tags) {
     if (!isCustomTextFrame(userTextId(name))) {
       throw new InvalidPatchError(`Custom tag ${name} is read as another common tag`);
     }
-    replacement.push(...makeFrames(`TXXX:${name}`, values));
+    replacement.push(...makeFrames(`TXXX:${name}`, values, textEncoding));
   }
   const retained = frames.filter(frame => !isCustomFrame(frame));
   const index = frames.findIndex(isCustomFrame);
@@ -180,8 +180,10 @@ const readAliases = {
 export function applyId3Patch(
   frames: Frame[],
   patch: InternalPatch,
-  replace: (key: string, value: unknown) => void
+  replace: (key: string, value: unknown) => void,
+  textEncoding?: Id3TextEncoding
 ): void {
+  const make = (key: string, value: unknown) => makeFrames(key, value, textEncoding);
   // A changed or removed field would read back from these frames
   for (const [key, aliases] of Object.entries(readAliases)) {
     if (patch[key as keyof typeof readAliases] !== undefined) {
@@ -197,7 +199,7 @@ export function applyId3Patch(
         frames.splice(i, 1);
       }
     }
-    frames.push(...makeChapterFrames(patch.chapters ?? []));
+    frames.push(...makeChapterFrames(patch.chapters ?? [], textEncoding));
   }
   for (const key of EXTRA_COMMON_FIELDS) {
     if (patch[key] !== undefined) {
@@ -317,11 +319,11 @@ export function applyId3Patch(
   }
   const customTags = groupCustomTags(patch.customTags);
   if (customTags) {
-    replaceCustomTags(frames, customTags);
+    replaceCustomTags(frames, customTags, textEncoding);
   }
   const urls = validateUrls(patch.urls);
   if (urls !== undefined) {
-    replaceUrls(frames, urls ?? []);
+    replaceUrls(frames, urls ?? [], textEncoding);
   }
   if (patch.comments !== undefined) {
     const comments = normalizeComments(patch.comments);
@@ -359,7 +361,7 @@ export function applyId3Patch(
     }
     const gapless = commonText(patch.gapless, 'gapless');
     if (gapless) {
-      frames.push(...makeFrames('COMM', { language: 'eng', descriptor: 'iTunPGAP', text: gapless[0] }));
+      frames.push(...make('COMM', { language: 'eng', descriptor: 'iTunPGAP', text: gapless[0] }));
     }
   }
   if (patch.itunesCddb1 !== undefined) {
@@ -373,7 +375,7 @@ export function applyId3Patch(
       }
       if (isCddbComment(frame)) {
         const comments = values?.length
-          ? makeFrames('COMM', {
+          ? make('COMM', {
               language: textDecode(decodeFrameData(frame).subarray(1, 4), 'latin1'),
               descriptor: 'iTunes_CDDB_1',
               text: values[0]
@@ -390,16 +392,14 @@ export function applyId3Patch(
       // Lyrics which were read from LRC text are stored as LRC text again: one frame which holds the text and its times
       const lrc = combinedLrc(entry);
       if (lrc !== undefined) {
-        replacementFrames.push(
-          ...makeFrames('USLT', { language: entry.language, descriptor: entry.descriptor, text: lrc })
-        );
+        replacementFrames.push(...make('USLT', { language: entry.language, descriptor: entry.descriptor, text: lrc }));
         continue;
       }
       // An empty SYLT still carries its timestamp format in common.lyrics.
       const synchronized = entry.syncText.length > 0 || entry.timeStampFormat === 1 || entry.timeStampFormat === 2;
       if (entry.text !== undefined || !synchronized) {
         replacementFrames.push(
-          ...makeFrames('USLT', {
+          ...make('USLT', {
             language: entry.language,
             descriptor: entry.descriptor,
             text: entry.text ?? ''
@@ -408,7 +408,7 @@ export function applyId3Patch(
       }
       if (synchronized) {
         replacementFrames.push(
-          ...makeFrames('SYLT', {
+          ...make('SYLT', {
             language: entry.language,
             descriptor: entry.descriptor,
             contentType: entry.contentType ?? 1,

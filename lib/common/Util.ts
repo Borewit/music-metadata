@@ -153,6 +153,44 @@ export function decodeString(uint8Array: Uint8Array, encoding: StringEncoding): 
   return textDecode(uint8Array, encoding as SupportedEncoding);
 }
 
+/**
+ * Decode NUL separated UTF-16 strings, as ID3v2 holds several values in one frame.
+ * Each string can start with its own byte order mark; a string without one has the byte order of the string before it.
+ * @param encoding Byte order without a byte order mark
+ * @param fatal Throw on an incomplete big endian code unit, rather than decode it as U+FFFD
+ * @returns The strings, separated by NUL: one string, as the caller checks the number of values before splitting it
+ */
+export function decodeUtf16Strings(uint8Array: Uint8Array, encoding: 'utf-16le' | 'utf-16be', fatal = true): string {
+  let result = '';
+  let bigEndian = encoding === 'utf-16be';
+  for (let start = 0, end = 0; start <= uint8Array.length; start = end + 2) {
+    end = start;
+    while (end + 1 < uint8Array.length && (uint8Array[end] !== 0 || uint8Array[end + 1] !== 0)) {
+      end += 2;
+    }
+    if (end + 1 >= uint8Array.length) {
+      end = uint8Array.length; // No terminator follows: the rest, including an incomplete code unit
+    }
+    let text = uint8Array.subarray(start, end);
+    // A byte order mark may be repeated: https://github.com/leetreveil/musicmetadata/issues/84
+    while ((text[0] === 0xff && text[1] === 0xfe) || (text[0] === 0xfe && text[1] === 0xff)) {
+      bigEndian = text[0] === 0xfe;
+      text = text.subarray(2);
+    }
+    let incomplete = '';
+    if (bigEndian && (text.length & 1) !== 0) {
+      if (fatal) {
+        throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
+      }
+      text = text.subarray(0, -1);
+      incomplete = '\ufffd';
+    }
+    const decoded = textDecode(bigEndian ? swapBytes(Uint8Array.from(text)) : text, 'utf-16le') + incomplete;
+    result += start === 0 ? decoded : `\0${decoded}`;
+  }
+  return result;
+}
+
 export function stripNulls(str: string): string {
   str = str.replace(/^\x00+/g, '');
   str = str.replace(/\x00+$/g, '');
