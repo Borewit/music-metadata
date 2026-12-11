@@ -1132,6 +1132,19 @@ describe('Parse MPEG-4', () => {
     });
   });
 
+  describe('container duration of a fragmented file includes the fragments', () => {
+    // 2 s of video and 1 s of audio; the movie header covers only the samples in the movie box
+    for (const fileName of ['fragmented-moov-samples.mp4', 'fragmented-empty-moov.mp4']) {
+      Parsers.forEach(parser => {
+        it(`${fileName}: ${parser.description}`, async context => {
+          const { format } = await parser.parse(() => context.skip(), path.join(mp4Samples, fileName), 'video/mp4');
+          assert.approximately(format.duration, 1.04644, 1e-5, 'format.duration');
+          assert.approximately(format.containerDuration, 2.046484, 1e-5, 'format.containerDuration');
+        });
+      });
+    }
+  });
+
   it('bitrate id4.m4a', async () => {
     const filePath = path.join(mp4Samples, 'id4.m4a');
     const { format } = await mm.parseFile(filePath, { duration: true });
