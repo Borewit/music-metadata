@@ -319,6 +319,13 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     });
   });
 
+  it('gives no LRC text for a line without a time which reads as a time tag', () => {
+    // A no-break space before the time tag makes it text
+    const lyrics = lrcToLyrics('[00:01.000]First\n\u00A0[00:02.000]Aside');
+    assert.strictEqual(lyrics?.text, 'First\n[00:02.000]Aside');
+    assert.isUndefined(lyrics && lyricsToLrc(lyrics));
+  });
+
   it('writes a time of zero', () => {
     assert.strictEqual(lyricsToLrc(synced([{ text: 'Line', timestamp: 0 }])), '[00:00.000]Line');
   });

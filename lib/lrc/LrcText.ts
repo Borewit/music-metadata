@@ -114,8 +114,12 @@ export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
     }
     startsLine = /[\r\n]$/.test(line.text);
   }
-  // A text which starts with a time tag would read back as another line
-  if (lines.some(line => LEADING_TIME_TAG.test(line.text))) {
+  // A text which starts with a time tag would read back as another line; so would a line without a time in the text
+  const untimed = lyrics.text?.split('\n') ?? [];
+  if (
+    lines.some(line => LEADING_TIME_TAG.test(line.text)) ||
+    untimed.some(line => LEADING_TIME_TAG.test(line.trim()))
+  ) {
     return;
   }
   return combinedLrc(lyrics) ?? lines.map(line => lrcLine(line.time, line.text)).join('\n');
