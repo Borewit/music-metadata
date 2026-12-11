@@ -8,6 +8,9 @@ const maxLrcTime = 999 * 60000 + 59999;
 /** A time tag at the start of a line, as the parser reads it */
 const LEADING_TIME_TAG = /^\uFEFF?[ \t]*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]/;
 
+/** A line break at the start or the end of the text of an entry */
+const LINE_BREAK_AT_EDGE = /^[\r\n]|[\r\n]$/;
+
 /** The fields of a lyrics entry which give its LRC text */
 interface ILrcEntry {
   text?: string | undefined;
@@ -76,7 +79,8 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
 /**
  * Lyrics as LRC text, such as an entry of `common.lyrics`.
  * A text which was stored as LRC keeps its lines without a time, the time tags are written as `[mm:ss.xxx]`.
- * A line break in the text of a line is written as a space, as LRC has one line per time tag.
+ * Entries of words or syllables, as ID3 `SYLT` may hold, are joined to lines: each line gets the time of its first word.
+ * A line break within the text of an entry is written as a space, as LRC has one line per time tag.
  *
  * @param lyrics - Lyrics entry
  * @returns The LRC text, or undefined when the entry has no lines with a time in milliseconds
@@ -87,14 +91,26 @@ export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
     return;
   }
   const lines: string[] = [];
+  // An ID3 SYLT entry can be a word or a syllable: a line break, at the start or the end of an entry, then tells the lines apart
+  const hasLineBreaks = syncText.some(line => LINE_BREAK_AT_EDGE.test(line.text));
+  let startsLine = true;
   for (const line of syncText) {
-    const text = line.text.replace(/^(?:\r\n?|\n)/, '').replace(/\r\n?|\n/g, ' ');
+    const text = line.text
+      .replace(/^(?:\r\n?|\n)/, '')
+      .replace(/(?:\r\n?|\n)$/, '')
+      .replace(/\r\n?|\n/g, ' ');
     // LRC holds up to 999:59.999; a text which starts with a time tag would read back as another line
     const time = line.timestamp;
     if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime || LEADING_TIME_TAG.test(text)) {
       return;
     }
-    lines.push(lrcLine(time, text));
+    if (hasLineBreaks && !startsLine && !/^[\r\n]/.test(line.text)) {
+      // Continues the line: the time of the word is not kept
+      lines[lines.length - 1] += text;
+    } else {
+      lines.push(lrcLine(time, text));
+    }
+    startsLine = /[\r\n]$/.test(line.text);
   }
   return combinedLrc(lyrics) ?? lines.join('\n');
 }

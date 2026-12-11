@@ -288,6 +288,29 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     assert.deepEqual(lrcToLyrics(lrc!)?.syncText, [{ text: '[Verse 1] Words', timestamp: 59_999_999 }]);
   });
 
+  describe('entries of words or syllables, as in ID3 SYLT', () => {
+    // The example of the ID3v2 specification
+    const timed = (words: string[]) => synced(words.map((text, index) => ({ text, timestamp: 1000 + index * 300 })));
+    const expected = '[00:01.000]Strangers in the night\n[00:02.500]Exchanging glances';
+
+    it('joins the words of a line which starts with a line break', () => {
+      const words = ['Strang', 'ers', ' in', ' the', ' night', '\nEx', 'chang', 'ing', ' glan', 'ces'];
+      assert.strictEqual(lyricsToLrc(timed(words)), expected);
+    });
+
+    it('joins the words of a line which ends with a line break', () => {
+      const words = ['Strang', 'ers', ' in', ' the', ' night\r\n', 'Ex', 'chang', 'ing', ' glan', 'ces\r\n'];
+      assert.strictEqual(lyricsToLrc(timed(words)), expected);
+    });
+
+    it('keeps a line per entry when every entry is a line', () => {
+      const lrc = '[00:01.000]Strangers in the night\n[00:01.300]Exchanging glances';
+      assert.strictEqual(lyricsToLrc(timed(['Strangers in the night', '\nExchanging glances'])), lrc);
+      assert.strictEqual(lyricsToLrc(timed(['Strangers in the night\n', 'Exchanging glances\n'])), lrc);
+      assert.strictEqual(lyricsToLrc(timed(['Strangers in the night', 'Exchanging glances'])), lrc);
+    });
+  });
+
   it('writes a time of zero', () => {
     assert.strictEqual(lyricsToLrc(synced([{ text: 'Line', timestamp: 0 }])), '[00:00.000]Line');
   });

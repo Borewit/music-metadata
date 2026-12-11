@@ -428,7 +428,8 @@ lyricsToLrc(lyrics: ILyricsTag): string | undefined
 lrcToLyrics(lrc: string): ILyricsTag | undefined
 ```
 
-`lyricsToLrc` returns `undefined` for lyrics without timestamps in milliseconds, or which LRC cannot hold;
+`lyricsToLrc` joins words or syllables with their own time, as ID3 `SYLT` may hold, to lines with the time of their first word.
+It returns `undefined` for lyrics without timestamps in milliseconds, or which LRC cannot hold;
 `lrcToLyrics` returns `undefined` for text without LRC time tags. LRC ID tags, such as `[ar:Artist]`, are not kept.
 
 ```js
