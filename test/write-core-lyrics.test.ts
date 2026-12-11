@@ -1,6 +1,6 @@
 import { assert } from 'vitest';
 import { InvalidPatchError } from '../lib/write/core/errors.js';
-import { combinedLrc, lyricsText, lyricsToLrc, normalizeLyrics, storedLrc } from '../lib/write/core/lyrics.js';
+import { combinedLrc, lyricsText, normalizeLyrics, storedLrc, vorbisLrc } from '../lib/write/core/lyrics.js';
 
 const t = assert;
 
@@ -170,7 +170,7 @@ describe('write/core/lyrics', () => {
 
     it('places each line without a time where the text has it', () => {
       expect(combinedLrc(entry)).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
-      expect(lyricsToLrc(entry)).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
+      expect(vorbisLrc(entry)).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
     });
 
     it.each([
@@ -186,12 +186,24 @@ describe('write/core/lyrics', () => {
       expect(combinedLrc(value)).toBeUndefined();
     });
 
+    it('takes timestamps in milliseconds when the entry gives no format', () => {
+      expect(combinedLrc({ ...entry, timeStampFormat: undefined })).toBe(
+        'Intro\n[00:01.000]First\nAside\n[01:01.500]Second'
+      );
+    });
+
+    it('gives no LRC text which the parser rejects', () => {
+      // More lines than the parser reads
+      const text = `${'\n'.repeat(100_000)}First`;
+      expect(combinedLrc({ text, timeStampFormat: 2, syncText: [{ text: 'First', timestamp: 1000 }] })).toBeUndefined();
+    });
+
     it('leaves the synchronized lines alone when the text does not hold them', () => {
-      expect(lyricsToLrc({ ...entry, text: 'Other' })).toBe('[00:01.000]First\n[01:01.500]Second');
+      expect(vorbisLrc({ ...entry, text: 'Other' })).toBe('[00:01.000]First\n[01:01.500]Second');
     });
   });
 
-  describe('lyricsToLrc', () => {
+  describe('vorbisLrc', () => {
     it('formats LRC with millisecond timestamps', () => {
       const entry = {
         timeStampFormat: 2,
@@ -200,28 +212,28 @@ describe('write/core/lyrics', () => {
           { text: 'Second line', timestamp: 123456 }
         ]
       };
-      const result = lyricsToLrc(entry);
+      const result = vorbisLrc(entry);
       t.strictEqual(result, '[01:01.234]First line\n[02:03.456]Second line');
     });
 
     it('throws for non-millisecond format', () => {
-      t.throws(() => lyricsToLrc({ timeStampFormat: 1, syncText: [] }), InvalidPatchError);
+      t.throws(() => vorbisLrc({ timeStampFormat: 1, syncText: [] }), InvalidPatchError);
     });
 
     it('throws for missing timestamp', () => {
-      t.throws(() => lyricsToLrc({ timeStampFormat: 2, syncText: [{ text: 'line' }] }), InvalidPatchError);
+      t.throws(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line' }] }), InvalidPatchError);
     });
 
     it('throws for CR in line text', () => {
       t.throws(
-        () => lyricsToLrc({ timeStampFormat: 2, syncText: [{ text: 'line\r', timestamp: 1000 }] }),
+        () => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\r', timestamp: 1000 }] }),
         InvalidPatchError
       );
     });
 
     it('throws for LF in line text', () => {
       t.throws(
-        () => lyricsToLrc({ timeStampFormat: 2, syncText: [{ text: 'line\n', timestamp: 1000 }] }),
+        () => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\n', timestamp: 1000 }] }),
         InvalidPatchError
       );
     });

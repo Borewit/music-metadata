@@ -1,6 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { assert, describe, expect, it } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
-import { LyricsContentType, TimestampFormat } from '../lib/index.js';
+import { LyricsContentType, lrcToLyrics, lyricsToLrc, parseFile, TimestampFormat } from '../lib/index.js';
 import { isLrc, LyricsContentError, parseLrc, parseLyrics } from '../lib/lrc/LyricsParser.js';
 
 describe('LRC lyrics parser', () => {
@@ -235,5 +236,125 @@ describe('LRC lyrics parser', () => {
         collector.addTag('ID3v2.4', 'USLT', { language: 'eng', descriptor: '', text: '[00:01.00]A\n[00:02.00]B' })
       ).rejects.toThrowError(LyricsContentError);
     });
+  });
+});
+
+describe('lyricsToLrc and lrcToLyrics', () => {
+  const synced = (
+    syncText: { text: string; timestamp?: number }[],
+    timeStampFormat = TimestampFormat.milliseconds
+  ) => ({
+    contentType: LyricsContentType.lyrics,
+    timeStampFormat,
+    syncText
+  });
+
+  it('gives the LRC text of the lyrics of a file, which reads back as the same lyrics', async () => {
+    const { common } = await parseFile(
+      fileURLToPath(new URL('./samples/flac/Dance In The Game - ZAQ - LRC.flac', import.meta.url))
+    );
+    const [lyrics] = common.lyrics ?? [];
+    if (lyrics === undefined) {
+      throw new Error('Expected lyrics in common.lyrics');
+    }
+    const lrc = lyricsToLrc(lyrics);
+    if (lrc === undefined) {
+      throw new Error('Expected LRC text');
+    }
+    const back = lrcToLyrics(lrc);
+    assert.deepEqual(back?.syncText, lyrics.syncText, 'syncText');
+    assert.strictEqual(back?.text, lyrics.text, 'text');
+  });
+
+  it('keeps the lines without a time of a text which was stored as LRC', () => {
+    const lrc = 'Intro\n[00:01.000]First\nAside\n[01:01.500]Second';
+    const lyrics = lrcToLyrics(lrc);
+    if (lyrics === undefined) {
+      throw new Error('Expected a lyrics entry');
+    }
+    assert.strictEqual(lyrics.timeStampFormat, TimestampFormat.milliseconds);
+    assert.strictEqual(lyricsToLrc(lyrics), lrc);
+    // LRC ID tags are no lyrics
+    assert.strictEqual(lyricsToLrc(lrcToLyrics(`[ar:Artist]\n${lrc}`)!), lrc);
+  });
+
+  it('writes the time tags in milliseconds', () => {
+    assert.strictEqual(lyricsToLrc(lrcToLyrics('[0:01.5]One\n[12:00]Two')!), '[00:01.500]One\n[12:00.000]Two');
+  });
+
+  it('writes the latest time LRC holds, and bracketed text in a line', () => {
+    const lrc = lyricsToLrc(synced([{ text: '[Verse 1] Words', timestamp: 59_999_999 }]));
+    assert.strictEqual(lrc, '[999:59.999][Verse 1] Words');
+    assert.deepEqual(lrcToLyrics(lrc!)?.syncText, [{ text: '[Verse 1] Words', timestamp: 59_999_999 }]);
+  });
+
+  describe('entries of words or syllables, as in ID3 SYLT', () => {
+    // The example of the ID3v2 specification
+    const timed = (words: string[]) => synced(words.map((text, index) => ({ text, timestamp: 1000 + index * 300 })));
+    const expected = '[00:01.000]Strangers in the night\n[00:02.500]Exchanging glances';
+
+    it('joins the words of a line which starts with a line break', () => {
+      const words = ['Strang', 'ers', ' in', ' the', ' night', '\nEx', 'chang', 'ing', ' glan', 'ces'];
+      assert.strictEqual(lyricsToLrc(timed(words)), expected);
+    });
+
+    it('joins the words of a line which ends with a line break', () => {
+      const words = ['Strang', 'ers', ' in', ' the', ' night\r\n', 'Ex', 'chang', 'ing', ' glan', 'ces\r\n'];
+      assert.strictEqual(lyricsToLrc(timed(words)), expected);
+    });
+
+    it('gives no LRC text when the joined words start with a time tag', () => {
+      assert.isUndefined(lyricsToLrc(timed(['[00:', '02.000]Words\n'])));
+    });
+
+    it('does not join words without a line break to tell the lines apart', () => {
+      assert.strictEqual(lyricsToLrc(timed(['Hello', ' world'])), '[00:01.000]Hello\n[00:01.300] world');
+    });
+
+    it('keeps a line per entry when every entry is a line', () => {
+      const lrc = '[00:01.000]Strangers in the night\n[00:01.300]Exchanging glances';
+      assert.strictEqual(lyricsToLrc(timed(['Strangers in the night', '\nExchanging glances'])), lrc);
+      assert.strictEqual(lyricsToLrc(timed(['Strangers in the night\n', 'Exchanging glances\n'])), lrc);
+      assert.strictEqual(lyricsToLrc(timed(['Strangers in the night', 'Exchanging glances'])), lrc);
+    });
+  });
+
+  it('gives no LRC text for a line without a time which reads as a time tag', () => {
+    // A no-break space before the time tag makes it text
+    const lyrics = lrcToLyrics('[00:01.000]First\n\u00A0[00:02.000]Aside');
+    assert.strictEqual(lyrics?.text, 'First\n[00:02.000]Aside');
+    assert.isUndefined(lyrics && lyricsToLrc(lyrics));
+  });
+
+  it('writes a time of zero', () => {
+    assert.strictEqual(lyricsToLrc(synced([{ text: 'Line', timestamp: 0 }])), '[00:00.000]Line');
+  });
+
+  it('writes a line break in the text of a line as a space', () => {
+    // ID3 SYLT starts a new line with a line feed
+    const lyrics = synced([
+      { text: 'First', timestamp: 1000 },
+      { text: '\nSecond\r\nline', timestamp: 2000 }
+    ]);
+    assert.strictEqual(lyricsToLrc(lyrics), '[00:01.000]First\n[00:02.000]Second line');
+  });
+
+  it.each([
+    ['un-synchronized lyrics', { ...synced([]), timeStampFormat: TimestampFormat.notSynchronized, text: 'Words' }],
+    ['MPEG frame timestamps', synced([{ text: 'Line', timestamp: 10 }], TimestampFormat.mpegFrameNumber)],
+    ['a line without a time', synced([{ text: 'Line', timestamp: 10 }, { text: 'Other' }])],
+    ['no lines', synced([])],
+    ['a time beyond 999:59.999', synced([{ text: 'Line', timestamp: 60_000_000 }])],
+    ['a negative time', synced([{ text: 'Line', timestamp: -1 }])],
+    ['a time which is no number', synced([{ text: 'Line', timestamp: Number.NaN }])],
+    ['a time with a fraction of a millisecond', synced([{ text: 'Line', timestamp: 1.5 }])],
+    ['a line which starts with a time tag', synced([{ text: '[00:02.000]Words', timestamp: 1000 }])]
+  ])('gives no LRC text for %s', (_, lyrics) => {
+    assert.isUndefined(lyricsToLrc(lyrics));
+  });
+
+  it('gives no lyrics entry for text without time tags', () => {
+    assert.isUndefined(lrcToLyrics('Plain words\n[Verse 1]'));
+    assert.isUndefined(lrcToLyrics(''));
   });
 });
