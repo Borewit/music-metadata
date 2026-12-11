@@ -359,4 +359,35 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     expect((await parseBuffer(updated)).native['ID3v2.4']).toEqual([{ id: 'TIT2', value: 'New title' }]);
     expect(Buffer.from(updated).subarray(-57)).toEqual(input.subarray(-57));
   });
+
+  it('moves the comments with a descriptor of the APEv2 tag to the ID3v2 tag', async () => {
+    // ID3v2.3 and APEv2 hold the same 13 comments, 12 with a descriptor such as Songs-DB_Tempo
+    const input = await readFile(path.join(samplePath, "mp3/02-Yeahs-It's Blitz! 2.mp3"));
+    const { common } = await parseBuffer(input);
+    expect(common.comments).toHaveLength(13);
+    expect(common.comments).toContainEqual({ descriptor: 'Songs-DB_Tempo', text: 'tempo1' });
+    const updated = await updateBuffer(input, { ...common, title: 'New title' }, { replaceId3: true });
+    const after = await parseBuffer(updated);
+    expect(
+      after.native['ID3v2.4']
+        .filter(tag => tag.id === 'COMM')
+        .map(tag => (tag.value as { descriptor: string }).descriptor)
+    ).toEqual(common.comments?.map(comment => comment.descriptor ?? ''));
+    expect((await apeItems(updated)).filter(([id]) => /^COMMENT/i.test(id as string))).toEqual([]);
+    expect(
+      after.common.comments?.map(({ descriptor, text }) => ({ descriptor: descriptor || undefined, text }))
+    ).toEqual(common.comments?.map(({ descriptor, text }) => ({ descriptor, text })));
+  });
+
+  it('applies a gapless and CDDB edit when the APEv2 tag holds these iTunes comments', async () => {
+    const input = withItems([
+      ['COMMENT iTunPGAP', '1'],
+      ['COMMENT iTunes_CDDB_1', 'old'],
+      ['COMMENT Songs-DB_Tempo', 'fast']
+    ]);
+    expect((await parseBuffer(input)).common.comments).toEqual([{ descriptor: 'Songs-DB_Tempo', text: 'fast' }]);
+    const { common } = await parseBuffer(await updateBuffer(input, { gapless: false, itunesCddb1: 'new' }));
+    expect(common.gapless).toBe(false);
+    expect(common.itunesCddb1).toBe('new');
+  });
 });
