@@ -125,6 +125,14 @@ describe('MIME & extension mapping', () => {
       return testFileType(path.join('caf', 'lpcm-le-16bit.caf'), 'CAF');
     });
 
+    it('should recognize AMR', () => {
+      return testFileType(path.join('amr', 'sine-1s.amr'), 'AMR');
+    });
+
+    it('should recognize AMR-WB', () => {
+      return testFileType(path.join('amr', 'sine-1s.awb'), 'AMR-WB');
+    });
+
     it('should recognize DSDIFF', () => {
       return testFileType(path.join('dsdiff', 'DSD64.dff'), 'DSDIFF/DSD');
     });
