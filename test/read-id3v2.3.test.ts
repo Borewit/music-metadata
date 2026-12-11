@@ -464,6 +464,45 @@ describe('Extract metadata from ID3v2.3 header', () => {
     assert.deepEqual(id3v23.TPE1, ['Their', "They're", 'There'], 'id3v23.TPE1');
   });
 
+  describe('id3v23Separator option', () => {
+    /** ID3v2.3 tag with a TPE1 frame and a TXXX ARTISTS frame, both in ISO-8859-1 */
+    function id3v23Tag(artist: string, artists: string): Uint8Array {
+      const frame = (id: string, body: Buffer) => {
+        const header = Buffer.alloc(10);
+        header.write(id, 0, 'latin1');
+        header.writeUInt32BE(body.length, 4);
+        return Buffer.concat([header, body]);
+      };
+      const frames = Buffer.concat([
+        frame('TPE1', Buffer.from(`\0${artist}`, 'latin1')),
+        frame('TXXX', Buffer.from(`\0ARTISTS\0${artists}`, 'latin1'))
+      ]);
+      const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]);
+      header[9] = frames.length & 0x7f;
+      header[8] = (frames.length >> 7) & 0x7f;
+      return new Uint8Array(Buffer.concat([header, frames]));
+    }
+
+    it("keeps each value whole with ''", async () => {
+      const filePath = path.join(samplePath, "mp3/Their - They're - Therapy - 1sec.mp3");
+      const metadata = await mm.parseFile(filePath, { id3v23Separator: '' });
+      assert.deepEqual(metadata.nativeTyped['ID3v2.3'].TPE1, ["Their / They're / There"], 'id3v23.TPE1');
+      assert.strictEqual(metadata.common.artist, "Their / They're / There", 'common.artist');
+      const { common } = await mm.parseBuffer(id3v23Tag('AC/DC', 'AC/DC'), 'audio/mpeg', { id3v23Separator: '' });
+      assert.strictEqual(common.artist, 'AC/DC', 'common.artist');
+      assert.deepEqual(common.artists, ['AC/DC'], 'common.artists');
+    });
+
+    it('splits on the separator configured in the tagger', async () => {
+      const data = id3v23Tag('A; B/C', 'A; B/C');
+      const { common } = await mm.parseBuffer(data, 'audio/mpeg', { id3v23Separator: '; ' });
+      assert.deepEqual(common.artists, ['A', 'B/C'], 'common.artists');
+      assert.strictEqual(common.getArtist(), 'A, B/C', 'common.getArtist()');
+      const byDefault = await mm.parseBuffer(data, 'audio/mpeg');
+      assert.deepEqual(byDefault.common.artists, ['A; B', 'C'], 'split on / by default');
+    });
+  });
+
   /**
    * Contrary to e.g. TCOM/TPE1, ID3v2.3 does not define '/' as a value separator
    * for the genres frame (TCON), so a genres like "Duo Cello/Piano" must stay intact.

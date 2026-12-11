@@ -470,6 +470,12 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   damaged data between the frames makes the estimate deviate from the decoded
   duration, typically by a fraction of a second.
 
+- `id3v23Separator`: `string` (default: `'/'`)
+
+  Separator of multiple values in an ID3v2.2 or ID3v2.3 text frame, such as two
+  artists in `TPE1`. Set it to the separator configured in the tagger, or to `''`
+  to keep each value whole, such as "AC/DC". ID3v2.4 values are separated by nulls.
+
 - `includeChapters`: `boolean` (default: `false`)
   Reads MP4 [QuickTime chapter tracks and Nero `chpl` lists](#metadatacommonchapters),
   preferring a usable QuickTime track. Files, buffers and Blobs support either
@@ -673,7 +679,8 @@ a single display credit in the same patch.
 Artist accessors provide fallbacks without changing the fields:
 
 - `common.getArtist(): string | undefined` returns `common.artist` when present,
-  otherwise joins `common.artists` as `"A & B"` or `"A, B & C"`.
+  otherwise joins `common.artists` as `"A, B"`.
+  Repeated artist fields, such as two Vorbis `ARTIST` fields, are joined the same way.
 - `common.getArtists(): string[] | undefined` returns `common.artists` when present,
   otherwise returns `[common.artist]`.
   A credit such as `"A feat. B"` is not split.
