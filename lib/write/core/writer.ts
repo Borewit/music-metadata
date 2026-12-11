@@ -95,6 +95,9 @@ export async function writeChunks(
 
   let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
   try {
+    // Renaming over a file needs write access to its directory only: fail as writing the file itself would.
+    // Opening it for writing, without truncating it, also applies an access list, which fs.access ignores on Windows.
+    await (await fs.open(filePath, 'r+')).close();
     // Keep staged data private until the ownership check has passed.
     handle = await fs.open(temporaryPath, 'wx', mode === undefined ? 0o666 : mode & 0o600);
     for (const chunk of chunks) {
