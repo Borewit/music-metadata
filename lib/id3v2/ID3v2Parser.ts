@@ -56,9 +56,10 @@ export class ID3v2Parser extends BasicParser {
     majorVer: ID3v2MajorVersion,
     includeCovers: boolean,
     warningCollector: IWarningCollector,
-    maxEntries: number
+    maxEntries: number,
+    id3v23Separator: string | undefined
   ) {
-    const frameParser = new FrameParser(majorVer, warningCollector, maxEntries);
+    const frameParser = new FrameParser(majorVer, warningCollector, maxEntries, id3v23Separator);
     switch (majorVer) {
       case 2:
         return frameParser.readData(uint8Array, frameHeader.id, includeCovers);
@@ -287,7 +288,8 @@ export class ID3v2Parser extends BasicParser {
         this.id3Header.version.major,
         !this.options.skipCovers,
         this.metadata,
-        getMaxMetadataEntries(this.options)
+        getMaxMetadataEntries(this.options),
+        this.options.id3v23Separator
       );
       if (values) {
         tags.push({ id: frameHeader.id, value: values });

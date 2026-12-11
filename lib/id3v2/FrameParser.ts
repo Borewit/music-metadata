@@ -156,7 +156,9 @@ export class FrameParser {
   constructor(
     major: ID3v2MajorVersion,
     warningCollector: IWarningCollector,
-    private readonly maxEntries = defaultMaxMetadataEntries
+    private readonly maxEntries = defaultMaxMetadataEntries,
+    /** Separator of the values of an ID3v2.2 or ID3v2.3 list frame; '' keeps the text as one value */
+    private readonly id3v23Separator = '/'
   ) {
     this.major = major;
     this.warningCollector = warningCollector;
@@ -664,7 +666,8 @@ export class FrameParser {
           this.warningCollector.addWarning(`ID3v2.${this.major} ${tag} uses non standard null-separator.`);
         }
       } else if (
-        [
+        this.id3v23Separator !== '' &&
+        ([
           /* v2.3: */ 'TPE1',
           'TPE2',
           'TPE3',
@@ -683,23 +686,23 @@ export class FrameParser {
           'IPL',
           'IPLS'
         ].includes(tag) ||
-        // Preserve arbitrary TXXX text (XML, URLs, paths, etc.). Only known list
-        // descriptions retain compatibility with Picard's legacy '/' separator.
-        // https://picard-docs.musicbrainz.org/en/v2.13/config/options_tags_compatibility_id3.html
-        ((tag === 'TXXX' || tag === 'TXX') &&
-          [
-            'ARTISTS',
-            'MUSICBRAINZ ARTIST ID',
-            'MUSICBRAINZ COMPOSER ID',
-            'MUSICBRAINZ ORIGINAL ARTIST ID',
-            'MUSICBRAINZ ALBUM ARTIST ID',
-            'MUSICBRAINZ ALBUM TYPE',
-            'ISRC'
-          ].includes(description.toUpperCase()))
+          // Preserve arbitrary TXXX text (XML, URLs, paths, etc.). Only known list
+          // descriptions retain compatibility with Picard's legacy '/' separator.
+          // https://picard-docs.musicbrainz.org/en/v2.13/config/options_tags_compatibility_id3.html
+          ((tag === 'TXXX' || tag === 'TXX') &&
+            [
+              'ARTISTS',
+              'MUSICBRAINZ ARTIST ID',
+              'MUSICBRAINZ COMPOSER ID',
+              'MUSICBRAINZ ORIGINAL ARTIST ID',
+              'MUSICBRAINZ ALBUM ARTIST ID',
+              'MUSICBRAINZ ALBUM TYPE',
+              'ISRC'
+            ].includes(description.toUpperCase())))
       ) {
         // note that field Genre (TCON/TCO) is NOT in this list:
         // a genre like "Duo Cello/Piano" must stay intact
-        values = util.splitText(text, '/', tag, this.validateTextValues, { keepEmpty: true });
+        values = util.splitText(text, this.id3v23Separator, tag, this.validateTextValues, { keepEmpty: true });
       }
     } else {
       values = util.splitText(text, '\0', tag, this.validateTextValues, { keepEmpty: true });

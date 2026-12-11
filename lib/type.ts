@@ -85,7 +85,7 @@ export interface IRating {
 
 /** Common tags with normalized accessors. The underlying tag fields are unchanged. */
 export interface ICommonMetadata extends ICommonTagsResult {
-  /** Return the display credit, or join the artist list with commas and an ampersand. */
+  /** Return the display credit, or join the artist list with commas, also for repeated artist fields. */
   getArtist(): string | undefined;
   /** Return the artist list, or a one-entry list containing the display credit. */
   getArtists(): string[] | undefined;
@@ -1744,6 +1744,12 @@ export interface IOptions {
    * makes the estimate deviate from the decoded duration.
    */
   estimateCbrDuration?: boolean;
+
+  /**
+   * Separator of multiple values in an ID3v2.2 or ID3v2.3 text frame, such as two artists in `TPE1`.
+   * Default `'/'`; set it to the separator configured in the tagger, or to `''` to keep each value whole, as "AC/DC".
+   */
+  id3v23Separator?: string;
 
   /**
    * default: `false`, if set to `true`, it will skip parsing covers.

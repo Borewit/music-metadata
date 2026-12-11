@@ -111,7 +111,13 @@ export class MetadataCollector implements INativeMetadataCollector {
     {
       getArtist: {
         value(this: ICommonMetadata): string | undefined {
-          return this.artist ?? (this.artists?.length ? joinArtists(this.artists) : undefined);
+          const { artist, artists } = this;
+          // Repeated artist fields give the first value as artist, and all values as artists
+          const repeated = artists !== undefined && artists.length > 1 && artists[0] === artist;
+          if (artist !== undefined && !repeated) {
+            return artist;
+          }
+          return artists?.length ? artists.join(', ') : artist;
         }
       },
       getArtists: {
