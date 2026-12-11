@@ -418,6 +418,26 @@ import { inspect } from 'util';
 })();
 ```
 
+##### `lyricsToLrc` and `lrcToLyrics` functions
+
+Convert a lyrics entry, such as an entry of `common.lyrics`, to [LRC](https://en.wikipedia.org/wiki/LRC_(file_format)) text and back.
+A translation is a separate entry of `common.lyrics`, with its own `descriptor` or `language`.
+
+```ts
+lyricsToLrc(lyrics: ILyricsTag): string | undefined
+lrcToLyrics(lrc: string): ILyricsTag | undefined
+```
+
+`lyricsToLrc` returns `undefined` for lyrics without timestamps in milliseconds;
+`lrcToLyrics` returns `undefined` for text without LRC time tags. LRC ID tags, such as `[ar:Artist]`, are not kept.
+
+```js
+import { parseFile, lyricsToLrc } from 'music-metadata';
+
+const { common } = await parseFile(filePath);
+const lrc = common.lyrics?.[0] ? lyricsToLrc(common.lyrics[0]) : undefined;
+```
+
 ##### `ratingToStars` function
 
 Converts a normalized rating to 0–5 stars: 0 means unrated, 1 is the lowest rating

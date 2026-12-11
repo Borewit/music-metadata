@@ -1,6 +1,6 @@
 import { VorbisMovement } from '../../common/VorbisMovement.js';
 import { InvalidPatchError } from '../core/errors.js';
-import { lyricsToLrc, normalizeLyrics } from '../core/lyrics.js';
+import { normalizeLyrics, vorbisLrc } from '../core/lyrics.js';
 import { normalizeComments, normalizeNumberPair, numberValue, textValues } from '../core/patch.js';
 import type { TextPatch } from '../core/types.js';
 import type { VorbisComment, VorbisFields } from '../vorbis/comment.js';
@@ -218,7 +218,7 @@ export function applyVorbisPatch(
       setField(
         comments,
         'LYRICS',
-        lyrics.map(entry => (entry.syncText.length > 0 ? lyricsToLrc(entry) : (entry.text ?? '')))
+        lyrics.map(entry => (entry.syncText.length > 0 ? vorbisLrc(entry) : (entry.text ?? '')))
       );
     }
   }
