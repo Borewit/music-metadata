@@ -145,7 +145,7 @@ export function parseFromTokenizer(tokenizer: ITokenizer, options?: IOptions): P
  * @returns tags indexed by id
  */
 export { orderTags } from './common/Util.js';
-export { lrcToLyrics, lyricsToLrc } from './lrc/LrcText.js';
+export { type ILrcOptions, lrcToLyrics, lyricsToLrc } from './lrc/LrcText.js';
 
 /**
  * Convert rating to 1-5 star rating

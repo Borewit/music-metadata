@@ -319,6 +319,105 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     });
   });
 
+  describe('word times, as in enhanced LRC', () => {
+    const words = (...entries: [string, number][]) => synced(entries.map(([text, timestamp]) => ({ text, timestamp })));
+    const enhanced =
+      'Intro\n[00:01.000]Strang<00:01.300>ers<00:01.600> in\n(spoken)\n[00:04.000]Ex<00:04.500>chang\n[00:06.000]Plain line';
+
+    it('reads the words of a line as entries, a line break marks each following line', () => {
+      const lyrics = lrcToLyrics(enhanced, { wordTimes: true });
+      assert.strictEqual(lyrics?.text, 'Intro\nStrangers in\n(spoken)\nExchang\nPlain line');
+      assert.deepEqual(lyrics?.syncText, [
+        { timestamp: 1000, text: 'Strang' },
+        { timestamp: 1300, text: 'ers' },
+        { timestamp: 1600, text: ' in' },
+        { timestamp: 4000, text: '\nEx' },
+        { timestamp: 4500, text: 'chang' },
+        { timestamp: 6000, text: '\nPlain line' }
+      ]);
+    });
+
+    it('writes the words back with their time, which reads back as the same lyrics', () => {
+      const lyrics = lrcToLyrics(enhanced, { wordTimes: true });
+      const lrc = lyrics && lyricsToLrc(lyrics, { wordTimes: true });
+      assert.strictEqual(lrc, enhanced);
+      assert.deepEqual(lrc === undefined ? undefined : lrcToLyrics(lrc, { wordTimes: true }), lyrics);
+    });
+
+    it('joins the words to lines without the option, keeping the lines without a time', () => {
+      const lyrics = lrcToLyrics(enhanced, { wordTimes: true });
+      assert.strictEqual(
+        lyrics && lyricsToLrc(lyrics),
+        'Intro\n[00:01.000]Strangers in\n(spoken)\n[00:04.000]Exchang\n[00:06.000]Plain line'
+      );
+    });
+
+    it('keeps the word time tags as text without the option', () => {
+      const lyrics = lrcToLyrics(enhanced);
+      assert.strictEqual(lyrics?.syncText[0].text, 'Strang<00:01.300>ers<00:01.600> in');
+      assert.strictEqual(lyrics && lyricsToLrc(lyrics), enhanced);
+      // With word times, the text of the line would read back as words
+      assert.isUndefined(lyrics && lyricsToLrc(lyrics, { wordTimes: true }));
+    });
+
+    it('ends a single line of words with a line break, so it reads back as one line', () => {
+      const lyrics = lrcToLyrics('[00:01.000]One<00:01.300>two', { wordTimes: true });
+      assert.deepEqual(lyrics?.syncText, [
+        { timestamp: 1000, text: 'One' },
+        { timestamp: 1300, text: 'two\n' }
+      ]);
+      assert.strictEqual(lyrics && lyricsToLrc(lyrics, { wordTimes: true }), '[00:01.000]One<00:01.300>two');
+    });
+
+    it('keeps the lines without a time next to lines of a single word', () => {
+      const lrc = 'Intro\n[00:01.200]One\n(spoken)\n[00:03.000]Two';
+      const lyrics = lrcToLyrics('Intro\n[00:01.000]<00:01.200>One\n(spoken)\n[00:03.000]Two', { wordTimes: true });
+      assert.strictEqual(lyrics && lyricsToLrc(lyrics, { wordTimes: true }), lrc);
+    });
+
+    it('starts a line at its first word, and skips the time tag which ends a line', () => {
+      const lyrics = lrcToLyrics('[00:01.00]<00:01.20>One <00:01.5>two<00:02.00>\n[00:03.00]<00:03.50>', {
+        wordTimes: true
+      });
+      assert.deepEqual(lyrics?.syncText, [
+        { timestamp: 1200, text: 'One ' },
+        { timestamp: 1500, text: 'two' },
+        { timestamp: 3000, text: '\n' }
+      ]);
+    });
+
+    it('gives plain lines for LRC text without word time tags', () => {
+      assert.deepEqual(
+        lrcToLyrics('[00:01.00]One\n[00:02.00]Two', { wordTimes: true }),
+        lrcToLyrics('[00:01.00]One\n[00:02.00]Two')
+      );
+    });
+
+    it('counts the words towards the entry limit', () => {
+      assert.throws(() => parseLrc('[00:01.00]a<00:01.10>b<00:01.20>c', 2, undefined, true), LyricsContentError);
+      assert.throws(() => parseLrc('[00:01.00]a\n[00:02.00]b<00:02.10>c', 2, undefined, true), LyricsContentError);
+      assert.lengthOf(parseLrc('[00:01.00]a<00:01.10>b<00:01.20>c', 3, undefined, true).syncText, 3);
+    });
+
+    it('writes the word times of ID3 SYLT entries', () => {
+      assert.strictEqual(
+        lyricsToLrc(words(['Strang', 1000], ['ers', 1300], ['\nEx', 4000], ['chang', 4500]), { wordTimes: true }),
+        '[00:01.000]Strang<00:01.300>ers\n[00:04.000]Ex<00:04.500>chang'
+      );
+    });
+
+    it('gives no LRC text for a word which reads as a word time tag', () => {
+      const entry = words(['One', 1000], ['<00:02.00>two', 1300], ['\nThree', 4000]);
+      assert.isUndefined(lyricsToLrc(entry, { wordTimes: true }));
+      assert.strictEqual(lyricsToLrc(entry), '[00:01.000]One<00:02.00>two\n[00:04.000]Three');
+    });
+
+    it('gives only the lines when the text does not hold them', () => {
+      const entry = { ...words(['One', 1000], [' two', 1300], ['\nThree', 4000]), text: 'Other text' };
+      assert.strictEqual(lyricsToLrc(entry), '[00:01.000]One two\n[00:04.000]Three');
+    });
+  });
+
   it('gives no LRC text for a line without a time which reads as a time tag', () => {
     // A no-break space before the time tag makes it text
     const lyrics = lrcToLyrics('[00:01.000]First\n\u00A0[00:02.000]Aside');
