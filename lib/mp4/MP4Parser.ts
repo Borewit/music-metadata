@@ -454,18 +454,22 @@ export class MP4Parser extends BasicParser {
     this.metadata.setFormat('hasAudio', this.hasAudioTrack || audioTracks.length > 0);
     this.metadata.setFormat('hasVideo', this.hasVideoTrack);
     const movieDuration = this.getDuration(this.movieHeader);
-    if (movieDuration !== undefined) {
+    const endTimes = [...this.tracks.values()]
+      .filter(track => isAudioTrack(track) || track.handler?.handlerType === 'vide')
+      .map(track => track.endTime);
+    // The movie header of a fragmented file covers only the samples in the movie box, not those in the fragments
+    const fragmented = [...this.tracks.values()].some(track => track.fragmentStatistics);
+    if (
+      (movieDuration === undefined || fragmented) &&
+      endTimes.length > 0 &&
+      endTimes.every(endTime => endTime !== undefined)
+    ) {
+      this.metadata.setFormat(
+        'containerDuration',
+        endTimes.reduce((maximum, endTime) => Math.max(maximum, endTime), movieDuration ?? 0)
+      );
+    } else if (movieDuration !== undefined) {
       this.metadata.setFormat('containerDuration', movieDuration);
-    } else {
-      const endTimes = [...this.tracks.values()]
-        .filter(track => isAudioTrack(track) || track.handler?.handlerType === 'vide')
-        .map(track => track.endTime);
-      if (endTimes.length > 0 && endTimes.every(endTime => endTime !== undefined)) {
-        this.metadata.setFormat(
-          'containerDuration',
-          endTimes.reduce((maximum, endTime) => Math.max(maximum, endTime), 0)
-        );
-      }
     }
 
     // Assigned while parsing the chapter track: the reset at the start of this method does not narrow it
