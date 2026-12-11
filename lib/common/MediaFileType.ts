@@ -158,6 +158,10 @@ export function detectMediaSignature(data: Uint8Array, maxLeadingJunkBytes = 10)
   if (matches(data, 'caff')) {
     return 'caf';
   }
+  // RFC 4867, section 5: the single-channel and multi-channel magic numbers of AMR and AMR-WB
+  if (matches(data, '#!AMR')) {
+    return 'amr';
+  }
   if (matches(data, [0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, 0xa6, 0xd9, 0, 0xaa, 0, 0x62, 0xce, 0x6c])) {
     return 'asf';
   }
