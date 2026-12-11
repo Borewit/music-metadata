@@ -196,7 +196,7 @@ export class FrameParser {
       case 'PCST': {
         let text: string;
         try {
-          text = FrameParser.trimNullPadding(util.decodeString(uint8Array.subarray(1), encoding));
+          text = FrameParser.trimNullPadding(FrameParser.decodeText(uint8Array.subarray(1), encoding));
         } catch (error) {
           if (error instanceof Error) {
             this.warningCollector.addWarning(
@@ -261,7 +261,7 @@ export class FrameParser {
         try {
           const idAndData = FrameParser.readIdentifierAndData(uint8Array.subarray(1), encoding);
           description = idAndData.id;
-          text = FrameParser.trimNullPadding(util.decodeString(idAndData.data, encoding));
+          text = FrameParser.trimNullPadding(FrameParser.decodeText(idAndData.data, encoding));
         } catch (error) {
           // As for other text frames: the frame is skipped, the rest of the tag is read
           this.warningCollector.addWarning(
@@ -725,6 +725,13 @@ export class FrameParser {
   ): { id: string; data: Uint8Array } {
     const idStr = FrameParser.readNullTerminatedString(uint8Array, { encoding, bom: false });
     return { id: idStr.text, data: uint8Array.subarray(idStr.len) };
+  }
+
+  /** Decode the text of a text frame, which can hold several strings, each with its own byte order mark */
+  private static decodeText(uint8Array: Uint8Array, encoding: util.StringEncoding): string {
+    return encoding === 'utf-16le' || encoding === 'utf-16be'
+      ? util.decodeUtf16Strings(uint8Array, encoding)
+      : util.decodeString(uint8Array, encoding);
   }
 
   private static getNullTerminatorLength(enc: util.StringEncoding): number {

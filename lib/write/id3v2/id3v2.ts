@@ -383,6 +383,9 @@ export async function buildId3Update(
   options: WriteOptions,
   embedded = false
 ) {
+  if (options.id3TextEncoding !== undefined && !['utf-8', 'utf-16'].includes(options.id3TextEncoding)) {
+    throw new InvalidPatchError('id3TextEncoding must be utf-8 or utf-16');
+  }
   let audioOffset = 0;
   let oldLength = 0;
   const frames: Frame[] = [];
@@ -515,14 +518,14 @@ export async function buildId3Update(
       frame.id === id && (description === undefined || descriptionOf(frame) === description);
     const index = frames.findIndex(matches);
     if (index < 0) {
-      frames.push(...makeFrames(key, value));
+      frames.push(...makeFrames(key, value, options.id3TextEncoding));
       return;
     }
     const retained = frames.filter(frame => !matches(frame));
-    retained.splice(Math.min(index, retained.length), 0, ...makeFrames(key, value));
+    retained.splice(Math.min(index, retained.length), 0, ...makeFrames(key, value, options.id3TextEncoding));
     frames.splice(0, frames.length, ...retained);
   };
-  applyId3Patch(frames, patch, replace);
+  applyId3Patch(frames, patch, replace, options.id3TextEncoding);
   for (const [key, value] of Object.entries(patch.native ?? {})) {
     replace(key, value);
   }

@@ -279,6 +279,11 @@ export interface WriteOptions {
    * - ID3v2.2 frames with a different layout in ID3v2.4, and frames which cannot be decoded.
    */
   replaceId3?: boolean;
+  /**
+   * Text encoding of the ID3v2.4 frames which are written: `utf-8` (default) or `utf-16`.
+   * UTF-16 is more compact for scripts such as Chinese, and is read by players which do not read UTF-8.
+   */
+  id3TextEncoding?: 'utf-8' | 'utf-16';
   /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. Ignored for other formats. */
   stripFlacId3?: boolean;
   /**
