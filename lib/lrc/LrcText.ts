@@ -2,6 +2,12 @@ import { TimestampFormat } from '../id3v2/ID3v2Token.js';
 import type { ILyricsTag } from '../type.js';
 import { isLrc, parseLrc } from './LyricsParser.js';
 
+/** The latest time of an LRC time tag, 999:59.999, in milliseconds */
+const maxLrcTime = 999 * 60000 + 59999;
+
+/** A time tag at the start of a line, as the parser reads it */
+const LEADING_TIME_TAG = /^\uFEFF?[ \t]*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]/;
+
 /** The fields of a lyrics entry which give its LRC text */
 interface ILrcEntry {
   text?: string | undefined;
@@ -77,19 +83,19 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
  */
 export function lyricsToLrc(lyrics: ILyricsTag): string | undefined {
   const { syncText } = lyrics;
-  if (
-    lyrics.timeStampFormat !== TimestampFormat.milliseconds ||
-    syncText.length === 0 ||
-    syncText.some(line => line.timestamp === undefined)
-  ) {
+  if (lyrics.timeStampFormat !== TimestampFormat.milliseconds || syncText.length === 0) {
     return;
   }
-  return (
-    combinedLrc(lyrics) ??
-    syncText
-      .map(line => lrcLine(line.timestamp as number, line.text.replace(/^(?:\r\n?|\n)/, '').replace(/\r\n?|\n/g, ' ')))
-      .join('\n')
-  );
+  const lines: string[] = [];
+  for (const line of syncText) {
+    const text = line.text.replace(/^(?:\r\n?|\n)/, '').replace(/\r\n?|\n/g, ' ');
+    // LRC holds up to 999:59.999; a text which starts with a time tag would read back as another line
+    if (line.timestamp === undefined || line.timestamp > maxLrcTime || LEADING_TIME_TAG.test(text)) {
+      return;
+    }
+    lines.push(lrcLine(line.timestamp, text));
+  }
+  return combinedLrc(lyrics) ?? lines.join('\n');
 }
 
 /**

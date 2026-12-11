@@ -275,6 +275,12 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     assert.strictEqual(lyricsToLrc(lrcToLyrics('[0:01.5]One\n[12:00]Two')!), '[00:01.500]One\n[12:00.000]Two');
   });
 
+  it('writes the latest time LRC holds, and bracketed text in a line', () => {
+    const lrc = lyricsToLrc(synced([{ text: '[Verse 1] Words', timestamp: 59_999_999 }]));
+    assert.strictEqual(lrc, '[999:59.999][Verse 1] Words');
+    assert.deepEqual(lrcToLyrics(lrc!)?.syncText, [{ text: '[Verse 1] Words', timestamp: 59_999_999 }]);
+  });
+
   it('writes a line break in the text of a line as a space', () => {
     // ID3 SYLT starts a new line with a line feed
     const lyrics = synced([
@@ -288,7 +294,9 @@ describe('lyricsToLrc and lrcToLyrics', () => {
     ['un-synchronized lyrics', { ...synced([]), timeStampFormat: TimestampFormat.notSynchronized, text: 'Words' }],
     ['MPEG frame timestamps', synced([{ text: 'Line', timestamp: 10 }], TimestampFormat.mpegFrameNumber)],
     ['a line without a time', synced([{ text: 'Line', timestamp: 10 }, { text: 'Other' }])],
-    ['no lines', synced([])]
+    ['no lines', synced([])],
+    ['a time beyond 999:59.999', synced([{ text: 'Line', timestamp: 60_000_000 }])],
+    ['a line which starts with a time tag', synced([{ text: '[00:02.000]Words', timestamp: 1000 }])]
   ])('gives no LRC text for %s', (_, lyrics) => {
     assert.isUndefined(lyricsToLrc(lyrics));
   });
