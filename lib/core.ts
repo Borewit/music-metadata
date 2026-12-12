@@ -139,6 +139,8 @@ export function parseFromTokenizer(tokenizer: ITokenizer, options?: IOptions): P
   return parserFactory.parse(tokenizer, options);
 }
 
+export { getArtist, getArtists } from './common/Artists.js';
+
 /**
  * Create a dictionary ordered by their tag id (key)
  * @param nativeTags list of tags

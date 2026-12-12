@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
-import { parseBuffer, updateBuffer } from '../lib/index.js';
+import { getArtist, getArtists, type ICommonTagsResult, parseBuffer, updateBuffer } from '../lib/index.js';
 
 describe('Normalized common artist accessors', () => {
   it('returns undefined when neither field is present', () => {
@@ -102,6 +102,28 @@ describe('Normalized common artist accessors', () => {
     expect(Object.keys(common)).toEqual(['artist']);
     expect({ ...common }).toEqual({ artist: 'A' });
     expect(JSON.stringify(common)).toBe('{"artist":"A"}');
+  });
+
+  it.each<[ICommonTagsResult, string | undefined, string[] | undefined]>([
+    [{}, undefined, undefined],
+    [{ artist: 'A feat. B' }, 'A feat. B', ['A feat. B']],
+    [{ artists: ['A', 'B'] }, 'A, B', ['A', 'B']],
+    [{ artist: 'A', artists: ['A', 'B'] }, 'A, B', ['A', 'B']],
+    [{ artist: 'B & A', artists: ['A', 'B'] }, 'B & A', ['A', 'B']],
+    [{ artists: [] }, undefined, []]
+  ])('gives the same result from the functions for copies of %j', (tags, credit, list) => {
+    const common = Object.assign(new MetadataCollector().common, tags);
+    expect(common.getArtist()).toBe(credit);
+    expect(common.getArtists()).toEqual(list);
+    for (const copy of [
+      common,
+      { ...common },
+      structuredClone<ICommonTagsResult>(common),
+      JSON.parse(JSON.stringify(common))
+    ]) {
+      expect(getArtist(copy)).toBe(credit);
+      expect(getArtists(copy)).toEqual(list);
+    }
   });
 
   it('exposes accessors after parsing and accepts common tags as a writer patch', async () => {

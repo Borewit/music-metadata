@@ -722,6 +722,17 @@ const credit = metadata.common.getArtist();
 const artists = metadata.common.getArtists();
 ```
 
+Copies of `common` lose these methods, for example after `postMessage`, Electron IPC or from a JSON cache.
+Use the `getArtist(common)` and `getArtists(common)` functions there:
+
+```ts
+import { getArtist, getArtists } from 'music-metadata';
+
+const common = JSON.parse(cachedCommon);
+const credit = getArtist(common);
+const artists = getArtists(common);
+```
+
 
 ##### `metadata.common.chapters`
 
