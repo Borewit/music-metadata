@@ -810,8 +810,10 @@ export class StszAtom implements IGetToken<IStszAtom> {
 
     const entries: number[] = [];
     let totalSize = sampleSize * numberOfEntries;
+    // One view for the whole table: a token creates a view per entry, which is slow for the millions of samples of an audiobook.
+    const table = new DataView(buf.buffer, buf.byteOffset + off + 12, tableLength);
     for (let index = 0; index < tableEntries; ++index) {
-      const size = Token.UINT32_BE.get(buf, off + 12 + index * Token.UINT32_BE.len);
+      const size = table.getUint32(index * Token.UINT32_BE.len);
       if (sampleSize === 0) {
         totalSize += size;
       }
