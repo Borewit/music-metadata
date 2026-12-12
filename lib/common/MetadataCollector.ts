@@ -17,6 +17,7 @@ import {
   TrackTypeValueToKeyMap
 } from '../type.js';
 import { getMaxMemoryAllocation, getMaxMetadataEntries } from './Allocation.js';
+import { getArtist, getArtists } from './Artists.js';
 import { CombinedTagMapper } from './CombinedTagMapper.js';
 import { CommonTagMapper } from './GenericTagMapper.js';
 import { type IGenericTag, isSingleton, isUnique, type TagType } from './GenericTagTypes.js';
@@ -111,18 +112,12 @@ export class MetadataCollector implements INativeMetadataCollector {
     {
       getArtist: {
         value(this: ICommonMetadata): string | undefined {
-          const { artist, artists } = this;
-          // Repeated artist fields give the first value as artist, and all values as artists
-          const repeated = artists !== undefined && artists.length > 1 && artists[0] === artist;
-          if (artist !== undefined && !repeated) {
-            return artist;
-          }
-          return artists?.length ? artists.join(', ') : artist;
+          return getArtist(this);
         }
       },
       getArtists: {
         value(this: ICommonMetadata): string[] | undefined {
-          return this.artists ?? (this.artist !== undefined ? [this.artist] : undefined);
+          return getArtists(this);
         }
       }
     }
