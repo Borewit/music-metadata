@@ -510,7 +510,7 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
 
 - `maxChapterCount`: `number` (default: `1000`)
 
-  Maximum chapters returned from QuickTime/Nero MP4 and ID3v2 lists. Must be a
+  Maximum chapters returned from QuickTime/Nero MP4, ID3v2 and Vorbis comment lists. Must be a
   positive safe integer; excess chapters are omitted with a warning. MP4 chapters
   also require `includeChapters: true`.
 
@@ -854,7 +854,7 @@ Use [`parseFile`](#parsefile-function) to read the existing tags, edit
 save its edited metadata without tracking which fields changed. The writer
 applies the supplied writable fields, which can normalize their native tags.
 
-Passing the whole `metadata.common` object also submits `common.chapters`, even when they are unchanged. Writers other than MP4 and ID3v2 reject an update containing chapters. For unrelated edits, use a targeted patch that omits `chapters` (for example, `{ title: 'New title' }`) or `MediaFile.save()`, which preserves unchanged loaded chapters.
+Passing the whole `metadata.common` object also submits `common.chapters`, even when they are unchanged. Writers other than MP4, ID3v2, FLAC and Ogg reject an update containing chapters. For unrelated edits, use a targeted patch that omits `chapters` (for example, `{ title: 'New title' }`) or `MediaFile.save()`, which preserves unchanged loaded chapters.
 
 ```js
 import { parseFile, updateFile } from 'music-metadata';
@@ -1062,7 +1062,7 @@ common.chapters = [
 await updateFile('audiobook.m4b', common);
 ```
 
-This whole-object example explicitly writes chapters to MP4/M4A/M4B. For unrelated edits, use a targeted patch that omits `chapters` or `MediaFile.save()`, which preserves unchanged loaded chapters. Editing `file.metadata.common.chapters` and calling `file.save()` writes the changed chapter list as Nero. See [ID3v2 chapters](#id3v2-chapters) for MP3, ADTS AAC and WAV; chapter writes to other containers remain unsupported.
+This whole-object example explicitly writes chapters to MP4/M4A/M4B. For unrelated edits, use a targeted patch that omits `chapters` or `MediaFile.save()`, which preserves unchanged loaded chapters. Editing `file.metadata.common.chapters` and calling `file.save()` writes the changed chapter list as Nero. See [ID3v2 chapters](#id3v2-chapters) for MP3, ADTS AAC and WAV, and [Vorbis comment chapters](#vorbis-comment-chapters) for FLAC and Ogg; chapter writes to other containers remain unsupported.
 
 Timestamps use each chapter's `timeScale`, defaulting to seconds. You can pass
 [chapters](#metadatacommonchapters) read with
@@ -1100,6 +1100,15 @@ At most 255 chapters are written. `null` or `[]` removes the chapters.
 Omitted `chapters` preserves the existing frames, unless `replaceId3` replaces the tag which holds them.
 
 `MediaFile.save({ replaceId3: true })` keeps the chapters of an ID3v2.3 tag it replaces.
+
+#### Vorbis comment chapters
+
+FLAC and Ogg files, such as Opus, store `common.chapters` as [chapter comments](https://wiki.xiph.org/Chapter_Extension): `CHAPTER001`, `CHAPTER001NAME` and `CHAPTER001URL`.
+
+A chapter is written with its title, start and URL; times are stored in milliseconds.
+The comments hold no end: an `end` must match the start of the next chapter, and that of the last chapter is not stored.
+At most 1000 chapters are written, in the order of their start. Pictures and URL descriptions are unsupported.
+Omitted `chapters` preserves the existing comments; `null` or `[]` removes them.
 
 ## Frequently Asked Questions
 

@@ -5,13 +5,13 @@ The mapping of native tags to common tags is in the [tag mapping viewer](https:/
 
 ## Chapters
 
-`common.chapters` contains chapter titles and timestamps (`IChapter[]`), normalized from ID3v2 chapter frames and MP4 QuickTime tracks or Nero lists. MP4 reading requires `includeChapters: true`; `format.chapters` remains available for compatibility. Chapters are structured metadata rather than ordinary text-tag mappings, so they are not listed in the tag mapping.
+`common.chapters` contains chapter titles and timestamps (`IChapter[]`), normalized from ID3v2 chapter frames, Vorbis chapter comments (FLAC and Ogg) and MP4 QuickTime tracks or Nero lists. MP4 reading requires `includeChapters: true`; `format.chapters` remains available for compatibility. Chapters are structured metadata rather than ordinary text-tag mappings, so they are not listed in the tag mapping.
 
 ### Fields and timestamps
 
 - `title`: chapter title, possibly empty when the source supplies no title.
 - `start`: chapter start timestamp, in units of `timeScale`.
-- `end`: optional chapter end timestamp, in the same units as `start`. ID3v2 preserves explicit ends, including gaps and overlaps; QuickTime uses the chapter sample's end. Nero derives an end from the following start when strictly later, or from the known file duration for the final chapter of a complete list. Unknown, unsafe or non-increasing Nero ends are omitted. If `end` is absent, derive it in your application if needed.
+- `end`: optional chapter end timestamp, in the same units as `start`. ID3v2 preserves explicit ends, including gaps and overlaps; QuickTime uses the chapter sample's end. Nero derives an end from the following start when strictly later, or from the known file duration for the final chapter of a complete list. Unknown, unsafe or non-increasing Nero ends are omitted. Vorbis comments hold no ends; these are derived the same way. If `end` is absent, derive it in your application if needed.
 - `timeScale`: timestamp units per second for `start` and `end`. Divide timestamps by `timeScale ?? 1` to get seconds. Omitted `timeScale` means **1** (seconds), not milliseconds or the audio sample rate.
 - `sampleOffset`: optional zero-based audio sample position. Convert it to seconds with `sampleOffset / format.sampleRate`; it is not a timestamp scale.
 - `id`: optional internal chapter reference.
@@ -21,6 +21,7 @@ The mapping of native tags to common tags is in the [tag mapping viewer](https:/
 | Chapter source | Timestamp units | `timeScale` |
 | --- | --- | --- |
 | ID3v2 CHAP | Seconds | Omitted (equivalent to `1`) |
+| Vorbis comment `CHAPTERxxx` | Seconds | Omitted (equivalent to `1`) |
 | MP4 QuickTime chapter track | Chapter track time units | Chapter track's timescale |
 | MP4 Nero `chpl` | 100-nanosecond units | `10000000` |
 
@@ -28,11 +29,11 @@ The mapping of native tags to common tags is in the [tag mapping viewer](https:/
 
 MP4 prefers a usable QuickTime chapter track with at least one non-empty title. If the track is absent, all titles are empty, or the track is malformed, an available Nero list is used instead. QuickTime tracks with a missing or zero timescale are rejected, falling back to Nero if available. Without a Nero fallback, malformed QuickTime tracks cause a parsing error.
 
-`maxChapterCount` limits returned ID3v2 and MP4 chapters (default **1000**); excess chapters are omitted with a warning. This limit does not enable MP4 chapter parsing: `includeChapters: true` is still required. Forward-only MP4 streams require the `moov` box to precede chapter data.
+`maxChapterCount` limits returned ID3v2, Vorbis comment and MP4 chapters (default **1000**); excess chapters are omitted with a warning. This limit does not enable MP4 chapter parsing: `includeChapters: true` is still required. Forward-only MP4 streams require the `moov` box to precede chapter data.
 
 ### Writing
 
-Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.
+Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). FLAC and Ogg files get them as [Vorbis chapter comments](../README.md#vorbis-comment-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.
 
 ## Custom tags
 

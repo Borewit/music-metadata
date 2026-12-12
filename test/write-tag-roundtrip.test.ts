@@ -611,14 +611,14 @@ it('preserves loaded ID3v2.4 common chapters during unrelated MediaFile saves', 
   }
 });
 
-it.each(cases.filter(testCase => !['mp4', 'mp3', 'aac', 'wav'].includes(testCase.format)))(
+it.each(cases.filter(testCase => !['mp4', 'mp3', 'aac', 'wav', 'flac', 'ogg'].includes(testCase.format)))(
   'rejects explicit common chapter writes and removals for $fixture',
   async ({ fixture }) => {
     const input = await inputFor(fixture);
     const before = Buffer.from(input);
     for (const chapters of [[{ title: 'Chapter', start: 0 }], [], null]) {
       await expect(updateBuffer(input, { chapters })).rejects.toThrow(
-        'Chapter writing is only supported for MP4 and ID3v2'
+        'Chapter writing is only supported for MP4, ID3v2 and Vorbis comments'
       );
     }
     expect(input).toEqual(before);

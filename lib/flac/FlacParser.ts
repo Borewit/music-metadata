@@ -6,6 +6,7 @@ import { getMaxMemoryAllocation, getMaxMetadataEntries, validateAllocation } fro
 import { FourCcToken } from '../common/FourCC.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { type IVorbisPicture, VorbisPictureToken } from '../ogg/vorbis/Vorbis.js';
+import { mapVorbisChapters } from '../ogg/vorbis/VorbisChapters.js';
 import { VorbisDecoder } from '../ogg/vorbis/VorbisDecoder.js';
 import { VorbisStream } from '../ogg/vorbis/VorbisStream.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
@@ -70,6 +71,7 @@ export class FlacParser extends AbstractID3v1Parser {
       const dataSize = this.tokenizer.fileInfo.size - audioOffset;
       this.metadata.setFormat('bitrate', (8 * dataSize) / this.metadata.format.duration);
     }
+    mapVorbisChapters(this.metadata, this.options);
   }
 
   protected override async readToken<T>(token: IGetToken<T>, position?: number): Promise<T> {

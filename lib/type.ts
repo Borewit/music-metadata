@@ -95,7 +95,8 @@ export interface ICommonTagsResult {
   /**
    * Chapter titles and timestamps, independent of the on-disk chapter format.
    * MP4 chapter reading requires includeChapters; timestamps use each chapter's
-   * timeScale (default 1). MP4 writing supports Nero chapter lists, ID3v2 writing chapter frames.
+   * timeScale (default 1). MP4 writing supports Nero chapter lists, ID3v2 writing chapter frames,
+   * FLAC and Ogg writing Vorbis chapter comments.
    */
   chapters?: IChapter[];
   /** Track number on the release. */
@@ -1611,13 +1612,14 @@ export interface IChapter {
    * ID3v2 preserves explicit ends, including gaps and overlaps. QuickTime uses
    * the chapter sample's end. Nero derives ends from the following start when
    * strictly later or, for the final chapter, the known file duration.
-   * Unknown, unsafe or non-increasing Nero ends are omitted.
+   * Unknown, unsafe or non-increasing Nero ends are omitted. Vorbis comments
+   * hold no ends, these are derived the same way.
    */
   end?: number;
 
   /**
    * Number of timestamp units per second for start and end; defaults to 1 when omitted.
-   * ID3v2 chapters omit this field and use seconds. QuickTime chapters use their
+   * ID3v2 and Vorbis chapters omit this field and use seconds. QuickTime chapters use their
    * chapter track's timescale; Nero chapters use 10,000,000 units per second.
    * This timescale is independent of the audio sample rate.
    */
@@ -1770,7 +1772,7 @@ export interface IOptions {
   includeChapters?: boolean;
 
   /**
-   * Maximum chapters returned for QuickTime/Nero MP4 and ID3v2 chapter lists.
+   * Maximum chapters returned for QuickTime/Nero MP4, ID3v2 and Vorbis comment chapter lists.
    * Defaults to 1000. Must be a positive safe integer.
    * Excess chapters are omitted with a warning; does not enable MP4 chapter parsing.
    */

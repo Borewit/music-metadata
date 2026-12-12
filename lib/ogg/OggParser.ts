@@ -15,6 +15,7 @@ import { type IPageConsumer, type IPageHeader, PageHeader, SegmentTable } from '
 import { OpusStream } from './opus/OpusStream.js';
 import { SpeexStream } from './speex/SpeexStream.js';
 import { TheoraStream } from './theora/TheoraStream.js';
+import { mapVorbisChapters } from './vorbis/VorbisChapters.js';
 import { VorbisStream } from './vorbis/VorbisStream.js';
 
 export class OggContentError extends makeUnexpectedFileContentError('Ogg') {}
@@ -282,6 +283,7 @@ export class OggParser extends BasicParser {
         this.metadata.setFormat(flag, present);
       }
     }
+    mapVorbisChapters(this.metadata, this.options);
   }
 
   private async readPageHeader(
