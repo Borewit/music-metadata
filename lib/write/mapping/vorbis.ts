@@ -1,8 +1,10 @@
 import { VorbisMovement } from '../../common/VorbisMovement.js';
+import { chapterKey } from '../../ogg/vorbis/VorbisChapters.js';
 import { InvalidPatchError } from '../core/errors.js';
 import { normalizeLyrics, vorbisLrc } from '../core/lyrics.js';
 import { normalizeComments, normalizeNumberPair, numberValue, textValues } from '../core/patch.js';
 import type { TextPatch } from '../core/types.js';
+import { makeChapterComments } from '../vorbis/chapters.js';
 import type { VorbisComment, VorbisFields } from '../vorbis/comment.js';
 import type { InternalPatch } from './common.js';
 import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from './common.js';
@@ -315,6 +317,18 @@ export function applyVorbisPatch(
       for (const comment of options.pictureComments) {
         comments.push(comment);
       }
+    }
+  }
+
+  if (patch.chapters !== undefined) {
+    const chapterComments = makeChapterComments(patch.chapters ?? []);
+    for (let index = comments.length - 1; index >= 0; index--) {
+      if (chapterKey.test(comments[index].key)) {
+        comments.splice(index, 1);
+      }
+    }
+    for (const comment of chapterComments) {
+      comments.push(comment);
     }
   }
 

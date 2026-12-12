@@ -72,7 +72,7 @@ The writer uses `lib/write/mapping/common.ts` as the single source of truth for 
 |---|---|---|
 | `maxMemoryAllocation` | 64 MiB | A single metadata payload, accumulated Ogg packet, tokenizer lookahead or `file-type` read buffer. |
 | `maxMetadataEntries` | 100,000 | An individual decoded metadata list, table or buffered container structure. |
-| `maxChapterCount` | 1,000 | Returned MP4 and ID3v2 chapters; excess chapters are omitted with a warning. MP4 chapters still require `includeChapters`. |
+| `maxChapterCount` | 1,000 | Returned MP4, ID3v2 and Vorbis comment chapters; excess chapters are omitted with a warning. MP4 chapters still require `includeChapters`. |
 
 `ParserFactory.parse()` validates all three options as positive safe integers before scanning or parsing. Parsers use `validateAllocation`/`readBuffer`/`readToken` before allocating buffers from untrusted lengths, and the entry/chapter helpers where those limits apply. These are per-buffer or per-structure limits, not a cap on total process memory or total collected metadata. See [read-allocation-limits.test.ts](../test/read-allocation-limits.test.ts).
 
