@@ -131,7 +131,7 @@
     "@tokenizer/token": "^0.3.0",
     "debug": "^4.4.3",
     "media-typer": "^2.0.0",
-    "strtok3": "^10.8.0",
+    "strtok3": "^10.9.0",
     "token-types": "^6.1.2",
     "win-guid": "^0.2.1"
   },

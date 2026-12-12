@@ -2380,7 +2380,7 @@ __metadata:
     nodemon: "npm:^3.1.14"
     remark-cli: "npm:^12.0.1"
     remark-preset-lint-consistent: "npm:^6.0.1"
-    strtok3: "npm:^10.8.0"
+    strtok3: "npm:^10.9.0"
     token-types: "npm:^6.1.2"
     tsx: "npm:^4.23.15"
     typescript: "npm:^7.0.2"
@@ -3214,12 +3214,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strtok3@npm:^10.8.0":
-  version: 10.8.0
-  resolution: "strtok3@npm:10.8.0"
+"strtok3@npm:^10.9.0":
+  version: 10.9.0
+  resolution: "strtok3@npm:10.9.0"
   dependencies:
     "@tokenizer/token": "npm:^0.3.0"
-  checksum: 10c0/a29d06bba72f96208a4ea79e1feb0e4d45d8c1796ae4f108d1d3e8f3453d56cfd4a9fc25e9624fe335b6670ef00dd2e3907121f61030b6145d59f26792e2502a
+  checksum: 10c0/938cf250cbc8485b9da4cfcecdf08f0a5b0d3369b5313860ef24dd47b240aad8aa74c1c433c3887bacb9c100b6e81625fc623ff887661e99ff0375944437a023
   languageName: node
   linkType: hard
 

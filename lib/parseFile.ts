@@ -32,8 +32,6 @@ export async function parseFile(filePath: string, options: IOptions = {}): Promi
     // MP3 scans revisit the leading tag, audio headers and trailer. Content detection still selects the parser.
     if (/\.mp3$/i.test(filePath)) {
       readAhead = new FileReadAhead(fileTokenizer, maxBufferSize);
-      // The trailer scan always reads the end of the file, for ID3v1, Lyrics3 and APEv2 tags.
-      readAhead.prefetch(4096);
     }
     return await parserFactory.parse(readAhead ?? fileTokenizer, options);
   } catch (error: unknown) {
@@ -42,7 +40,7 @@ export async function parseFile(filePath: string, options: IOptions = {}): Promi
     }
     throw error;
   } finally {
-    await readAhead?.settle();
+    await readAhead?.close();
     await fileTokenizer.close();
   }
 }
