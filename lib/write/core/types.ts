@@ -146,6 +146,7 @@ interface CustomTagPatch {
   originalDate?: TextPatch;
   originalYear?: number | null;
   releaseDate?: TextPatch;
+  recordingDate?: TextPatch;
   genres?: TextPatch;
   comments?: Comment | readonly Comment[] | string | null;
   composers?: TextPatch;

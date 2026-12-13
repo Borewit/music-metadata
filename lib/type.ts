@@ -134,7 +134,7 @@ export interface ICommonTagsResult {
    */
   album?: string;
   /**
-   * Date
+   * Release date, as in Picard: the date on which this release was issued
    */
   date?: string;
   /**
@@ -146,9 +146,13 @@ export interface ICommonTagsResult {
    */
   originalYear?: number;
   /**
-   * Release date
+   * Release date from a tag which is specific to it. Most files only have `date`.
    */
   releaseDate?: string;
+  /**
+   * Date on which the recording was made
+   */
+  recordingDate?: string;
   /**
    * Text tags defined by a user or an application, which map to no other common tag
    */
@@ -1009,6 +1013,7 @@ export type IVorbisNativeTagMap = Record<
   | 'ORIGINALDATE'
   | 'ORIGINALYEAR'
   | 'RELEASEDATE'
+  | 'RECORDINGDATE'
   | 'COMMENT'
   | 'DESCRIPTION'
   | 'TRACKNUMBER'
@@ -1128,6 +1133,7 @@ export type IAPEv2NativeTagMap = Record<
   | 'Originalyear'
   | 'Originaldate'
   | 'Releasedate'
+  | 'Recordingdate'
   | 'Comment'
   | 'Track'
   | 'Disc'
@@ -1208,6 +1214,7 @@ export type IAsfNativeTagMap = Record<
   | 'WM/AlbumTitle'
   | 'WM/Year'
   | 'WM/OriginalReleaseTime'
+  | 'WM/RecordingDate'
   | 'WM/OriginalReleaseYear'
   | 'Description'
   | 'WM/TrackNumber'
@@ -1403,6 +1410,7 @@ export type IITunesNativeTagMap = Record<
   | '----:com.apple.iTunes:ORIGINALDATE'
   | '----:com.apple.iTunes:ORIGINALYEAR'
   | '----:com.apple.iTunes:RELEASEDATE'
+  | '----:com.apple.iTunes:RECORDINGDATE'
   | 'desc'
   | 'ldes'
   | '©mvn'

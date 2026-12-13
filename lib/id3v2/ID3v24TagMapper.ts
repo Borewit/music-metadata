@@ -175,6 +175,7 @@ export const id3v24TagMap: INativeTagMap = {
   TCAT: 'categories',
   TDES: 'description',
   TDRL: 'releaseDate',
+  'TXXX:RECORDINGDATE': 'recordingDate',
   TGID: 'podcastId',
   TKWD: 'keywords',
   WFED: 'podcastUrl',

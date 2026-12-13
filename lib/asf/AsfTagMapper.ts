@@ -28,6 +28,7 @@ export const asfTagMap: INativeTagMap = {
   'WM/AlbumTitle': 'album',
   'WM/Year': 'date', // changed to 'year' to 'date' based on Picard mappings; ToDo: check me
   'WM/OriginalReleaseTime': 'originalDate',
+  'WM/RecordingDate': 'recordingDate',
   'WM/OriginalReleaseYear': 'originalYear',
   Description: 'comments',
   'WM/TrackNumber': 'trackNumber',

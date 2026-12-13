@@ -29,6 +29,7 @@ type TextPatchKey =
   | 'date'
   | 'originalDate'
   | 'releaseDate'
+  | 'recordingDate'
   | 'genres'
   | 'composers'
   | 'lyricists'
@@ -91,6 +92,7 @@ const TEXT_FIELDS: readonly TextFieldMapping[] = [
   { patch: 'date', field: 'DATE', multiple: false },
   { patch: 'originalDate', field: 'ORIGINALDATE', multiple: false },
   { patch: 'releaseDate', field: 'RELEASEDATE', multiple: false },
+  { patch: 'recordingDate', field: 'RECORDINGDATE', multiple: false },
   { patch: 'genres', field: 'GENRE', multiple: true },
   { patch: 'composers', field: 'COMPOSER', multiple: true },
   { patch: 'lyricists', field: 'LYRICIST', multiple: true },

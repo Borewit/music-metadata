@@ -8,6 +8,7 @@ import type { INativeTagMap } from '../common/GenericTagTypes.js';
 export const riffInfoTagMap: INativeTagMap = {
   IART: 'artist', // Artist
   ICRD: 'date', // DateCreated
+  'bext.originationDate': 'recordingDate', // Broadcast Audio Extension
   INAM: 'title', // Title
   TITL: 'title',
   IPRD: 'album', // Product

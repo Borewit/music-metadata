@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer, fromFile, fromStream } from 'strtok3';
@@ -90,6 +91,48 @@ describe('Parse RIFF/WAVE audio format', () => {
     const metadata = await mm.parseFile(filePath);
     assert.deepEqual(metadata.format.container, 'WAVE', 'format.container');
     assert.deepEqual(metadata.format.codec, 'PCM', 'format.codec');
+    assert.strictEqual(metadata.common.recordingDate, '2017-01-16', 'common.recordingDate');
+    assert.isUndefined(metadata.common.date, 'common.date');
+  });
+
+  it.each<[string | null, string | undefined, string]>([
+    ['2016-12-31', '2016-12-31', '2016-12-31'],
+    // The chunk holds full dates only
+    ['2016', '2016', ''],
+    [null, undefined, '']
+  ])('should write recording date %j to a broadcast WAV', async (recordingDate, expected, origination) => {
+    const input = await fs.promises.readFile(path.join(samplePath, 'wav/issue_75.wav'));
+    const written = await mm.parseBuffer(await mm.updateBuffer(input, { recordingDate }));
+    assert.strictEqual(written.common.recordingDate, expected);
+    const exif = mm.orderTags(written.native.exif);
+    assert.deepEqual(exif['bext.originationDate'], [origination]);
+    assert.deepEqual(exif['bext.originationTime'], ['18:13:42']);
+    assert.deepEqual(
+      exif['bext.originator'],
+      mm.orderTags((await mm.parseBuffer(input)).native.exif)['bext.originator']
+    );
+  });
+
+  it.each([
+    'wav/issue_75.wav',
+    'flac/Lavf.flac',
+    'ogg/chapters.opus',
+    'mp4/aac-faststart.m4a',
+    'aac/adts-mpeg4-2.aac',
+    'ape/monkeysaudio-date.ape',
+    'asf/13 Thirty Dirty Birds.wma'
+  ])('should copy the recording date of a broadcast WAV to %s', async target => {
+    const { common } = await mm.parseFile(path.join(samplePath, 'wav/issue_75.wav'));
+    const output = await mm.updateBuffer(await fs.promises.readFile(path.join(samplePath, target)), common);
+    const copy = await mm.parseBuffer(output);
+    assert.strictEqual(copy.common.recordingDate, '2017-01-16');
+
+    // Other fields do not change it, and it can be removed
+    const edited = await mm.parseBuffer(await mm.updateBuffer(output, { date: '2020-02-03' }));
+    assert.strictEqual(edited.common.recordingDate, '2017-01-16');
+    assert.strictEqual(edited.common.date, '2020-02-03');
+    const removed = await mm.parseBuffer(await mm.updateBuffer(output, { recordingDate: null }));
+    assert.isUndefined(removed.common.recordingDate);
   });
 
   it('should map RIFF tags to common', async () => {

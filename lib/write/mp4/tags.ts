@@ -67,6 +67,7 @@ const freeform: Record<string, string> = {
   originalDate: 'ORIGINALDATE',
   originalYear: 'ORIGINALYEAR',
   releaseDate: 'RELEASEDATE',
+  recordingDate: 'RECORDINGDATE',
   releaseStatus: 'MusicBrainz Album Status',
   releaseType: 'MusicBrainz Album Type',
   releaseCountry: 'MusicBrainz Album Release Country',

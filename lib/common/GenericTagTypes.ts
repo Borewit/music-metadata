@@ -62,6 +62,7 @@ const commonTags: ITagInfoMap = {
   originalDate: defaultTagInfo,
   originalYear: defaultTagInfo,
   releaseDate: defaultTagInfo,
+  recordingDate: defaultTagInfo,
   comments: { multiple: true, unique: false },
   genres: { multiple: true, unique: true },
   picture: { multiple: true, unique: true },

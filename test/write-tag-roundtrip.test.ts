@@ -68,6 +68,7 @@ const mp4Fields = [
   'originalDate',
   'originalYear',
   'releaseDate',
+  'recordingDate',
   'comments',
   'genres',
   'composers',
