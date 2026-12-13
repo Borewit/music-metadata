@@ -313,8 +313,7 @@ export class ID3v2Parser extends BasicParser {
       getMaxMetadataEntries(this.options)
     )) {
       let body: Uint8Array | undefined = frameDataBytes;
-      const format = frameHeader.flags?.format;
-      if (format && Object.values(format).includes(true)) {
+      if (hasFormatFlags(frameHeader)) {
         body = await this.decodeFrame(frameDataBytes, frameHeader, inflateBudget);
         if (!body) {
           continue;
@@ -398,6 +397,19 @@ export class ID3v2Parser extends BasicParser {
 
     return chapters.length ? chapters : undefined;
   }
+}
+
+/** Whether the body of a frame is to be decoded. Checked for each frame: allocate nothing. */
+function hasFormatFlags({ flags }: IFrameHeader): boolean {
+  const format = flags?.format;
+  return (
+    format !== undefined &&
+    (format.grouping_identity ||
+      format.compression ||
+      format.encryption ||
+      format.unsynchronisation ||
+      format.data_length_indicator)
+  );
 }
 
 function makeUnexpectedMajorVersionError(majorVer: number): never {
