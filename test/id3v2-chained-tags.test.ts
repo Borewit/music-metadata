@@ -132,6 +132,20 @@ describe('Successive ID3v2 tags', () => {
     assert.isFalse(output.includes(Buffer.of(1, 1, 1)));
   });
 
+  it.each<[string, Frame, Frame]>([
+    ['credits', ['TMCL', latin('\0Piano\0Ann')], ['TMCL', latin('\0')]],
+    ['synchronised lyrics', ['SYLT', latin('\0eng\x02\x01\0Line\0\0\0\0\x01')], ['SYLT', latin('\0eng\x02\x01\0')]],
+    ['a grouping', ['GRP1', latin('\x03Grouping')], ['GRP1', Buffer.of(1, 0xfe, 0xff, 0x41)]]
+  ])('keeps %s when the later frame is empty or cannot be decoded', async (_name, filled, unusable) => {
+    const fields = ({ common }: Awaited<ReturnType<typeof parse>>) =>
+      JSON.stringify([common['performer:instrument'], common.lyrics, common.grouping]);
+    const expected = fields(await parse(mp3(tag(4, filled))));
+    assert.notStrictEqual(expected, '[null,null,null]');
+    const source = mp3(tag(4, filled), tag(4, unusable));
+    assert.strictEqual(fields(await parse(source)), expected);
+    assert.strictEqual(fields(await parse(await updateBuffer(source, { album: 'New' }))), expected);
+  });
+
   it('writes all volume adjustments, which have an identification', async () => {
     const volume = (name: string): Frame => ['RVA2', latin(`${name}\0\x01\0\x01\0`)];
     const source = mp3(tag(4, volume('album')), tag(4, volume('track')));
@@ -179,6 +193,13 @@ describe('Successive ID3v2 tags', () => {
         await titles(tag(4, chapter('Intro', 'One'), chapter('intro', 'Two')), tag(4, chapter('intro', 'New'))),
         ['One', 'New']
       );
+    });
+
+    it('uses the chapters of the last tag which has them, among different versions', async () => {
+      const middle = tag(4, chapter('a', 'Middle'));
+      middle[3] = 3; // The sizes are the same in ID3v2.3
+      assert.deepEqual(await titles(tag(4, chapter('a', 'First')), middle, tag(4, chapter('a', 'Last'))), ['Last']);
+      assert.deepEqual(await titles(tag(4, chapter('a', 'First')), middle, tag(4, text('TIT2', 'Title'))), ['Middle']);
     });
 
     it('keeps the chapters when a tag of another version has none', async () => {

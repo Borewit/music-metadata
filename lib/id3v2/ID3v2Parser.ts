@@ -61,6 +61,9 @@ export class ID3v2Parser extends BasicParser {
   /** The frames of the tags which are read, by major version */
   private readonly tags = new Map<ID3v2MajorVersion, ITag[][]>();
 
+  /** Major version of the last tag which has chapters */
+  private chapterMajor?: ID3v2MajorVersion;
+
   public async parse(): Promise<void> {
     await this.readTag();
     await this.addTags();
@@ -89,6 +92,9 @@ export class ID3v2Parser extends BasicParser {
 
     const { major } = id3Header.version;
     const tags = await this.parseId3Data(id3Header.size);
+    if (tags.some(({ id }) => id === 'CHAP')) {
+      this.chapterMajor = major;
+    }
     const earlier = this.tags.get(major);
     if (earlier) {
       earlier.push(tags);
@@ -109,9 +115,8 @@ export class ID3v2Parser extends BasicParser {
       if (major === 3) {
         await this.mapRecordingDate(tags);
       }
-      const chapters = this.mapId3v2Chapters(this.metadata.native[this.headerType]);
-      if (chapters) {
-        this.metadata.setFormat('chapters', chapters);
+      if (major === this.chapterMajor) {
+        this.metadata.setFormat('chapters', this.mapId3v2Chapters(this.metadata.native[this.headerType]));
       }
     }
     this.tags.clear();
