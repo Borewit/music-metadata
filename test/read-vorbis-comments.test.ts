@@ -280,13 +280,29 @@ describe('Shared Vorbis comment decoding', () => {
         assert.isEmpty(metadata.quality.warnings);
       });
 
-      it('does not suppress malformed decoded picture data', async () => {
-        const { metadata, parse } = setup();
-        useBrowserDecoder();
+      for (const [decoder, value] of [
+        ['Node.js', 'AQID'],
+        ['Node.js', '%%%broken%%%'],
+        ['Node.js', ''],
+        ['browser', 'AQID']
+      ]) {
+        it(`skips malformed picture data ${JSON.stringify(value)} with a warning (${decoder})`, async () => {
+          const { metadata, parse } = setup();
+          if (decoder === 'browser') {
+            useBrowserDecoder();
+          }
 
-        await rejects(parse(commentList('Vendor', ['METADATA_BLOCK_PICTURE=AQID'])), RangeError);
-        assert.isEmpty(metadata.quality.warnings);
-      });
+          await parse(
+            commentList('Vendor', ['TITLE=Before', `METADATA_BLOCK_PICTURE=${value}`, pictureComment(), 'ALBUM=After'])
+          );
+
+          assert.strictEqual(metadata.common.title, 'Before');
+          assert.strictEqual(metadata.common.album, 'After');
+          assert.lengthOf(metadata.common.picture, 1);
+          assert.lengthOf(metadata.quality.warnings, 1);
+          assert.match(metadata.quality.warnings[0].message, /^Malformed METADATA_BLOCK_PICTURE; picture skipped: /);
+        });
+      }
 
       for (const [name, payload, message, countError] of [
         ['vendor length', Buffer.alloc(3), 'Truncated Vorbis comment length', false],
