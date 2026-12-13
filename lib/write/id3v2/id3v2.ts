@@ -1,7 +1,9 @@
 import { TokenWriter } from 'strtok3';
 import { UINT8 } from 'token-types';
+import { inflate } from '../../common/Inflate.js';
 import { apeTagPreamble } from '../../common/MediaFileType.js';
 import { isID3v1Header } from '../../id3v1/ID3v1Parser.js';
+import { mergeChainedTags } from '../../id3v2/ChainedTags.js';
 import type { IFrameHeader } from '../../id3v2/FrameHeader.js';
 import { FrameParser } from '../../id3v2/FrameParser.js';
 import { type FrameWarningCollector, ID3v2Parser } from '../../id3v2/ID3v2Parser.js';
@@ -233,6 +235,49 @@ function collectReplacedFrames(frames: Frame[], header: Uint8Array, body: Uint8A
   }
 }
 
+/** Body of an ID3v2.4 frame as the reader decodes it, undefined if the reader skips the frame */
+async function readFrameBody({ flags, data }: Frame, budget: { left: number }): Promise<Uint8Array | undefined> {
+  if (flags & 4) {
+    return; // Encrypted
+  }
+  const unsynchronised = flags & 2 ? ID3v2Parser.removeUnsyncBytes(Uint8Array.from(data)) : data;
+  const body = unsynchronised.subarray((flags & 0x40 ? 1 : 0) + (flags & 1 ? 4 : 0));
+  // The reader may change what it decodes
+  return flags & 8 ? inflate(body, budget) : Uint8Array.from(body);
+}
+
+/** Merge the frames of successive tags of the same version, as the parser does */
+async function mergeChainedFrames(tags: Frame[][]): Promise<Frame[]> {
+  if (tags.length === 1) {
+    return tags[0];
+  }
+  const parser = new FrameParser(4, ignoreWarnings, 100_000);
+  const decode = async (frame: Frame, budget: { left: number }) => {
+    const { id } = frame;
+    let value: AnyTagValue | null | undefined;
+    try {
+      const body = await readFrameBody(frame, budget);
+      value = body && (parser.readData(body, id, true) as AnyTagValue | null);
+    } catch {
+      // The reader skips the frame
+    }
+    const skipped = value === undefined || value === null;
+    // The reader gives an empty list for a frame it does not know
+    const unknown = Array.isArray(value) && value.length === 0 && !id.startsWith('T');
+    return { id, value: skipped || unknown ? undefined : (value as AnyTagValue), skipped, frame };
+  };
+  const decoded: Awaited<ReturnType<typeof decode>>[][] = [];
+  for (const frames of tags) {
+    const budget = { left: MAX_TAG_SIZE };
+    const tag: Awaited<ReturnType<typeof decode>>[] = [];
+    for (const frame of frames) {
+      tag.push(await decode(frame, budget));
+    }
+    decoded.push(tag);
+  }
+  return mergeChainedTags(decoded).map(({ frame }) => frame);
+}
+
 /** Validate the first audio header without interpreting or rewriting the payload. */
 function validateAudioHeader(audio: Uint8Array, audioLength: number): 'mp3' | 'aac' {
   if (audio.length >= 2 && audio[0] === 255 && (audio[1] & 0xf6) === 0xf0) {
@@ -388,7 +433,8 @@ export async function buildId3Update(
   }
   let audioOffset = 0;
   let oldLength = 0;
-  const frames: Frame[] = [];
+  /** The frames of the tags, by major version */
+  const tags = new Map<number, Frame[][]>();
   let audioEnd = source.size;
   if (!embedded && options.replaceId3 && source.size >= 128) {
     const tail = await source.read(source.size - 128, 128);
@@ -398,7 +444,7 @@ export async function buildId3Update(
       audioEnd -= 128;
     }
   }
-  // Further tags can follow the first: the parser reads them as one, and so they are written as one
+  // Further tags can follow the first: they are merged as the parser does, and so they are written as one
   for (let tagOffset: number | undefined = 0; tagOffset !== undefined; ) {
     const header = await source.read(tagOffset, Math.min(10, source.size - tagOffset));
     if (header[0] !== 73 || header[1] !== 68 || header[2] !== 51) {
@@ -407,6 +453,7 @@ export async function buildId3Update(
     if (header.length < 10) {
       throw new InvalidFileError('Truncated ID3 header');
     }
+    const frames: Frame[] = [];
     if (options.replaceId3) {
       if (![2, 3, 4].includes(header[3])) {
         throw new UnsupportedFeatureError('Unsupported ID3 version');
@@ -492,7 +539,19 @@ export async function buildId3Update(
         }
       }
     }
+    const earlier = tags.get(header[3]);
+    if (earlier) {
+      earlier.push(frames);
+    } else {
+      tags.set(header[3], [frames]);
+    }
     tagOffset = embedded ? undefined : await findNextTag(source, audioOffset, audioEnd);
+  }
+  const frames: Frame[] = [];
+  for (const chain of tags.values()) {
+    for (const frame of await mergeChainedFrames(chain)) {
+      frames.push(frame);
+    }
   }
   let format: 'mp3' | 'aac' | 'wav' = 'wav';
   if (!embedded) {

@@ -742,8 +742,8 @@ describe('audio which does not directly follow the ID3 tag', () => {
     expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(payload);
     const { common, native } = await parseBuffer(output);
     expect(native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([
-      ['TIT2', 'New title'],
       ['TALB', 'Album'],
+      ['TIT2', 'New title'],
       ['TPE1', 'Artist']
     ]);
     expect(common).toMatchObject({ title: 'New title', album: 'Album', artist: 'Artist' });
@@ -758,15 +758,23 @@ describe('audio which does not directly follow the ID3 tag', () => {
       ? [tag(pairs('1/10')), tag(pairs('2/12'))].map(data => data.subarray(0, data.length - payload.length))
       : [tag(Buffer.concat([pairs('1/10'), pairs('2/12')])).subarray(0, -payload.length)];
     const source = Buffer.concat([...tags, payload]);
-    // The last number and the first total
-    const read = { trackNumber: 2, trackTotal: 10, discNumber: 2, discTotal: 10, movementNumber: 2, movementTotal: 10 };
+    // Within a tag the last number and the first total, of successive tags those of the last tag
+    const total = stacked ? 12 : 10;
+    const read = {
+      trackNumber: 2,
+      trackTotal: total,
+      discNumber: 2,
+      discTotal: total,
+      movementNumber: 2,
+      movementTotal: total
+    };
     expect((await parseBuffer(source)).common).toMatchObject(read);
     const patch = { trackTotal: 99, discNumber: 7, movementTotal: 5 };
     const output = await updateBuffer(source, patch);
     expect((await parseBuffer(output)).common).toMatchObject({ ...read, ...patch });
     expect((await parseBuffer(output)).native['ID3v2.4'].map(({ id, value }) => [id, value])).toEqual([
       ['TRCK', '2/99'],
-      ['TPOS', '7/10'],
+      ['TPOS', `7/${total}`],
       ['MVIN', '2/5']
     ]);
   });
