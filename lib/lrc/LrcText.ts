@@ -43,7 +43,7 @@ function lrcTime(ms: number): string {
 /** Options of `lyricsToLrc` and `lrcToLyrics` */
 export interface ILrcOptions {
   /**
-   * Keep the time of each word, as enhanced LRC has it: `[00:01.000]Strang<00:01.300>ers`.
+   * Keep the time of each word, as enhanced LRC has it: `[00:01.000]<00:01.000>Strang<00:01.300>ers`.
    * Not every player reads these word time tags; default: `false`.
    */
   wordTimes?: boolean;
@@ -100,7 +100,7 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
  * Lyrics as LRC text, such as an entry of `common.lyrics`.
  * A text which was stored as LRC keeps its lines without a time, the time tags are written as `[mm:ss.xxx]`.
  * Entries of words or syllables, as ID3 `SYLT` may hold, are joined to lines when line breaks mark the lines:
- * each line gets the time of its first word. With `wordTimes` the other words keep their time, as `<mm:ss.xxx>`.
+ * each line gets the time of its first word. With `wordTimes` each word of such a line keeps its time, as `<mm:ss.xxx>`.
  * A line break within the text of an entry is written as a space, as LRC has one line per time tag.
  *
  * @param lyrics - Lyrics entry
@@ -134,7 +134,15 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
     if (hasLineBreaks && !startsLine && !/^[\r\n]/.test(line.text)) {
       // Continues the line: the time of the word is kept on request
       const last = lines[lines.length - 1];
-      last.text += options.wordTimes ? `<${lrcTime(time)}>${text}` : text;
+      if (options.wordTimes) {
+        if (last.text === last.plain) {
+          // Some players read only words which follow a time tag, so the first word gets one as well
+          last.text = `<${lrcTime(last.time)}>${last.text}`;
+        }
+        last.text += `<${lrcTime(time)}>${text}`;
+      } else {
+        last.text += text;
+      }
       last.plain += text;
     } else {
       lines.push({ time, text, plain: text });
@@ -144,7 +152,7 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
   // A text which starts with a time tag would read back as another line; so would a line without a time in the text
   const untimed = lyrics.text?.split(/\r\n?|\n/) ?? [];
   if (
-    lines.some(line => LEADING_TIME_TAG.test(line.text)) ||
+    lines.some(line => LEADING_TIME_TAG.test(line.plain)) ||
     untimed.some(line => LEADING_TIME_TAG.test(line.trim()))
   ) {
     return;
