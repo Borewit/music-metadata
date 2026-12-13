@@ -116,6 +116,10 @@ export class VorbisStream implements IPageConsumer {
           this.metadata.addWarning('Invalid base64 in METADATA_BLOCK_PICTURE; picture skipped');
           return;
         }
+        if (error instanceof RangeError) {
+          this.metadata.addWarning(`Malformed METADATA_BLOCK_PICTURE; picture skipped: ${error.message}`);
+          return;
+        }
         throw error;
       }
       debug('Push picture: id=%s, format=%s', id, value.format);

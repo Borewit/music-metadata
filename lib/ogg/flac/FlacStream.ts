@@ -3,7 +3,7 @@ import type { ITokenizer } from 'strtok3';
 import { getMaxMetadataEntries, validateAllocation } from '../../common/Allocation.js';
 import { FourCcToken } from '../../common/FourCC.js';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
-import { FlacParser } from '../../flac/FlacParser.js';
+import { FlacParser, malformedPicture } from '../../flac/FlacParser.js';
 import * as Flac from '../../flac/FlacToken.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
 import type { IOptions } from '../../type.js';
@@ -160,34 +160,17 @@ export class FlacStream implements Ogg.IPageConsumer {
         return this.flacParser.parseComment(pageData);
       case Flac.BlockType.PICTURE:
         if (!this.options.skipCovers) {
-          this.validatePicture(pageData);
-          const picture = new VorbisPictureToken(pageData.length).get(pageData, 0);
-          return this.flacParser.addPictureTag(picture);
+          const token = new VorbisPictureToken(pageData.length, {
+            createError: malformedPicture,
+            requireExactData: true
+          });
+          return this.flacParser.addPicture(() => token.get(pageData, 0));
         }
         break;
       default:
         this.metadata.addWarning(`Unknown block type: ${blockHeader.type}`);
     }
     // The page payload was already consumed; ignored blocks require no source I/O.
-  }
-
-  private validatePicture(data: Uint8Array): void {
-    if (data.length < 32) {
-      throw new FlacContentError('Truncated Ogg/FLAC picture');
-    }
-    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const mimeLength = view.getUint32(4);
-    if (mimeLength > data.length - 32) {
-      throw new FlacContentError('Ogg/FLAC picture MIME length exceeds block');
-    }
-    const descriptionLength = view.getUint32(8 + mimeLength);
-    if (descriptionLength > data.length - 32 - mimeLength) {
-      throw new FlacContentError('Ogg/FLAC picture description length exceeds block');
-    }
-    const headerLength = 32 + mimeLength + descriptionLength;
-    if (view.getUint32(headerLength - 4) !== data.length - headerLength) {
-      throw new FlacContentError('Ogg/FLAC picture data length does not match block');
-    }
   }
 
   public async flush(): Promise<void> {

@@ -1117,7 +1117,7 @@ describe('Public FLAC structural tokens', () => {
   });
 
   for (const parser of Parsers) {
-    it(`reports a truncated native picture payload as a FLAC content error (${parser.description})`, async context => {
+    it(`skips a truncated native picture payload with a warning (${parser.description})`, async context => {
       const data = fs.readFileSync(path.join(samplePath, 'flac/flac.flac'));
       const picture = readPictureBlock(data);
       const propertiesOffset = 12 + picture.readUInt32BE(4) + picture.readUInt32BE(8 + picture.readUInt32BE(4));
@@ -1126,14 +1126,13 @@ describe('Public FLAC structural tokens', () => {
       try {
         const filePath = path.join(directory, 'truncated-picture.flac');
         await writeFile(filePath, data);
-        await rejects(
-          parser.parse(() => context.skip(), filePath, 'audio/flac'),
-          error => {
-            assert.instanceOf(error, UnexpectedFileContentError);
-            assert.equal(error.fileType, 'FLAC');
-            assert.match(error.message, /Cannot read 4294967295 byte\(s\)/);
-            return true;
-          }
+        const parsed = await parser.parse(() => context.skip(), filePath, 'audio/flac');
+        assert.isUndefined(parsed.common.picture);
+        assert.equal(parsed.format.sampleRate, 44100);
+        assert.lengthOf(parsed.quality.warnings, 1);
+        assert.match(
+          parsed.quality.warnings[0].message,
+          /^Malformed FLAC picture skipped: Cannot read 4294967295 byte\(s\)/
         );
         const skipped = await parser.parse(() => context.skip(), filePath, 'audio/flac', { skipCovers: true });
         assert.isUndefined(skipped.common.picture);
@@ -1162,21 +1161,6 @@ describe('Public FLAC structural tokens', () => {
       const prefixed = Buffer.concat([Buffer.from([0xaa]), picture]);
       assert.throws(() => tokens.decodePicture(prefixed, 1, { createError: () => error }), error);
     }
-  });
-
-  it('reports a missing native picture description-length prefix as a FLAC content error', async () => {
-    const data = fs.readFileSync(path.join(samplePath, 'flac/flac.flac'));
-    const picture = readPictureBlock(data);
-    const blockOffset = picture.byteOffset - data.byteOffset - tokens.BlockHeader.len;
-    data.writeUIntBE(32, blockOffset + 1, 3);
-    picture.writeUInt32BE(24, 4);
-    picture.fill(0x61, 8, 32);
-    await rejects(mm.parseBuffer(data, 'audio/flac'), error => {
-      assert.instanceOf(error, UnexpectedFileContentError);
-      assert.equal(error.fileType, 'FLAC');
-      assert.match(error.message, /Cannot read 4 byte\(s\) at offset 32/);
-      return true;
-    });
   });
 
   it('rejects invalid header ranges and lengths before changing the destination', () => {

@@ -17,6 +17,10 @@ const debug = initDebug('music-metadata:parser:FLAC');
 
 class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
 
+class MalformedPictureError extends Error {}
+
+export const malformedPicture = (message: string) => new MalformedPictureError(message);
+
 export class FlacParser extends AbstractID3v1Parser {
   private vorbisParser = new VorbisStream(this.metadata, this.options);
 
@@ -301,12 +305,29 @@ export class FlacParser extends AbstractID3v1Parser {
     if (this.options.skipCovers) {
       return this.tokenizer.ignore(dataLen);
     }
-    return this.addPictureTag(
-      await this.readToken(new VorbisPictureToken(dataLen, { createError: message => new FlacContentError(message) }))
-    );
+    // The block is read as a whole before it is decoded: the next block follows, also after a malformed picture
+    return this.addPicture(() => this.readToken(new VorbisPictureToken(dataLen, { createError: malformedPicture })));
   }
 
-  public addPictureTag(picture: IVorbisPicture): Promise<void> {
+  /**
+   * Add a picture, or a warning if it is malformed
+   * @param read Reads the picture, with `malformedPicture` as the error factory
+   */
+  public async addPicture(read: () => IVorbisPicture | Promise<IVorbisPicture>): Promise<void> {
+    let picture: IVorbisPicture;
+    try {
+      picture = await read();
+    } catch (error) {
+      if (error instanceof MalformedPictureError) {
+        this.metadata.addWarning(`Malformed FLAC picture skipped: ${error.message}`);
+        return;
+      }
+      throw error;
+    }
+    return this.addPictureTag(picture);
+  }
+
+  private addPictureTag(picture: IVorbisPicture): Promise<void> {
     return this.addTag('METADATA_BLOCK_PICTURE', picture);
   }
 
