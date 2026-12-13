@@ -53,11 +53,16 @@ function frameKey({ id, value, skipped }: IFrame): string | undefined {
   return JSON.stringify([id, ...values]);
 }
 
-/** Whether a frame holds only empty text, or an empty URL */
-function isEmpty({ value }: IFrame): boolean {
+/** Whether a frame holds only empty text, an empty URL, or no credits or synchronised lyrics */
+function isEmpty({ id, value }: IFrame): boolean {
   let text: unknown = value;
   if (typeof value === 'object' && value !== null) {
-    if ('text' in value) {
+    if (['IPL', 'IPLS', 'TIPL', 'TMCL'].includes(id)) {
+      return Object.keys(value).length === 0;
+    }
+    if ('syncText' in value) {
+      text = value.syncText;
+    } else if ('text' in value) {
       text = value.text;
     } else if ('url' in value) {
       text = value.url;

@@ -251,19 +251,27 @@ async function mergeChainedFrames(tags: Frame[][]): Promise<Frame[]> {
   if (tags.length === 1) {
     return tags[0];
   }
-  const parser = new FrameParser(4, ignoreWarnings, 100_000);
+  let warned = false;
+  const warnings = {
+    addWarning: () => {
+      warned = true;
+    }
+  };
+  const parser = new FrameParser(4, warnings, 100_000);
   const decode = async (frame: Frame, budget: { left: number }) => {
     const { id } = frame;
     let value: AnyTagValue | null | undefined;
+    warned = false;
     try {
       const body = await readFrameBody(frame, budget);
       value = body && (parser.readData(body, id, true) as AnyTagValue | null);
     } catch {
       // The reader skips the frame
     }
-    const skipped = value === undefined || value === null;
-    // The reader gives an empty list for a frame it does not know
-    const unknown = Array.isArray(value) && value.length === 0 && !id.startsWith('T');
+    const empty = Array.isArray(value) && value.length === 0;
+    const skipped = value === undefined || value === null || (empty && warned);
+    // Without a warning, the reader gives an empty list for a frame it does not know
+    const unknown = empty && !id.startsWith('T');
     return { id, value: skipped || unknown ? undefined : (value as AnyTagValue), skipped, frame };
   };
   const decoded: Awaited<ReturnType<typeof decode>>[][] = [];
