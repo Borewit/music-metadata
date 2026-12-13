@@ -7,7 +7,7 @@ import { decodeUintBE } from '../common/Util.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IComment, ILyricsTag } from '../type.js';
-import { getFrameHeaderLength, readFrameHeader } from './FrameHeader.js';
+import { getFrameHeaderLength, readFrameHeader, stripFrameInfo } from './FrameHeader.js';
 import { ChapterInfo, type IChapterInfo } from './ID3v2ChapterToken.js';
 import {
   AttachedPictureType,
@@ -584,10 +584,16 @@ export class FrameParser {
       if (this.embeddedFrameDepth >= 32) {
         throw new Id3v2ContentError('Embedded ID3v2 frame nesting exceeds limit 32');
       }
+      const body = data.subarray(offset, offset + frame.length);
+      if (frame.flags?.format.compression || frame.flags?.format.encryption) {
+        this.warningCollector.addWarning(`Compressed or encrypted embedded ID3v2 frame ${frame.id} skipped`);
+        offset += frame.length;
+        continue;
+      }
       ++this.embeddedFrameDepth;
       let value: unknown;
       try {
-        value = this.readData(data.subarray(offset, offset + frame.length), frame.id, includeCovers);
+        value = this.readData(stripFrameInfo(body, frame.flags, this.major), frame.id, includeCovers);
       } finally {
         --this.embeddedFrameDepth;
       }

@@ -1,10 +1,18 @@
 import * as Token from 'token-types';
-import { getMaxChapterCount, getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
+import { getMaxChapterCount, getMaxMemoryAllocation, getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
+import { inflate } from '../common/Inflate.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
 import type { AnyTagValue, IChapter, ITag } from '../type.js';
-import { getFrameHeaderLength, Id3v24FrameLengthResolver, readFrameHeader } from './FrameHeader.js';
+import {
+  getFrameHeaderLength,
+  Id3v24FrameLengthResolver,
+  type IFrameHeader,
+  readFrameHeader,
+  removeUnsyncBytes,
+  stripFrameInfo
+} from './FrameHeader.js';
 import { type Chapter, FrameParser, Id3v2ContentError, type ITextTag, type TableOfContents } from './FrameParser.js';
 import { ID3v2Header, type ID3v2MajorVersion, type IID3v2header, UINT32SYNCSAFE } from './ID3v2Token.js';
 
@@ -12,43 +20,8 @@ export interface FrameWarningCollector extends IWarningCollector {
   addWarning(message: string, recovery?: 'plain-frame-length'): void;
 }
 
-interface IFrameFlags {
-  status: {
-    tag_alter_preservation: boolean;
-    file_alter_preservation: boolean;
-    read_only: boolean;
-  };
-  format: {
-    grouping_identity: boolean;
-    compression: boolean;
-    encryption: boolean;
-    unsynchronisation: boolean;
-    data_length_indicator: boolean;
-  };
-}
-
-interface IFrameHeader {
-  id: string;
-  length: number;
-  flags?: IFrameFlags;
-}
-
 export class ID3v2Parser extends BasicParser {
-  public static removeUnsyncBytes(buffer: Uint8Array): Uint8Array {
-    let readI = 0;
-    let writeI = 0;
-    while (readI < buffer.length - 1) {
-      if (readI !== writeI) {
-        buffer[writeI] = buffer[readI];
-      }
-      readI += buffer[readI] === 0xff && buffer[readI + 1] === 0 ? 2 : 1;
-      writeI++;
-    }
-    if (readI < buffer.length) {
-      buffer[writeI++] = buffer[readI];
-    }
-    return buffer.subarray(0, writeI);
-  }
+  public static readonly removeUnsyncBytes = removeUnsyncBytes;
 
   private static readFrameData(
     uint8Array: Uint8Array,
@@ -65,12 +38,6 @@ export class ID3v2Parser extends BasicParser {
         return frameParser.readData(uint8Array, frameHeader.id, includeCovers);
       case 3:
       case 4:
-        if (frameHeader.flags?.format.unsynchronisation) {
-          uint8Array = ID3v2Parser.removeUnsyncBytes(uint8Array);
-        }
-        if (frameHeader.flags?.format.data_length_indicator) {
-          uint8Array = uint8Array.subarray(4, uint8Array.length);
-        }
         return frameParser.readData(uint8Array, frameHeader.id, includeCovers);
       default:
         throw makeUnexpectedMajorVersionError(majorVer);
@@ -142,7 +109,7 @@ export class ID3v2Parser extends BasicParser {
       undefined,
       message => new Id3v2ContentError(message)
     );
-    const tags = this.parseMetadata(uint8Array);
+    const tags = await this.parseMetadata(uint8Array);
     for (const tag of tags) {
       switch (tag.id) {
         case 'TXX':
@@ -274,16 +241,56 @@ export class ID3v2Parser extends BasicParser {
     }
   }
 
-  private parseMetadata(data: Uint8Array): ITag[] {
+  /**
+   * Get the body of a frame, as it is without its format flags
+   * @param budget Number of bytes which may still be decompressed
+   * @returns The body, or undefined, with a warning, when it cannot be read
+   */
+  private async decodeFrame(
+    data: Uint8Array,
+    { id, flags }: IFrameHeader,
+    budget: { left: number }
+  ): Promise<Uint8Array | undefined> {
+    if (flags?.format.encryption) {
+      this.metadata.addWarning(`Encrypted ID3v2 frame ${id} skipped`);
+      return;
+    }
+    const body = stripFrameInfo(data, flags, this.id3Header.version.major);
+    if (!flags?.format.compression) {
+      return body;
+    }
+    if (id === 'APIC' && this.options.skipCovers) {
+      return;
+    }
+    try {
+      return await inflate(body, budget);
+    } catch (error) {
+      this.metadata.addWarning(
+        `Compressed ID3v2 frame ${id} skipped: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  private async parseMetadata(data: Uint8Array): Promise<ITag[]> {
     const tags: ITag[] = [];
+    // All decompressed frames of a tag share the allocation limit
+    const inflateBudget = { left: getMaxMemoryAllocation(this.options) };
     for (const { frameHeader, frameDataBytes } of ID3v2Parser.frames(
       data,
       this.id3Header,
       this.metadata,
       getMaxMetadataEntries(this.options)
     )) {
+      let body: Uint8Array | undefined = frameDataBytes;
+      const format = frameHeader.flags?.format;
+      if (format && Object.values(format).includes(true)) {
+        body = await this.decodeFrame(frameDataBytes, frameHeader, inflateBudget);
+        if (!body) {
+          continue;
+        }
+      }
       const values = ID3v2Parser.readFrameData(
-        frameDataBytes,
+        body,
         frameHeader,
         this.id3Header.version.major,
         !this.options.skipCovers,
