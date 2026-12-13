@@ -5,6 +5,7 @@ import type { TagType } from '../common/GenericTagTypes.js';
 import { inflate } from '../common/Inflate.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
 import type { AnyTagValue, IChapter, ITag } from '../type.js';
+import { mergeChainedTags } from './ChainedTags.js';
 import {
   getFrameHeaderLength,
   Id3v24FrameLengthResolver,
@@ -57,7 +58,19 @@ export class ID3v2Parser extends BasicParser {
   private id3Header!: IID3v2header;
   private headerType!: TagType;
 
+  /** The frames of the tags which are read, by major version */
+  private readonly tags = new Map<ID3v2MajorVersion, ITag[][]>();
+
   public async parse(): Promise<void> {
+    await this.readTag();
+    await this.addTags();
+  }
+
+  /**
+   * Read a tag, without adding it to the metadata.
+   * Of successive tags of the same version, the frames of the last tag replace those of the earlier ones.
+   */
+  public async readTag(): Promise<void> {
     const id3Header = await this.tokenizer.readToken(ID3v2Header);
 
     if (id3Header.fileIdentifier !== 'ID3') {
@@ -74,16 +87,34 @@ export class ID3v2Parser extends BasicParser {
 
     this.id3Header = id3Header;
 
-    this.headerType = `ID3v2.${id3Header.version.major}` as TagType;
-
-    await this.parseId3Data(id3Header.size);
+    const { major } = id3Header.version;
+    const tags = await this.parseId3Data(id3Header.size);
+    const earlier = this.tags.get(major);
+    if (earlier) {
+      earlier.push(tags);
+    } else {
+      this.tags.set(major, [tags]);
+    }
     if (id3Header.version.major === 4 && id3Header.flags.footer) {
       await this.tokenizer.ignore(10); // The footer repeats the header
     }
+  }
 
-    // Post process
-    const chapters = this.mapId3v2Chapters(this.metadata.native[this.headerType]);
-    this.metadata.setFormat('chapters', chapters);
+  /** Add the tags which are read to the metadata */
+  public async addTags(): Promise<void> {
+    for (const [major, chain] of this.tags) {
+      const tags = mergeChainedTags(chain);
+      this.headerType = `ID3v2.${major}` as TagType;
+      await this.addFrames(tags);
+      if (major === 3) {
+        await this.mapRecordingDate(tags);
+      }
+      const chapters = this.mapId3v2Chapters(this.metadata.native[this.headerType]);
+      if (chapters) {
+        this.metadata.setFormat('chapters', chapters);
+      }
+    }
+    this.tags.clear();
   }
 
   private static getExtendedHeaderSize(data: Uint8Array, major: ID3v2MajorVersion): number {
@@ -100,7 +131,7 @@ export class ID3v2Parser extends BasicParser {
     return extendedHeaderSize;
   }
 
-  public async parseId3Data(dataLen: number): Promise<void> {
+  private async parseId3Data(dataLen: number): Promise<ITag[]> {
     // Own the complete on-disk body before resynchronising, including custom tokenizer inputs.
     const uint8Array = await readBuffer(
       this.tokenizer,
@@ -109,7 +140,10 @@ export class ID3v2Parser extends BasicParser {
       undefined,
       message => new Id3v2ContentError(message)
     );
-    const tags = await this.parseMetadata(uint8Array);
+    return this.parseMetadata(uint8Array);
+  }
+
+  private async addFrames(tags: ITag[]): Promise<void> {
     for (const tag of tags) {
       switch (tag.id) {
         case 'TXX':
@@ -123,9 +157,6 @@ export class ID3v2Parser extends BasicParser {
             ? Promise.all(tag.value.map(value => this.addTag(tag.id, value)))
             : this.addTag(tag.id, tag.value));
       }
-    }
-    if (this.id3Header.version.major === 3) {
-      await this.mapRecordingDate(tags);
     }
   }
 

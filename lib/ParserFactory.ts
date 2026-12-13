@@ -15,6 +15,7 @@ import { dsdiffParserLoader } from './dsdiff/DsdiffLoader.js';
 import { dsfParserLoader } from './dsf/DsfLoader.js';
 import { flacParserLoader } from './flac/FlacLoader.js';
 import { id3v2TagLoader } from './id3v2/ID3v2Loader.js';
+import type { ID3v2Parser } from './id3v2/ID3v2Parser.js';
 import { matroskaParserLoader } from './matroska/MatroskaLoader.js';
 import { mp4ParserLoader } from './mp4/Mp4Loader.js';
 import { mpegParserLoader } from './mpeg/MpegLoader.js';
@@ -133,6 +134,12 @@ export class ParserFactory {
     const metadata = new MetadataCollector(opts);
     let parsedHeader = false;
     let parsedId3 = false;
+    // Reads successive ID3v2 tags, which are added together
+    let id3v2Parser: ID3v2Parser | undefined;
+    const addId3v2Tags = async () => {
+      await id3v2Parser?.addTags();
+      id3v2Parser = undefined;
+    };
     let detected = await detectMediaType(tokenizer, maxBufferSize);
     while (true) {
       if (!detected && parsedHeader) {
@@ -148,14 +155,20 @@ export class ParserFactory {
       if (!loader.leadingHeader && loader.parserType !== 'ogg' && isRandomAccessTokenizer(tokenizer)) {
         await scanAppendingHeaders(tokenizer, opts);
       }
-      const Parser = await loader.load();
-      try {
-        await new Parser(metadata, tokenizer, opts).parse();
-      } catch (error) {
-        if (loader.parserType === 'id3v2' && error instanceof EndOfStreamError) {
-          break;
+      if (loader.parserType === 'id3v2') {
+        id3v2Parser ??= new (await id3v2TagLoader.load())(metadata, tokenizer, opts);
+        try {
+          await id3v2Parser.readTag();
+        } catch (error) {
+          if (error instanceof EndOfStreamError) {
+            break;
+          }
+          throw error;
         }
-        throw error;
+      } else {
+        await addId3v2Tags();
+        const Parser = await loader.load();
+        await new Parser(metadata, tokenizer, opts).parse();
       }
       if (!loader.leadingHeader) {
         break;
@@ -173,6 +186,7 @@ export class ParserFactory {
         }
       }
     }
+    await addId3v2Tags();
     // Audio-only parsers describe their single stream through the format fields.
     // Container parsers supply their own tracks; never copy aggregate fields to them.
     if (metadata.format.trackInfo.length === 0 && metadata.format.hasAudio === true) {
