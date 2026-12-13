@@ -1,10 +1,12 @@
+import { textEncode } from '@borewit/text-codec';
 import { riffInfoTagMap } from '../../riff/RiffInfoTagMap.js';
+import { originationDate, parseOriginationDate } from '../../wav/BwfChunk.js';
 import { decodeAscii } from '../core/bytes.js';
 import type { WriteChunk } from '../core/chunks.js';
 import { InvalidFileError, UnsupportedFeatureError } from '../core/errors.js';
-import { normalizeNumberPair } from '../core/patch.js';
+import { normalizeNumberPair, textValues } from '../core/patch.js';
 import { type ByteSource, openSource } from '../core/source.browser.js';
-import type { WriteOptions } from '../core/types.js';
+import type { TextPatch, WriteOptions } from '../core/types.js';
 import { buildId3Update } from '../id3v2/id3v2.js';
 import type { InternalPatch } from '../mapping/common.js';
 
@@ -75,7 +77,22 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
       ) {
         info.push({ index: chunks.length, offset: offset + 8, size });
       }
-      chunks.push({ source, offset, length });
+      const bextDate = offset + 8 + originationDate.offset;
+      if (
+        id === 'bext' &&
+        patch.recordingDate !== undefined &&
+        size >= originationDate.offset + originationDate.length
+      ) {
+        const date = updateOriginationDate(await source.read(bextDate, originationDate.length), patch.recordingDate);
+        const dateEnd = bextDate + originationDate.length;
+        chunks.push({ source, offset, length: bextDate - offset }, date, {
+          source,
+          offset: dateEnd,
+          length: offset + length - dateEnd
+        });
+      } else {
+        chunks.push({ source, offset, length });
+      }
     }
     offset += length;
   }
@@ -111,6 +128,19 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
     chunks.push({ source, offset: end, length: source.size - end });
   }
   return { chunks: [header, ...chunks], paddingBytes: update.paddingBytes };
+}
+
+/**
+ * The origination date is read when the ID3 chunk holds no recording date: keep it the same as the one which is written,
+ * or clear it when the recording date is removed, or is not a full date.
+ */
+function updateOriginationDate(stored: Uint8Array, patch: TextPatch): Uint8Array {
+  // Of several values, the reader uses the last one
+  const date = parseOriginationDate(textValues(patch)?.at(-1) ?? '');
+  if (date !== undefined && date === parseOriginationDate(decodeAscii(stored))) {
+    return stored;
+  }
+  return date === undefined ? new Uint8Array(originationDate.length) : textEncode(date, 'ascii');
 }
 
 /** An INFO list: its place in the chunks which are written, and its data in the source. */

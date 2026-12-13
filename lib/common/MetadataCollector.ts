@@ -16,6 +16,7 @@ import {
   type ITypedNativeTags,
   TrackTypeValueToKeyMap
 } from '../type.js';
+import { parseOriginationDate } from '../wav/BwfChunk.js';
 import { getMaxMemoryAllocation, getMaxMetadataEntries } from './Allocation.js';
 import { getArtist, getArtists } from './Artists.js';
 import { CombinedTagMapper } from './CombinedTagMapper.js';
@@ -309,6 +310,16 @@ export class MetadataCollector implements INativeMetadataCollector {
         this.setGenericTag(tagType, tag);
         this.updateYear();
         return;
+
+      case 'recordingDate':
+        if (tagType === 'exif') {
+          const date = parseOriginationDate(String(tag.value));
+          if (date === undefined) {
+            return;
+          }
+          tag.value = date;
+        }
+        break;
 
       case 'tvSeason':
       case 'tvEpisode':

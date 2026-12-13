@@ -106,3 +106,22 @@ describe('BWF loudness', () => {
     });
   }
 });
+
+describe('BWF origination date', () => {
+  it.each([
+    ['2017-01-16', '2017-01-16'],
+    ['2017:01:16', '2017-01-16'],
+    ['2017/01/16', '2017-01-16'],
+    ['0000-00-00', undefined],
+    ['2017-13-16', undefined],
+    ['16-01-2017', undefined],
+    ['', undefined]
+  ])('reads %j as recording date %j', async (stored, expected) => {
+    const bext = header();
+    bext.write(stored, 320, 'ascii');
+    const { common, native } = await parseBuffer(wave(bext), 'audio/wav');
+    assert.equal(common.recordingDate, expected);
+    assert.isUndefined(common.date);
+    assert.deepInclude(native.exif, { id: 'bext.originationDate', value: stored });
+  });
+});

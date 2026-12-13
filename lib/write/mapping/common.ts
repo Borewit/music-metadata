@@ -29,6 +29,7 @@ export const COMMON_FIELDS = {
   originalDate: { id3: 'TDOR', vorbis: 'ORIGINALDATE' },
   originalYear: { id3: 'TXXX:originalyear', vorbis: 'ORIGINALYEAR' },
   releaseDate: { id3: 'TDRL', vorbis: 'RELEASEDATE' },
+  recordingDate: { id3: 'TXXX:RECORDINGDATE', vorbis: 'RECORDINGDATE' },
   comments: { id3: 'COMM', vorbis: 'COMMENT' },
   genres: { id3: 'TCON', vorbis: 'GENRE' },
   picture: { id3: 'APIC', vorbis: 'METADATA_BLOCK_PICTURE' },

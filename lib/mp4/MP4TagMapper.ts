@@ -136,6 +136,7 @@ const mp4TagMap: INativeTagMap = {
   '----:com.apple.iTunes:ORIGINALDATE': 'originalDate',
   '----:com.apple.iTunes:ORIGINALYEAR': 'originalYear',
   '----:com.apple.iTunes:RELEASEDATE': 'releaseDate',
+  '----:com.apple.iTunes:RECORDINGDATE': 'recordingDate',
   '----:com.apple.iTunes:PERFORMER': 'performer:instrument',
   desc: 'description',
   ldes: 'longDescription',

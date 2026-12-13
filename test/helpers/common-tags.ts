@@ -26,6 +26,7 @@ export const fullCommon = {
   originalDate: '2000-01-02',
   originalYear: 2000,
   releaseDate: '2026-01-02',
+  recordingDate: '2025-11-30',
   comments: [
     {
       language: 'eng',

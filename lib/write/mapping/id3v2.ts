@@ -23,6 +23,7 @@ const textFields = {
   date: 'TDRC',
   originalDate: 'TDOR',
   releaseDate: 'TDRL',
+  recordingDate: 'TXXX:RECORDINGDATE',
   genres: 'TCON',
   composers: 'TCOM',
   lyricists: 'TEXT',

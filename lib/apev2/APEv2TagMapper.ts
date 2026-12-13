@@ -36,6 +36,7 @@ export const apev2TagMap: INativeTagMap = {
   Originalyear: 'originalYear',
   Originaldate: 'originalDate',
   Releasedate: 'releaseDate',
+  Recordingdate: 'recordingDate',
   Comment: 'comments',
   Track: 'trackNumber',
   Disc: 'discNumber',

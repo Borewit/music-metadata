@@ -61,6 +61,7 @@ const vorbisTagMap: INativeTagMap = {
   ORIGINALDATE: 'originalDate',
   ORIGINALYEAR: 'originalYear',
   RELEASEDATE: 'releaseDate',
+  RECORDINGDATE: 'recordingDate',
   COMMENT: 'comments',
   DESCRIPTION: 'description',
   TRACKNUMBER: 'trackNumber',
