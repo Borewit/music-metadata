@@ -80,6 +80,44 @@ function readFrameFlags(b: Uint8Array, majorVer: 3 | 4): IFrameFlags {
   };
 }
 
+export function removeUnsyncBytes(buffer: Uint8Array): Uint8Array {
+  let readI = 0;
+  let writeI = 0;
+  while (readI < buffer.length - 1) {
+    if (readI !== writeI) {
+      buffer[writeI] = buffer[readI];
+    }
+    readI += buffer[readI] === 0xff && buffer[readI + 1] === 0 ? 2 : 1;
+    writeI++;
+  }
+  if (readI < buffer.length) {
+    buffer[writeI++] = buffer[readI];
+  }
+  return buffer.subarray(0, writeI);
+}
+
+/**
+ * Undo the unsynchronisation of a frame, and remove the fields which its format flags add before its body.
+ * A compressed body stays compressed.
+ * @param data Frame data, which is changed in place when it is unsynchronised
+ */
+export function stripFrameInfo(
+  data: Uint8Array,
+  flags: IFrameFlags | undefined,
+  majorVer: ID3v2MajorVersion
+): Uint8Array {
+  if (!flags) {
+    return data;
+  }
+  const { format } = flags;
+  if (format.unsynchronisation) {
+    data = removeUnsyncBytes(data);
+  }
+  // Group identifier, encryption method, and the length of the body before compression
+  const hasLength = majorVer === 3 ? format.compression : format.data_length_indicator;
+  return data.subarray((format.grouping_identity ? 1 : 0) + (format.encryption ? 1 : 0) + (hasLength ? 4 : 0));
+}
+
 /**
  * Resolves the payload length of the frames of one ID3v2.4 tag.
  *
