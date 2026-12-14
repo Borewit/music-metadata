@@ -114,6 +114,10 @@ export class MpegParser extends AbstractID3v1Parser {
         throw err;
       }
     }
+    if (this.metadata.format.codec === undefined) {
+      this.metadata.setFormat('hasAudio', false);
+      this.metadata.addWarning('No MPEG audio frame found');
+    }
   }
 
   /**

@@ -35,10 +35,16 @@ export class WaveParser extends BasicParser {
   private avgBytesPerSec = 0;
 
   public async parse(): Promise<void> {
-    const riffHeader = await this.readToken<riff.IChunkHeader>(riff.Header);
-    debug(`pos=${this.tokenizer.position}, parse: chunkID=${riffHeader.chunkID}`);
-    if (riffHeader.chunkID !== 'RIFF') {
-      return; // Not RIFF format
+    const riffHeader = await this.readToken<riff.IChunkHeader>(riff.Header).catch(err => {
+      if (!(err instanceof strtok3.EndOfStreamError)) {
+        throw err;
+      }
+      return undefined; // Too short to hold a header
+    });
+    debug(`pos=${this.tokenizer.position}, parse: chunkID=${riffHeader?.chunkID}`);
+    if (riffHeader?.chunkID !== 'RIFF') {
+      this.metadata.addWarning('Not a RIFF file');
+      return;
     }
     await this.parseRiffChunk(riffHeader.chunkSize).catch(err => {
       if (!(err instanceof strtok3.EndOfStreamError)) {
