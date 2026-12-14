@@ -126,6 +126,26 @@ export class ParserFactory {
   }
 
   async parse(tokenizer: ITokenizer, options: IOptions = {}): Promise<IAudioMetadata> {
+    const { signal } = options;
+    if (!signal) {
+      return this.parseMetadata(tokenizer, options);
+    }
+    signal.throwIfAborted();
+    const onAbort = () => {
+      // A failing abort must not hide the reason of the signal
+      tokenizer.abort().catch(() => undefined);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      return await this.parseMetadata(tokenizer, options);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+      // Also when a parser took the aborted read as damaged content, and returned what it had read
+      signal.throwIfAborted();
+    }
+  }
+
+  private async parseMetadata(tokenizer: ITokenizer, options: IOptions): Promise<IAudioMetadata> {
     // Trailer discovery belongs to this input, even when callers reuse their options.
     const opts: IPrivateOptions = { ...options };
     const maxBufferSize = getMaxMemoryAllocation(opts);

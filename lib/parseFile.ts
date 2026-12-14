@@ -19,6 +19,7 @@ const debug = initDebug('music-metadata:parser');
 export async function parseFile(filePath: string, options: IOptions = {}): Promise<IAudioMetadata> {
   debug(`parseFile: ${filePath}`);
 
+  options.signal?.throwIfAborted();
   const maxBufferSize = getMaxMemoryAllocation(options);
   const fileTokenizer = await fromFile(filePath, {
     maxBufferSize,

@@ -497,6 +497,14 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   damaged data between the frames makes the estimate deviate from the decoded
   duration, typically by a fraction of a second.
 
+- `signal`: `AbortSignal`
+
+  Stops reading when it is aborted, and rejects with its `reason`:
+
+  ```js
+  await parseFile('audio.mp3', { duration: true, signal: AbortSignal.timeout(1000) });
+  ```
+
 - `id3v23Separator`: `string` (default: `'/'`)
 
   Separator of multiple values in an ID3v2.2 or ID3v2.3 text frame, such as two
