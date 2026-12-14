@@ -193,8 +193,19 @@ function isAudioTrack(track: ITrackDescription): boolean {
   return !!ssd.description && ssd.description.numAudioChannels > 0;
 }
 
+/**
+ * MPEG audio within an `mp4a` sample entry, by its object type indication (ISO/IEC 14496-1).
+ * It covers layers I to III, layer III is the one used in practice: https://www.w3.org/TR/webcodecs-mp3-codec-registration/
+ */
+const mpegAudioEncoders: { [objectTypeIndication: number]: IEncoder } = {
+  105: { lossy: true, format: 'MPEG-2 layer 3' },
+  107: { lossy: true, format: 'MPEG-1 layer 3' }
+};
+
 interface IAudioConfig {
-  objectType: number;
+  /** MPEG-4 Audio Object Type, when the audio is MPEG-4 */
+  objectType?: number;
+  encoder?: IEncoder;
   channels?: number;
 }
 
@@ -1309,6 +1320,7 @@ export class MP4Parser extends BasicParser {
               throw new Mp4ContentError('Truncated mp4a sound sample description');
             }
             const audioConfig = this.readAudioConfig(description, childOffset);
+            ssd.encoder = audioConfig?.encoder;
             if (audioConfig?.objectType === 36) {
               ssd.encoder = { format: 'MPEG-4/ALS', lossy: false };
             }
@@ -1417,8 +1429,16 @@ export class MP4Parser extends BasicParser {
         if (decoder.body.length < 13) {
           throw new Mp4ContentError('Truncated decoder configuration');
         }
-        // AudioSpecificConfig is defined for MPEG-4 Audio (0x40), stream type Audio (5).
-        if (decoder.body[0] !== 0x40 || decoder.body[1] >>> 2 !== 5) {
+        const [objectTypeIndication, streamType] = decoder.body;
+        if (streamType >>> 2 !== 5) {
+          continue; // Not an audio stream
+        }
+        const encoder = mpegAudioEncoders[objectTypeIndication];
+        if (encoder) {
+          return { encoder };
+        }
+        // AudioSpecificConfig is defined for MPEG-4 Audio
+        if (objectTypeIndication !== 0x40) {
           continue;
         }
         for (const specific of this.readDescriptors(decoder.body, 13)) {
