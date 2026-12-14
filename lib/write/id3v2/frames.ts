@@ -157,7 +157,8 @@ export function makeFrames(
   if (value instanceof Uint8Array) {
     return [{ id, flags: 0, data: value }];
   }
-  if (version === 3 && ['TDRC', 'TDOR', 'TDRL', 'TDEN', 'TDTG', 'TIPL', 'TMCL', 'TMOO', 'TSST', 'TPRO'].includes(id)) {
+  // TSST is allowed although ID3v2.4 added it: Picard writes it in ID3v2.3 as well
+  if (version === 3 && ['TDRC', 'TDOR', 'TDRL', 'TDEN', 'TDTG', 'TIPL', 'TMCL', 'TMOO', 'TPRO'].includes(id)) {
     throw new UnsupportedFeatureError(`${id} requires ID3v2.4; use a v2.3 frame ID or a raw body`);
   }
   const values = Array.isArray(value) ? value : [value];

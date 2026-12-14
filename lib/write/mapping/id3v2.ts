@@ -191,6 +191,7 @@ const readAliases = {
   date: ['TDRV', 'TXXX:DISCOGS_RELEASED'],
   originalDate: ['TXXX:DISCOGS_DATE'],
   originalYear: ['TORY'],
+  releaseDate: ['TXXX:RELEASEDATE'],
   genres: ['TXXX:STYLE'],
   labels: ['TXXX:DISCOGS_LABEL'],
   catalogNumber: ['TXXX:DISCOGS_CATALOG', 'TXXX:CATALOGID'],
@@ -203,7 +204,6 @@ const readAliases = {
 /** User defined text frames which Picard writes in ID3v2.3 for the frames ID3v2.4 added */
 const v23TextFrames: Record<string, string> = {
   TMOO: 'TXXX:MOOD',
-  TSST: 'TXXX:DISCSUBTITLE',
   TDRL: 'TXXX:RELEASEDATE'
 };
 
@@ -256,8 +256,13 @@ export function applyId3Patch(
   version: Id3Version = 4
 ): void {
   // ID3v2.3 has no frame for these: Picard writes them as user defined text
-  const replaceText = (key: string, value: unknown) =>
-    replace(version === 3 ? (v23TextFrames[key] ?? key) : key, value);
+  const replaceText = (key: string, value: unknown) => {
+    const textFrame = version === 3 ? v23TextFrames[key] : undefined;
+    if (textFrame) {
+      replace(key, null); // The frame of ID3v2.4 can be in an ID3v2.3 tag, and would be read as well
+    }
+    replace(textFrame ?? key, value);
+  };
   const peopleId = version === 3 ? 'IPLS' : 'TIPL';
   const make = (key: string, value: unknown) => makeFrames(key, value, textEncoding, version);
   // A changed or removed field would read back from these frames
