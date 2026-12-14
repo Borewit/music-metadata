@@ -1,5 +1,5 @@
 import { TokenWriter } from 'strtok3';
-import { UINT8 } from 'token-types';
+import { UINT8, UINT32_BE } from 'token-types';
 import { inflate } from '../../common/Inflate.js';
 import { apeTagPreamble } from '../../common/MediaFileType.js';
 import { isID3v1Header } from '../../id3v1/ID3v1Parser.js';
@@ -25,7 +25,16 @@ import type { ByteSource } from '../core/source.shared.js';
 import type { WriteOptions } from '../core/types.js';
 import type { InternalPatch } from '../mapping/common.js';
 import { applyId3Patch } from '../mapping/id3v2.js';
-import { decodeFrameData, decodeText, encodeFrame, type Frame, makeFrames, syncSafe } from './frames.js';
+import {
+  decodeFrameData,
+  decodeText,
+  encodeFrame,
+  type Frame,
+  fromV23Flags,
+  type Id3Version,
+  makeFrames,
+  syncSafe
+} from './frames.js';
 
 const MAX_TAG_SIZE = 64 * 1024 * 1024;
 /** How far behind the ID3 tag the first audio frame, or behind zero bytes a further tag, may start. */
@@ -141,6 +150,15 @@ function extendedHeaderSize(body: Uint8Array): number {
   return size;
 }
 
+/** The size of the ID3v2.3 extended header at the start of a tag body: its size field does not count itself */
+function v23ExtendedHeaderSize(body: Uint8Array): number {
+  const size = body.length >= 4 ? UINT32_BE.get(body, 0) + 4 : 0;
+  if ((size !== 10 && size !== 14) || size > body.length) {
+    throw new InvalidFileError('Invalid ID3 extended header size');
+  }
+  return size;
+}
+
 /** Check that the footer of an ID3v2.4 tag repeats its header */
 async function checkFooter(source: ByteSource, offset: number, header: Uint8Array): Promise<void> {
   const footer = await source.read(offset, 10);
@@ -235,19 +253,25 @@ function collectReplacedFrames(frames: Frame[], header: Uint8Array, body: Uint8A
   }
 }
 
-/** Body of an ID3v2.4 frame as the reader decodes it, undefined if the reader skips the frame */
-async function readFrameBody({ flags, data }: Frame, budget: { left: number }): Promise<Uint8Array | undefined> {
+/** Body of a frame as the reader decodes it, undefined if the reader skips the frame */
+async function readFrameBody(
+  { flags, data }: Frame,
+  version: Id3Version,
+  budget: { left: number }
+): Promise<Uint8Array | undefined> {
   if (flags & 4) {
     return; // Encrypted
   }
   const unsynchronised = flags & 2 ? ID3v2Parser.removeUnsyncBytes(Uint8Array.from(data)) : data;
-  const body = unsynchronised.subarray((flags & 0x40 ? 1 : 0) + (flags & 1 ? 4 : 0));
+  // In ID3v2.3 the length precedes each compressed body, without a flag of its own
+  const hasLength = flags & (version === 3 ? 8 : 1);
+  const body = unsynchronised.subarray((flags & 0x40 ? 1 : 0) + (hasLength ? 4 : 0));
   // The reader may change what it decodes
   return flags & 8 ? inflate(body, budget) : Uint8Array.from(body);
 }
 
 /** Merge the frames of successive tags of the same version, as the parser does */
-async function mergeChainedFrames(tags: Frame[][]): Promise<Frame[]> {
+async function mergeChainedFrames(tags: Frame[][], version: Id3Version): Promise<Frame[]> {
   if (tags.length === 1) {
     return tags[0];
   }
@@ -257,13 +281,13 @@ async function mergeChainedFrames(tags: Frame[][]): Promise<Frame[]> {
       warned = true;
     }
   };
-  const parser = new FrameParser(4, warnings, 100_000);
+  const parser = new FrameParser(version, warnings, 100_000);
   const decode = async (frame: Frame, budget: { left: number }) => {
     const { id } = frame;
     let value: AnyTagValue | null | undefined;
     warned = false;
     try {
-      const body = await readFrameBody(frame, budget);
+      const body = await readFrameBody(frame, version, budget);
       value = body && (parser.readData(body, id, true) as AnyTagValue | null);
     } catch {
       // The reader skips the frame
@@ -439,6 +463,10 @@ export async function buildId3Update(
   if (options.id3TextEncoding !== undefined && !['utf-8', 'utf-16'].includes(options.id3TextEncoding)) {
     throw new InvalidPatchError('id3TextEncoding must be utf-8 or utf-16');
   }
+  if (options.id3Version !== undefined && options.id3Version !== 3 && options.id3Version !== 4) {
+    throw new InvalidPatchError('id3Version must be 3 or 4');
+  }
+  const version: Id3Version = options.id3Version ?? 4;
   let audioOffset = 0;
   let oldLength = 0;
   /** The frames of the tags, by major version */
@@ -466,6 +494,10 @@ export async function buildId3Update(
       if (![2, 3, 4].includes(header[3])) {
         throw new UnsupportedFeatureError('Unsupported ID3 version');
       }
+      if (version === 3 && header[3] === 4) {
+        // Frames carried over from it can hold text in UTF-8, which ID3v2.3 has no encoding for
+        throw new UnsupportedFeatureError('Cannot replace an ID3v2.4 tag by an ID3v2.3 tag');
+      }
       const allowedFlags = header[3] === 2 ? 0xc0 : header[3] === 3 ? 0xe0 : 0xf0;
       if (header[4] === 255 || (header[5] & ~allowedFlags) !== 0) {
         throw new InvalidFileError('Invalid ID3 header');
@@ -484,14 +516,21 @@ export async function buildId3Update(
       }
       collectReplacedFrames(frames, header, await source.read(tagOffset + 10, length), !!patch.rating?.length);
     } else {
-      if (header[3] !== 4) {
-        throw new UnsupportedFeatureError('Only ID3v2.4 tags are writable');
+      // An ID3v2.3 tag is edited as such only on request: otherwise it is to be replaced by an ID3v2.4 tag
+      if (header[3] !== version) {
+        throw new UnsupportedFeatureError(
+          version === 3 ? 'Changing id3Version requires replaceId3: true' : 'Only ID3v2.4 tags are writable'
+        );
       }
       if (header[4] !== 0) {
-        throw new UnsupportedFeatureError('Unsupported ID3v2.4 revision');
+        throw new UnsupportedFeatureError(`Unsupported ID3v2.${version} revision`);
       }
-      if ((header[5] & 0x0f) !== 0) {
+      if ((header[5] & (version === 3 ? 0x1f : 0x0f)) !== 0) {
         throw new InvalidFileError('Invalid ID3 header');
+      }
+      if (version === 3 && (header[5] & 0x80) !== 0) {
+        // In ID3v2.3 the unsynchronisation applies to the whole tag, not to each frame
+        throw new UnsupportedFeatureError('Cannot edit an unsynchronised ID3v2.3 tag');
       }
       // The tag is written again without an extended header, which holds a CRC and restrictions of the old tag,
       // and without a footer. Its unsynchronisation flag only tells that each frame has its own flag set.
@@ -509,7 +548,8 @@ export async function buildId3Update(
       }
       oldLength = audioOffset - 10;
       const data = await source.read(tagOffset + 10, length);
-      let offset = (header[5] & 0x40) !== 0 ? extendedHeaderSize(data) : 0;
+      let offset =
+        (header[5] & 0x40) === 0 ? 0 : version === 3 ? v23ExtendedHeaderSize(data) : extendedHeaderSize(data);
       while (offset < data.length) {
         if (data[offset] === 0) {
           if (data.subarray(offset).some(byte => byte !== 0)) {
@@ -524,14 +564,16 @@ export async function buildId3Update(
         if (!/^[A-Z0-9]{4}$/.test(id)) {
           throw new InvalidFileError('Invalid ID3 frame ID');
         }
-        const size = syncSafe(data, offset + 4);
+        const size = version === 3 ? UINT32_BE.get(data, offset + 4) : syncSafe(data, offset + 4);
         if (size === 0) {
           throw new InvalidFileError('Empty ID3 frame');
         }
-        const flags = (data[offset + 8] << 8) | data[offset + 9];
-        if ((flags & ~0x704f) !== 0) {
+        const rawFlags = (data[offset + 8] << 8) | data[offset + 9];
+        if ((rawFlags & ~(version === 3 ? 0xe0e0 : 0x704f)) !== 0) {
           throw new InvalidFileError('Reserved ID3 frame flags');
         }
+        // Frames hold the flags in the ID3v2.4 layout; encodeFrame converts them back
+        const flags = version === 3 ? fromV23Flags(rawFlags) : rawFlags;
         if (offset + 10 + size > data.length) {
           throw new InvalidFileError('ID3 frame exceeds tag size');
         }
@@ -557,7 +599,7 @@ export async function buildId3Update(
   }
   const frames: Frame[] = [];
   for (const chain of tags.values()) {
-    for (const frame of await mergeChainedFrames(chain)) {
+    for (const frame of await mergeChainedFrames(chain, version)) {
       frames.push(frame);
     }
   }
@@ -585,19 +627,19 @@ export async function buildId3Update(
       frame.id === id && (description === undefined || descriptionOf(frame) === description);
     const index = frames.findIndex(matches);
     if (index < 0) {
-      frames.push(...makeFrames(key, value, options.id3TextEncoding));
+      frames.push(...makeFrames(key, value, options.id3TextEncoding, version));
       return;
     }
     const retained = frames.filter(frame => !matches(frame));
-    retained.splice(Math.min(index, retained.length), 0, ...makeFrames(key, value, options.id3TextEncoding));
+    retained.splice(Math.min(index, retained.length), 0, ...makeFrames(key, value, options.id3TextEncoding, version));
     frames.splice(0, frames.length, ...retained);
   };
-  applyId3Patch(frames, patch, replace, options.id3TextEncoding);
+  applyId3Patch(frames, patch, replace, options.id3TextEncoding, version);
   for (const [key, value] of Object.entries(patch.native ?? {})) {
     replace(key, value);
   }
 
-  const encoded = frames.map(encodeFrame);
+  const encoded = frames.map(frame => encodeFrame(frame, version));
   const length = encoded.reduce((sum, frame) => sum + frame.length, 0);
   const padding = options.padding ?? 0;
   if (!Number.isSafeInteger(padding) || padding < 0) {
@@ -608,7 +650,7 @@ export async function buildId3Update(
     throw new InvalidPatchError('ID3 tag exceeds 64 MiB');
   }
   const writer = new TokenWriter(bodyLength + 10);
-  writer.writeBuffer(Uint8Array.of(73, 68, 51, 4, 0));
+  writer.writeBuffer(Uint8Array.of(73, 68, 51, version, 0));
   writer.writeToken(UINT8, 0);
   writer.writeToken(UINT32SYNCSAFE, bodyLength);
   for (const frame of encoded) {

@@ -13,7 +13,14 @@ import {
 } from '../core/patch.js';
 import type { TagPatch } from '../core/types.js';
 import { makeChapterFrames } from '../id3v2/chapters.js';
-import { decodeFrameData, decodeText, type Frame, type Id3TextEncoding, makeFrames } from '../id3v2/frames.js';
+import {
+  decodeFrameData,
+  decodeText,
+  type Frame,
+  type Id3TextEncoding,
+  type Id3Version,
+  makeFrames
+} from '../id3v2/frames.js';
 import type { InternalPatch } from './common.js';
 import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from './common.js';
 
@@ -139,9 +146,19 @@ const urlFrameIds: Record<UrlType, string> = {
 const urlFrames = new Set(Object.values(urlFrameIds));
 
 /** Replace the URL link frames which are read into `urls`, at the place of the first one. */
-function replaceUrls(frames: Frame[], urls: readonly IUrlTag[], textEncoding?: Id3TextEncoding): void {
+function replaceUrls(
+  frames: Frame[],
+  urls: readonly IUrlTag[],
+  textEncoding: Id3TextEncoding | undefined,
+  version: Id3Version
+): void {
   const replacement = urls.flatMap(link =>
-    makeFrames(link.type === 'user' ? `WXXX:${link.description ?? ''}` : urlFrameIds[link.type], link.url, textEncoding)
+    makeFrames(
+      link.type === 'user' ? `WXXX:${link.description ?? ''}` : urlFrameIds[link.type],
+      link.url,
+      textEncoding,
+      version
+    )
   );
   const isUrlFrame = (frame: Frame) => urlFrames.has(frame.id);
   const retained = frames.filter(frame => !isUrlFrame(frame));
@@ -150,13 +167,18 @@ function replaceUrls(frames: Frame[], urls: readonly IUrlTag[], textEncoding?: I
   frames.splice(0, frames.length, ...retained);
 }
 
-function replaceCustomTags(frames: Frame[], tags: Map<string, string[]>, textEncoding?: Id3TextEncoding): void {
+function replaceCustomTags(
+  frames: Frame[],
+  tags: Map<string, string[]>,
+  textEncoding: Id3TextEncoding | undefined,
+  version: Id3Version
+): void {
   const replacement: Frame[] = [];
   for (const [name, values] of tags) {
     if (!isCustomTextFrame(userTextId(name))) {
       throw new InvalidPatchError(`Custom tag ${name} is read as another common tag`);
     }
-    replacement.push(...makeFrames(`TXXX:${name}`, values, textEncoding));
+    replacement.push(...makeFrames(`TXXX:${name}`, values, textEncoding, version));
   }
   const retained = frames.filter(frame => !isCustomFrame(frame));
   const index = frames.findIndex(isCustomFrame);
@@ -178,13 +200,66 @@ const readAliases = {
   acoustId: ['TXXX:ACOUSTID_ID']
 } as const;
 
+/** User defined text frames which Picard writes in ID3v2.3 for the frames ID3v2.4 added */
+const v23TextFrames: Record<string, string> = {
+  TMOO: 'TXXX:MOOD',
+  TSST: 'TXXX:DISCSUBTITLE',
+  TDRL: 'TXXX:RELEASEDATE'
+};
+
+/**
+ * ID3v2.3 has no timestamp frame: a date is written as year (TYER), day and month (TDAT) and time (TIME),
+ * an original date as year (TORY). The full date is kept in a user defined text frame the reader reads.
+ */
+function writeV23Date(
+  key: 'date' | 'originalDate',
+  values: string[] | null,
+  replace: (key: string, value: unknown) => void
+): void {
+  if (values && values.length !== 1) {
+    throw new InvalidPatchError(`ID3v2.3 ${key} holds one value`);
+  }
+  const date = values?.[0];
+  if (date) {
+    const match =
+      /^(\d{4})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01])(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?)?)?)?$/.exec(
+        date
+      );
+    const year = Number(match?.[1]);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (!match || (match[3] && Number(match[3]) > days[Number(match[2]) - 1])) {
+      throw new InvalidPatchError(`Invalid ID3v2.3 ${key}; expected an ISO date`);
+    }
+  }
+  if (key === 'date') {
+    replace('TYER', date ? date.slice(0, 4) : null);
+    replace('TDAT', date && date.length >= 10 ? date.slice(8, 10) + date.slice(5, 7) : null);
+    replace('TIME', date && date.length >= 16 ? date.slice(11, 13) + date.slice(14, 16) : null);
+    replace(
+      'TXXX:DISCOGS_RELEASED',
+      date && date.length !== 4 && date.length !== 10 && date.length !== 16 ? date : null
+    );
+    replace('TDRC', null);
+  } else {
+    replace('TORY', date ? date.slice(0, 4) : null);
+    replace('TXXX:DISCOGS_DATE', date ?? null);
+    replace('TDOR', null);
+  }
+}
+
 export function applyId3Patch(
   frames: Frame[],
   patch: InternalPatch,
   replace: (key: string, value: unknown) => void,
-  textEncoding?: Id3TextEncoding
+  textEncoding?: Id3TextEncoding,
+  version: Id3Version = 4
 ): void {
-  const make = (key: string, value: unknown) => makeFrames(key, value, textEncoding);
+  // ID3v2.3 has no frame for these: Picard writes them as user defined text
+  const replaceText = (key: string, value: unknown) =>
+    replace(version === 3 ? (v23TextFrames[key] ?? key) : key, value);
+  const peopleId = version === 3 ? 'IPLS' : 'TIPL';
+  const make = (key: string, value: unknown) => makeFrames(key, value, textEncoding, version);
   // A changed or removed field would read back from these frames
   for (const [key, aliases] of Object.entries(readAliases)) {
     if (patch[key as keyof typeof readAliases] !== undefined) {
@@ -200,7 +275,7 @@ export function applyId3Patch(
         frames.splice(i, 1);
       }
     }
-    frames.push(...makeChapterFrames(patch.chapters ?? [], textEncoding));
+    frames.push(...makeChapterFrames(patch.chapters ?? [], textEncoding, version));
   }
   for (const key of EXTRA_COMMON_FIELDS) {
     if (patch[key] !== undefined) {
@@ -232,7 +307,7 @@ export function applyId3Patch(
         replace('TXXX:LICENSE', null);
       }
       const values = commonText(patch[key], key);
-      replace(COMMON_FIELDS[key].id3, values);
+      replaceText(COMMON_FIELDS[key].id3, values);
     }
   }
   if (patch.artists !== undefined) {
@@ -256,7 +331,12 @@ export function applyId3Patch(
   for (const [key, frame] of Object.entries(textFields)) {
     const value = patch[key as keyof typeof textFields];
     if (value !== undefined) {
-      replace(frame, textValues(value as import('../core/types.js').TextPatch));
+      const values = textValues(value as import('../core/types.js').TextPatch);
+      if (version === 3 && (key === 'date' || key === 'originalDate')) {
+        writeV23Date(key, values ?? null, replace);
+      } else {
+        replaceText(frame, values);
+      }
     }
   }
   if (patch.notes !== undefined) {
@@ -268,10 +348,16 @@ export function applyId3Patch(
   if (patch['performer:instrument'] !== undefined) {
     replace('TXXX:PERFORMER', null);
     replace('TXXX:PERFORMER:INSTRUMENT', null);
-    replace('TMCL', musicianCredits(commonText(patch['performer:instrument'], 'performer:instrument') ?? []));
+    const performers = commonText(patch['performer:instrument'], 'performer:instrument') ?? [];
+    if (version === 3) {
+      // ID3v2.3 has no musician credits frame
+      replace('TXXX:PERFORMER:INSTRUMENT', performers.length ? performers : null);
+    } else {
+      replace('TMCL', musicianCredits(performers));
+    }
   }
   for (const [key, value] of Object.entries(structuredText(patch, 'mp3gain'))) {
-    replace(COMMON_FIELDS[key as keyof typeof COMMON_FIELDS].id3, value);
+    replaceText(COMMON_FIELDS[key as keyof typeof COMMON_FIELDS].id3, value);
   }
   if (patch.movementIndex !== undefined) {
     const pair = normalizeNumberPair(patch.movementIndex, 'movementIndex');
@@ -293,6 +379,14 @@ export function applyId3Patch(
     if (value !== undefined) {
       if (value !== null && !Number.isFinite(Number(value))) {
         throw new InvalidPatchError(`Invalid ${key}`);
+      }
+      if (version === 3 && key === 'originalYear') {
+        if (value !== null && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 9999)) {
+          throw new InvalidPatchError('ID3v2.3 originalYear must be a four-digit year');
+        }
+        replace(frame, null);
+        replace('TORY', value === null ? null : String(value).padStart(4, '0'));
+        continue;
       }
       replace(frame, value === null ? null : String(value));
     }
@@ -320,11 +414,11 @@ export function applyId3Patch(
   }
   const customTags = groupCustomTags(patch.customTags);
   if (customTags) {
-    replaceCustomTags(frames, customTags, textEncoding);
+    replaceCustomTags(frames, customTags, textEncoding, version);
   }
   const urls = validateUrls(patch.urls);
   if (urls !== undefined) {
-    replaceUrls(frames, urls ?? [], textEncoding);
+    replaceUrls(frames, urls ?? [], textEncoding, version);
   }
   if (patch.comments !== undefined) {
     const comments = normalizeComments(patch.comments);
@@ -468,9 +562,9 @@ export function applyId3Patch(
   const roles = ['producers', 'engineers', 'arrangers', 'mixers', 'djMixers'] as const;
   if (roles.some(role => patch[role] !== undefined)) {
     const stored = new Map<string, string[]>();
-    for (const frame of frames.filter(frame => frame.id === 'TIPL')) {
+    for (const frame of frames.filter(frame => frame.id === peopleId)) {
       if (frame.flags & 0x4f) {
-        throw new UnsupportedFeatureError('Cannot edit flagged TIPL');
+        throw new UnsupportedFeatureError(`Cannot edit flagged ${peopleId}`);
       }
       const pairs = decodeText(frame.data).split('\0');
       for (let i = 0; i + 1 < pairs.length; i += 2) {
@@ -510,7 +604,7 @@ export function applyId3Patch(
         delete people[name];
       }
     }
-    replace('TIPL', Object.keys(people).length ? people : null);
+    replace(peopleId, Object.keys(people).length ? people : null);
   }
 }
 
