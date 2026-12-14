@@ -147,6 +147,25 @@ describe('ID3v2 chapter writing', () => {
     ]);
   });
 
+  it('keeps the loaded ends when MediaFile saves a changed chapter', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'id3v2-chapters-'));
+    try {
+      const target = path.join(directory, 'audio.mp3');
+      const chapters = [
+        { title: 'One', start: 0, end: 1.5 },
+        { title: 'Two', start: 2, end: 3 }
+      ];
+      await writeFile(target, await updateBuffer(audio, { chapters }));
+      const file = await MediaFile.open(target);
+      file.metadata.common.chapters![0].title = 'Changed';
+      await file.save();
+      const { common } = await parseFile(target);
+      expect(common.chapters).toMatchObject([{ ...chapters[0], title: 'Changed' }, chapters[1]]);
+    } finally {
+      await rm(directory, { recursive: true });
+    }
+  });
+
   it('writes the chapters again after MediaFile replaced the tag without them', async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'id3-chapters-'));
     try {

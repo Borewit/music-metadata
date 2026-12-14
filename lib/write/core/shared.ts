@@ -36,6 +36,14 @@ export async function buildUpdate(
   if (patch.urls !== undefined && !['mp3', 'aac', 'id3', 'wav'].includes(format)) {
     throw new UnsupportedFeatureError('URL writing is only supported for ID3v2');
   }
+  if (options.mp4ChapterFormat !== undefined) {
+    if (!['nero', 'quicktime'].includes(options.mp4ChapterFormat)) {
+      throw new InvalidPatchError('mp4ChapterFormat must be nero or quicktime');
+    }
+    if (format !== 'mp4') {
+      throw new UnsupportedFeatureError('mp4ChapterFormat is only supported for MP4');
+    }
+  }
   switch (format) {
     case 'ape':
     case 'wv':

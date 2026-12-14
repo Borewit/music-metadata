@@ -13,7 +13,12 @@ export class MediaFile {
     private readonly filePath: string,
     public readonly metadata: IAudioMetadata
   ) {
-    this.snapshot = new FileTagSnapshot(metadata.common, metadata.native, metadata.format.container);
+    this.snapshot = new FileTagSnapshot(
+      metadata.common,
+      metadata.native,
+      metadata.format.container,
+      metadata.quality.warnings.some(({ message }) => /^Chapter count exceeds the \d+ chapter limit$/.test(message))
+    );
   }
 
   static async open(filePath: string, options?: IOptions): Promise<MediaFile> {
