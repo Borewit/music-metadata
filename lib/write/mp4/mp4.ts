@@ -10,8 +10,8 @@ import { relocateFragments, replacedRange } from './fragments.js';
 import { editItems } from './tags.js';
 
 /**
- * Rebuild only moov; copy media ranges unchanged and relocate absolute chunk offsets.
- * stco/co64 contain file offsets, so media after the replaced movie moves by its size delta.
+ * Rebuild moov and optionally insert chapter media immediately after it; copy source media unchanged.
+ * Relocate stco/co64 offsets after the movie by the combined metadata and chapter-media size delta.
  * The fragments of a fragmented file move as well, see relocateFragments.
  * https://developer.apple.com/documentation/quicktime-file-format/chunk_offset_atom
  */
@@ -79,10 +79,18 @@ export async function buildMp4Update(
   const chapterEdit =
     patch.chapters === undefined
       ? undefined
-      : chapterUpdate(original, header(original, 0, original.length), patch.chapters);
+      : chapterUpdate(
+          original,
+          header(original, 0, original.length),
+          patch.chapters,
+          options.mp4ChapterFormat ?? 'nero'
+        );
   if (fragmented && chapterEdit?.removedTrackStarts.size) {
     throw new UnsupportedFeatureError('Chapter removal is not supported for fragmented MP4');
   }
+  // Chapters are not written to a fragmented file: no chapter media is inserted before its fragments
+  const chapterTrack = chapterEdit?.quickTime;
+  const chapterMediaLength = chapterTrack?.media.length ?? 0;
   const containers = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf', 'udta']);
   let metadataCount = 0;
   let budget: AtomBudget = { remaining: maxAtoms };
@@ -133,12 +141,23 @@ export async function buildMp4Update(
       if (path === '/moov/trak' && chapterEdit.removedTrackStarts.has(box.start)) {
         return new Uint8Array();
       }
-      if (path === '/moov/udta/chpl') {
+      // Every place the reader takes a Nero list from
+      if (path === '/moov/udta/chpl' || path === '/moov/chpl') {
         return new Uint8Array();
       }
       if (path === '/moov/trak/tref') {
         const references = boxes(bytes, box.start + box.header, box.end, budget).filter(ref => ref.type !== 'chap');
-        return references.length ? atom('tref', ...references.map(ref => copyBox(bytes, ref))) : new Uint8Array();
+        const parts = references.map(ref => copyBox(bytes, ref));
+        if (chapterTrack?.referenceStarts.has(box.start)) {
+          parts.push(chapterTrack.reference);
+        }
+        return parts.length ? atom('tref', ...parts) : new Uint8Array();
+      }
+      // Only the movie header the offset was taken from: an atom of that name may occur elsewhere
+      if (path === '/moov/mvhd' && chapterTrack) {
+        const updated = new Uint8Array(copyBox(bytes, box));
+        Token.UINT32_BE.put(updated, chapterTrack.nextTrackIdOffset - box.start, chapterTrack.nextTrackId);
+        return updated;
       }
     }
     if (['iloc', 'saio', 'cmov', 'meco'].includes(box.type)) {
@@ -192,7 +211,7 @@ export async function buildMp4Update(
         if (physical >= movie.end) {
           relocates = true;
         }
-        const updated = offset + BigInt(physical >= movie.end ? delta : 0);
+        const updated = offset + BigInt(physical >= movie.end ? delta + chapterMediaLength : 0);
         if (updated > 0xffffffffn) {
           wide = true;
         }
@@ -202,7 +221,7 @@ export async function buildMp4Update(
       for (let i = 0; i < count; i++) {
         const pos = 8 + i * width;
         const original = width === 4 ? BigInt(Token.UINT32_BE.get(body, pos)) : Token.UINT64_BE.get(body, pos);
-        const offset = original + BigInt(original >= BigInt(movie.end) ? delta : 0);
+        const offset = original + BigInt(original >= BigInt(movie.end) ? delta + chapterMediaLength : 0);
         if (wide) {
           Token.UINT64_BE.put(output, 8 + i * 8, offset);
         } else {
@@ -251,6 +270,22 @@ export async function buildMp4Update(
       const parts = boxes(bytes, box.start + box.header, box.end, budget).map(c =>
         rebuild(bytes, c, delta, depth + 1, path)
       );
+      if (
+        path === '/moov/trak' &&
+        chapterTrack?.ownerStarts.has(box.start) &&
+        !chapterTrack.ownersWithReferences.has(box.start)
+      ) {
+        parts.push(atom('tref', chapterTrack.reference));
+      }
+      if (path === '/moov' && chapterTrack) {
+        const offset = movie.end + delta + 8;
+        if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(source.size + delta + chapterMediaLength)) {
+          throw new UnsupportedFeatureError('QuickTime chapter offset exceeds safe range');
+        }
+        // The chapter media follows the movie: its chunk offset depends on the size delta
+        relocates = true;
+        parts.push(chapterTrack.buildTrack(offset));
+      }
       if (path === '/moov/udta' && box.start === userData[0]?.start) {
         if (!existingMeta) {
           parts.push(newMeta());
@@ -300,6 +335,7 @@ export async function buildMp4Update(
     chunks: [
       ...replacedRange(source, 0, movie.start, replacements),
       updated,
+      ...(chapterTrack ? [chapterTrack.media] : []),
       ...replacedRange(source, movie.end, source.size, replacements)
     ],
     paddingBytes: 0

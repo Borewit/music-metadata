@@ -33,7 +33,7 @@ MP4 prefers a usable QuickTime chapter track with at least one non-empty title. 
 
 ### Writing
 
-Write the same `common.chapters` values to MP4/M4A/M4B files as Nero chapter lists. See [MP4 chapters](../README.md#mp4-chapters) for timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). FLAC and Ogg files get them as [Vorbis chapter comments](../README.md#vorbis-comment-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()`; chapter writing in other containers is not supported.
+Write the same `common.chapters` values to MP4/M4A/M4B files with `mp4ChapterFormat: 'nero'` or `'quicktime'`. See [MP4 chapters](../README.md#mp4-chapters) for format selection, timing and limits. MP3, ADTS AAC and WAV files get them as ID3v2 chapter frames, see [ID3v2 chapters](../README.md#id3v2-chapters). FLAC and Ogg files get them as [Vorbis chapter comments](../README.md#vorbis-comment-chapters). Unchanged loaded chapters are preserved by `MediaFile.save()` unless an MP4 chapter format is explicitly selected; chapter writing in other containers is not supported.
 
 ## Custom tags
 

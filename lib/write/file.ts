@@ -3,7 +3,9 @@ import { CombinedTagMapper } from '../common/CombinedTagMapper.js';
 import type { TagType } from '../common/GenericTagTypes.js';
 import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import { isLrc } from '../lrc/LyricsParser.js';
-import type { INativeTags, ITag } from '../type.js';
+import type { IChapter, INativeTags, ITag } from '../type.js';
+import { detectFormat } from './core/detect.js';
+import { UnsupportedFeatureError } from './core/errors.js';
 import { storedLrc } from './core/lyrics.js';
 import { assertPatch, buildUpdate } from './core/shared.js';
 import { openSource } from './core/source.js';
@@ -82,8 +84,15 @@ function matchSources(entries: readonly unknown[], lrcSources: readonly LrcSourc
   return matched;
 }
 
+/** Key to recognize a loaded chapter by */
+const chapterTimes = ({ start, timeScale, end }: IChapter): string => `${start}/${timeScale}/${end}`;
+
 export class FileTagSnapshot {
   private chapters: TagPatch['chapters'];
+  /** The file holds more chapters than `maxChapterCount` */
+  private chaptersIncomplete: boolean;
+  /** The chapters of the model as these were loaded, which the caller can edit */
+  private readonly loadedChapters: ReadonlySet<unknown>;
   private customTags: TagPatch['customTags'];
   private urls: TagPatch['urls'];
   private lyrics: TagPatch['lyrics'];
@@ -103,8 +112,11 @@ export class FileTagSnapshot {
    * @param common - Common tags as these were read
    * @param native - Native tags as these were read, to keep the time tags of stored LRC text
    * @param container - Container of the file, as the parser reports it
+   * @param chaptersIncomplete - Whether the chapters were cut at `maxChapterCount`
    */
-  constructor(common: CommonTags, native: INativeTags = {}, container?: string) {
+  constructor(common: CommonTags, native: INativeTags = {}, container?: string, chaptersIncomplete = false) {
+    this.chaptersIncomplete = chaptersIncomplete;
+    this.loadedChapters = new Set(common.chapters);
     this.flac = container === 'FLAC';
     this.chapters = structuredClone(common.chapters);
     this.lyrics = structuredClone(common.lyrics);
@@ -130,14 +142,16 @@ export class FileTagSnapshot {
 
   /**
    * @param patch The common tags to save, without what did not change
-   * @param replaced The tag is replaced: it holds only what is written
-   * @param stripFlacId3 A leading ID3 tag of FLAC is removed: what was read from it is written to the Vorbis comments
+   * @param options The options of the save. With `replaceId3` the tag holds only what is written; with `stripFlacId3`
+   * a leading ID3 tag of FLAC is removed, and what was read from it is written to the Vorbis comments
    */
-  normalize(patch: TagPatch, replaced = false, stripFlacId3 = false): void {
-    const stripped = stripFlacId3 && this.flac;
+  normalize(patch: TagPatch, options: WriteOptions = {}): void {
+    const replaced = !!options.replaceId3;
+    const stripped = !!options.stripFlacId3 && this.flac;
     // An unrelated metadata save must not regenerate chapters (or change their format).
     // A tag which is replaced holds only what is written: its chapters are kept by writing them.
-    if (!replaced && isDeepStrictEqual(patch.chapters, this.chapters)) {
+    // An explicit chapter format does write the loaded chapters.
+    if (!replaced && options.mp4ChapterFormat === undefined && isDeepStrictEqual(patch.chapters, this.chapters)) {
       delete patch.chapters;
     }
     // Custom tags which did not change keep their frames, unless the tag which holds them is replaced.
@@ -206,12 +220,60 @@ export class FileTagSnapshot {
   }
 
   /**
+   * Whether the chapters of the model hold some of a list which was loaded in part, rather than replace it.
+   * A loaded chapter is recognized also when it was edited.
+   */
+  isPartial(chapters: unknown): boolean {
+    if (!this.chaptersIncomplete || !Array.isArray(chapters)) {
+      return false;
+    }
+    const loadedTimes = new Set(this.chapters?.map(chapterTimes));
+    return chapters.some(
+      chapter =>
+        this.loadedChapters.has(chapter) ||
+        (typeof chapter === 'object' && chapter !== null && loadedTimes.has(chapterTimes(chapter as IChapter)))
+    );
+  }
+
+  /**
+   * The chapters for MP4 without the ends as these were loaded: a chapter ends where the next one starts.
+   * Such an end is not a request of the caller, so it is not held against that rule; a changed end is validated.
+   * @param keepLast Keep the end of the last chapter which was loaded, as it can end before the movie does
+   */
+  withoutLoadedEnds(chapters: TagPatch['chapters'], keepLast: boolean): TagPatch['chapters'] {
+    if (!Array.isArray(chapters) || !Array.isArray(this.chapters)) {
+      return chapters;
+    }
+    // Matched by time, not by position: chapters may have been inserted or deleted
+    const loadedTimes = new Set(this.chapters.map(chapterTimes));
+    const lastTimes = this.chapters.length > 0 ? chapterTimes(this.chapters[this.chapters.length - 1]) : undefined;
+    return chapters.map((chapter, index) => {
+      if (
+        typeof chapter !== 'object' ||
+        chapter === null ||
+        chapter.end === undefined ||
+        !loadedTimes.has(chapterTimes(chapter)) ||
+        // The reader gives a last chapter of which the end is not known its start as end
+        (keepLast &&
+          index === chapters.length - 1 &&
+          chapterTimes(chapter) === lastTimes &&
+          chapter.end !== chapter.start)
+      ) {
+        return chapter;
+      }
+      const { end: _end, ...withoutEnd } = chapter;
+      return withoutEnd;
+    });
+  }
+
+  /**
    * @param chapters Chapters which were written, undefined if these were left out
    * @param replaced The tag was replaced: what was left out, is no longer in the file
    */
   recordChapters(chapters: TagPatch['chapters'], replaced = false): void {
     if (chapters !== undefined || replaced) {
       this.chapters = structuredClone(chapters);
+      this.chaptersIncomplete = false;
     }
   }
 
@@ -332,12 +394,15 @@ export async function writeFileTags(
     replaceId3: options.replaceId3,
     id3TextEncoding: options.id3TextEncoding,
     stripFlacId3: options.stripFlacId3,
+    mp4ChapterFormat: options.mp4ChapterFormat,
     padding: options.padding,
     atomic: options.atomic,
     backup: options.backup,
     dryRun: options.dryRun
   } satisfies Record<keyof WriteOptions, unknown>;
   const submitted = snapshot ? { ...input } : input;
+  // As the model is when the save is submitted: an earlier save in the queue can replace the chapters
+  const partialChapters = snapshot?.isPartial(input.chapters) ?? false;
   if (snapshot) {
     if (submitted.chapters !== undefined) {
       submitted.chapters = structuredClone(submitted.chapters);
@@ -404,10 +469,19 @@ export async function writeFileTags(
     }
     // Earlier date saves can establish the baseline for a queued year-only edit.
     snapshot?.normalizeDate(patch, dateReconciliation);
-    snapshot?.normalize(patch, options.replaceId3, options.stripFlacId3);
+    snapshot?.normalize(patch, options);
     const normalized = normalizeCommonPatch(patch);
     const source = await openSource(filePath);
     try {
+      if (snapshot && normalized.chapters && (await detectFormat(source)) === 'mp4') {
+        const explicitFormat = options.mp4ChapterFormat !== undefined;
+        if (explicitFormat && partialChapters) {
+          throw new UnsupportedFeatureError(
+            'Cannot convert chapters which were loaded in part: open the file with a higher maxChapterCount'
+          );
+        }
+        normalized.chapters = snapshot.withoutLoadedEnds(normalized.chapters, explicitFormat);
+      }
       const update = await buildUpdate(source, normalized, options);
       const result = await writeChunks(filePath, source, update.chunks, {
         atomic: options.atomic ?? true,
@@ -418,7 +492,11 @@ export async function writeFileTags(
       });
       if (!options.dryRun) {
         snapshot?.recordSave(normalized.movementIndex);
-        snapshot?.recordChapters(normalized.chapters, options.replaceId3);
+        // Record the chapters as submitted: ends left out for a Nero list remain part of the loaded model
+        snapshot?.recordChapters(
+          normalized.chapters === undefined ? undefined : submitted.chapters,
+          options.replaceId3
+        );
         snapshot?.recordCustomTags(normalized.customTags, options.replaceId3);
         snapshot?.recordUrls(normalized.urls, options.replaceId3);
         snapshot?.recordLyrics(
