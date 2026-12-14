@@ -2,6 +2,7 @@ import initDebug from 'debug';
 
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { normalizeBitrate } from '../common/TrackInfo.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
 import type { AnyTagValue, ITrackInfo, IVideoTrack } from '../type.js';
@@ -115,6 +116,8 @@ export class MatroskaParser extends BasicParser {
   private skippedClusterTiming = false;
   private timecodeScaleNs = 1000000;
   private clusterTimecode?: number;
+  /** Bytes of all clusters, undefined when not known */
+  private clusterBytes?: number = 0;
   private clusterTracks = new Map<number, IClusterTrack>();
   private selectedAudioTrackNumber?: number;
   private tracksRead = false;
@@ -162,6 +165,7 @@ export class MatroskaParser extends BasicParser {
           case 0x1f43b675: // cluster
             this.clusterTimecode = undefined;
             this.pendingClusterBlocks = [];
+            this.addClusterBytes(element.length);
             this.flagScanClusterTiming =
               !!this.options.duration &&
               this.metadata.format.duration === undefined &&
@@ -182,6 +186,7 @@ export class MatroskaParser extends BasicParser {
                 // Go to next index position
                 const ignoreSize = index.position + this.seekHeadOffset - this.tokenizer.position;
                 debug(`Use index to go to next position, ignoring ${ignoreSize} bytes`);
+                this.clusterBytes = undefined; // Clusters may be skipped
                 await this.tokenizer.ignore(ignoreSize);
                 return ParseAction.SkipElement;
               }
@@ -247,6 +252,7 @@ export class MatroskaParser extends BasicParser {
                     if (isCompleteTrack(entry)) {
                       return true;
                     }
+                    this.clusterBytes = undefined; // The clusters may hold the ignored track
                     this.metadata.addWarning('Ignoring Matroska track without valid TrackNumber, TrackType or CodecID');
                     return false;
                   })
@@ -453,6 +459,10 @@ export class MatroskaParser extends BasicParser {
     this.skippedClusterTiming ||= matroskaIterator.hasTruncatedPayload;
     this.applyTrackStatistics();
     this.applyClusterTiming();
+    if (matroskaIterator.hasTruncatedPayload) {
+      this.clusterBytes = undefined;
+    }
+    this.applyBitrate();
     await this.resolveTrackAlbum();
   }
 
@@ -599,6 +609,42 @@ export class MatroskaParser extends BasicParser {
         : this.clusterTracks.get(this.selectedAudioTrackNumber)?.stream.duration;
     if (duration !== undefined && this.metadata.format.duration === undefined) {
       this.metadata.setFormat('duration', duration);
+    }
+  }
+
+  private addClusterBytes(length: number | undefined): void {
+    const size = this.tokenizer.fileInfo.size;
+    if (
+      length === undefined ||
+      length < 0 || // Unknown length, as written to a stream
+      (size !== undefined && length > size - this.tokenizer.position)
+    ) {
+      this.clusterBytes = undefined;
+    } else if (this.clusterBytes !== undefined) {
+      this.clusterBytes += length;
+    }
+  }
+
+  /**
+   * Set the bitrate of the selected audio track.
+   * Without track statistics it follows from the size of the clusters, when these hold no other track.
+   */
+  private applyBitrate(): void {
+    const stream =
+      this.selectedAudioTrackNumber === undefined
+        ? undefined
+        : this.clusterTracks.get(this.selectedAudioTrackNumber)?.stream;
+    if (!stream) {
+      return;
+    }
+    const duration = stream.duration ?? this.metadata.format.duration;
+    let bitrate = normalizeBitrate(stream.bitrate);
+    if (bitrate === undefined && this.metadata.format.trackInfo.length === 1 && this.clusterBytes && duration) {
+      bitrate = normalizeBitrate((this.clusterBytes * 8) / duration);
+    }
+    if (bitrate !== undefined) {
+      stream.bitrate = bitrate;
+      this.metadata.setFormat('bitrate', bitrate);
     }
   }
 

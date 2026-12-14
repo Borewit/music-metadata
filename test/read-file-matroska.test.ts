@@ -269,6 +269,58 @@ describe('Matroska formats', () => {
       assert.isUndefined(format.overallBitrate);
     });
 
+    describe('bitrate without statistics', () => {
+      const audio = (id: number) => track(id, mm.TrackType.audio, element('e1'));
+      const info = element('1549a966', float('4489', 2000));
+      const cluster = element('1f43b675', element('a3', new Uint8Array(997)));
+
+      it('follows from the size of the clusters', async () => {
+        const format = await parseElements(info, element('1654ae6b', audio(1)), cluster, cluster);
+        // The payload of two clusters, in 2 seconds
+        const bitrate = element('a3', new Uint8Array(997)).length * 8;
+        assert.strictEqual(format.bitrate, bitrate);
+        assert.strictEqual(format.trackInfo[0].bitrate, bitrate);
+      });
+
+      it('is unknown when the clusters hold several tracks', async () => {
+        const format = await parseElements(info, element('1654ae6b', audio(1), audio(2)), cluster);
+        assert.isUndefined(format.bitrate);
+        assert.isUndefined(format.trackInfo[0].bitrate);
+      });
+
+      it('is unknown when a track is ignored', async () => {
+        const incomplete = element('ae', uint('d7', 2), uint('83', mm.TrackType.video));
+        const format = await parseElements(info, element('1654ae6b', audio(1), incomplete), cluster);
+        assert.lengthOf(format.trackInfo, 1);
+        assert.isUndefined(format.bitrate);
+      });
+
+      it('is unknown when the file ends between two clusters', async () => {
+        const segment = element('18538067', info, element('1654ae6b', audio(1)), cluster, cluster);
+        const data = Buffer.concat([element('1a45dfa3', text('4282', 'matroska')), segment]);
+        const { format } = await mm.parseBuffer(data.subarray(0, -cluster.length), 'video/x-matroska');
+        assert.strictEqual(format.duration, 2);
+        assert.isUndefined(format.bitrate);
+      });
+
+      it('replaces a bitrate of zero from the statistics', async () => {
+        const uid = Uint8Array.from([1]);
+        const format = await parseElements(
+          info,
+          element('1654ae6b', track(1, mm.TrackType.audio, element('73c5', uid), element('e1'))),
+          element('1254c367', statistics(uid, { DURATION: '00:00:02.000', NUMBER_OF_BYTES: '0' })),
+          cluster
+        );
+        assert.isAbove(format.bitrate!, 0);
+        assert.strictEqual(format.trackInfo[0].bitrate, format.bitrate);
+      });
+
+      it('is unknown when a cluster is cut off', async () => {
+        const format = await parseElements(info, element('1654ae6b', audio(1)), cluster.subarray(0, -10));
+        assert.isUndefined(format.bitrate);
+      });
+    });
+
     it('ignores statistics targeting all tracks or an unknown track UID', async () => {
       const format = await parseElements(
         element('1654ae6b', track(1, mm.TrackType.video, uint('73c5', 1), element('e0'))),
