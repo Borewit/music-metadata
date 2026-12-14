@@ -1744,6 +1744,11 @@ export interface IOptions {
   maxMetadataEntries?: number;
 
   /**
+   * Stops reading when it is aborted, and rejects with its `reason`.
+   */
+  signal?: AbortSignal;
+
+  /**
    * default: `false`, if set to `true`, it will parse the whole media file if required to determine the duration.
    */
   duration?: boolean;
