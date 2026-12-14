@@ -133,8 +133,7 @@ export const id3v24TagMap: INativeTagMap = {
   SYLT: 'lyrics',
 
   TSST: 'discSubtitle',
-  // ID3v2.3 has no TSST and no TDRL: these are written as user defined text
-  'TXXX:DISCSUBTITLE': 'discSubtitle',
+  // ID3v2.3 has no TDRL: it is written as user defined text
   'TXXX:RELEASEDATE': 'releaseDate',
   TKEY: 'key',
   COMM: 'comments',

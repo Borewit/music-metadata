@@ -304,7 +304,7 @@ export interface WriteOptions {
   /**
    * ID3v2 version of a tag which is created, or replaced with `replaceId3`. Defaults to 4.
    * ID3v2.3 stores text in UTF-16 and a date as year, day and month.
-   * An existing tag keeps its version.
+   * To edit an existing ID3v2.3 tag without `replaceId3`, set this to 3.
    */
   id3Version?: 3 | 4;
   /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. Ignored for other formats. */
