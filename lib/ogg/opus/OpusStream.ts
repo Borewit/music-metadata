@@ -66,7 +66,8 @@ export class OpusStream extends VorbisStream {
       lastPageHeader.absoluteGranulePosition >= 0
     ) {
       // Calculate duration from last page we already read
-      const pos_48bit = lastPageHeader.absoluteGranulePosition - this.idHeader.preSkip;
+      // A stream without audio ends before the pre-skip
+      const pos_48bit = Math.max(0, lastPageHeader.absoluteGranulePosition - this.idHeader.preSkip);
       this.metadata.setFormat('numberOfSamples', pos_48bit);
       this.metadata.setFormat('duration', pos_48bit / 48000);
 

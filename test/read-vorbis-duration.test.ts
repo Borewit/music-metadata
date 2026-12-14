@@ -94,7 +94,8 @@ async function parseWithReadCount(data: Uint8Array, options: IOptions = {}) {
     position: tokenizer.position,
     // BufferTokenizer implements readBuffer using peekBuffer, so count just the latter.
     readCount: peek.mock.calls.length,
-    largestRead: Math.max(...peek.mock.calls.map(([buffer]) => buffer.length))
+    largestRead: Math.max(...peek.mock.calls.map(([buffer]) => buffer.length)),
+    lastReadPosition: peek.mock.lastCall?.[1]?.position ?? 0
   };
 }
 
@@ -103,17 +104,53 @@ describe('Vorbis duration tail lookup', () => {
 
   it('takes the duration from the final page without reading the pages in between one by one', async () => {
     const expected = await parseSequential(data, true);
-    const { metadata, readCount, position } = await parseWithReadCount(data);
+    const { metadata, readCount, position, lastReadPosition } = await parseWithReadCount(data);
     assert.strictEqual(metadata.format.duration, 48);
     assert.strictEqual(metadata.format.numberOfSamples, 48 * sampleRate);
     assert.isBelow(readCount, 20, 'do not read remaining pages individually');
     assert.isBelow(position, data.length, 'stop after the first audio page');
+    assert.isAbove(lastReadPosition, data.length / 2, 'do not look for another link after the final page');
     assert.isEmpty(metadata.quality.warnings);
 
     const actual = await parseBuffer(data, 'audio/ogg', { duration: true });
     assert.deepEqual(actual.format, expected.format);
     assert.deepEqual(actual.common, expected.common);
     assert.strictEqual(actual.common.title, 'Tail lookup');
+  });
+
+  it('does not count a setup header of several pages for the bitrate', async () => {
+    const [identificationPage, , ...audioPages] = vorbisPages();
+    const header = Buffer.concat([setup(), Buffer.alloc(255 * 255 * 2 - 64)]);
+    // The laces of 255 leave the packet open until the last page
+    const part = (sequence: number, flags: number, granule: number, data: Buffer, last = false) => {
+      const result = page(1, sequence, flags, granule, [data]);
+      if (last) {
+        return result;
+      }
+      const open = Buffer.concat([result.subarray(0, 27 + 255), result.subarray(27 + 256)]);
+      open[26] = 255;
+      open.writeUInt32LE(0, 22);
+      open.writeUInt32LE(crc(open), 22);
+      return open;
+    };
+    const split = Buffer.concat([
+      identificationPage,
+      page(1, 1, 0, 0, [comments('Split setup')]),
+      ...[0, 1].map(index => part(2 + index, index, -1, header.subarray(index * 255 * 255, (index + 1) * 255 * 255))),
+      part(4, 1, 0, Buffer.alloc(100), true),
+      ...audioPages.map((audioPage, index) => {
+        audioPage.writeUInt32LE(5 + index, 18);
+        audioPage.writeUInt32LE(0, 22);
+        audioPage.writeUInt32LE(crc(audioPage), 22);
+        return audioPage;
+      })
+    ]);
+    const { metadata, position } = await parseWithReadCount(split);
+    assert.isBelow(position, split.length, 'the final page is looked up');
+    assert.strictEqual(metadata.format.duration, 48);
+    const audioBytes = audioPages.reduce((sum, { length }) => sum + length, 0);
+    assert.strictEqual(metadata.format.bitrate, (audioBytes * 8) / 48);
+    assert.strictEqual((await parseSequential(split)).format.bitrate, metadata.format.bitrate);
   });
 
   it('gives the same result for a sequential stream', async () => {
