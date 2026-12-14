@@ -13,6 +13,30 @@ export interface Frame {
   data: Uint8Array;
 }
 
+export type Id3Version = 3 | 4;
+
+/**
+ * ID3v2.3 frame flags and the ID3v2.4 flags with the same meaning:
+ * tag alter, file alter and read-only preservation, then compression, encryption and grouping.
+ */
+const v23Flags = [
+  [0x8000, 0x4000],
+  [0x4000, 0x2000],
+  [0x2000, 0x1000],
+  [0x0080, 0x0008],
+  [0x0040, 0x0004],
+  [0x0020, 0x0040]
+] as const;
+
+/** Frame flags of an ID3v2.3 frame in the ID3v2.4 layout, which the writer checks them in. */
+export function fromV23Flags(flags: number): number {
+  return v23Flags.reduce((result, [v23, v24]) => (flags & v23 ? result | v24 : result), 0);
+}
+
+function toV23Flags(flags: number): number {
+  return v23Flags.reduce((result, [v23, v24]) => (flags & v24 ? result | v23 : result), 0);
+}
+
 export function syncSafe(data: Uint8Array, offset: number): number {
   if (offset + 4 > data.length || data.subarray(offset, offset + 4).some(byte => byte > 127)) {
     throw new InvalidFileError('Invalid ID3 sync-safe integer');
@@ -20,11 +44,11 @@ export function syncSafe(data: Uint8Array, offset: number): number {
   return UINT32SYNCSAFE.get(data, offset);
 }
 
-export function encodeFrame(frame: Frame): Uint8Array {
+export function encodeFrame(frame: Frame, version: Id3Version = 4): Uint8Array {
   const writer = new TokenWriter(10 + frame.data.length);
   writer.writeBuffer(textEncode(frame.id, 'latin1'));
-  writer.writeToken(UINT32SYNCSAFE, frame.data.length);
-  writer.writeToken(UINT16_BE, frame.flags);
+  writer.writeToken(version === 3 ? UINT32_BE : UINT32SYNCSAFE, frame.data.length);
+  writer.writeToken(UINT16_BE, version === 3 ? toV23Flags(frame.flags) : frame.flags);
   writer.writeBuffer(frame.data);
   return writer.toUint8Array();
 }
@@ -107,11 +131,17 @@ const codecs: Record<Id3TextEncoding, TextCodec> = {
 };
 
 /** Encode supported native frame shapes, or accept an explicit raw frame body. */
-export function makeFrames(key: string, value: unknown, textEncoding: Id3TextEncoding = 'utf-8'): Frame[] {
-  const codec = codecs[textEncoding];
-  if (!codec) {
+export function makeFrames(
+  key: string,
+  value: unknown,
+  textEncoding: Id3TextEncoding = 'utf-8',
+  version: Id3Version = 4
+): Frame[] {
+  if (!codecs[textEncoding]) {
     throw new InvalidPatchError(`Unsupported ID3 text encoding: ${textEncoding}`);
   }
+  // ID3v2.3 has no UTF-8: its text is UTF-16
+  const codec = codecs[version === 3 ? 'utf-16' : textEncoding];
   const { encoding, text, terminator } = codec;
   const [id, ...descriptionParts] = key.split(':');
   if (!id || !/^[A-Z0-9]{4}$/.test(id)) {
@@ -127,10 +157,34 @@ export function makeFrames(key: string, value: unknown, textEncoding: Id3TextEnc
   if (value instanceof Uint8Array) {
     return [{ id, flags: 0, data: value }];
   }
+  if (version === 3 && ['TDRC', 'TDOR', 'TDRL', 'TDEN', 'TDTG', 'TIPL', 'TMCL', 'TMOO', 'TSST', 'TPRO'].includes(id)) {
+    throw new UnsupportedFeatureError(`${id} requires ID3v2.4; use a v2.3 frame ID or a raw body`);
+  }
   const values = Array.isArray(value) ? value : [value];
   if (id.startsWith('T') && id !== 'TIPL' && id !== 'TMCL') {
     const strings = values.map(text);
-    const payload = join(...strings.flatMap((s, i) => (i ? [terminator, s] : [s])));
+    // ID3v2.3 separates the values of artist lists with '/', as the reader splits them;
+    // other frames get the NUL separator of ID3v2.4, which the reader also accepts in ID3v2.3
+    const slashList =
+      ['TPE1', 'TPE2', 'TPE3', 'TPE4', 'TCOM', 'TEXT', 'TOLY', 'TOPE', 'TSRC'].includes(id) ||
+      (id === 'TXXX' &&
+        [
+          'ARTISTS',
+          'MUSICBRAINZ ARTIST ID',
+          'MUSICBRAINZ COMPOSER ID',
+          'MUSICBRAINZ ORIGINAL ARTIST ID',
+          'MUSICBRAINZ ALBUM ARTIST ID',
+          'MUSICBRAINZ ALBUM TYPE',
+          'ISRC'
+        ].includes(description.toUpperCase()));
+    if (version === 3 && slashList && values.length > 1 && (values as string[]).some(value => value.includes('/'))) {
+      throw new InvalidPatchError(`ID3v2.3 ${key} values cannot contain '/'`);
+    }
+    // ID3v2.3 holds the values in one string, with one byte order mark
+    const payload =
+      version === 3
+        ? join(Uint8Array.of(0xff, 0xfe), textEncode((values as string[]).join(slashList ? '/' : '\0'), 'utf-16le'))
+        : join(...strings.flatMap((s, i) => (i ? [terminator, s] : [s])));
     return [
       {
         id,
@@ -145,7 +199,7 @@ export function makeFrames(key: string, value: unknown, textEncoding: Id3TextEnc
     }
     let data: Uint8Array;
     if (
-      ['APIC', 'COMM', 'USLT', 'SYLT', 'UFID', 'POPM', 'TIPL', 'TMCL'].includes(id) &&
+      ['APIC', 'COMM', 'USLT', 'SYLT', 'UFID', 'POPM', 'TIPL', 'TMCL', 'IPLS'].includes(id) &&
       (typeof value !== 'object' || value === null || Array.isArray(value))
     ) {
       throw new InvalidPatchError(`${id} requires a structured native value`);
@@ -193,7 +247,7 @@ export function makeFrames(key: string, value: unknown, textEncoding: Id3TextEnc
           ![1, 2].includes(Number(format)) ||
           !Number.isInteger(contentType) ||
           Number(contentType) < 0 ||
-          Number(contentType) > 8 ||
+          Number(contentType) > (version === 3 ? 6 : 8) ||
           !Array.isArray(object.syncText)
         ) {
           throw new InvalidPatchError('Invalid synchronized lyrics');
@@ -258,20 +312,28 @@ export function makeFrames(key: string, value: unknown, textEncoding: Id3TextEnc
         break;
       }
       case 'TIPL':
-      case 'TMCL': {
+      case 'TMCL':
+      case 'IPLS': {
         if (!object || typeof object !== 'object') {
           throw new InvalidPatchError(`${id} requires a role map`);
         }
         const pairs: Uint8Array[] = [];
+        const legacyPairs: string[] = [];
         for (const [role, people] of Object.entries(object)) {
           if (!Array.isArray(people)) {
             throw new InvalidPatchError('ID3 role values must be arrays');
           }
           for (const person of people) {
+            utf8(person);
+            legacyPairs.push(role, person as string);
             pairs.push(text(role), terminator, text(person), terminator);
           }
         }
-        data = join(encoding, ...pairs);
+        // IPLS is a single UTF-16 string containing NUL-separated role/name pairs.
+        data =
+          version === 3
+            ? join(encoding, Uint8Array.of(0xff, 0xfe), textEncode(legacyPairs.join('\0'), 'utf-16le'), terminator)
+            : join(encoding, ...pairs);
         break;
       }
       default:

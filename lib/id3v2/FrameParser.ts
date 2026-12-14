@@ -228,8 +228,11 @@ export class FrameParser {
           case 'TOLY':
           case 'TOPE':
           case 'TPE1':
+          case 'TPE2':
+          case 'TPE3':
+          case 'TPE4':
           case 'TSRC':
-            // id3v2.3 defines that TCOM, TEXT, TOLY, TOPE & TPE1 values are separated by /
+            // id3v2.3 defines that TCOM, TEXT, TOLY, TOPE & TPE1 values are separated by /; Picard does so for TPE2-TPE4
             output = this.splitValue(type, text);
             break;
           case 'TCO':
@@ -251,7 +254,8 @@ export class FrameParser {
             output = Array.isArray(output) && output[0] === '' ? 1 : 0;
             break;
           default:
-            output = this.major >= 4 ? this.splitValue(type, text) : [text];
+            // ID3v2.3 has no separator for these: TagLib and this writer use the NUL separator of ID3v2.4
+            output = this.splitValue(type, text);
         }
         break;
       }

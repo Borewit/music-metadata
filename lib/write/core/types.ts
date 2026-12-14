@@ -301,6 +301,12 @@ export interface WriteOptions {
    * UTF-16 is more compact for scripts such as Chinese, and is read by players which do not read UTF-8.
    */
   id3TextEncoding?: 'utf-8' | 'utf-16';
+  /**
+   * ID3v2 version of a tag which is created, or replaced with `replaceId3`. Defaults to 4.
+   * ID3v2.3 stores text in UTF-16 and a date as year, day and month.
+   * An existing tag keeps its version.
+   */
+  id3Version?: 3 | 4;
   /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. Ignored for other formats. */
   stripFlacId3?: boolean;
   /**

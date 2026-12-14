@@ -3,7 +3,7 @@ import { TokenWriter } from 'strtok3';
 import { UINT32_BE } from 'token-types';
 import type { IChapter } from '../../type.js';
 import { InvalidPatchError } from '../core/errors.js';
-import { encodeFrame, type Frame, type Id3TextEncoding, makeFrames } from './frames.js';
+import { encodeFrame, type Frame, type Id3TextEncoding, type Id3Version, makeFrames } from './frames.js';
 
 /** The table of contents counts its chapters in one byte */
 const maxChapters = 255;
@@ -37,7 +37,11 @@ function body(...parts: Uint8Array[]): Uint8Array {
  * A chapter keeps its id; a chapter without one gets an id which is not in use.
  * https://id3.org/id3v2-chapters-1.0
  */
-export function makeChapterFrames(chapters: readonly IChapter[], textEncoding?: Id3TextEncoding): Frame[] {
+export function makeChapterFrames(
+  chapters: readonly IChapter[],
+  textEncoding?: Id3TextEncoding,
+  version: Id3Version = 4
+): Frame[] {
   if (!Array.isArray(chapters) || chapters.length > maxChapters) {
     throw new InvalidPatchError('ID3 chapters must be an array of at most 255 chapters');
   }
@@ -89,11 +93,14 @@ export function makeChapterFrames(chapters: readonly IChapter[], textEncoding?: 
     UINT32_BE.put(times, 8, noOffset);
     UINT32_BE.put(times, 12, noOffset);
     const embedded = [
-      ...(chapter.title === '' ? [] : makeFrames('TIT2', chapter.title, textEncoding)),
-      ...(chapter.url ? makeFrames(`WXXX:${chapter.url.description ?? ''}`, chapter.url.url, textEncoding) : []),
-      ...(chapter.image ? makeFrames('APIC', chapter.image, textEncoding) : [])
+      ...(chapter.title === '' ? [] : makeFrames('TIT2', chapter.title, textEncoding, version)),
+      ...(chapter.url
+        ? makeFrames(`WXXX:${chapter.url.description ?? ''}`, chapter.url.url, textEncoding, version)
+        : []),
+      ...(chapter.image ? makeFrames('APIC', chapter.image, textEncoding, version) : [])
     ];
-    return { id: 'CHAP', flags: 0, data: body(elementId(id), times, ...embedded.map(encodeFrame)) };
+    const encoded = embedded.map(frame => encodeFrame(frame, version));
+    return { id: 'CHAP', flags: 0, data: body(elementId(id), times, ...encoded) };
   });
   if (frames.length === 0) {
     return [];
