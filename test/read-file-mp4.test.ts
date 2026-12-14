@@ -2734,6 +2734,25 @@ describe('Parse MPEG-4', () => {
           });
         }
 
+        it.each([
+          [0x69, 'MPEG-2 layer 3'],
+          [0x6b, 'MPEG-1 layer 3']
+        ])('identifies MPEG audio from object type indication %i', async (indication, codec) => {
+          const data = es(
+            concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(indication, 0x15), new Uint8Array(11))))
+          );
+          const { format } = await parse(box('esds', data));
+          assert.equal(format.codec, codec);
+          assert.isFalse(format.lossless);
+          assert.include(format.trackInfo[0], { codecId: 'mp4a', codecName: codec, lossless: false });
+        });
+
+        it('reads an MP4 file with MP3 audio', async () => {
+          const { format } = await mm.parseFile(path.join(mp4Samples, 'mp3-in-mp4.m4a'));
+          assert.equal(format.codec, 'MPEG-1 layer 3');
+          assert.equal(format.sampleRate, 48000);
+        });
+
         it('identifies USAC from escaped Audio Object Type 42', async () => {
           const { format } = await parse(box('esds', config(Uint8Array.of(0xf9, 0x48, 0x24, 0x21))));
           assert.equal(format.codec, 'MPEG-4/AAC');
