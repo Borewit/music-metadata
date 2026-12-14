@@ -1,7 +1,8 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
 import { TokenWriter } from 'strtok3';
 import { UINT16_BE, UINT32_BE } from 'token-types';
-import { decodeUtf16Strings } from '../../common/Util.js';
+import { decodeUtf16Strings, findZero } from '../../common/Util.js';
+import { isSeparatedList } from '../../id3v2/FrameParser.js';
 import { ID3v2Parser } from '../../id3v2/ID3v2Parser.js';
 import { normalizePictureMimeType, pictureTypeToNumber } from '../../tokens/flac.js';
 import { UINT32SYNCSAFE } from '../../tokens/id3v2.js';
@@ -84,6 +85,56 @@ export function decodeText(data: Uint8Array): string {
   }
 }
 
+/** Frames added by ID3v2.4; the sort order frames and TSST are not listed, as Picard writes these in ID3v2.3 too */
+const v24Frames = new Set([
+  'ASPI',
+  'EQU2',
+  'RVA2',
+  'SEEK',
+  'SIGN',
+  'TDEN',
+  'TDOR',
+  'TDRC',
+  'TDRL',
+  'TDTG',
+  'TIPL',
+  'TMCL',
+  'TMOO',
+  'TPRO'
+]);
+
+/**
+ * Body for an ID3v2.3 tag of a frame from an ID3v2.4 tag: ID3v2.3 has no UTF-8 and no UTF-16 without a byte order mark.
+ * @returns undefined if ID3v2.3 cannot hold the frame
+ */
+export function toV23Body(id: string, data: Uint8Array): Uint8Array | undefined {
+  if (v24Frames.has(id)) {
+    return;
+  }
+  const isText = id.startsWith('T');
+  if (!(isText || ['WXXX', 'GEOB', 'USER', 'OWNE', 'COMR'].includes(id)) || data[0] < 2) {
+    return data;
+  }
+  const utf16 = (text: string) => join(Uint8Array.of(0xff, 0xfe), textEncode(text, 'utf-16le'));
+  if (isText) {
+    return join(Uint8Array.of(1), utf16(decodeText(data)));
+  }
+  if (id !== 'GEOB') {
+    return;
+  }
+  // The MIME type, then the file name and the description of the object, and the object
+  const encoding = data[0] === 2 ? 'utf-16be' : 'utf8';
+  const mimeEnd = findZero(data.subarray(1), 'latin1') + 2;
+  const parts: Uint8Array[] = [Uint8Array.of(1), data.subarray(1, mimeEnd)];
+  let rest = data.subarray(mimeEnd);
+  for (let n = 0; n < 2; n++) {
+    const end = findZero(rest, encoding);
+    parts.push(utf16(decodeText(join(data.subarray(0, 1), rest.subarray(0, end)))), Uint8Array.of(0, 0));
+    rest = rest.subarray(end + (encoding === 'utf8' ? 1 : 2));
+  }
+  return join(...parts, rest);
+}
+
 function utf8(value: unknown): Uint8Array {
   if (typeof value !== 'string' || value.includes('\0')) {
     throw new InvalidPatchError('ID3 text must be a string without NUL characters');
@@ -135,7 +186,8 @@ export function makeFrames(
   key: string,
   value: unknown,
   textEncoding: Id3TextEncoding = 'utf-8',
-  version: Id3Version = 4
+  version: Id3Version = 4,
+  separator?: string
 ): Frame[] {
   if (!codecs[textEncoding]) {
     throw new InvalidPatchError(`Unsupported ID3 text encoding: ${textEncoding}`);
@@ -157,34 +209,28 @@ export function makeFrames(
   if (value instanceof Uint8Array) {
     return [{ id, flags: 0, data: value }];
   }
-  // TSST is allowed although ID3v2.4 added it: Picard writes it in ID3v2.3 as well
-  if (version === 3 && ['TDRC', 'TDOR', 'TDRL', 'TDEN', 'TDTG', 'TIPL', 'TMCL', 'TMOO', 'TPRO'].includes(id)) {
+  if (version === 3 && v24Frames.has(id)) {
     throw new UnsupportedFeatureError(`${id} requires ID3v2.4; use a v2.3 frame ID or a raw body`);
   }
   const values = Array.isArray(value) ? value : [value];
   if (id.startsWith('T') && id !== 'TIPL' && id !== 'TMCL') {
     const strings = values.map(text);
-    // ID3v2.3 separates the values of artist lists with '/', as the reader splits them;
+    // ID3v2.3 separates the values of artists and the like with a configured separator;
     // other frames get the NUL separator of ID3v2.4, which the reader also accepts in ID3v2.3
-    const slashList =
-      ['TPE1', 'TPE2', 'TPE3', 'TPE4', 'TCOM', 'TEXT', 'TOLY', 'TOPE', 'TSRC'].includes(id) ||
-      (id === 'TXXX' &&
-        [
-          'ARTISTS',
-          'MUSICBRAINZ ARTIST ID',
-          'MUSICBRAINZ COMPOSER ID',
-          'MUSICBRAINZ ORIGINAL ARTIST ID',
-          'MUSICBRAINZ ALBUM ARTIST ID',
-          'MUSICBRAINZ ALBUM TYPE',
-          'ISRC'
-        ].includes(description.toUpperCase()));
-    if (version === 3 && slashList && values.length > 1 && (values as string[]).some(value => value.includes('/'))) {
-      throw new InvalidPatchError(`ID3v2.3 ${key} values cannot contain '/'`);
+    const joinWith = isSeparatedList(id, description) ? separator : '\0';
+    if (version === 3 && values.length > 1) {
+      if (!joinWith) {
+        throw new InvalidPatchError(`Writing several ${key} values to ID3v2.3 requires id3v23Separator`);
+      }
+      const read = values.join(joinWith).split(joinWith);
+      if (read.length !== values.length || read.some((value, index) => value !== values[index])) {
+        throw new InvalidPatchError(`ID3v2.3 ${key} values cannot contain the separator '${joinWith}'`);
+      }
     }
     // ID3v2.3 holds the values in one string, with one byte order mark
     const payload =
       version === 3
-        ? join(Uint8Array.of(0xff, 0xfe), textEncode((values as string[]).join(slashList ? '/' : '\0'), 'utf-16le'))
+        ? join(Uint8Array.of(0xff, 0xfe), textEncode(values.join(joinWith), 'utf-16le'))
         : join(...strings.flatMap((s, i) => (i ? [terminator, s] : [s])));
     return [
       {

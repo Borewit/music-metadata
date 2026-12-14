@@ -33,7 +33,8 @@ import {
   fromV23Flags,
   type Id3Version,
   makeFrames,
-  syncSafe
+  syncSafe,
+  toV23Body
 } from './frames.js';
 
 const MAX_TAG_SIZE = 64 * 1024 * 1024;
@@ -174,10 +175,16 @@ async function checkFooter(source: ByteSource, offset: number, header: Uint8Arra
 
 /**
  * Collect from the tag which is replaced what the patch cannot supply:
- * the frames which the reader does not turn into a common field, converted to ID3v2.4,
+ * the frames which the reader does not turn into a common field, converted to the version which is written,
  * and the POPM bodies, so the common rating patch can reuse the original counter bytes.
  */
-function collectReplacedFrames(frames: Frame[], header: Uint8Array, body: Uint8Array, ratings: boolean): void {
+function collectReplacedFrames(
+  frames: Frame[],
+  header: Uint8Array,
+  body: Uint8Array,
+  ratings: boolean,
+  version: Id3Version
+): void {
   const tag = ID3v2Header.get(header, 0);
   const major = tag.version.major;
   const warnings: FrameWarningCollector = {
@@ -229,17 +236,22 @@ function collectReplacedFrames(frames: Frame[], header: Uint8Array, body: Uint8A
     if (id === 'WXXX' && body[0] > 3) {
       return; // A description in no known text encoding cannot be matched to a key of a native patch
     }
-    const data = Uint8Array.from(body);
+    let data: Uint8Array | undefined = Uint8Array.from(body);
     try {
       // The reader gets the bytes of the tag, as it may change what it decodes
       if (isNotCarried(frameHeader.id, body, major)) {
         return;
       }
+      if (version === 3 && major === 4) {
+        data = toV23Body(id, data);
+      }
     } catch {
       // Not a frame to keep: the reader rejects it
       return;
     }
-    frames.push({ id, flags: 0, data });
+    if (data) {
+      frames.push({ id, flags: 0, data });
+    }
   };
   try {
     for (const frame of ID3v2Parser.frames(body, tag, warnings, 100_000)) {
@@ -271,7 +283,7 @@ async function readFrameBody(
 }
 
 /** Merge the frames of successive tags of the same version, as the parser does */
-async function mergeChainedFrames(tags: Frame[][], version: Id3Version): Promise<Frame[]> {
+async function mergeChainedFrames(tags: Frame[][], version: Id3Version, separator?: string): Promise<Frame[]> {
   if (tags.length === 1) {
     return tags[0];
   }
@@ -281,7 +293,7 @@ async function mergeChainedFrames(tags: Frame[][], version: Id3Version): Promise
       warned = true;
     }
   };
-  const parser = new FrameParser(version, warnings, 100_000);
+  const parser = new FrameParser(version, warnings, 100_000, separator);
   const decode = async (frame: Frame, budget: { left: number }) => {
     const { id } = frame;
     let value: AnyTagValue | null | undefined;
@@ -466,6 +478,10 @@ export async function buildId3Update(
   if (options.id3Version !== undefined && options.id3Version !== 3 && options.id3Version !== 4) {
     throw new InvalidPatchError('id3Version must be 3 or 4');
   }
+  const separator: unknown = options.id3v23Separator;
+  if (separator !== undefined && (typeof separator !== 'string' || separator.includes('\0'))) {
+    throw new InvalidPatchError('id3v23Separator must be a string without NUL characters');
+  }
   const version: Id3Version = options.id3Version ?? 4;
   let audioOffset = 0;
   let oldLength = 0;
@@ -494,10 +510,6 @@ export async function buildId3Update(
       if (![2, 3, 4].includes(header[3])) {
         throw new UnsupportedFeatureError('Unsupported ID3 version');
       }
-      if (version === 3 && header[3] === 4) {
-        // Frames carried over from it can hold text in UTF-8, which ID3v2.3 has no encoding for
-        throw new UnsupportedFeatureError('Cannot replace an ID3v2.4 tag by an ID3v2.3 tag');
-      }
       const allowedFlags = header[3] === 2 ? 0xc0 : header[3] === 3 ? 0xe0 : 0xf0;
       if (header[4] === 255 || (header[5] & ~allowedFlags) !== 0) {
         throw new InvalidFileError('Invalid ID3 header');
@@ -514,7 +526,8 @@ export async function buildId3Update(
       if (hasFooter) {
         await checkFooter(source, audioOffset - 10, header);
       }
-      collectReplacedFrames(frames, header, await source.read(tagOffset + 10, length), !!patch.rating?.length);
+      const body = await source.read(tagOffset + 10, length);
+      collectReplacedFrames(frames, header, body, !!patch.rating?.length, version);
     } else {
       // An ID3v2.3 tag is edited as such only on request: otherwise it is to be replaced by an ID3v2.4 tag
       if (header[3] !== version) {
@@ -599,7 +612,7 @@ export async function buildId3Update(
   }
   const frames: Frame[] = [];
   for (const chain of tags.values()) {
-    for (const frame of await mergeChainedFrames(chain, version)) {
+    for (const frame of await mergeChainedFrames(chain, version, options.id3v23Separator)) {
       frames.push(frame);
     }
   }
@@ -620,6 +633,8 @@ export async function buildId3Update(
     }
     return descriptions.get(frame.data);
   };
+  const makeNew = (key: string, value: unknown) =>
+    makeFrames(key, value, options.id3TextEncoding, version, options.id3v23Separator);
   const replace = (key: string, value: unknown) => {
     const [id, ...parts] = key.split(':');
     const description = parts.length === 0 ? undefined : parts.join(':').toLowerCase();
@@ -627,14 +642,14 @@ export async function buildId3Update(
       frame.id === id && (description === undefined || descriptionOf(frame) === description);
     const index = frames.findIndex(matches);
     if (index < 0) {
-      frames.push(...makeFrames(key, value, options.id3TextEncoding, version));
+      frames.push(...makeNew(key, value));
       return;
     }
     const retained = frames.filter(frame => !matches(frame));
-    retained.splice(Math.min(index, retained.length), 0, ...makeFrames(key, value, options.id3TextEncoding, version));
+    retained.splice(Math.min(index, retained.length), 0, ...makeNew(key, value));
     frames.splice(0, frames.length, ...retained);
   };
-  applyId3Patch(frames, patch, replace, options.id3TextEncoding, version);
+  applyId3Patch(frames, patch, replace, options.id3TextEncoding, version, options.id3v23Separator);
   for (const [key, value] of Object.entries(patch.native ?? {})) {
     replace(key, value);
   }

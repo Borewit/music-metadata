@@ -394,6 +394,7 @@ export async function writeFileTags(
     replaceId3: options.replaceId3,
     id3TextEncoding: options.id3TextEncoding,
     id3Version: options.id3Version,
+    id3v23Separator: options.id3v23Separator,
     stripFlacId3: options.stripFlacId3,
     mp4ChapterFormat: options.mp4ChapterFormat,
     padding: options.padding,

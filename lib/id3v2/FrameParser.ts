@@ -142,6 +142,68 @@ function parseGenreCode(code: string): string | undefined {
   }
 }
 
+/** Text frames of which ID3v2.2 and ID3v2.3 hold the values in one string, with a separator */
+const separatedFrames = new Set([
+  /* v2.3: */ 'TPE1',
+  'TPE2',
+  'TPE3',
+  'TPE4',
+  'TCOM',
+  'TEXT',
+  'TOLY',
+  'TOPE',
+  /* v2.2: */ 'TP1',
+  'TCM',
+  'TXT',
+  'TOA',
+  'TOL',
+  'TSRC',
+  // Retain legacy support for nonstandard slash-separated credits.
+  'IPL',
+  'IPLS'
+]);
+
+/**
+ * Descriptions of the user defined text frames which hold such a list, as Picard writes them.
+ * Other TXXX text (XML, URLs, paths, etc.) is preserved.
+ * https://picard-docs.musicbrainz.org/en/v2.13/config/options_tags_compatibility_id3.html
+ */
+const separatedUserFrames = new Set([
+  'ARTISTS',
+  'ALBUMARTISTS',
+  'MUSICBRAINZ ARTIST ID',
+  'MUSICBRAINZ COMPOSER ID',
+  'MUSICBRAINZ ORIGINAL ARTIST ID',
+  'MUSICBRAINZ ALBUM ARTIST ID',
+  'MUSICBRAINZ ALBUM TYPE',
+  'ISRC'
+]);
+
+/** Lists which are only separated by an explicit `id3v23Separator`: by default, such as for `AC/DC`, the text is kept whole */
+const explicitlySeparated = new Set(['TPE2', 'TPE3', 'TPE4', 'TP1', 'TCM', 'TXT', 'TOA', 'TOL']);
+
+/**
+ * Separator of the values of an ID3v2.2 or ID3v2.3 text frame
+ * @param separator `id3v23Separator`, if it is set
+ * @returns '' if the frame holds its text as one value
+ */
+export function getListSeparator(id: string, description: string, separator: string | undefined): string {
+  if (!isSeparatedList(id, description)) {
+    return '';
+  }
+  return (
+    separator ??
+    (explicitlySeparated.has(id) || (id.startsWith('TX') && description.toUpperCase() === 'ALBUMARTISTS') ? '' : '/')
+  );
+}
+
+/** Whether `id3v23Separator` separates the values of an ID3v2.2 or ID3v2.3 frame */
+export function isSeparatedList(id: string, description = ''): boolean {
+  return (
+    separatedFrames.has(id) || ((id === 'TXXX' || id === 'TXX') && separatedUserFrames.has(description.toUpperCase()))
+  );
+}
+
 export class FrameParser {
   private embeddedFrameDepth = 0;
   private major: ID3v2MajorVersion;
@@ -158,7 +220,7 @@ export class FrameParser {
     warningCollector: IWarningCollector,
     private readonly maxEntries = defaultMaxMetadataEntries,
     /** Separator of the values of an ID3v2.2 or ID3v2.3 list frame; '' keeps the text as one value */
-    private readonly id3v23Separator = '/'
+    private readonly id3v23Separator?: string
   ) {
     this.major = major;
     this.warningCollector = warningCollector;
@@ -675,44 +737,13 @@ export class FrameParser {
         if (tag !== 'IPL' && tag !== 'IPLS') {
           this.warningCollector.addWarning(`ID3v2.${this.major} ${tag} uses non standard null-separator.`);
         }
-      } else if (
-        this.id3v23Separator !== '' &&
-        ([
-          /* v2.3: */ 'TPE1',
-          'TPE2',
-          'TPE3',
-          'TPE4',
-          'TCOM',
-          'TEXT',
-          'TOLY',
-          'TOPE',
-          /* v2.2: */ 'TP1',
-          'TCM',
-          'TXT',
-          'TOA',
-          'TOL',
-          'TSRC',
-          // Retain legacy support for nonstandard slash-separated credits.
-          'IPL',
-          'IPLS'
-        ].includes(tag) ||
-          // Preserve arbitrary TXXX text (XML, URLs, paths, etc.). Only known list
-          // descriptions retain compatibility with Picard's legacy '/' separator.
-          // https://picard-docs.musicbrainz.org/en/v2.13/config/options_tags_compatibility_id3.html
-          ((tag === 'TXXX' || tag === 'TXX') &&
-            [
-              'ARTISTS',
-              'MUSICBRAINZ ARTIST ID',
-              'MUSICBRAINZ COMPOSER ID',
-              'MUSICBRAINZ ORIGINAL ARTIST ID',
-              'MUSICBRAINZ ALBUM ARTIST ID',
-              'MUSICBRAINZ ALBUM TYPE',
-              'ISRC'
-            ].includes(description.toUpperCase())))
-      ) {
-        // note that field Genre (TCON/TCO) is NOT in this list:
+      } else {
+        // note that field Genre (TCON/TCO) has no separator:
         // a genre like "Duo Cello/Piano" must stay intact
-        values = util.splitText(text, this.id3v23Separator, tag, this.validateTextValues, { keepEmpty: true });
+        const separator = getListSeparator(tag, description, this.id3v23Separator);
+        if (separator !== '') {
+          values = util.splitText(text, separator, tag, this.validateTextValues, { keepEmpty: true });
+        }
       }
     } else {
       values = util.splitText(text, '\0', tag, this.validateTextValues, { keepEmpty: true });

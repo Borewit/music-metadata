@@ -1,4 +1,5 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
+import { getListSeparator } from '../../id3v2/FrameParser.js';
 import { isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
 import type { IUrlTag, UrlType } from '../../type.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
@@ -214,7 +215,8 @@ const v23TextFrames: Record<string, string> = {
 function writeV23Date(
   key: 'date' | 'originalDate',
   values: string[] | null,
-  replace: (key: string, value: unknown) => void
+  replace: (key: string, value: unknown) => void,
+  withYear = true
 ): void {
   if (values && values.length !== 1) {
     throw new InvalidPatchError(`ID3v2.3 ${key} holds one value`);
@@ -242,7 +244,10 @@ function writeV23Date(
     );
     replace('TDRC', null);
   } else {
-    replace('TORY', date ? date.slice(0, 4) : null);
+    // The original year is a field of its own: it follows the date only when it was written for that date
+    if (withYear) {
+      replace('TORY', date ? date.slice(0, 4) : null);
+    }
     replace('TXXX:DISCOGS_DATE', date ?? null);
     replace('TDOR', null);
   }
@@ -253,7 +258,8 @@ export function applyId3Patch(
   patch: InternalPatch,
   replace: (key: string, value: unknown) => void,
   textEncoding?: Id3TextEncoding,
-  version: Id3Version = 4
+  version: Id3Version = 4,
+  separator?: string
 ): void {
   // ID3v2.3 has no frame for these: Picard writes them as user defined text
   const replaceText = (key: string, value: unknown) => {
@@ -265,6 +271,14 @@ export function applyId3Patch(
   };
   const peopleId = version === 3 ? 'IPLS' : 'TIPL';
   const make = (key: string, value: unknown) => makeFrames(key, value, textEncoding, version);
+  let originalYearOfDate = true;
+  if (version === 3 && patch.originalDate !== undefined && patch.originalYear === undefined) {
+    // A stored original year which differs from that of the original date was not written for that date
+    const [year] = frameValues(frames, 'TORY');
+    originalYearOfDate =
+      userText(frames, 'ORIGINALYEAR') === undefined &&
+      (year === undefined || year === userText(frames, 'DISCOGS_DATE')?.slice(0, 4));
+  }
   // A changed or removed field would read back from these frames
   for (const [key, aliases] of Object.entries(readAliases)) {
     if (patch[key as keyof typeof readAliases] !== undefined) {
@@ -330,7 +344,7 @@ export function applyId3Patch(
   }
   for (const role of artistRoles) {
     if (patch[role.singular] !== undefined || patch[role.plural] !== undefined) {
-      writeArtists(frames, patch, replace, role);
+      writeArtists(frames, patch, replace, role, version, separator);
     }
   }
   for (const [key, frame] of Object.entries(textFields)) {
@@ -338,7 +352,7 @@ export function applyId3Patch(
     if (value !== undefined) {
       const values = textValues(value as import('../core/types.js').TextPatch);
       if (version === 3 && (key === 'date' || key === 'originalDate')) {
-        writeV23Date(key, values ?? null, replace);
+        writeV23Date(key, values ?? null, replace, originalYearOfDate);
       } else {
         replaceText(frame, values);
       }
@@ -355,7 +369,17 @@ export function applyId3Patch(
     replace('TXXX:PERFORMER:INSTRUMENT', null);
     const performers = commonText(patch['performer:instrument'], 'performer:instrument') ?? [];
     if (version === 3) {
-      // ID3v2.3 has no musician credits frame
+      // ID3v2.3 has no musician credits frame: the reader takes the other roles of IPLS as performers
+      const people = involvedPeople(frames, peopleId, version, separator);
+      const production = Object.create(null) as Record<string, string[]>;
+      for (const [name, values] of people) {
+        if (productionRoles.has(name.toLowerCase())) {
+          production[name] = values;
+        }
+      }
+      if (Object.keys(production).length < people.size) {
+        replace(peopleId, Object.keys(production).length ? production : null);
+      }
       replace('TXXX:PERFORMER:INSTRUMENT', performers.length ? performers : null);
     } else {
       replace('TMCL', musicianCredits(performers));
@@ -566,21 +590,7 @@ export function applyId3Patch(
   }
   const roles = ['producers', 'engineers', 'arrangers', 'mixers', 'djMixers'] as const;
   if (roles.some(role => patch[role] !== undefined)) {
-    const stored = new Map<string, string[]>();
-    for (const frame of frames.filter(frame => frame.id === peopleId)) {
-      if (frame.flags & 0x4f) {
-        throw new UnsupportedFeatureError(`Cannot edit flagged ${peopleId}`);
-      }
-      const pairs = decodeText(frame.data).split('\0');
-      for (let i = 0; i + 1 < pairs.length; i += 2) {
-        const values = stored.get(pairs[i]);
-        if (values) {
-          values.push(pairs[i + 1]);
-        } else {
-          stored.set(pairs[i], [pairs[i + 1]]);
-        }
-      }
-    }
+    const stored = involvedPeople(frames, peopleId, version, separator);
     // The written roles, by the upper case name, as the reader matches a role without regard to case
     const written = new Map<string, { name: string; values: string[] }>();
     for (const role of roles) {
@@ -613,6 +623,46 @@ export function applyId3Patch(
   }
 }
 
+/** Roles of the involved people list which the reader takes as another field than the performers */
+const productionRoles = new Set(['arranger', 'engineer', 'producer', 'dj-mix', 'mix']);
+
+/** The people by role of the involved people list */
+function involvedPeople(
+  frames: Frame[],
+  id: string,
+  version: Id3Version,
+  separator: string | undefined
+): Map<string, string[]> {
+  const people = new Map<string, string[]>();
+  for (const frame of frames) {
+    if (frame.id !== id) {
+      continue;
+    }
+    if (frame.flags & 0x4f) {
+      throw new UnsupportedFeatureError(`Cannot edit flagged ${id}`);
+    }
+    const text = decodeText(frame.data);
+    let pairs = text.split('\0').map(value => value.trim());
+    const listSeparator = version === 3 ? getListSeparator(id, '', separator) : '';
+    if (listSeparator && !text.replace(/\0+$/, '').includes('\0')) {
+      // As the reader does: the separator counts only in a text without NUL separators
+      pairs = text
+        .replace(/\0+$/, '')
+        .split(listSeparator)
+        .map(value => value.trim());
+    }
+    for (let i = 0; i + 1 < pairs.length; i += 2) {
+      const values = people.get(pairs[i]);
+      if (values) {
+        values.push(pairs[i + 1]);
+      } else {
+        people.set(pairs[i], [pairs[i + 1]]);
+      }
+    }
+  }
+  return people;
+}
+
 /** Identify the described comment without interpreting its free-text payload. */
 function isCddbComment(frame: Frame): boolean {
   return commentDescriptor(frame) === 'iTunes_CDDB_1';
@@ -629,15 +679,17 @@ function commentDescriptor(frame: Frame): string {
   return decodeText(text).split('\0')[0];
 }
 
-/** The values of the text frames with this id */
-function frameValues(frames: Frame[], id: string): string[] {
+/** The values of the text frames with this id, which ID3v2.3 separates with `separator` */
+function frameValues(frames: Frame[], id: string, separator?: string): string[] {
   return frames
     .filter(frame => frame.id === id)
-    .flatMap(frame =>
-      decodeText(decodeFrameData(frame))
+    .flatMap(frame => {
+      const values = decodeText(decodeFrameData(frame))
         .split('\0')
-        .filter(value => value !== '')
-    );
+        .filter(value => value !== '');
+      // As the reader does: the separator counts only in a text without NUL separators
+      return separator && values.length === 1 ? values[0].split(separator).map(value => value.trim()) : values;
+    });
 }
 
 /** Whether a comment frame has this descriptor; a frame which cannot be read has none */
@@ -650,6 +702,14 @@ function hasCommentDescriptor(frame: Frame, descriptor: string): boolean {
     }
     return false;
   }
+}
+
+/** Value of the user defined text frame with this description, in upper case */
+function userText(frames: Frame[], description: string): string | undefined {
+  return frames
+    .filter(frame => frame.id === 'TXXX')
+    .map(frame => decodeText(decodeFrameData(frame)).split('\0'))
+    .find(([name]) => name.toUpperCase() === description)?.[1];
 }
 
 interface ArtistRole {
@@ -690,20 +750,31 @@ function writeArtists(
   frames: Frame[],
   patch: InternalPatch,
   replace: (key: string, value: unknown) => void,
-  role: ArtistRole
+  role: ArtistRole,
+  version: Id3Version,
+  separator?: string
 ): void {
   const { frame, userFrame } = role;
+  const listSeparator = version === 3 ? getListSeparator(frame, '', separator) : '';
   const singular = patch[role.singular];
   const plural = patch[role.plural];
   // The stored artists are read only when the patch leaves them: a frame which is replaced may not be readable
-  const stored = singular === undefined || plural === undefined ? frameValues(frames, frame) : [];
+  const stored = singular === undefined || plural === undefined ? frameValues(frames, frame, listSeparator) : [];
   const artist = singular === undefined ? stored.slice(0, 1) : (textValues(singular) ?? []);
   let artists: string[] | undefined;
   if (plural !== undefined) {
     artists = textValues(plural) ?? [];
   } else if (stored.length > 1 && !frames.some(f => isUserArtists(f, role))) {
     // The artists are held in the standard frame, which the artist replaces
-    artists = stored;
+    const whole = stored.join(listSeparator);
+    // Artists with NUL separators can hold the separator themselves: these are rejected, like those of a patch
+    if (version === 3 && !separator && listSeparator && !stored.some(value => value.includes(listSeparator))) {
+      // Keep them as they are stored: several values cannot be written without a separator.
+      // The artist can be the whole text, such as AC/DC.
+      artists = artist.length === 1 && artist[0] === whole ? undefined : [whole];
+    } else {
+      artists = stored;
+    }
   }
   if (artists === undefined) {
     replace(frame, artist.length ? artist : null);
