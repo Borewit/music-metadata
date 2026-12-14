@@ -32,6 +32,15 @@ export class MpegParser extends AbstractID3v1Parser {
   private audioFrameHeader?: MpegFrameHeader;
   private firstBitrate?: number;
   private constantBitrate = true;
+  /** As `firstBitrate` and `constantBitrate`, but also of the frames before a re-sync */
+  private leadingBitrate?: number;
+  private constantLeadingBitrate = true;
+  /** Value of `constantBitrate` before the last frame counted */
+  private priorConstantBitrate = true;
+  /** Bytes of the MPEG frames counted */
+  private frameBytes = 0;
+  /** The duration is that of the frames counted, up to the end of the stream */
+  private durationOfFrames = false;
   private offset = 0;
   private frameSize = 0;
   private audioEnd?: number;
@@ -86,6 +95,8 @@ export class MpegParser extends AbstractID3v1Parser {
         if (this.frameCount > 0 && this.frameCount < 4 && !(await this.endsInFile(this.frameEnd))) {
           // A size which exceeds the physical file let the last frame pass as complete
           --this.frameCount;
+          this.frameBytes -= this.audioFrameHeader?.frameSize ?? 0;
+          this.constantBitrate = this.priorConstantBitrate;
           this.audioFrameHeader = this.priorFrameHeader;
           if (this.priorFrameHeader) {
             this.applyMpegFormat(this.priorFrameHeader);
@@ -100,6 +111,9 @@ export class MpegParser extends AbstractID3v1Parser {
           this.calculateEofDuration = true;
         }
         if (this.calculateEofDuration) {
+          if (!this.adts && !this.constantBitrate && !this.metadata.format.codecProfile?.startsWith('V')) {
+            this.metadata.setFormat('codecProfile', 'VBR');
+          }
           if (this.samplesPerFrame !== null) {
             const numberOfSamples = this.frameCount * this.samplesPerFrame;
             this.metadata.setFormat('numberOfSamples', numberOfSamples);
@@ -107,6 +121,7 @@ export class MpegParser extends AbstractID3v1Parser {
               const duration = numberOfSamples / this.metadata.format.sampleRate;
               debug(`Calculate duration at EOF: ${duration} sec.`, duration);
               this.metadata.setFormat('duration', duration);
+              this.durationOfFrames = true;
             }
           }
         }
@@ -126,7 +141,10 @@ export class MpegParser extends AbstractID3v1Parser {
   protected finalize() {
     const format = this.metadata.format;
     const hasID3v1 = !!this.metadata.native.ID3v1;
-    if (this.mpegOffset !== null) {
+    if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
+      // All frames are counted: the bitrate which is set is that of the last one
+      this.metadata.setFormat('bitrate', (this.frameBytes * 8) / format.duration);
+    } else if (this.mpegOffset !== null) {
       if (format.duration && this.tokenizer.fileInfo.size) {
         const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
         if (format.codecProfile && format.codecProfile[0] === 'V') {
@@ -194,6 +212,7 @@ export class MpegParser extends AbstractID3v1Parser {
       if (batch.header) {
         counted = true;
         this.frameCount += batch.frames;
+        this.frameBytes += batch.offset;
         this.constantBitrate = batch.constantBitrate;
         this.frameSize = batch.header.frameSize;
         this.audioFrameHeader = batch.header;
@@ -352,6 +371,10 @@ export class MpegParser extends AbstractID3v1Parser {
             debug('Re-synced MPEG stream, frameCount=%s', this.frameCount);
             this.frameCount = 0;
             this.frameSize = 0;
+            this.frameBytes = 0;
+            // A false sync, such as in junk before the audio, does not make it VBR
+            this.firstBitrate = undefined;
+            this.constantBitrate = true;
           }
           this.syncFrameCount = this.frameCount;
           return; // sync
@@ -416,6 +439,8 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('codec', header.codec);
     this.metadata.setFormat('lossless', false);
     this.frameCount++;
+    this.frameBytes += header.frameSize;
+    this.priorConstantBitrate = this.constantBitrate;
     const previousHeader = this.audioFrameHeader;
     this.priorFrameHeader = previousHeader;
     try {
@@ -424,6 +449,8 @@ export class MpegParser extends AbstractID3v1Parser {
       if (error instanceof EndOfStreamError) {
         // An incomplete frame is not counted, nor does its header give the samples per frame
         --this.frameCount;
+        this.frameBytes -= header.frameSize;
+        this.constantBitrate = this.priorConstantBitrate;
         this.audioFrameHeader = previousHeader;
         if (previousHeader) {
           this.metadata.setFormat('codec', previousHeader.codec);
@@ -470,7 +497,8 @@ export class MpegParser extends AbstractID3v1Parser {
         this.applyMpegFormat(header);
       }
       // Treat the stream as CBR if all observed MPEG bitrates match.
-      if (this.constantBitrate) {
+      // After another bitrate before a re-sync, four equal frames do not suffice for an estimate.
+      if (this.options.duration ? this.constantBitrate : this.constantLeadingBitrate) {
         // Actual calculation will be done in finalize
         this.samplesPerFrame = header.samplesPerFrame;
         // Four equal frames are weak evidence: without a full scan, also compare the frames in the lookahead.
@@ -550,6 +578,8 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('bitrate', header.bitrate);
     this.firstBitrate ??= header.bitrate;
     this.constantBitrate &&= header.bitrate === this.firstBitrate;
+    this.leadingBitrate ??= header.bitrate;
+    this.constantLeadingBitrate &&= header.bitrate === this.leadingBitrate;
   }
 
   private async parseAdts(header: AdtsFrameHeader): Promise<boolean> {

@@ -125,7 +125,7 @@ describe('MPEG lookahead regressions', () => {
       const { format } = await parse(data, source);
       assert.equal(format.numberOfSamples, 7 * 1152);
       assert.equal(format.duration, (7 * 1152) / 44100);
-      assert.equal(format.bitrate, source === 'unknown-size stream' ? 32000 : (data.length * 8) / format.duration!);
+      assert.equal(format.bitrate, ((data.length - partial.length) * 8) / format.duration!);
       assert.equal(format.codecProfile, 'VBR');
     });
   }
@@ -212,6 +212,72 @@ describe('MPEG lookahead regressions', () => {
     const cbr = await mm.parseBuffer(Buffer.concat([...loud, ...loud]), 'audio/mpeg');
     assert.strictEqual(cbr.format.codecProfile, 'CBR');
     assert.strictEqual(cbr.format.duration, (400 * 1152) / 44100);
+  });
+
+  it.each([3, 400])('gives the average bitrate when the first of %i frames have different bitrates', async count => {
+    const data = Buffer.concat(
+      Array.from({ length: count }, (_, index) => makeFrame(0xfb, 0, index % 2 === 0 ? 0xe0 : 0x50))
+    );
+    const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
+    assert.strictEqual(format.codecProfile, 'VBR');
+    assert.strictEqual(format.duration, (count * 1152) / 44100);
+    assert.approximately(format.bitrate!, (data.length * 8) / format.duration!, 0.001);
+  });
+
+  it('keeps the bitrate of a short stream when the incomplete last frame has another one', async () => {
+    const data = Buffer.concat([makeFrame(), makeFrame(), makeFrame(0xfb, 0, 0xe0).subarray(0, 200)]);
+    const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
+    assert.strictEqual(format.numberOfSamples, 2 * 1152);
+    assert.strictEqual(format.bitrate, 128000);
+    assert.isUndefined(format.codecProfile);
+  });
+
+  describe('after a re-sync at an invalid frame header', () => {
+    const invalid = Buffer.alloc(50);
+    invalid.set([0xff, 0xfb, 0xf0]);
+
+    it.each([{}, { duration: true }])(
+      'does not take the bitrate of a discarded frame into account (%j)',
+      async options => {
+        const data = Buffer.concat([makeFrame(0xfb, 0, 0xe0), invalid, makeFrame(), makeFrame()]);
+        const { format } = await mm.parseBuffer(data, 'audio/mpeg', options);
+        assert.strictEqual(format.numberOfSamples, 2 * 1152);
+        assert.strictEqual(format.bitrate, 128000);
+        assert.isUndefined(format.codecProfile);
+      }
+    );
+
+    it.each([
+      ['the number of frames', 1],
+      ['the number of frames and bytes, which gives the duration', 3]
+    ])('gives the average bitrate of the stream with a Xing header which follows, with %s', async (_fields, flags) => {
+      const header = makeFrame();
+      const frames = new Array<Buffer>(99).fill(makeFrame(0xfb, 0, 0xe0));
+      header.write('Xing', 36);
+      header.writeUInt32BE(flags, 40);
+      header.writeUInt32BE(100, 44);
+      if (flags & 2) {
+        header.writeUInt32BE(header.length + Buffer.concat(frames).length, 48);
+      }
+      const stream = [header, ...frames];
+      // The frames which are discarded were counted, to calculate the duration
+      const discarded = (flags & 2 ? [0x90, 0x90, 0x90, 0x90, 0x90] : [0x90, 0xe0, 0x50, 0x90, 0xe0]).map(bitrate =>
+        makeFrame(0xfb, 0, bitrate)
+      );
+      const { format } = await mm.parseBuffer(Buffer.concat([...discarded, invalid, ...stream]), 'audio/mpeg', {
+        duration: true
+      });
+      assert.strictEqual(format.duration, (100 * 1152) / 44100);
+      assert.approximately(format.bitrate!, (Buffer.concat(stream).length * 8) / format.duration!, 0.001);
+    });
+  });
+
+  it('does not count a trailing APEv2 tag as audio', async () => {
+    const frames = Array.from({ length: 100 }, (_, index) => makeFrame(0xfb, 0, index % 2 === 0 ? 0xe0 : 0x50));
+    const audio = Buffer.concat(frames);
+    const tagged = Buffer.concat([audio, Buffer.from('APETAGEX'), Buffer.alloc(50000)]);
+    const { format } = await mm.parseBuffer(tagged, 'audio/mpeg', { duration: true });
+    assert.strictEqual(format.bitrate, (audio.length * 8) / format.duration!);
   });
 
   describe('estimateCbrDuration', () => {

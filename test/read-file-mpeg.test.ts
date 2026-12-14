@@ -175,7 +175,7 @@ describe('Parse MPEG', () => {
         t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
         t.strictEqual(format.numberOfSamples, 9098496, 'format.numberOfSamples'); // FooBar says 3:26.329 seconds (9.099.119 samples)
         t.approximately(format.duration!, 206.3, 1 / 10, 'format.duration'); // FooBar says 3:26.329 seconds (9.099.119 samples)
-        t.strictEqual(format.bitrate, 320000, 'format.bitrate = 128 kbit/sec');
+        t.approximately(format.bitrate!, 320000, 1, 'average of one frame of 224 kbit/s, and the others of 320 kbit/s');
         t.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
 
         // t.strictEqual(format.codec, 'LAME3.91', 'format.codec');
@@ -313,7 +313,8 @@ describe('Parse MPEG', () => {
       function checkFormat(format: mm.IFormat) {
         t.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.type');
         t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-        t.strictEqual(format.bitrate, 320000, 'format.bitrate = 128 kbit/sec');
+        t.strictEqual(format.codecProfile, 'VBR', 'format.codecProfile');
+        t.approximately(format.bitrate!, 215702, 1, 'average of the frames which are counted');
         t.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
       }
 
