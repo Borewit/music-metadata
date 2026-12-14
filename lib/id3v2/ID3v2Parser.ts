@@ -115,6 +115,11 @@ export class ID3v2Parser extends BasicParser {
       if (major === 3) {
         await this.mapRecordingDate(tags);
       }
+      // The release date frame takes priority over a user defined one, regardless of frame order
+      const releaseDate = tags.findLast(tag => tag.id === 'TDRL')?.value;
+      if (Array.isArray(releaseDate) && releaseDate.at(-1)) {
+        await this.metadata.postMap(this.headerType, { id: 'releaseDate', value: releaseDate.at(-1) });
+      }
       if (major === this.chapterMajor) {
         this.metadata.setFormat('chapters', this.mapId3v2Chapters(this.metadata.native[this.headerType]));
       }

@@ -1764,6 +1764,7 @@ export interface IOptions {
   /**
    * Separator of multiple values in an ID3v2.2 or ID3v2.3 text frame, such as two artists in `TPE1`.
    * Default `'/'`; set it to the separator configured in the tagger, or to `''` to keep each value whole, as "AC/DC".
+   * Album artists, conductors and remixers, and the artists of ID3v2.2, are only separated when it is set.
    */
   id3v23Separator?: string;
 

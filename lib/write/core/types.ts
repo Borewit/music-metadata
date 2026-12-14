@@ -280,12 +280,12 @@ export interface WriteOptions {
   mp4ChapterFormat?: 'nero' | 'quicktime';
   /**
    * Discard the existing leading ID3v2.2/2.3/2.4 tag and trailing ID3v1 tag
-   * before writing the patch as ID3v2.4. In WAV, replaces the ID3 chunk contents.
+   * before writing the patch as ID3v2.4, or as ID3v2.3 with `id3Version: 3`. In WAV, replaces the ID3 chunk contents.
    * Unspecified common fields are lost.
    * Other trailing metadata (such as APE) is preserved. MP3, ADTS AAC and WAV ID3 chunks only.
    *
-   * A frame which is read into no common field is carried over to the new tag, converted to ID3v2.4:
-   * application data (`GEOB`, `PRIV`), URL frames (`WXXX`, `WCOM`), the CD table of contents (`MCDI`), `TLEN`.
+   * A frame which is read into no common field is carried over to the new tag, converted to its version:
+   * application data (`GEOB`, `PRIV`), the CD table of contents (`MCDI`), `TLEN`.
    * A key in `native` replaces such a frame or, with `null`, removes it.
    * Not carried over are:
    * - chapter frames (`CHAP`, `CTOC`), which are written from `chapters`;
@@ -293,7 +293,9 @@ export interface WriteOptions {
    * - the audio seek point index (`ASPI`), which holds a position in the file;
    * - compressed, encrypted and grouped frames;
    * - the frames ID3v2.4 has no place for: `EQUA`, `RVAD`, `TSIZ`, `TRDA`;
-   * - ID3v2.2 frames with a different layout in ID3v2.4, and frames which cannot be decoded.
+   * - ID3v2.2 frames with a different layout in ID3v2.4, and frames which cannot be decoded;
+   * - with `id3Version: 3`, the frames which ID3v2.4 added, such as `RVA2`,
+   *   and `USER`, `OWNE` and `COMR` with text in UTF-8 or UTF-16BE.
    */
   replaceId3?: boolean;
   /**
@@ -307,6 +309,12 @@ export interface WriteOptions {
    * To edit an existing ID3v2.3 tag without `replaceId3`, set this to 3.
    */
   id3Version?: 3 | 4;
+  /**
+   * Separator of multiple values in an ID3v2.3 text frame, such as two artists in `TPE1`.
+   * Without it, ID3v2.3 holds one value in such a frame, and several are rejected.
+   * Read the file with the same `id3v23Separator`.
+   */
+  id3v23Separator?: string;
   /** Remove a nonstandard leading ID3 tag when rewriting FLAC metadata. Ignored for other formats. */
   stripFlacId3?: boolean;
   /**

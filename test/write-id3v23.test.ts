@@ -1,19 +1,27 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { type ICommonTagsResult, parseBuffer, type TagPatch } from '../lib/index.js';
+import { type ICommonTagsResult, parseBuffer, parseFile, type TagPatch, updateFile } from '../lib/index.js';
+import { makeFrames } from '../lib/write/id3v2/frames.js';
 import { updateBuffer } from '../lib/write/index.js';
 import { completePatch } from './helpers/common-tags.js';
 
 const mp3 = () => Uint8Array.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 
-async function write(patch: object, id3Version: 3 | 4, input: Uint8Array = mp3()) {
-  const output = await updateBuffer(input, patch, { id3Version });
-  return { output, parsed: await parseBuffer(output, { mimeType: 'audio/mpeg' }) };
+async function write(patch: object, id3Version: 3 | 4, input: Uint8Array = mp3(), id3v23Separator = '/') {
+  const output = await updateBuffer(input, patch, { id3Version, id3v23Separator });
+  return { output, parsed: await parseBuffer(output, { mimeType: 'audio/mpeg' }, { id3v23Separator }) };
 }
 
 /** Written as another common field: the two ratios as gain and peak, publishers as labels */
-const aliases: string[] = ['replayGainTrackGainRatio', 'replayGainTrackPeakRatio', 'publishers'];
+const aliasFields: Record<string, keyof ICommonTagsResult> = {
+  replayGainTrackGainRatio: 'replayGainTrackGain',
+  replayGainTrackPeakRatio: 'replayGainTrackPeak',
+  publishers: 'labels'
+};
+const aliases: string[] = Object.keys(aliasFields);
 
 const allFields = {
   ...(Object.fromEntries(Object.entries(completePatch).filter(([key]) => !aliases.includes(key))) as TagPatch),
@@ -65,7 +73,7 @@ describe('ID3v2.3 writing', () => {
       const output = await updateBuffer(
         mp3(),
         { title: '名前', artists: ['A', 'B'] },
-        { id3Version: 3, id3TextEncoding }
+        { id3Version: 3, id3v23Separator: '/', id3TextEncoding }
       );
       const { common, native } = await parseBuffer(output, { mimeType: 'audio/mpeg' });
       expect(output[3]).toBe(3);
@@ -86,8 +94,10 @@ describe('ID3v2.3 writing', () => {
       const patch = { [key]: completePatch[key] };
       const v24 = await write(patch, 4);
       const v23 = await write(patch, 3);
-      expect(v23.parsed.common[key]).toEqual(v24.parsed.common[key]);
-      if (!aliases.includes(key)) {
+      const field = aliasFields[key] ?? key;
+      expect(v23.parsed.common[field]).toBeDefined();
+      expect(v23.parsed.common[field]).toEqual(v24.parsed.common[field]);
+      if (field === key) {
         expect(v23.parsed.common).toMatchObject(patch);
       }
     });
@@ -154,8 +164,11 @@ describe('ID3v2.3 writing', () => {
   });
 
   it('reads all fields back from a WAV file', async () => {
-    const output = await updateBuffer(await sample('wav/pcm16-fact.wav'), allFields, { id3Version: 3 });
-    const { common, native } = await parseBuffer(output, { mimeType: 'audio/wav' });
+    const output = await updateBuffer(await sample('wav/pcm16-fact.wav'), allFields, {
+      id3Version: 3,
+      id3v23Separator: '/'
+    });
+    const { common, native } = await parseBuffer(output, { mimeType: 'audio/wav' }, { id3v23Separator: '/' });
     expect(native['ID3v2.3']).toBeDefined();
     expect(common).toMatchObject(allFields);
   });
@@ -188,12 +201,222 @@ describe('ID3v2.3 writing', () => {
     expect((await write({ [field]: null }, id3Version, output)).parsed.common).toEqual({});
   });
 
+  it('replaces the performers of the involved people list, and keeps the production roles', async () => {
+    const IPLS = { guitar: ['Alice'], producer: ['Bob'] };
+    const { output, parsed } = await write({ native: { IPLS } }, 3);
+    expect(parsed.common).toEqual({ 'performer:instrument': ['Alice (guitar)'], producers: ['Bob'] });
+    const replaced = await write({ 'performer:instrument': ['Carol (drums)'] }, 3, output);
+    expect(replaced.parsed.common).toEqual({ 'performer:instrument': ['Carol (drums)'], producers: ['Bob'] });
+    const removed = await write({ 'performer:instrument': null }, 3, output);
+    expect(removed.parsed.common).toEqual({ producers: ['Bob'] });
+  });
+
+  it('keeps the original year when the original date changes', async () => {
+    const both = await write({ originalDate: '2001-05-06', originalYear: 1975 }, 3);
+    const changed = await write({ originalDate: '2002-06-07' }, 3, both.output);
+    expect(changed.parsed.common).toEqual({ originalDate: '2002-06-07', originalYear: 1975 });
+    // The year which was written for the date follows it
+    const { output } = await write({ originalDate: '2001-05-06' }, 3);
+    const { common } = (await write({ originalDate: '2002-06-07' }, 3, output)).parsed;
+    expect(common).toEqual({ originalDate: '2002-06-07', originalYear: 2002 });
+  });
+
+  it('keeps an original year of a user defined text frame when the original date changes', async () => {
+    const { output } = await write({ native: { 'TXXX:originalyear': '1975' } }, 3);
+    const { common } = (await write({ originalDate: '2002-06-07' }, 3, output)).parsed;
+    expect(common).toEqual({ originalDate: '2002-06-07', originalYear: 1975 });
+  });
+
+  it('removes an original year which it cannot read', async () => {
+    const { output } = await write({ originalYear: 1975 }, 3);
+    output[19] = 0x20; // Grouping identity, in the header of the first frame
+    expect((await write({ originalDate: null, originalYear: null }, 3, output)).parsed.common).toEqual({});
+  });
+
+  it('matches the roles of an involved people list without the spaces around them', async () => {
+    const IPLS = Uint8Array.of(0, ...Buffer.from(' producer \0Alice\0guitar\0Bob\0'));
+    const { output } = await write({ native: { IPLS } }, 3);
+    const removed = await write({ 'performer:instrument': null }, 3, output);
+    expect(removed.parsed.common).toEqual({ producers: ['Alice'] });
+    const replaced = await write({ producers: ['Carol'] }, 3, output);
+    expect(replaced.parsed.common.producers).toEqual(['Carol']);
+  });
+
+  it('removes an involved people list which only holds performers', async () => {
+    const { output } = await write({ title: 'x', native: { IPLS: { guitar: ['Alice'] } } }, 3);
+    const removed = await write({ 'performer:instrument': null }, 3, output);
+    expect(removed.parsed.native['ID3v2.3'].map(({ id }) => id)).toEqual(['TIT2']);
+  });
+
+  it('rejects to edit an involved people list with frame flags', async () => {
+    const { output } = await write({ native: { IPLS: { producer: ['Bob'] } } }, 3);
+    output[19] = 0x20; // Grouping identity, in the header of the first frame
+    await expect(write({ producers: ['Carol'] }, 3, output)).rejects.toThrow('Cannot edit flagged IPLS');
+  });
+
+  it('writes a user defined link without a description', async () => {
+    const { parsed } = await write({ urls: [{ type: 'user', url: 'https://example.com/' }] }, 3);
+    expect(parsed.native['ID3v2.3']).toEqual([{ id: 'WXXX', value: { description: '', url: 'https://example.com/' } }]);
+  });
+
+  it.each<[string, object, RegExp]>([
+    ['several dates', { date: ['1999', '2000'] }, /ID3v2.3 date holds one value/],
+    ['a year of five digits', { originalYear: 12345 }, /originalYear must be a four-digit year/],
+    ['a frame of ID3v2.4', { native: { TMOO: 'Happy' } }, /TMOO requires ID3v2.4/],
+    [
+      'a lyrics content type of ID3v2.4',
+      { native: { SYLT: { language: 'eng', contentType: 7, timeStampFormat: 2, syncText: [] } } },
+      /Invalid synchronized lyrics/
+    ]
+  ])('rejects %s', async (_name, patch, message) => {
+    await expect(write(patch, 3)).rejects.toThrow(message);
+  });
+
+  it('rejects an unknown version or text encoding', async () => {
+    await expect(updateBuffer(mp3(), { title: 'x' }, { id3Version: 2 as 3 })).rejects.toThrow(
+      'id3Version must be 3 or 4'
+    );
+    expect(() => makeFrames('TIT2', 'x', 'latin1' as 'utf-8')).toThrow('Unsupported ID3 text encoding: latin1');
+  });
+
+  it.each<[string, number, number[], RegExp]>([
+    ['an unsynchronised tag', 0x80, [0, 0, 0, 0], /Cannot edit an unsynchronised ID3v2.3 tag/],
+    ['a truncated extended header', 0x40, [0, 0], /Invalid ID3 extended header size/],
+    ['an extended header of an invalid size', 0x40, [0, 0, 0, 5, 0, 0, 0, 0, 0], /Invalid ID3 extended header size/]
+  ])('rejects to edit %s', async (_name, flags, body, message) => {
+    const tag = Uint8Array.from([...Buffer.from('ID3'), 3, 0, flags, 0, 0, 0, body.length, ...body, ...mp3()]);
+    await expect(write({ title: 'x' }, 3, tag)).rejects.toThrow(message);
+  });
+
+  it('does not carry over terms of use with UTF-8 text from ID3v2.4', async () => {
+    const USER = Uint8Array.from([3, ...Buffer.from('engTerms')]);
+    const input = await updateBuffer(mp3(), { native: { USER } });
+    const output = await updateBuffer(input, { title: 'x' }, { id3Version: 3, replaceId3: true });
+    expect(frames(output).map(({ id }) => id)).toEqual(['TIT2']);
+  });
+
+  it('keeps the other roles of an involved people list with a separator', async () => {
+    const IPLS = Uint8Array.of(0, ...Buffer.from('producer/Alice/engineer/Bob'));
+    const { output } = await write({ native: { IPLS } }, 3);
+    const changed = await updateBuffer(output, { producers: ['Carol'] }, { id3Version: 3 });
+    expect((await parseBuffer(changed)).common).toEqual({ producers: ['Carol'], engineers: ['Bob'] });
+  });
+
+  it('keeps the original year when the original date is removed', async () => {
+    const { output } = await write({ originalYear: 1975 }, 3);
+    expect((await write({ originalDate: null }, 3, output)).parsed.common).toEqual({ originalYear: 1975 });
+    const both = await write({ originalDate: '2001-05-06', originalYear: 1975 }, 3);
+    expect((await write({ originalDate: null }, 3, both.output)).parsed.common).toEqual({ originalYear: 1975 });
+  });
+
+  it.each([true, false])('reads the release date frame over a user defined one (first: %s)', async first => {
+    const TDRL = '2020-06-29';
+    const native = first ? { TDRL, 'TXXX:RELEASEDATE': '2020' } : { 'TXXX:RELEASEDATE': '2020', TDRL };
+    expect((await write({ native }, 4)).parsed.common).toEqual({ releaseDate: TDRL });
+  });
+
   it.each(['1999-02-29', '1999-13-01', 'May 1999'])('rejects the date %s', async date => {
     await expect(write({ date }, 3)).rejects.toThrow(/Invalid ID3v2.3 date/);
   });
 
-  it("rejects a '/' in one of several artists, which would be read as a separator", async () => {
-    await expect(write({ artists: ['AC/DC', 'B'] }, 3)).rejects.toThrow(/cannot contain '\/'/);
+  describe('id3v23Separator', () => {
+    const lists = {
+      artists: ['AC/DC', 'B'],
+      albumArtist: 'AC/DC & B',
+      albumArtists: ['AC/DC', 'B'],
+      composers: ['C/D', 'E'],
+      isrcs: ['F', 'G']
+    };
+
+    it('separates the values with it, and reads them back with it', async () => {
+      const { output, parsed } = await write(lists, 3, mp3(), '; ');
+      expect(parsed.common).toMatchObject(lists);
+      expect(parsed.quality.warnings).toEqual([]);
+      const tpe1 = frames(output).find(({ id }) => id === 'TPE1');
+      expect(Buffer.from(tpe1?.body.subarray(3) ?? []).toString('utf16le')).toBe('AC/DC; B');
+    });
+
+    it.each(['artists', 'albumArtists', 'composers', 'isrcs'] as const)(
+      'rejects several %s without a separator',
+      async key => {
+        const patch = { [key]: ['A', 'B'] };
+        await expect(updateBuffer(mp3(), patch, { id3Version: 3 })).rejects.toThrow(/requires id3v23Separator/);
+        await expect(write(patch, 3, mp3(), '')).rejects.toThrow(/requires id3v23Separator/);
+        // ID3v2.4 does not need one
+        expect((await parseBuffer(await updateBuffer(mp3(), patch))).common[key]).toEqual(['A', 'B']);
+      }
+    );
+
+    it('writes one value whole without a separator', async () => {
+      const { parsed } = await write({ artist: 'AC/DC', composers: ['C/D'] }, 3, mp3(), '');
+      expect(parsed.common).toMatchObject({ artist: 'AC/DC', composers: ['C/D'] });
+    });
+
+    it('rejects a value of a list which contains the separator', async () => {
+      await expect(write(lists, 3)).rejects.toThrow(/cannot contain the separator '\/'/);
+      await expect(write({ artists: ['A; B', 'C'] }, 3, mp3(), '; ')).rejects.toThrow(/cannot contain the separator/);
+    });
+
+    it('keeps the stored artists when only the artist changes', async () => {
+      const { output } = await write({ artists: ['A/B', 'C'] }, 3, mp3(), '; ');
+      const { parsed } = await write({ artist: 'A/B feat. C' }, 3, output, '; ');
+      expect(parsed.common.artist).toBe('A/B feat. C');
+      expect(parsed.common.artists).toEqual(['A/B', 'C']);
+    });
+
+    it('keeps the stored artists as they are when there is no separator to write them with', async () => {
+      const { output } = await write({ artists: ['A', 'B'] }, 3);
+      const changed = await updateBuffer(output, { artist: 'A feat. B' }, { id3Version: 3 });
+      const { common } = await parseBuffer(changed);
+      expect(common.artist).toBe('A feat. B');
+      expect(common.artists).toEqual(['A', 'B']);
+
+      const band = await updateBuffer(mp3(), { artist: 'AC/DC' }, { id3Version: 3 });
+      const again = await updateBuffer(band, { artist: 'AC/DC' }, { id3Version: 3 });
+      expect(again).toEqual(band);
+    });
+
+    it('does not merge stored artists with NUL separators', async () => {
+      const store = async (artists: string) =>
+        (await write({ native: { TPE1: Uint8Array.of(0, ...Buffer.from(artists)) } }, 3)).output;
+      const rename = async (input: Uint8Array, id3v23Separator?: string) =>
+        (
+          await parseBuffer(await updateBuffer(input, { artist: 'C' }, { id3Version: 3, id3v23Separator }), undefined, {
+            id3v23Separator
+          })
+        ).common;
+      expect(await rename(await store('A\0B'))).toMatchObject({ artist: 'C', artists: ['A', 'B'] });
+      const input = await store('AC/DC\0B');
+      await expect(rename(input)).rejects.toThrow(/requires id3v23Separator/);
+      expect(await rename(input, '; ')).toMatchObject({ artist: 'C', artists: ['AC/DC', 'B'] });
+    });
+
+    it('separates the lists which were kept whole before only when it is set', async () => {
+      const text = (value: string) => Uint8Array.of(0, ...Buffer.from(value, 'latin1'));
+      const native = { TPE2: text('AC/DC'), TPE3: text('C/D'), 'TXXX:ALBUMARTISTS': 'E/F' };
+      const output = await updateBuffer(mp3(), { native }, { id3Version: 3 });
+      const { common } = await parseBuffer(output);
+      expect(common).toMatchObject({ albumArtist: 'AC/DC', albumArtists: ['E/F'], conductors: ['C/D'] });
+      const separated = await parseBuffer(output, undefined, { id3v23Separator: '/' });
+      expect(separated.common).toMatchObject({ albumArtists: ['E', 'F'], conductors: ['C', 'D'] });
+    });
+
+    it.each([1, ';\0'])('rejects the separator %j', async separator => {
+      const options = { id3Version: 3, id3v23Separator: separator as string } as const;
+      await expect(updateBuffer(mp3(), { title: 'x' }, options)).rejects.toThrow(/id3v23Separator must be a string/);
+    });
+
+    it('is passed on when a file is updated', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'id3v23-'));
+      try {
+        const file = path.join(directory, 'audio.mp3');
+        await writeFile(file, mp3());
+        await updateFile(file, { artists: ['AC/DC', 'B'] }, { id3Version: 3, id3v23Separator: '; ' });
+        expect((await parseFile(file, { id3v23Separator: '; ' })).common.artists).toEqual(['AC/DC', 'B']);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
   });
 
   it.each([
@@ -224,17 +447,58 @@ describe('ID3v2.3 writing', () => {
   ])('replaces the tag of %s.mp3 with replaceId3', async name => {
     const input = await sample(`mp3/${name}.mp3`);
     const { common } = await parseBuffer(input, { mimeType: 'audio/mpeg' });
-    const output = await updateBuffer(input, common, { id3Version: 3, replaceId3: true });
+    const output = await updateBuffer(input, common, { id3Version: 3, id3v23Separator: '/', replaceId3: true });
     const parsed = await parseBuffer(output, { mimeType: 'audio/mpeg' });
     expect(output[3]).toBe(3);
     expect(parsed.format.tagTypes).not.toContain('ID3v2.2');
     expect(parsed.common).toEqual(common);
   });
 
-  it('does not replace an ID3v2.4 tag by an ID3v2.3 tag', async () => {
-    const { output } = await write({ title: 'x' }, 4);
-    await expect(updateBuffer(output, { title: 'y' }, { id3Version: 3, replaceId3: true })).rejects.toThrow(
-      /Cannot replace an ID3v2.4 tag/
-    );
+  it.each(['utf-8', 'utf-16'] as const)('replaces an ID3v2.4 tag with %s text', async id3TextEncoding => {
+    const native = {
+      TLEN: '1000',
+      TOWN: 'Ünïcödé 名前',
+      TDTG: '2026-12-14',
+      PRIV: Uint8Array.from([...Buffer.from('owner\0'), 3, 0, 255])
+    };
+    const input = await updateBuffer(mp3(), { title: 'Old', native }, { id3TextEncoding });
+    const options = { id3Version: 3, replaceId3: true } as const;
+    const output = await updateBuffer(input, { title: 'New' }, options);
+    const { common, native: read } = await parseBuffer(output, { mimeType: 'audio/mpeg' });
+    expect(Object.keys(read)).toEqual(['ID3v2.3']);
+    expect(common.title).toBe('New');
+    const written = frames(output);
+    expect(written.map(({ id }) => id).sort()).toEqual(['PRIV', 'TIT2', 'TLEN', 'TOWN']);
+    expect(read['ID3v2.3'].find(({ id }) => id === 'TOWN')?.value).toBe('Ünïcödé 名前');
+    expect(written.find(({ id }) => id === 'PRIV')?.body).toEqual(native.PRIV);
+    for (const { id, body } of written.filter(({ id }) => id !== 'PRIV')) {
+      expect(body[0], id).toBe(1);
+    }
+  });
+
+  it.each([2, 3])('carries an object over from ID3v2.4 with text encoding %i', async encoding => {
+    const text = (value: string) =>
+      encoding === 3 ? Buffer.from(`${value}\0`) : Buffer.from(`${value}\0`, 'utf16le').swap16();
+    const object = [0, 0, 1, 2, 3];
+    const body = [encoding, ...Buffer.from('text/plain\0'), ...text('naam é'), ...text('名前'), ...object];
+    const input = await updateBuffer(mp3(), { native: { GEOB: Uint8Array.from(body) } });
+    const output = await updateBuffer(input, { title: 'x' }, { id3Version: 3, replaceId3: true });
+    const { native } = await parseBuffer(output, { mimeType: 'audio/mpeg' });
+    expect(native['ID3v2.3'].find(({ id }) => id === 'GEOB')?.value).toEqual({
+      type: 'text/plain',
+      filename: 'naam é',
+      description: '名前',
+      data: Uint8Array.from(object)
+    });
+  });
+
+  it('replaces the tag of a real ID3v2.4 file', async () => {
+    const input = await sample("mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3");
+    const { common } = await parseBuffer(input, { mimeType: 'audio/mpeg' });
+    const options = { id3Version: 3, id3v23Separator: '; ', replaceId3: true } as const;
+    const output = await updateBuffer(input, common, options);
+    const parsed = await parseBuffer(output, { mimeType: 'audio/mpeg' }, { id3v23Separator: '; ' });
+    expect(parsed.format.tagTypes).toEqual(['ID3v2.3']);
+    expect(parsed.common).toEqual(common);
   });
 });

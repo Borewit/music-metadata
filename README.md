@@ -1020,6 +1020,19 @@ Leading ID3v2 tags which follow each other are written as one tag. Bytes between
 the tag and the first audio frame are kept as they are.
 Text is written in UTF-8, or in UTF-16 with `id3TextEncoding: 'utf-16'`, which is more compact for scripts such as Chinese and is read by players which do not read UTF-8.
 
+With `id3Version: 3` an ID3v2.3 tag is written instead, for players which do not read ID3v2.4:
+
+```js
+await updateFile('song.mp3', { title: 'Title', artists: ['AC/DC', 'B'] }, {
+  id3Version: 3,
+  id3v23Separator: '; ',
+  replaceId3: true
+});
+```
+
+ID3v2.3 text is always written in UTF-16. `id3v23Separator` separates several artists, composers and the like,
+which cannot be written without it; use the same separator to read the file. ID3v1 tags are never written.
+
 A trailing APEv2 tag of an MP3 or ADTS AAC file takes precedence over ID3v2 when
 the file is read. The items of the fields which are written are removed from it;
 its other items, such as ReplayGain, are kept. A read-only APEv2 tag rejects such an update.
