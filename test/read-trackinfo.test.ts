@@ -682,7 +682,8 @@ describe('format.trackInfo', () => {
         frameRate: 30
       });
       assert.isUndefined(video.audio);
-      assert.include(audio, { id: 8012, type: TrackType.audio, codecName: 'Vorbis I', bitrate: 80000 });
+      assert.include(audio, { id: 8012, type: TrackType.audio, codecName: 'Vorbis I' });
+      assert.approximately(audio.bitrate, 64995.5, 1, 'average');
       assert.deepEqual(audio.audio, { channels: 2, samplingFrequency: 44100, numberOfSamples: 253952 });
       assert.approximately(audio.duration, 5.75855, 0.00001);
       assert.approximately(video.duration, 5.5666667, 0.000001);

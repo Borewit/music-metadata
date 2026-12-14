@@ -4,9 +4,9 @@ import * as Token from 'token-types';
 
 import { getMaxMemoryAllocation, getMaxMetadataEntries, readToken } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
-import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
-import { createAudioTrackInfo } from '../common/TrackInfo.js';
-import { makeUnexpectedFileContentError } from '../ParseError.js';
+import { type INativeMetadataCollector, MetadataCollector } from '../common/MetadataCollector.js';
+import { createAudioTrackInfo, normalizeBitrate } from '../common/TrackInfo.js';
+import { FieldDecodingError, makeUnexpectedFileContentError, UnexpectedFileContentError } from '../ParseError.js';
 import { type IOptions, TrackType } from '../type.js';
 import { OggStreamMetadata } from './OggStreamMetadata.js';
 
@@ -30,6 +30,8 @@ class OggStream {
   public payloadBytes = 0;
   /** Bytes of the pages of this stream, including their headers and lacing tables */
   public pageBytes = 0;
+  /** Bytes of the pages up to the first audio page */
+  private headerBytes = 0;
   public closed = false;
   private readonly options: IOptions;
   public pageConsumer?: IPageConsumer;
@@ -39,6 +41,11 @@ class OggStream {
     this.metadata = new OggStreamMetadata(metadata);
     this.streamSerial = streamSerial;
     this.options = options;
+  }
+
+  /** Bytes of the audio pages */
+  public get audioBytes(): number {
+    return this.pageBytes - this.headerBytes;
   }
 
   public async parsePage(tokenizer: ITokenizer, header: IPageHeader, segmentTable?: Ogg.ISegmentTable) {
@@ -81,6 +88,10 @@ class OggStream {
     const pageData = await readToken(tokenizer, new Token.Uint8ArrayType(segmentTable.totalPageSize), this.options);
     this.payloadBytes += pageData.length;
     this.pageBytes += PageHeader.len + header.page_segments + pageData.length;
+    if (header.absoluteGranulePosition === 0) {
+      // Header packets have granule position 0
+      this.headerBytes = this.pageBytes;
+    }
     this.lastPageHeader = header;
     debug(
       'firstPage=%s, lastPage=%s, continued=%s',
@@ -138,9 +149,20 @@ class OggStream {
     if (this.pageConsumer) {
       await this.pageConsumer.parsePage(header, pageData, segmentTable.lacingValues);
     } else {
-      throw new Error('pageConsumer should be initialized');
+      throw new UnexpectedFileContentError('Ogg', 'pageConsumer should be initialized');
     }
   }
+}
+
+interface ILinkAudio {
+  duration: number;
+  numberOfSamples?: number;
+  sampleRate?: number;
+  codec?: string;
+  /** Bytes the bitrate is calculated from */
+  bytes: number;
+  /** Bytes the bitrate of the track is calculated from */
+  trackBytes: number;
 }
 
 /**
@@ -157,12 +179,126 @@ function supportsTailLookup(consumer: IPageConsumer | undefined): consumer is Vo
  */
 export class OggParser extends BasicParser {
   private streams = new Map<number, OggStream>();
+  /** Whether the last page of the file was looked up, so no other link follows */
+  private lastPageFound = false;
+
+  public async parse(): Promise<void> {
+    await this.parseLink();
+    // The chapters are those of the first link
+    mapVorbisChapters(this.metadata, this.options);
+    await this.parseFollowingLinks();
+  }
 
   /**
-   * Parse page
-   * @returns {Promise<void>}
+   * Parse the links which follow the first one in a chained file, for the duration and the bitrate.
+   * The tags and the other format properties are those of the first link.
+   * Ref: https://xiph.org/ogg/doc/oggstream.html
    */
-  public async parse(): Promise<void> {
+  private async parseFollowingLinks(): Promise<void> {
+    if (!(await this.atNextLink())) {
+      return;
+    }
+    if (!this.options.duration) {
+      this.metadata.addWarning('Chained Ogg file: without the duration option, only the first part is read');
+      return;
+    }
+    const [track] = this.metadata.format.trackInfo;
+    const first = this.getLinkAudio();
+    if (this.metadata.format.trackInfo.length !== 1 || !first) {
+      this.metadata.addWarning('Chained Ogg file: only the first part is read');
+      return;
+    }
+    const total = { ...first };
+    do {
+      // With the limits of the caller, without its observer: the tags of this link are not reported
+      const options: IOptions = { ...this.options, skipCovers: true, observer: undefined };
+      const parser = new OggParser(new MetadataCollector(options), this.tokenizer, options);
+      let link: ILinkAudio | undefined;
+      try {
+        await parser.parseLink();
+        link = parser.getLinkAudio();
+      } catch (error) {
+        if (!(error instanceof UnexpectedFileContentError || error instanceof FieldDecodingError)) {
+          throw error;
+        }
+        debug('Invalid link: %s', error.message);
+      }
+      for (const { message } of parser.metadata.quality.warnings) {
+        this.metadata.addWarning(message);
+      }
+      if (!link) {
+        this.metadata.addWarning('Chained Ogg file: the duration is incomplete, as a part could not be read');
+        break;
+      }
+      total.duration += link.duration;
+      total.bytes += link.bytes;
+      total.trackBytes += link.trackBytes;
+      total.numberOfSamples =
+        link.codec === first.codec &&
+        // Opus counts its samples at 48 kHz, whatever its sample rate
+        (link.codec === 'Opus' || link.sampleRate === first.sampleRate) &&
+        link.numberOfSamples !== undefined &&
+        total.numberOfSamples !== undefined
+          ? total.numberOfSamples + link.numberOfSamples
+          : undefined;
+    } while (await this.atNextLink());
+
+    const bitrate = normalizeBitrate((total.bytes * 8) / total.duration);
+    this.metadata.setFormat('numberOfSamples', total.numberOfSamples);
+    this.metadata.setFormat('duration', total.duration);
+    this.metadata.setFormat('bitrate', bitrate);
+    track.duration = total.duration;
+    track.bitrate = normalizeBitrate((total.trackBytes * 8) / total.duration);
+    if (track.audio) {
+      track.audio.numberOfSamples = total.numberOfSamples;
+    }
+  }
+
+  /** Whether another link follows the one which was parsed until its end */
+  private async atNextLink(): Promise<boolean> {
+    const { size } = this.tokenizer.fileInfo;
+    if (
+      this.lastPageFound ||
+      ![...this.streams.values()].every(stream => stream.closed) ||
+      // Do not wait for more of a live stream, unless the duration is asked for
+      (size === undefined ? !this.options.duration : size - this.tokenizer.position < PageHeader.len)
+    ) {
+      return false;
+    }
+    try {
+      const header = await this.tokenizer.peekToken(PageHeader);
+      return header.capturePattern === 'OggS' && header.headerType.firstPage;
+    } catch (error) {
+      if (error instanceof EndOfStreamError) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  /** Timing and size of the audio, if the link holds a single audio stream and nothing else */
+  private getLinkAudio(): ILinkAudio | undefined {
+    const [stream, ...others] = this.streams.values();
+    const { duration, numberOfSamples, sampleRate, codec, hasAudio } = stream?.metadata.format ?? {};
+    if (others.length > 0 || !hasAudio || duration === undefined) {
+      return undefined;
+    }
+    const bytes = stream.audioBytes;
+    // As for a single link, the bitrate of an Opus track includes the header pages
+    return {
+      duration,
+      numberOfSamples,
+      sampleRate,
+      codec,
+      bytes,
+      trackBytes: codec === 'Opus' ? stream.pageBytes : bytes
+    };
+  }
+
+  /**
+   * Parse the pages of one link: a physical bitstream, with one or more logical streams
+   */
+  private async parseLink(): Promise<void> {
     this.streams = new Map<number, OggStream>();
     const maxLogicalStreams = getMaxMetadataEntries(this.options);
     let endOfStream = false;
@@ -197,7 +333,9 @@ export class OggParser extends BasicParser {
           [...this.streams.values()].every(other => other === stream || other.closed) &&
           !stream.closed &&
           supportsTailLookup(stream.pageConsumer) &&
-          stream.pageConsumer.isMetadataComplete
+          stream.pageConsumer.isMetadataComplete &&
+          // The setup header of Vorbis follows its comments, and does not count for the bitrate
+          (stream.pageConsumer instanceof OpusStream || header.absoluteGranulePosition > 0)
         ) {
           tailLookupAttempted = true;
           const final = await this.peekTail(header);
@@ -205,6 +343,7 @@ export class OggParser extends BasicParser {
             tail = { stream, header: final.header };
             stream.pageBytes += final.pageBytes;
             stream.closed = true;
+            this.lastPageFound = true;
             stoppedEarly = true;
             break;
           }
@@ -251,6 +390,11 @@ export class OggParser extends BasicParser {
       } else {
         stream.pageConsumer?.calculateDuration(endOfStream);
       }
+      const { duration } = stream.metadata.format;
+      if (this.options.duration && duration && duration > 0 && stream.pageConsumer?.constructor === VorbisStream) {
+        // The identification header only holds a nominal bitrate
+        stream.metadata.setFormat('bitrate', (stream.audioBytes * 8) / duration);
+      }
       const format = stream.metadata.format;
       if (format.hasAudio) {
         const track = createAudioTrackInfo(format);
@@ -283,7 +427,6 @@ export class OggParser extends BasicParser {
         this.metadata.setFormat(flag, present);
       }
     }
-    mapVorbisChapters(this.metadata, this.options);
   }
 
   private async readPageHeader(

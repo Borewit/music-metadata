@@ -483,6 +483,10 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   [`format.duration`](#metadataformat) may already be available without this option;
   enabling it does not guarantee a result.
 
+  For a chained Ogg file, such as a recorded radio stream, the durations of its parts are added up;
+  the tags are those of the first part. For Ogg Vorbis, `format.bitrate` is the average
+  bitrate with this option, and the nominal bitrate without.
+
   For Matroska/WebM, including `MediaRecorder` recordings, missing duration is
   estimated from block timestamps without reading encoded frames. Existing
   duration is preserved; recovered track durations appear in
