@@ -41,6 +41,160 @@ describe('Parse RIFF/WAVE audio format', () => {
     });
   });
 
+  describe('64-bit sizes', () => {
+    const rf64 = path.join(wavSamples, 'rf64.wav');
+    // Offsets in the sample
+    const ds64 = { riffSize: 20, dataSize: 28, sampleCount: 36 };
+    const dataStart = 114;
+
+    function check({ format, quality }: mm.IAudioMetadata) {
+      assert.strictEqual(format.container, 'WAVE');
+      assert.strictEqual(format.codec, 'PCM');
+      assert.strictEqual(format.lossless, true);
+      assert.strictEqual(format.hasAudio, true);
+      assert.strictEqual(format.sampleRate, 8000);
+      assert.strictEqual(format.numberOfSamples, 8000);
+      assert.strictEqual(format.duration, 1);
+      assert.strictEqual(format.bitrate, 128000);
+      assert.deepEqual(quality.warnings, []);
+    }
+
+    it.each(Parsers)('reads RF64 with $description', async ({ parse }) => {
+      check(await parse(() => assert.fail('must not be skipped'), rf64, 'audio/wav'));
+    });
+
+    it.each(['RF64', 'BW64'])('detects %s by its content', async id => {
+      const file = fs.readFileSync(rf64);
+      file.write(id);
+      check(await mm.parseBuffer(file));
+    });
+
+    it('reads tags which follow the data', async () => {
+      const file = fs.readFileSync(rf64);
+      const tag = Buffer.from('LIST\x10\0\0\0INFOINAM\x04\0\0\0Name', 'latin1');
+      file.writeBigUInt64LE(BigInt(file.length + tag.length - 8), ds64.riffSize);
+      // Beyond the RIFF size
+      const { common, quality } = await mm.parseBuffer(Buffer.concat([file, tag, Buffer.from('junkjunk')]));
+      assert.strictEqual(common.title, 'Name');
+      assert.deepEqual(quality.warnings, []);
+    });
+
+    it('reads tags which follow an empty data chunk', async () => {
+      const tag = Buffer.from('LIST\x10\0\0\0INFOINAM\x04\0\0\0Name', 'latin1');
+      const file = Buffer.concat([fs.readFileSync(rf64).subarray(0, dataStart), tag]);
+      file.writeBigUInt64LE(BigInt(file.length - 8), ds64.riffSize);
+      file.writeBigUInt64LE(0n, ds64.dataSize);
+      const { common, format } = await mm.parseBuffer(file);
+      assert.strictEqual(common.title, 'Name');
+      assert.isUndefined(format.duration);
+    });
+
+    it('takes the size of other chunks from the table', async () => {
+      const file = fs.readFileSync(rf64);
+      const table = Buffer.from('\x01\0\0\0axml\x06\0\0\0\0\0\0\0', 'latin1');
+      const chunks = Buffer.from('axml\xff\xff\xff\xff<xml/>LIST\x10\0\0\0INFOINAM\x04\0\0\0Name', 'latin1');
+      // The sample has an empty table, of 4 bytes at offset 44
+      const data = Buffer.concat([file.subarray(0, 44), table, chunks, file.subarray(48)]);
+      data.writeUInt32LE(24 + table.length, 16);
+      data.writeBigUInt64LE(BigInt(data.length - 8), ds64.riffSize);
+      const { common, format } = await mm.parseBuffer(data);
+      assert.strictEqual(common.title, 'Name');
+      assert.strictEqual(format.duration, 1);
+    });
+
+    it('reads a ds64 chunk without a table', async () => {
+      const file = fs.readFileSync(rf64);
+      const data = Buffer.concat([file.subarray(0, 44), file.subarray(48)]);
+      data.writeUInt32LE(24, 16);
+      data.writeBigUInt64LE(BigInt(data.length - 8), ds64.riffSize);
+      check(await mm.parseBuffer(data));
+    });
+
+    it('warns about a chunk whose size is not in the table', async () => {
+      const file = Buffer.concat([fs.readFileSync(rf64), Buffer.from('axml\xff\xff\xff\xff<xml/>', 'latin1')]);
+      file.writeBigUInt64LE(BigInt(file.length - 8), ds64.riffSize);
+      const { format, quality } = await mm.parseBuffer(file);
+      assert.strictEqual(format.duration, 1);
+      assert.deepInclude(quality.warnings, { message: 'Data chunk size exceeds file size' });
+    });
+
+    it('takes the size of the data from ds64 when the size of the file is not set', async () => {
+      const file = fs.readFileSync(rf64);
+      const tag = Buffer.from('LIST\x10\0\0\0INFOINAM\x04\0\0\0Name', 'latin1');
+      file.writeBigUInt64LE(0n, ds64.riffSize);
+      const stream = Readable.from([Buffer.concat([file, tag])], { objectMode: false });
+      const { common, format } = await mm.parseStream(stream, 'audio/wav');
+      assert.strictEqual(format.duration, 1);
+      assert.strictEqual(common.title, 'Name');
+    });
+
+    it('skips a ds64 chunk of any size in a RIFF file', async () => {
+      const file = fs.readFileSync(path.join(wavSamples, 'pcm16-fact.wav'));
+      const { format } = await mm.parseBuffer(file);
+      const chunk = Buffer.from('ds64\x10\0\0\0'.padEnd(24, '\0'), 'latin1');
+      const data = Buffer.concat([file.subarray(0, 12), chunk, file.subarray(12)]);
+      data.writeUInt32LE(data.length - 8, 4);
+      const parsed = await mm.parseBuffer(data);
+      assert.strictEqual(parsed.format.duration, format.duration);
+      assert.deepEqual(parsed.quality.warnings, []);
+    });
+
+    it('ignores a ds64 chunk in a RIFF file', async () => {
+      const file = fs.readFileSync(rf64);
+      file.write('RIFF');
+      file.writeUInt32LE(file.length - 8, 4);
+      // Twice the size, which would be used if it were read
+      file.writeBigUInt64LE(BigInt(2 * (file.length - dataStart)), ds64.dataSize);
+      const { format, quality } = await mm.parseBuffer(file);
+      assert.strictEqual(format.duration, 1);
+      assert.deepInclude(quality.warnings, { message: 'Data chunk size exceeds file size' });
+    });
+
+    it('reads a size beyond 32 bits', async () => {
+      const file = fs.readFileSync(rf64).subarray(0, dataStart);
+      const dataSize = 16000 * 400_000;
+      file.writeBigUInt64LE(BigInt(dataSize + dataStart - 8), ds64.riffSize);
+      file.writeBigUInt64LE(BigInt(dataSize), ds64.dataSize);
+      const { format } = await mm.parseStream(Readable.from([file], { objectMode: false }), 'audio/wav');
+      assert.strictEqual(format.numberOfSamples, 3_200_000_000);
+      assert.strictEqual(format.duration, 400_000);
+    });
+
+    it('reads a file without the sizes, as written to a stream', async () => {
+      const file = fs.readFileSync(rf64);
+      file.fill(0, ds64.riffSize, ds64.sampleCount + 8);
+      const { format } = await mm.parseBuffer(file);
+      assert.strictEqual(format.duration, 1);
+    });
+
+    it('takes the number of samples of compressed audio from ds64', async () => {
+      const { format } = await mm.parseFile(path.join(wavSamples, 'rf64-adpcm.wav'));
+      assert.strictEqual(format.codec, 'ADPCM');
+      assert.strictEqual(format.numberOfSamples, 800);
+      assert.strictEqual(format.duration, 0.1);
+    });
+
+    it('rejects a ds64 chunk which is too short', async () => {
+      const file = fs.readFileSync(rf64);
+      file.writeUInt32LE(16, 16);
+      await expect(mm.parseBuffer(file)).rejects.toThrow('Invalid ds64 chunk size.');
+    });
+
+    it('rejects a ds64 chunk which exceeds the file', async () => {
+      const file = fs.readFileSync(rf64);
+      // With a size of the file of 32 bits
+      file.writeUInt32LE(file.length - 8, 4);
+      file.writeUInt32LE(file.length, 16);
+      await expect(mm.parseBuffer(file)).rejects.toThrow(/Chunk ds64 size \d+ exceeds remaining RIFF data/);
+    });
+
+    it('refuses to write RF64', async () => {
+      await expect(mm.updateBuffer(fs.readFileSync(rf64), { title: 'Title' })).rejects.toThrow(
+        'Only RIFF/WAVE containers are supported'
+      );
+    });
+  });
+
   function checkExifTags(exif: INativeTagDict) {
     assert.deepEqual(exif.IART, ['Beth Hart & Joe Bonamassa'], 'exif.IART');
     assert.deepEqual(exif.ICRD, ['2011'], 'exif.ICRD');

@@ -22,6 +22,8 @@ const debug = initDebug('music-metadata:parser:RIFF');
  * Ref:
  * - http://www.johnloomis.org/cpe102/asgn/asgn1/riff.html
  * - http://soundfile.sapp.org/doc/WaveFormat
+ * - RF64: https://tech.ebu.ch/docs/tech/tech3306.pdf
+ * - BW64: https://www.itu.int/rec/R-REC-BS.2088
  *
  * ToDo: Split WAVE part from RIFF parser
  */
@@ -30,6 +32,9 @@ export class WaveParser extends BasicParser {
   private codePage: number | undefined;
   private readonly pendingInfoTags: { header: riff.IChunkHeader; bytes: Uint8Array }[] = [];
 
+  /** RF64 or BW64: WAVE with 64-bit sizes */
+  private is64Bit = false;
+  private ds64: WaveChunk.IDataSize64Chunk | undefined;
   private fact: WaveChunk.IFactChunk | undefined;
   private blockAlign = 0;
   private avgBytesPerSec = 0;
@@ -42,7 +47,8 @@ export class WaveParser extends BasicParser {
       return undefined; // Too short to hold a header
     });
     debug(`pos=${this.tokenizer.position}, parse: chunkID=${riffHeader?.chunkID}`);
-    if (riffHeader?.chunkID !== 'RIFF') {
+    this.is64Bit = riffHeader?.chunkID === 'RF64' || riffHeader?.chunkID === 'BW64';
+    if (!riffHeader || (riffHeader.chunkID !== 'RIFF' && !this.is64Bit)) {
       this.metadata.addWarning('Not a RIFF file');
       return;
     }
@@ -70,12 +76,21 @@ export class WaveParser extends BasicParser {
   }
 
   public async readWaveChunk(remaining: number): Promise<void> {
+    const size = remaining + FourCcToken.len;
     while (remaining >= riff.Header.len) {
       const header = await this.readToken<riff.IChunkHeader>(riff.Header);
       remaining -= riff.Header.len;
+      if (header.chunkSize === WaveChunk.size64 && this.ds64) {
+        const chunkSize = this.ds64.chunkSizes.get(header.chunkID);
+        // All sizes are zero in a file which was written to a stream
+        if (chunkSize || (chunkSize === 0 && this.ds64.riffSize)) {
+          header.chunkSize = chunkSize;
+        }
+      }
       if (header.chunkSize > remaining) {
         this.metadata.addWarning('Data chunk size exceeds file size');
-        if (['CSET', 'LIST', 'fact', 'fmt ', 'id3 ', 'ID3 ', 'bext'].includes(header.chunkID)) {
+        const required = ['CSET', 'LIST', 'fact', 'fmt ', 'id3 ', 'ID3 ', 'bext'];
+        if (required.includes(header.chunkID) || (header.chunkID === 'ds64' && this.is64Bit)) {
           throw new WaveContentError(
             `Chunk ${header.chunkID} size ${header.chunkSize} exceeds remaining RIFF data ${remaining}`
           );
@@ -92,6 +107,19 @@ export class WaveParser extends BasicParser {
         case 'LIST':
           await this.parseListTag(header);
           break;
+
+        case 'ds64': {
+          if (!this.is64Bit) {
+            // Not a chunk of RIFF
+            await this.tokenizer.ignore(header.chunkSize);
+            break;
+          }
+          this.ds64 = await this.readToken(new WaveChunk.DataSize64Chunk(header));
+          if (size === WaveChunk.size64 && this.ds64.riffSize) {
+            remaining += this.ds64.riffSize - size;
+          }
+          break;
+        }
 
         case 'fact': // extended Format chunk,
           this.fact = await this.readToken(new WaveChunk.FactChunk(header));
@@ -134,8 +162,12 @@ export class WaveParser extends BasicParser {
             }
           }
 
+          const factSamples =
+            this.is64Bit && this.fact?.dwSampleLength === WaveChunk.size64
+              ? this.ds64?.sampleCount
+              : this.fact?.dwSampleLength;
           const numberOfSamples = this.fact
-            ? this.fact.dwSampleLength
+            ? factSamples
             : chunkSize === 0xffffffff
               ? undefined
               : chunkSize / this.blockAlign;

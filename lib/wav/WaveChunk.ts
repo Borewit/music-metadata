@@ -187,3 +187,39 @@ export class FactChunk implements IGetToken<IFactChunk> {
     };
   }
 }
+
+/** In RF64 and BW64, a 32-bit size which refers to the `ds64` chunk */
+export const size64 = 0xffffffff;
+
+export interface IDataSize64Chunk {
+  riffSize: number;
+  sampleCount: number;
+  /** Size by chunk-id, of the data chunk and the chunks in the table */
+  chunkSizes: Map<string, number>;
+}
+
+/**
+ * The 64-bit sizes of RF64 and BW64; chunk-id is "ds64"
+ * https://tech.ebu.ch/docs/tech/tech3306.pdf
+ */
+export class DataSize64Chunk implements IGetToken<IDataSize64Chunk> {
+  public len: number;
+
+  public constructor(header: IChunkHeader) {
+    if (header.chunkSize < 24) {
+      throw new WaveContentError('Invalid ds64 chunk size.');
+    }
+    this.len = header.chunkSize;
+  }
+
+  public get(buf: Uint8Array, off: number): IDataSize64Chunk {
+    const readSize = (offset: number) => Number(Token.UINT64_LE.get(buf, off + offset));
+    const chunkSizes = new Map<string, number>();
+    const entries = this.len < 28 ? 0 : Math.min(Token.UINT32_LE.get(buf, off + 24), Math.floor((this.len - 28) / 12));
+    for (let offset = 28; offset < 28 + entries * 12; offset += 12) {
+      chunkSizes.set(new Token.StringType(4, 'latin1').get(buf, off + offset), readSize(offset + 4));
+    }
+    chunkSizes.set('data', readSize(8));
+    return { riffSize: readSize(0), sampleCount: readSize(16), chunkSizes };
+  }
+}

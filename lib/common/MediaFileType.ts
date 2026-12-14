@@ -137,6 +137,9 @@ export function detectMediaSignature(data: Uint8Array, maxLeadingJunkBytes = 10)
   if (matches(data, 'RIFF') && (matches(data, 'WAVE', 8) || matches(data, 'AVI ', 8))) {
     return 'riff';
   }
+  if ((matches(data, 'RF64') || matches(data, 'BW64')) && matches(data, 'WAVE', 8)) {
+    return 'riff';
+  }
   if (matches(data, 'FORM') && (matches(data, 'AIFF', 8) || matches(data, 'AIFC', 8))) {
     return 'aiff';
   }
