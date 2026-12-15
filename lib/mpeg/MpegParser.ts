@@ -3,7 +3,7 @@ import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
 import * as common from '../common/Util.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
-import { hasID3v1Header, id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Parser.js';
+import { hasID3v1Header, id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Header.js';
 import { AdtsFrameHeader } from './AdtsFrameHeader.js';
 import { MpegContentError, MpegFrameHeader } from './MpegFrameHeader.js';
 import { MpegFrameReader } from './MpegFrameReader.js';

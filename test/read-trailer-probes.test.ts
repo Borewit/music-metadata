@@ -2,7 +2,7 @@ import { EndOfStreamError, fromBuffer } from 'strtok3';
 import { describe, expect, it, vi } from 'vitest';
 import { TagFooter } from '../lib/apev2/APEv2Token.js';
 import { scanAppendingHeaders } from '../lib/core.js';
-import { hasID3v1Header, isID3v1Header } from '../lib/id3v1/ID3v1Parser.js';
+import { hasID3v1Header, isID3v1Header } from '../lib/id3v1/ID3v1Header.js';
 import type { IPrivateOptions } from '../lib/type.js';
 
 function apeFooter(isHeader = false): Buffer {
