@@ -11,6 +11,8 @@ const LEADING_TIME_TAG = /^\uFEFF?[ \t]*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]/;
 /** A time tag of a word, as the parser reads it */
 const WORD_TIME_TAG = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/;
 
+const LINE_BREAK = /\r\n?|\n/;
+
 /** A line break at the start or the end of the text of an entry */
 const LINE_BREAK_AT_EDGE = /^[\r\n]|[\r\n]$/;
 
@@ -97,10 +99,50 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
 }
 
 /**
+ * Tell whether the entries are words or syllables, to be joined to lines, or whole lines.
+ *
+ * ID3 `SYLT` leaves the size of an entry to the encoder, "typically a syllable".
+ * A line break, at the start or the end of an entry, tells the lines apart, and whitespace the words:
+ * "whitespace separating words should mark the beginning of a new word".
+ * When most entries hold several words, but no whitespace separates one entry from the next, the entries are lines,
+ * also when only some of them have a line break, such as the last one.
+ *
+ * The text of the lyrics, if any, goes first: it holds the lines which the entries of LRC with word times are part of.
+ *
+ * @param lyrics - Lyrics entry
+ */
+function entriesArePartsOfLines({ text: lyricsText, syncText }: ILrcEntry): boolean {
+  if (!syncText.some(entry => LINE_BREAK_AT_EDGE.test(entry.text))) {
+    return false;
+  }
+  const lines = new Set(lyricsText?.split(LINE_BREAK));
+  const joined = syncText.map(entry => entry.text).join('');
+  if (joined.split(LINE_BREAK).every(line => line === '' || lines.has(line))) {
+    return true;
+  }
+  // Not a line break: also the ideographic space of Japanese lyrics
+  const severalWords = /\S[^\S\r\n]+\S/;
+  const texts: string[] = [];
+  for (const { text } of syncText) {
+    if (text.trim() !== '') {
+      texts.push(text);
+    } else if (texts.length > 0) {
+      texts[texts.length - 1] += text; // May be the space between two words
+    }
+  }
+  return (
+    texts.filter(text => severalWords.test(text)).length * 2 <= texts.length ||
+    texts.some((text, i) => i > 0 && (/^[^\S\r\n]/.test(text) || /[^\S\r\n]$/.test(texts[i - 1])))
+  );
+}
+
+/**
  * Lyrics as LRC text, such as an entry of `common.lyrics`.
  * A text which was stored as LRC keeps its lines without a time, the time tags are written as `[mm:ss.xxx]`.
  * Entries of words or syllables, as ID3 `SYLT` may hold, are joined to lines when line breaks mark the lines:
  * each line gets the time of its first word. With `wordTimes` each word of such a line keeps its time, as `<mm:ss.xxx>`.
+ * When most entries hold several words, without whitespace between one entry and the next, they are lines already.
+ * An entry without text is skipped when LRC cannot hold its time.
  * A line break within the text of an entry is written as a space, as LRC has one line per time tag.
  *
  * @param lyrics - Lyrics entry
@@ -114,8 +156,7 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
   }
   // Lines as a time and a text
   const lines: { time: number; text: string; plain: string }[] = [];
-  // An ID3 SYLT entry can be a word or a syllable: a line break, at the start or the end of an entry, then tells the lines apart
-  const hasLineBreaks = syncText.some(line => LINE_BREAK_AT_EDGE.test(line.text));
+  const joinEntries = entriesArePartsOfLines(lyrics);
   let startsLine = true;
   for (const line of syncText) {
     const text = line.text
@@ -125,13 +166,25 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
     const time = line.timestamp;
     // LRC holds up to 999:59.999
     if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime) {
+      if (line.text.trim() === '') {
+        // An entry without text, such as an end marker, is no reason to give up the lyrics
+        if (/[\r\n]/.test(line.text)) {
+          startsLine = true;
+        } else if (joinEntries && !startsLine) {
+          // The space between two words
+          const last = lines[lines.length - 1];
+          last.text += text;
+          last.plain += text;
+        }
+        continue;
+      }
       return;
     }
     if (options.wordTimes && WORD_TIME_TAG.test(text)) {
       // Would read back as the time of another word
       return;
     }
-    if (hasLineBreaks && !startsLine && !/^[\r\n]/.test(line.text)) {
+    if (joinEntries && !startsLine && !/^[\r\n]/.test(line.text)) {
       // Continues the line: the time of the word is kept on request
       const last = lines[lines.length - 1];
       if (options.wordTimes) {
@@ -148,6 +201,9 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
       lines.push({ time, text, plain: text });
     }
     startsLine = /[\r\n]$/.test(line.text);
+  }
+  if (lines.length === 0) {
+    return;
   }
   // A text which starts with a time tag would read back as another line; so would a line without a time in the text
   const untimed = lyrics.text?.split(/\r\n?|\n/) ?? [];

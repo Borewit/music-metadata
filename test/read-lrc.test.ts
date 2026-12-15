@@ -317,6 +317,84 @@ describe('lyricsToLrc and lrcToLyrics', () => {
       assert.strictEqual(lyricsToLrc(timed(['Strangers in the night\n', 'Exchanging glances\n'])), lrc);
       assert.strictEqual(lyricsToLrc(timed(['Strangers in the night', 'Exchanging glances'])), lrc);
     });
+
+    it.each([
+      ['the last line', ['Line one', 'Line two', 'Line three\n']],
+      ['the first line', ['\nLine one', 'Line two', 'Line three']],
+      ['some line', ['Line one', 'Line two\n', 'Line three']]
+    ])('keeps a line per entry when only %s has a line break', (_, lines) => {
+      const lrc = '[00:01.000]Line one\n[00:01.300]Line two\n[00:01.600]Line three';
+      assert.strictEqual(lyricsToLrc(timed(lines)), lrc);
+      assert.strictEqual(lyricsToLrc(timed(lines), { wordTimes: true }), lrc);
+    });
+
+    it('joins entries of several words when whitespace separates them', () => {
+      assert.strictEqual(
+        lyricsToLrc(timed(['Strangers in', ' the night', '\nExchanging', ' glances'])),
+        '[00:01.000]Strangers in the night\n[00:01.600]Exchanging glances'
+      );
+    });
+
+    it('joins entries of several words when an entry of its own holds the space', () => {
+      assert.strictEqual(
+        lyricsToLrc(timed(['Strangers in', ' ', 'the night\n', 'Exchanging', ' ', 'glances'])),
+        '[00:01.000]Strangers in the night\n[00:01.900]Exchanging glances'
+      );
+    });
+
+    it('keeps a line per entry when an ideographic space separates the words', () => {
+      assert.strictEqual(
+        lyricsToLrc(timed(['夢を\u3000見た', '君の\u3000名は\n'])),
+        '[00:01.000]夢を\u3000見た\n[00:01.300]君の\u3000名は'
+      );
+    });
+
+    it('joins entries when half of them hold several words', () => {
+      assert.strictEqual(lyricsToLrc(timed(['Strang', 'ers in the night\n'])), '[00:01.000]Strangers in the night');
+    });
+
+    it('keeps the lines of LRC with a time for several words', () => {
+      const lrc = '[00:01.000]<00:01.000>One two<00:02.000>three four\n[00:03.000]<00:03.000>Five six<00:04.000>seven';
+      const lyrics = lrcToLyrics(`[ar:Artist]\n${lrc}`, { wordTimes: true });
+      assert.isDefined(lyrics);
+      assert.strictEqual(lyricsToLrc(lyrics, { wordTimes: true }), lrc);
+      assert.strictEqual(lyricsToLrc(lyrics), '[00:01.000]One twothree four\n[00:03.000]Five sixseven');
+    });
+
+    it('joins syllables when an occasional entry holds a space', () => {
+      assert.strictEqual(
+        lyricsToLrc(timed(['我', '爱', '你 baby\n', '再', '见'])),
+        '[00:01.000]我爱你 baby\n[00:01.900]再见'
+      );
+    });
+
+    it('skips an entry without text which has no usable time, such as an end marker', () => {
+      const end = { text: '', timestamp: 0xffffffff };
+      const lines = [
+        { text: 'One', timestamp: 1000 },
+        { text: '\nTwo', timestamp: 2000 }
+      ];
+      assert.strictEqual(lyricsToLrc(synced([...lines, end])), '[00:01.000]One\n[00:02.000]Two');
+      assert.isUndefined(lyricsToLrc(synced([end])));
+    });
+
+    it('keeps the space of a skipped entry between two words', () => {
+      const words = [
+        { text: 'Strangers in', timestamp: 1000 },
+        { text: ' ' },
+        { text: 'the night\n', timestamp: 1300 }
+      ];
+      assert.strictEqual(lyricsToLrc(synced(words)), '[00:01.000]Strangers in the night');
+      assert.strictEqual(
+        lyricsToLrc(synced(words), { wordTimes: true }),
+        '[00:01.000]<00:01.000>Strangers in <00:01.300>the night'
+      );
+    });
+
+    it('starts a line after a skipped line break', () => {
+      const words = [{ text: 'One', timestamp: 1000 }, { text: '\n' }, { text: 'Two', timestamp: 2000 }];
+      assert.strictEqual(lyricsToLrc(synced(words)), '[00:01.000]One\n[00:02.000]Two');
+    });
   });
 
   describe('word times, as in enhanced LRC', () => {
