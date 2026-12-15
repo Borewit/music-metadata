@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { isLrc, normalizeLyricsTag, parseLrc, parseLyrics } from '../lrc/LyricsParser.js';
 import {
   type AnyTagValue,
@@ -27,7 +27,7 @@ import { normalizeBitrate } from './TrackInfo.js';
 import { toNativeTyped, toRatio } from './Util.js';
 import { VorbisMovement } from './VorbisMovement.js';
 
-const debug = initDebug('music-metadata:collector');
+const debug = createDebug('music-metadata:collector');
 
 type SingularArtistId = 'artist' | 'albumArtist';
 type PluralArtistId = 'artists' | 'albumArtists';

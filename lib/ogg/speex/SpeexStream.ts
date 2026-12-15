@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
@@ -9,7 +9,7 @@ import * as Speex from './Speex.js';
 
 class SpeexContentError extends makeUnexpectedFileContentError('Speex') {}
 
-const debug = initDebug('music-metadata:parser:ogg:speex');
+const debug = createDebug('music-metadata:parser:ogg:speex');
 
 /**
  * Speex, RFC 5574

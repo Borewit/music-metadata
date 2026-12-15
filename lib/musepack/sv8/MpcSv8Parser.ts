@@ -1,11 +1,11 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { tryParseApeHeader } from '../../apev2/APEv2Parser.js';
 import { BasicParser } from '../../common/BasicParser.js';
 import { FourCcToken } from '../../common/FourCC.js';
 import { MusepackContentError } from '../MusepackConentError.js';
 import * as SV8 from './StreamVersion8.js';
 
-const debug = initDebug('music-metadata:parser:musepack');
+const debug = createDebug('music-metadata:parser:musepack');
 
 export class MpcSv8Parser extends BasicParser {
   private audioLength = 0;

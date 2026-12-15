@@ -1,5 +1,5 @@
-import initDebug from 'debug';
 import { type MediaType, parse as mimeTypeParse } from 'media-typer';
+import { createDebug } from 'obug';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { aiffParserLoader } from './aiff/AiffLoader.js';
 import { amrParserLoader } from './amr/AmrLoader.js';
@@ -26,7 +26,7 @@ import { type IAudioMetadata, type IOptions, type IPrivateOptions, type ParserTy
 import { riffParserLoader } from './wav/WaveLoader.js';
 import { wavpackParserLoader } from './wavpack/WavPackLoader.js';
 
-const debug = initDebug('music-metadata:parser:factory');
+const debug = createDebug('music-metadata:parser:factory');
 
 export interface IParserLoader {
   /**

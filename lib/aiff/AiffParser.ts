@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
@@ -9,7 +9,7 @@ import * as iff from '../iff/index.js';
 import * as AiffToken from './AiffToken.js';
 import { AiffContentError, type CompressionTypeCode, compressionTypes } from './AiffToken.js';
 
-const debug = initDebug('music-metadata:parser:aiff');
+const debug = createDebug('music-metadata:parser:aiff');
 
 /**
  * AIFF - Audio Interchange File Format

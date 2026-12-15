@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { fromFile } from 'strtok3';
 import { getMaxMemoryAllocation } from './common/Allocation.js';
 import { FileReadAhead } from './common/FileReadAhead.js';
@@ -6,7 +6,7 @@ import { CouldNotDetermineFileTypeError, UnsupportedFileTypeError } from './core
 import { ParserFactory } from './ParserFactory.js';
 import type { IAudioMetadata, IOptions } from './type.js';
 
-const debug = initDebug('music-metadata:parser');
+const debug = createDebug('music-metadata:parser');
 
 /**
  * Parse audio from Node file

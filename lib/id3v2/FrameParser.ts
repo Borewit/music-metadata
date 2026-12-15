@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import * as Token from 'token-types';
 import { defaultMaxMetadataEntries } from '../common/Allocation.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
@@ -18,7 +18,7 @@ import {
   TextHeader
 } from './ID3v2Token.js';
 
-const debug = initDebug('music-metadata:id3v2:frame-parser');
+const debug = createDebug('music-metadata:id3v2:frame-parser');
 
 interface IPicture {
   type?: string;

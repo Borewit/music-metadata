@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
@@ -18,7 +18,7 @@ import {
   TrackType
 } from './types.js';
 
-const debug = initDebug('music-metadata:parser:matroska');
+const debug = createDebug('music-metadata:parser:matroska');
 const targetTypes: Readonly<Record<number, string | undefined>> = TargetType;
 
 interface IAlbumCandidate {

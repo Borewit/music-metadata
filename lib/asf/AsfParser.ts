@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries, validateAllocation } from '../common/Allocation.js';
@@ -8,7 +8,7 @@ import AsfGuid from './AsfGuid.js';
 import * as AsfObject from './AsfObject.js';
 import { AsfContentParseError } from './AsfObject.js';
 
-const debug = initDebug('music-metadata:parser:ASF');
+const debug = createDebug('music-metadata:parser:ASF');
 const headerType = 'asf';
 
 /**

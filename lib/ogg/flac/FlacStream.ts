@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import { getMaxMetadataEntries, validateAllocation } from '../../common/Allocation.js';
 import { FourCcToken } from '../../common/FourCC.js';
@@ -12,7 +12,7 @@ import { VorbisPictureToken } from '../vorbis/Vorbis.js';
 
 class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
 
-const debug = initDebug('music-metadata:parser:ogg:flac');
+const debug = createDebug('music-metadata:parser:ogg:flac');
 
 /**
  * Ref:

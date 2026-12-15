@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { tryParseApeHeader } from '../apev2/APEv2Parser.js';
@@ -8,7 +8,7 @@ import { uint8ArrayToHex } from '../common/Util.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { BlockHeaderToken, type IBlockHeader, type IMetadataId, MetadataIdToken } from './WavPackToken.js';
 
-const debug = initDebug('music-metadata:parser:WavPack');
+const debug = createDebug('music-metadata:parser:WavPack');
 
 export class WavPackContentError extends makeUnexpectedFileContentError('WavPack') {}
 

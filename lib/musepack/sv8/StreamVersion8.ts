@@ -1,11 +1,11 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import type { IGetToken, ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
 
 import * as util from '../../common/Util.js';
 import { MusepackContentError } from '../MusepackConentError.js';
 
-const debug = initDebug('music-metadata:parser:musepack:sv8');
+const debug = createDebug('music-metadata:parser:musepack:sv8');
 
 const PacketKey = new Token.StringType(2, 'latin1');
 

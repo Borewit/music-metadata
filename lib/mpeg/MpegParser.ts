@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
 import * as common from '../common/Util.js';
@@ -9,7 +9,7 @@ import { MpegContentError, MpegFrameHeader } from './MpegFrameHeader.js';
 import { MpegFrameReader } from './MpegFrameReader.js';
 import { InfoTagHeaderTag, type IXingInfoTag, LameEncoderVersion, readXingHeader } from './XingTag.js';
 
-const debug = initDebug('music-metadata:parser:mpeg');
+const debug = createDebug('music-metadata:parser:mpeg');
 
 export { MpegContentError } from './MpegFrameHeader.js';
 

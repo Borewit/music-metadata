@@ -1,6 +1,6 @@
 import { textDecode } from '@borewit/text-codec';
 import type { IGetToken } from '@tokenizer/token';
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { createTokenizerView, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
@@ -13,7 +13,7 @@ import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds } from './ChapterEdit.js';
 
-const debug = initDebug('music-metadata:parser:MP4');
+const debug = createDebug('music-metadata:parser:MP4');
 const tagFormat = 'iTunes';
 const maxChapterTitleBytes = 64 * 1024;
 

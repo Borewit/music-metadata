@@ -1,4 +1,4 @@
-import debugInit from 'debug';
+import { createDebug } from 'obug';
 import { getMaxMetadataEntries, validateAllocation } from '../../common/Allocation.js';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
@@ -7,7 +7,7 @@ import type { IPageConsumer, IPageHeader } from '../OggToken.js';
 import { CommonHeader, IdentificationHeader, type IVorbisPicture, VorbisPictureToken } from './Vorbis.js';
 import { VorbisDecoder } from './VorbisDecoder.js';
 
-const debug = debugInit('music-metadata:parser:ogg:vorbis1');
+const debug = createDebug('music-metadata:parser:ogg:vorbis1');
 
 export class VorbisContentError extends makeUnexpectedFileContentError('Vorbis') {}
 
