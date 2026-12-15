@@ -50,9 +50,14 @@ export function chapterUpdate(
   chapters: readonly IChapter[] | null,
   format: 'nero' | 'quicktime'
 ): ChapterUpdate {
-  if (chapters !== null && (!Array.isArray(chapters) || chapters.length > 255)) {
+  if (chapters !== null && !Array.isArray(chapters)) {
+    throw new InvalidPatchError('MP4 chapters must be an array');
+  }
+  // A Nero list stores the count and title lengths in one byte; a QuickTime title sample has a 16-bit length.
+  if (chapters !== null && format === 'nero' && chapters.length > 255) {
     throw new InvalidPatchError('MP4 chapter lists support an array of at most 255 chapters');
   }
+  const maxTitleBytes = format === 'nero' ? 255 : 0xffff;
   const budget: AtomBudget = { remaining: maxAtoms };
   const children = boxes(bytes, root.start + root.header, root.end, budget);
   const tracks = children.filter(box => box.type === 'trak');
@@ -194,12 +199,9 @@ export function chapterUpdate(
     if (typeof chapter.title !== 'string') {
       throw new InvalidPatchError('Chapter title must be a string');
     }
-    if (chapter.title.length > 255) {
-      throw new InvalidPatchError('MP4 chapter titles support at most 255 UTF-8 bytes');
-    }
-    const title = encodeUtf8(chapter.title);
-    if (title.length > 255) {
-      throw new InvalidPatchError('MP4 chapter titles support at most 255 UTF-8 bytes');
+    const title = chapter.title.length > maxTitleBytes ? undefined : encodeUtf8(chapter.title);
+    if (title === undefined || title.length > maxTitleBytes) {
+      throw new InvalidPatchError(`MP4 chapter titles support at most ${maxTitleBytes} UTF-8 bytes`);
     }
     return { start: time, end, title };
   });

@@ -4652,36 +4652,44 @@ describe('Parse MPEG-4', () => {
             error => error instanceof Mp4ContentError && /Chapter chunk exceeding media data bounds/.test(error.message)
           );
         });
-        for (const size of [0, 1, 64 * 1024 + 1]) {
-          it(`retains the timestamp without reading a ${size}-byte chapter title sample`, async () => {
-            let buffer = audiobook({ chapterCount: 1, trailing: true });
-            if (size > 3) {
-              const padding = Buffer.alloc(size - 3);
-              const moov = buffer.indexOf('moov') - 4;
-              const mdat = buffer.indexOf('mdat') - 4;
-              buffer.writeUInt32BE(buffer.readUInt32BE(mdat) + padding.length, mdat);
-              buffer = Buffer.concat([buffer.subarray(0, moov), padding, buffer.subarray(moov)]);
+        const titleReads = (buffer: Buffer) => {
+          const tokenizer = fromBuffer(buffer, { fileInfo: { mimeType: 'audio/mp4' } });
+          const readToken = tokenizer.readToken.bind(tokenizer);
+          const lengths: number[] = [];
+          tokenizer.readToken = (token, position) => {
+            if (token instanceof ChapterText) {
+              lengths.push(token.len);
             }
+            return readToken(token, position);
+          };
+          return { tokenizer, lengths };
+        };
+        for (const size of [0, 1]) {
+          it(`retains the timestamp without reading a ${size}-byte chapter title sample`, async () => {
+            const buffer = audiobook({ chapterCount: 1, trailing: true });
             const at = buffer.indexOf('stsz', buffer.indexOf('stsz') + 4) + 16;
             buffer.writeUInt32BE(size, at);
-            const tokenizer = fromBuffer(buffer, {
-              fileInfo: { mimeType: 'audio/mp4' }
-            });
-            const readToken = tokenizer.readToken.bind(tokenizer);
-            let titleReads = 0;
-            tokenizer.readToken = (token, position) => {
-              if (token instanceof ChapterText) {
-                ++titleReads;
-              }
-              return readToken(token, position);
-            };
-            const metadata = await mm.parseFromTokenizer(tokenizer, {
-              includeChapters: true
-            });
+            const { tokenizer, lengths } = titleReads(buffer);
+            const metadata = await mm.parseFromTokenizer(tokenizer, { includeChapters: true });
             assert.deepEqual(chapterList(metadata), [{ title: '', start: 0, end: 1_000, timeScale: 1_000 }]);
-            assert.strictEqual(titleReads, 0);
+            assert.deepEqual(lengths, []);
           });
         }
+        it('reads only the title of an oversized chapter title sample', async () => {
+          let buffer = audiobook({ chapterCount: 1, trailing: true });
+          const expected = chapterList(await mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true }));
+          const size = 128 * 1024;
+          const padding = Buffer.alloc(size - 3);
+          const moov = buffer.indexOf('moov') - 4;
+          const mdat = buffer.indexOf('mdat') - 4;
+          buffer.writeUInt32BE(buffer.readUInt32BE(mdat) + padding.length, mdat);
+          buffer = Buffer.concat([buffer.subarray(0, moov), padding, buffer.subarray(moov)]);
+          const at = buffer.indexOf('stsz', buffer.indexOf('stsz') + 4) + 16;
+          buffer.writeUInt32BE(size, at);
+          const metadata = await mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true });
+          assert.notStrictEqual(expected?.[0].title, '');
+          assert.deepEqual(chapterList(metadata), expected);
+        });
         for (const header of ['missing', 'zero timescale']) {
           for (const version of [0, 1]) {
             for (const stream of [false, true]) {

@@ -28,6 +28,7 @@ import { openSource } from '../lib/write/core/source.js';
 import { FileTagSnapshot, writeFileTags } from '../lib/write/file.js';
 import { relocateFragments } from '../lib/write/mp4/fragments.js';
 import { buildMp4Update } from '../lib/write/mp4/mp4.js';
+import { quickTimeTrack } from '../lib/write/mp4/quicktime.js';
 import * as mp4Tags from '../lib/write/mp4/tags.js';
 import * as mp4Boxes from './helpers/mp4-boxes.js';
 import { readTags } from './helpers/read.js';
@@ -3489,20 +3490,44 @@ describe('MP4 chapter writing', () => {
       }
     });
 
-    it('retains the historical 255-chapter / 255-byte limits', async () => {
+    it('writes more chapters and longer titles than a Nero list holds', async () => {
       const input = await fixture('chapters-nero');
-      const entries = Array.from({ length: 255 }, (_, i) => ({ title: '界'.repeat(85), start: i / 100 }));
-      expect(await chapters(await updateBuffer(input, { chapters: entries }, options))).toHaveLength(255);
+      const entries = Array.from({ length: 1_100 }, (_, i) => ({ title: `${i} ${'界'.repeat(86)}`, start: i / 200 }));
+      const out = await updateBuffer(input, { chapters: entries }, options);
+      const metadata = await parseBuffer(out, 'audio/mp4', { includeChapters: true, maxChapterCount: 2_000 });
+      expect(
+        metadata.format.chapters?.map(({ title, start, timeScale }) => ({ title, start: start / timeScale! }))
+      ).toEqual(entries);
+      const longest = 'a'.repeat(0xffff);
+      const written = await chapters(await updateBuffer(input, { chapters: [{ title: longest, start: 0 }] }, options));
+      expect(written?.map(chapter => chapter.title)).toEqual([longest]);
+      await expect(updateBuffer(input, { chapters: [{ title: `${longest}a`, start: 0 }] }, options)).rejects.toThrow(
+        'MP4 chapter titles support at most 65535 UTF-8 bytes'
+      );
+      await expect(updateBuffer(input, { chapters: new Array(1) }, options)).rejects.toBeInstanceOf(InvalidPatchError);
+    });
+
+    it('builds a QuickTime chapter track of 200,000 chapters', () => {
+      const title = new Uint8Array(0);
+      const track = quickTimeTrack(
+        Array.from({ length: 200_000 }, (_, i) => ({ start: i, end: i + 1, title })),
+        2,
+        1000
+      );
+      // A sample holds the 16-bit title length and the encd atom
+      expect(track.media).toHaveLength(8 + 200_000 * 14);
+      expect(find(track.buildTrack(0), 'stsz')).toHaveLength(1);
+    });
+
+    it('keeps the 255-chapter / 255-byte limits of a Nero list', async () => {
+      const input = await fixture('chapters-nero');
+      const entries = Array.from({ length: 256 }, (_, i) => ({ title: '', start: i / 100 }));
+      await expect(updateBuffer(input, { chapters: entries }, { mp4ChapterFormat: 'nero' })).rejects.toThrow(
+        'MP4 chapter lists support an array of at most 255 chapters'
+      );
       await expect(
-        updateBuffer(
-          input,
-          { chapters: Array.from({ length: 256 }, (_, i) => ({ ...entries[0], start: i / 100 })) },
-          options
-        )
-      ).rejects.toThrow('MP4 chapter lists support an array of at most 255 chapters');
-      for (const entries of [[{ title: '界'.repeat(86), start: 0 }], new Array(1)]) {
-        await expect(updateBuffer(input, { chapters: entries }, options)).rejects.toBeInstanceOf(InvalidPatchError);
-      }
+        updateBuffer(input, { chapters: [{ title: '界'.repeat(86), start: 0 }] }, { mp4ChapterFormat: 'nero' })
+      ).rejects.toThrow('MP4 chapter titles support at most 255 UTF-8 bytes');
     });
 
     it.each(

@@ -81,6 +81,15 @@ export function quickTimeTrack(chapters: ChapterSample[], id: number, timeScale:
     return sample;
   });
   const count = u32(samples.length);
+  // One array each, rather than an argument per sample: the number of chapters is not limited
+  const sampleData = new Uint8Array(samples.reduce((length, sample) => length + sample.length, 0));
+  const sampleSizes = new Uint8Array(4 * samples.length);
+  let position = 0;
+  for (const [index, sample] of samples.entries()) {
+    sampleData.set(sample, position);
+    position += sample.length;
+    Token.UINT32_BE.put(sampleSizes, 4 * index, sample.length);
+  }
   const dataReference = atom('dinf', atom('dref', zeros, u32(1), atom('url ', u32(1))));
   const graphicsMode = atom('gmin', zeros, u32(0x408000), u32(0x80008000), zeros);
   const mediaInfo = atom('gmhd', graphicsMode, atom('text', identityMatrix));
@@ -88,10 +97,10 @@ export function quickTimeTrack(chapters: ChapterSample[], id: number, timeScale:
   const description = atom('stsd', zeros, u32(1), atom('text', textEntry));
   const sampleTiming = atom('stts', zeros, count, timing);
   const sampleToChunk = atom('stsc', zeros, u32(1), u32(1), count, u32(1));
-  const sampleSizes = atom('stsz', zeros, zeros, count, ...samples.map(sample => u32(sample.length)));
+  const sampleSizeTable = atom('stsz', zeros, zeros, count, sampleSizes);
 
   return {
-    media: atom('mdat', ...samples),
+    media: atom('mdat', sampleData),
     buildTrack(offset: number) {
       // Use a fixed-width chunk offset so the track size never depends on its placement.
       const chunkOffset = new Uint8Array(8);
@@ -101,7 +110,7 @@ export function quickTimeTrack(chapters: ChapterSample[], id: number, timeScale:
         description,
         sampleTiming,
         sampleToChunk,
-        sampleSizes,
+        sampleSizeTable,
         atom('co64', zeros, u32(1), chunkOffset)
       );
       const media = atom(
