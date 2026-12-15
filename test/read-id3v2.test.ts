@@ -154,6 +154,18 @@ describe('ID3v2', () => {
 
     for (const [major, id] of [
       [3, 'IPLS'],
+      [4, 'TIPL']
+    ] as const) {
+      it(`removes the space after a comma between the names of ID3v2.${major} credits`, async () => {
+        const data = fixture(major, id, ['producer', 'Ann, Bob ,Carol', 'engineer', 'Dave']);
+        const { common } = await mm.parseBuffer(data, 'audio/mpeg');
+        assert.deepEqual(common.producers, ['Ann', 'Bob', 'Carol']);
+        assert.deepEqual(common.engineers, ['Dave']);
+      });
+    }
+
+    for (const [major, id] of [
+      [3, 'IPLS'],
       [4, 'TIPL'],
       [4, 'TMCL']
     ] as const) {
