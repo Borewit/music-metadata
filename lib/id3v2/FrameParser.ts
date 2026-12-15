@@ -714,7 +714,7 @@ export class FrameParser {
         break;
       }
       const names = util.splitText(people, ',', 'people-list', this.validateTextValues, { keepEmpty: true });
-      roles.set(role, (roles.get(role) ?? []).concat(names));
+      roles.set(role, (roles.get(role) ?? []).concat(FrameParser.trimArray(names)));
     }
     return Object.fromEntries(roles);
   }
