@@ -1,5 +1,5 @@
 import { textDecode } from '@borewit/text-codec';
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import * as Token from 'token-types';
 
 import { getMaxMemoryAllocation } from '../common/Allocation.js';
@@ -7,7 +7,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { amrFrameSizes, amrWbFrameSizes, FrameHeader } from './AmrToken.js';
 
-const debug = initDebug('music-metadata:parser:AMR');
+const debug = createDebug('music-metadata:parser:AMR');
 
 export class AmrContentError extends makeUnexpectedFileContentError('AMR') {}
 

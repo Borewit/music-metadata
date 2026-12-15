@@ -1,11 +1,11 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { tryParseApeHeader } from '../../apev2/APEv2Parser.js';
 import { BasicParser } from '../../common/BasicParser.js';
 import { MusepackContentError } from '../MusepackConentError.js';
 import { BitReader } from './BitReader.js';
 import * as SV7 from './StreamVersion7.js';
 
-const debug = initDebug('music-metadata:parser:musepack');
+const debug = createDebug('music-metadata:parser:musepack');
 
 export class MpcSv7Parser extends BasicParser {
   private bitreader: BitReader = null as unknown as BitReader;

@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { createTokenizerView, type IGetToken } from 'strtok3';
 import * as Token from 'token-types';
 import { readToken } from '../common/Allocation.js';
@@ -8,7 +8,7 @@ import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { ChunkHeader64, type IChunkHeader64 } from './DsdiffToken.js';
 
-const debug = initDebug('music-metadata:parser:dsdiff');
+const debug = createDebug('music-metadata:parser:dsdiff');
 
 export class DsdiffContentParseError extends makeUnexpectedFileContentError('DSDIFF') {}
 

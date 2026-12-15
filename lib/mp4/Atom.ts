@@ -1,11 +1,11 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import * as AtomToken from './AtomToken.js';
 import { Header, Mp4ContentError } from './AtomToken.js';
 
 export type AtomDataHandler = (atom: Atom, remaining: number) => Promise<void>;
 
-const debug = initDebug('music-metadata:parser:MP4:Atom');
+const debug = createDebug('music-metadata:parser:MP4:Atom');
 const maxAtomDepth = 64;
 
 export class Atom {

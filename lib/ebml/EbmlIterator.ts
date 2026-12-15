@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import { Float32_BE, Float64_BE, StringType, UINT8 } from 'token-types';
@@ -16,7 +16,7 @@ import {
   type ValueType
 } from './types.js';
 
-const debug = initDebug('music-metadata:parser:ebml');
+const debug = createDebug('music-metadata:parser:ebml');
 
 export class EbmlContentError extends makeUnexpectedFileContentError('EBML') {}
 

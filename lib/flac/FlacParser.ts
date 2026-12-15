@@ -1,5 +1,5 @@
 import type { IGetToken } from '@tokenizer/token';
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError, type IRandomAccessTokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { Uint8ArrayType } from 'token-types';
 import { getMaxMemoryAllocation, getMaxMetadataEntries, validateAllocation } from '../common/Allocation.js';
@@ -13,7 +13,7 @@ import { makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IBlockStreamInfo } from './FlacToken.js';
 import * as Flac from './FlacToken.js';
 
-const debug = initDebug('music-metadata:parser:FLAC');
+const debug = createDebug('music-metadata:parser:FLAC');
 
 class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
 

@@ -1,5 +1,5 @@
 import type { SupportedEncoding } from '@borewit/text-codec';
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { parseAviHeader } from '../avi/AviHeader.js';
@@ -12,7 +12,7 @@ import { BroadcastAudioExtensionChunk, type IBroadcastAudioExtensionChunk } from
 import * as WaveChunk from './WaveChunk.js';
 import { WaveContentError } from './WaveChunk.js';
 
-const debug = initDebug('music-metadata:parser:RIFF');
+const debug = createDebug('music-metadata:parser:RIFF');
 
 /**
  * Resource Interchange File Format (RIFF) Parser

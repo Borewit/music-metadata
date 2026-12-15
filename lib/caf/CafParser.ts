@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
@@ -6,7 +6,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import * as CafToken from './CafToken.js';
 import { CafContentError, type IAudioDescription, type IPacketTableHeader } from './CafToken.js';
 
-const debug = initDebug('music-metadata:parser:caf');
+const debug = createDebug('music-metadata:parser:caf');
 
 interface ICodecInfo {
   codec: string;

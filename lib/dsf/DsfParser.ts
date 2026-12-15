@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { parseID3v2 } from '../id3v2/ID3v2Loader.js';
@@ -13,7 +13,7 @@ import {
   type IFormatChunk
 } from './DsfChunk.js';
 
-const debug = initDebug('music-metadata:parser:DSF');
+const debug = createDebug('music-metadata:parser:DSF');
 
 export class DsdContentParseError extends makeUnexpectedFileContentError('DSD') {}
 

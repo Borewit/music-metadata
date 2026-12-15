@@ -1,5 +1,5 @@
 import { textDecode } from '@borewit/text-codec';
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import { StringType } from 'token-types';
 import { getMaxMetadataEntries, getTokenizerOptions, readBuffer } from '../common/Allocation.js';
@@ -21,7 +21,7 @@ import {
   TagItemHeader
 } from './APEv2Token.js';
 
-const debug = initDebug('music-metadata:parser:APEv2');
+const debug = createDebug('music-metadata:parser:APEv2');
 
 const tagFormat = 'APEv2';
 

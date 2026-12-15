@@ -1,9 +1,9 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError } from 'strtok3';
 import { BasicParser } from '../common/BasicParser.js';
 import { ID3v1Parser } from './ID3v1Parser.js';
 
-const debug = initDebug('music-metadata:parser:ID3');
+const debug = createDebug('music-metadata:parser:ID3');
 
 /**
  * Parse the audio payload and collect any trailing ID3v1 and APEv2 metadata.

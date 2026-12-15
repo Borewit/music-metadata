@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import * as Token from 'token-types';
 
@@ -20,7 +20,7 @@ import { VorbisStream } from './vorbis/VorbisStream.js';
 
 export class OggContentError extends makeUnexpectedFileContentError('Ogg') {}
 
-const debug = initDebug('music-metadata:parser:ogg');
+const debug = createDebug('music-metadata:parser:ogg');
 const maxPageSize = PageHeader.len + 255 + 255 * 255;
 
 class OggStream {

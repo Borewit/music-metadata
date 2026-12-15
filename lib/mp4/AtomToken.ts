@@ -1,5 +1,5 @@
 import { textDecode } from '@borewit/text-codec';
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import type { IGetToken, IToken } from 'strtok3';
 import * as Token from 'token-types';
 import { defaultMaxChapterCount } from '../common/Allocation.js';
@@ -8,7 +8,7 @@ import * as util from '../common/Util.js';
 import { FieldDecodingError, makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IChapter } from '../type.js';
 
-const debug = initDebug('music-metadata:parser:MP4:atom');
+const debug = createDebug('music-metadata:parser:MP4:atom');
 
 export class Mp4ContentError extends makeUnexpectedFileContentError('MP4') {}
 

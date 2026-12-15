@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import { type IGetToken, type IRandomAccessTokenizer, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { StringType, UINT8 } from 'token-types';
 import { APEv2Parser } from '../apev2/APEv2Parser.js';
@@ -7,7 +7,7 @@ import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
 import type { AnyTagValue, IApeHeader, IPrivateOptions } from '../type.js';
 
-const debug = initDebug('music-metadata:parser:ID3v1');
+const debug = createDebug('music-metadata:parser:ID3v1');
 
 /**
  * ID3v1 Genre mappings

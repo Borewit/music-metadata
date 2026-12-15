@@ -1,4 +1,4 @@
-import initDebug from 'debug';
+import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
@@ -8,7 +8,7 @@ import { IdentificationHeader, type IIdentificationHeader } from './Theora.js';
 
 class TheoraContentError extends makeUnexpectedFileContentError('Theora') {}
 
-const debug = initDebug('music-metadata:parser:ogg:theora');
+const debug = createDebug('music-metadata:parser:ogg:theora');
 
 /**
  * Ref:
