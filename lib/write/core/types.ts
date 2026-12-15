@@ -178,8 +178,8 @@ interface CustomTagPatch {
    * ID3v2: at most 255 chapters, with their id, title, start, end, URL and image.
    * Vorbis: at most 1000 chapters in order of their start, with their title, start and URL.
    * An explicit end must match the next start; images and URL descriptions are unsupported.
-   * MP4: uses each chapter's timeScale (default 1). Supports at most 255 chapters
-   * and 255 UTF-8 bytes per title, with increasing starts before movie duration.
+   * MP4: uses each chapter's timeScale (default 1). Nero supports at most 255 chapters and 255 UTF-8 bytes per title,
+   * QuickTime 65535 bytes per title. Starts must increase and come before the movie duration.
    * Explicit ends must match the next start (Nero also requires the final end
    * to match movie duration); URLs/images are unsupported.
    * Replacing/removing chapters retires dedicated QuickTime chapter

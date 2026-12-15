@@ -15,7 +15,8 @@ import { chapterEditBounds } from './ChapterEdit.js';
 
 const debug = createDebug('music-metadata:parser:MP4');
 const tagFormat = 'iTunes';
-const maxChapterTitleBytes = 64 * 1024;
+/** A title sample starts with a 16-bit length and the title; modifier atoms such as `encd` follow */
+const maxChapterTitleBytes = 2 + 0xffff;
 
 interface IMediaDataRange {
   offset: number;
@@ -1576,11 +1577,11 @@ export class MP4Parser extends BasicParser {
             if (forwardOnly && offset < this.tokenizer.position) {
               throw new Mp4ContentError('Chapter chunk exceeding media data bounds');
             }
-            // Oversized or empty title samples retain their timestamps without buffering their data.
+            // Only the title is read, not the modifier atoms after it; an empty sample keeps its timestamp
             const title =
-              size < 2 || size > maxChapterTitleBytes
+              size < 2
                 ? ''
-                : await this.readToken(new AtomToken.ChapterText(size), offset);
+                : await this.readToken(new AtomToken.ChapterText(Math.min(size, maxChapterTitleBytes)), offset);
             const chapter: ITrackChapter = { title, timeScale, start };
             if (clipped) {
               // An edit can end between two ticks of the chapter media
