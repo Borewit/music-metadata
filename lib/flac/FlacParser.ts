@@ -8,7 +8,7 @@ import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { type IVorbisPicture, VorbisPictureToken } from '../ogg/vorbis/Vorbis.js';
 import { mapVorbisChapters } from '../ogg/vorbis/VorbisChapters.js';
 import { VorbisDecoder } from '../ogg/vorbis/VorbisDecoder.js';
-import { VorbisStream } from '../ogg/vorbis/VorbisStream.js';
+import { addVorbisTag } from '../ogg/vorbis/VorbisTag.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IBlockStreamInfo } from './FlacToken.js';
 import * as Flac from './FlacToken.js';
@@ -22,8 +22,6 @@ class MalformedPictureError extends Error {}
 export const malformedPicture = (message: string) => new MalformedPictureError(message);
 
 export class FlacParser extends AbstractID3v1Parser {
-  private vorbisParser = new VorbisStream(this.metadata, this.options);
-
   private streamInfo: IBlockStreamInfo | undefined;
 
   private metadataBuffer?: {
@@ -332,6 +330,6 @@ export class FlacParser extends AbstractID3v1Parser {
   }
 
   private addTag(id: string, value: string | IVorbisPicture): Promise<void> {
-    return this.vorbisParser.addTag(id, value);
+    return addVorbisTag(this.metadata, this.options, id, value);
   }
 }
