@@ -4,8 +4,9 @@ import type { INativeMetadataCollector } from '../../common/MetadataCollector.js
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
 import type { IOptions } from '../../type.js';
 import type { IPageConsumer, IPageHeader } from '../OggToken.js';
-import { CommonHeader, IdentificationHeader, type IVorbisPicture, VorbisPictureToken } from './Vorbis.js';
+import { CommonHeader, IdentificationHeader, type IVorbisPicture } from './Vorbis.js';
 import { VorbisDecoder } from './VorbisDecoder.js';
+import { addVorbisTag } from './VorbisTag.js';
 
 const debug = createDebug('music-metadata:parser:ogg:vorbis1');
 
@@ -103,31 +104,8 @@ export class VorbisStream implements IPageConsumer {
     return tag.len;
   }
 
-  public async addTag(id: string, value: string | IVorbisPicture): Promise<void> {
-    if (id === 'METADATA_BLOCK_PICTURE' && typeof value === 'string') {
-      if (this.options.skipCovers) {
-        debug('Ignore picture');
-        return;
-      }
-      try {
-        value = VorbisPictureToken.fromBase64(value);
-      } catch (error) {
-        if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'InvalidCharacterError') {
-          this.metadata.addWarning('Invalid base64 in METADATA_BLOCK_PICTURE; picture skipped');
-          return;
-        }
-        if (error instanceof RangeError) {
-          this.metadata.addWarning(`Malformed METADATA_BLOCK_PICTURE; picture skipped: ${error.message}`);
-          return;
-        }
-        throw error;
-      }
-      debug('Push picture: id=%s, format=%s', id, value.format);
-    } else {
-      debug('Push tag: id=%s, value=%s', id, value);
-    }
-
-    await this.metadata.addTag('vorbis', id, value);
+  public addTag(id: string, value: string | IVorbisPicture): Promise<void> {
+    return addVorbisTag(this.metadata, this.options, id, value);
   }
 
   /**

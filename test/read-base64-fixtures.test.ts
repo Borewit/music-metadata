@@ -2,9 +2,8 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { assert, vi } from 'vitest';
 import { decodeBase64 } from '../lib/common/Base64.js';
-import { parseFile } from '../lib/index.js';
+import { type IAudioMetadata, parseFile } from '../lib/index.js';
 import { VorbisPictureToken } from '../lib/ogg/vorbis/Vorbis.js';
-import { VorbisStream } from '../lib/ogg/vorbis/VorbisStream.js';
 import { samplePath } from './helpers/util.js';
 
 const fixtures = [
@@ -76,15 +75,17 @@ describe('Real-world base64 artwork without custom recovery', () => {
 
     it(`warns and finishes parsing when browser artwork is malformed in ${fixture.file}`, async () => {
       const filePath = path.join(samplePath, fixture.file);
+      const warning = 'Invalid base64 in METADATA_BLOCK_PICTURE; picture skipped';
+      const withoutWarning = (metadata: IAudioMetadata) => ({
+        ...metadata,
+        quality: { ...metadata.quality, warnings: metadata.quality.warnings.filter(entry => entry.message !== warning) }
+      });
       // The reference skips only base64 comments, preserving any separate
       // binary FLAC PICTURE block in the same fixture.
-      const addTag = VorbisStream.prototype.addTag;
-      const skip = vi.spyOn(VorbisStream.prototype, 'addTag').mockImplementation(function (id, value) {
-        return id === 'METADATA_BLOCK_PICTURE' && typeof value === 'string'
-          ? Promise.resolve()
-          : addTag.call(this, id, value);
+      const skip = vi.spyOn(VorbisPictureToken, 'fromBase64').mockImplementation(() => {
+        throw new DOMException('Skipped by the reference', 'InvalidCharacterError');
       });
-      const expected = await parseFile(filePath, { duration: true });
+      const expected = withoutWarning(await parseFile(filePath, { duration: true }));
       skip.mockRestore();
       // Corrupt only the base64 text presented to the decoder, leaving container
       // lengths and Ogg page checksums untouched.
@@ -96,21 +97,15 @@ describe('Real-world base64 artwork without custom recovery', () => {
       const actual = await parseFile(filePath, { duration: true });
 
       assert.lengthOf(decode.mock.calls, fixture.hashes.length);
-      const warning = 'Invalid base64 in METADATA_BLOCK_PICTURE; picture skipped';
       assert.deepEqual(
         actual.quality.warnings.filter(entry => entry.message === warning),
         fixture.hashes.map(() => ({ message: warning }))
       );
-      assert.deepEqual(
-        {
-          ...actual,
-          quality: {
-            ...actual.quality,
-            warnings: actual.quality.warnings.filter(entry => entry.message !== warning)
-          }
-        },
-        expected
-      );
+      const base64Pictures = Object.values(actual.native)
+        .flat()
+        .filter(tag => tag.id === 'METADATA_BLOCK_PICTURE' && typeof tag.value === 'string');
+      assert.isEmpty(base64Pictures, 'a skipped picture must not be kept as base64 text');
+      assert.deepEqual(withoutWarning(actual), expected);
     });
   }
 });
