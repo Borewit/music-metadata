@@ -1,11 +1,12 @@
 import { createDebug } from 'obug';
-import { type IGetToken, type IRandomAccessTokenizer, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
+import { type IGetToken, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { StringType, UINT8 } from 'token-types';
 import { APEv2Parser } from '../apev2/APEv2Parser.js';
 import { BasicParser } from '../common/BasicParser.js';
 import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
 import type { AnyTagValue, IApeHeader, IPrivateOptions } from '../type.js';
+import { id3v1TagLength, isID3v1Header } from './ID3v1Header.js';
 
 const debug = createDebug('music-metadata:parser:ID3v1');
 
@@ -225,8 +226,6 @@ interface IId3v1Header {
  * Spec: http://id3.org/ID3v1
  * Wiki: https://en.wikipedia.org/wiki/ID3
  */
-export const id3v1TagLength = 128;
-
 const Iid3v1Token: IGetToken<IId3v1Header | null> = {
   len: id3v1TagLength,
 
@@ -337,17 +336,4 @@ export class ID3v1Parser extends BasicParser {
   private async addTag(id: string, value: AnyTagValue): Promise<void> {
     await this.metadata.addTag('ID3v1', id, value);
   }
-}
-
-export async function hasID3v1Header(tokenizer: IRandomAccessTokenizer): Promise<boolean> {
-  if (tokenizer.fileInfo.size >= id3v1TagLength) {
-    const tag = new Uint8Array(3);
-    await tokenizer.peekBuffer(tag, { position: tokenizer.fileInfo.size - id3v1TagLength });
-    return isID3v1Header(tag, 0);
-  }
-  return false;
-}
-
-export function isID3v1Header(bytes: Uint8Array, offset: number): boolean {
-  return bytes[offset] === 0x54 && bytes[offset + 1] === 0x41 && bytes[offset + 2] === 0x47;
 }

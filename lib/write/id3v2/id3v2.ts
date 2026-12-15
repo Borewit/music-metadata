@@ -2,7 +2,7 @@ import { TokenWriter } from 'strtok3';
 import { UINT8, UINT32_BE } from 'token-types';
 import { inflate } from '../../common/Inflate.js';
 import { apeTagPreamble } from '../../common/MediaFileType.js';
-import { isID3v1Header } from '../../id3v1/ID3v1Parser.js';
+import { isID3v1Header } from '../../id3v1/ID3v1Header.js';
 import { mergeChainedTags } from '../../id3v2/ChainedTags.js';
 import type { IFrameHeader } from '../../id3v2/FrameHeader.js';
 import { FrameParser } from '../../id3v2/FrameParser.js';

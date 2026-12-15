@@ -15,7 +15,7 @@ import {
 import { TagFooter } from './apev2/APEv2Token.js';
 import { getTokenizerOptions } from './common/Allocation.js';
 import { apeTagPreamble } from './common/MediaFileType.js';
-import { id3v1TagLength, isID3v1Header } from './id3v1/ID3v1Parser.js';
+import { id3v1TagLength, isID3v1Header } from './id3v1/ID3v1Header.js';
 import { getLyricsHeaderLength } from './lyrics3/Lyrics3.js';
 import { ParserFactory } from './ParserFactory.js';
 import type { IAudioMetadata, IOptions, IPicture, IPrivateOptions } from './type.js';

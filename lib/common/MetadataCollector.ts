@@ -16,7 +16,7 @@ import {
   type ITypedNativeTags,
   TrackTypeValueToKeyMap
 } from '../type.js';
-import { parseOriginationDate } from '../wav/BwfChunk.js';
+import { parseOriginationDate } from '../wav/OriginationDate.js';
 import { getMaxMemoryAllocation, getMaxMetadataEntries } from './Allocation.js';
 import { getArtist, getArtists } from './Artists.js';
 import { CombinedTagMapper } from './CombinedTagMapper.js';

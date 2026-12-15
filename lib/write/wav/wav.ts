@@ -1,6 +1,6 @@
 import { textEncode } from '@borewit/text-codec';
 import { riffInfoTagMap } from '../../riff/RiffInfoTagMap.js';
-import { originationDate, parseOriginationDate } from '../../wav/BwfChunk.js';
+import { originationDate, parseOriginationDate } from '../../wav/OriginationDate.js';
 import { decodeAscii } from '../core/bytes.js';
 import type { WriteChunk } from '../core/chunks.js';
 import { InvalidFileError, UnsupportedFeatureError } from '../core/errors.js';
