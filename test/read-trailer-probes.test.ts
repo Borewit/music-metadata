@@ -1,9 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { EndOfStreamError, fromBuffer } from 'strtok3';
 import { describe, expect, it, vi } from 'vitest';
 import { TagFooter } from '../lib/apev2/APEv2Token.js';
-import { scanAppendingHeaders } from '../lib/core.js';
+import { parseFromTokenizer, scanAppendingHeaders } from '../lib/core.js';
 import { hasID3v1Header, isID3v1Header } from '../lib/id3v1/ID3v1Header.js';
-import type { IPrivateOptions } from '../lib/type.js';
+import type { IOptions, IPrivateOptions } from '../lib/type.js';
 
 function apeFooter(isHeader = false): Buffer {
   const footer = Buffer.alloc(32);
@@ -197,5 +199,60 @@ describe('ID3v1 header probe', () => {
     const bytes = Buffer.from('xTAG');
     expect(isID3v1Header(bytes, 0)).toBe(false);
     expect(isID3v1Header(bytes, 1)).toBe(true);
+  });
+});
+
+describe('Trailing tag scan while parsing', () => {
+  const samples = path.join(import.meta.dirname, 'samples');
+
+  /** Parse a sample from a random-access tokenizer and count the 160-byte peeks of the trailing tag scan. */
+  async function tailScans(file: string, options: IOptions = {}): Promise<number> {
+    const data = await readFile(path.join(samples, file));
+    const tokenizer = fromBuffer(data);
+    let scans = 0;
+    for (const method of ['peekBuffer', 'readBuffer'] as const) {
+      const original = tokenizer[method].bind(tokenizer);
+      vi.spyOn(tokenizer, method).mockImplementation((buffer, readOptions) => {
+        if ((readOptions?.position ?? tokenizer.position) === data.length - 160 && buffer.length === 160) {
+          ++scans;
+        }
+        return original(buffer, readOptions);
+      });
+    }
+    await parseFromTokenizer(tokenizer, options);
+    return scans;
+  }
+
+  it.each(['mp4/aac-faststart.m4a', 'matroska/02 - Poxfil - Solid Ground (5 sec).mka'])(
+    'does not look for ID3v1 or APEv2 tags at the end of %s',
+    async file => {
+      expect(await tailScans(file)).toBe(0);
+    }
+  );
+
+  it('does not look for ID3v1 or APEv2 tags at the end with skipPostHeaders once other tags were found', async () => {
+    expect(await tailScans('mp3/id3v2.2-credit-roles.mp3', { duration: false, skipPostHeaders: true })).toBe(0);
+  });
+
+  it('still looks for trailing tags when skipPostHeaders found no other tags', async () => {
+    const data = await readFile(path.join(samples, 'mp3/id3v1_Blood_Sugar.mp3'));
+    const { common } = await parseFromTokenizer(fromBuffer(data), { skipPostHeaders: true });
+    expect(common.title).toBe('Blood Sugar');
+  });
+
+  it('rejects when the trailing tag scan fails with skipPostHeaders', async () => {
+    const data = await readFile(path.join(samples, 'mp3/silence-2s-16000 [no-tags].CBR-128.mp3'));
+    const tokenizer = fromBuffer(data);
+    const peekBuffer = tokenizer.peekBuffer.bind(tokenizer);
+    vi.spyOn(tokenizer, 'peekBuffer').mockImplementation((buffer, readOptions) =>
+      readOptions?.position === data.length - 160
+        ? Promise.reject(new EndOfStreamError())
+        : peekBuffer(buffer, readOptions)
+    );
+    await expect(parseFromTokenizer(tokenizer, { skipPostHeaders: true })).rejects.toThrow(EndOfStreamError);
+  });
+
+  it('reads trailing tags of an MPEG file', async () => {
+    expect(await tailScans('mp3/id3v2.2-credit-roles.mp3', { duration: false })).toBe(1);
   });
 });

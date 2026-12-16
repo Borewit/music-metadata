@@ -1,6 +1,6 @@
 import { type MediaType, parse as mimeTypeParse } from 'media-typer';
 import { createDebug } from 'obug';
-import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
+import { EndOfStreamError, type ITokenizer } from 'strtok3';
 import { aiffParserLoader } from './aiff/AiffLoader.js';
 import { amrParserLoader } from './amr/AmrLoader.js';
 import { apeParserLoader, apeTagLoader } from './apev2/Apev2Loader.js';
@@ -10,7 +10,6 @@ import { getMaxChapterCount, getMaxMemoryAllocation, getMaxMetadataEntries } fro
 import { detectMediaType, skipPostId3Zeros } from './common/MediaFileType.js';
 import { type INativeMetadataCollector, MetadataCollector } from './common/MetadataCollector.js';
 import { createAudioTrackInfo, finalizeContainerInfo } from './common/TrackInfo.js';
-import { scanAppendingHeaders } from './core.js';
 import { dsdiffParserLoader } from './dsdiff/DsdiffLoader.js';
 import { dsfParserLoader } from './dsf/DsfLoader.js';
 import { flacParserLoader } from './flac/FlacLoader.js';
@@ -172,9 +171,6 @@ export class ParserFactory {
         throw new CouldNotDetermineFileTypeError('Failed to determine audio format');
       }
 
-      if (!loader.leadingHeader && loader.parserType !== 'ogg' && isRandomAccessTokenizer(tokenizer)) {
-        await scanAppendingHeaders(tokenizer, opts);
-      }
       if (loader.parserType === 'id3v2') {
         id3v2Parser ??= new (await id3v2TagLoader.load())(metadata, tokenizer, opts);
         try {

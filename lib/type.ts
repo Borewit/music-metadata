@@ -1774,8 +1774,8 @@ export interface IOptions {
   skipCovers?: boolean;
 
   /**
-   * default: `false`, if set to `true`, it will not search all the entire track for additional headers.
-   * Only recommenced to use in combination with streams.
+   * default: `false`. If `true`, skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
+   * when other tags were found, so a stream is not read to its end.
    */
   skipPostHeaders?: boolean;
 
