@@ -1,45 +1,24 @@
 name: Dependabot Pull Request
 # GitHub blocks pull_request_target on public repositories by default.
 # Workflows triggered by Dependabot on pull_request may raise the token permissions below.
-on: pull_request
+on:
+  pull_request:
+  # Run manually to label all open Dependabot pull requests.
+  workflow_dispatch:
 
 permissions:
   contents: read
   pull-requests: write
 
+# Runs for one pull request take turns, so an older run cannot overwrite the labels of a newer push.
 concurrency:
-  group: dependabot-labels-${{ github.event.pull_request.number }}
+  group: dependabot-labels-${{ github.event.pull_request.number || 'all' }}
   cancel-in-progress: false
 
 jobs:
   label:
     runs-on: ubuntu-latest
-    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login == 'dependabot[bot]' }}
     steps:
-      - name: Fetch Dependabot metadata
-        id: dependabot-metadata
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-      # Only trusted base-branch scripts run with the write-enabled token.
-      # PR manifests and lockfiles are fetched through the API and parsed as data.
-      - uses: actions/checkout@v7
-        if: ${{ steps.dependabot-metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-          sparse-checkout: .github/scripts/dependabot
-      - name: Install lockfile parser
-        if: ${{ steps.dependabot-metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
-        run: npm install --prefix "$RUNNER_TEMP/dependabot-labeler" --ignore-scripts --no-audit --no-fund --package-lock=false yaml@2.8.1
-      - name: Label dependency scope
-        if: ${{ steps.dependabot-metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
-        uses: actions/github-script@v9
-        env:
-          DEPENDENCY_NAMES: ${{ steps.dependabot-metadata.outputs.dependency-names }}
-        with:
-          script: |
-            const {parse} = require(`${process.env.RUNNER_TEMP}/dependabot-labeler/node_modules/yaml`);
-            const label = require('./.github/scripts/dependabot/label.cjs');
-            await label({github, context, core, parseYaml: parse,
-              dependencyNames: process.env.DEPENDENCY_NAMES.split(',').map(name => name.trim()).filter(Boolean)});
+      # Labels npm updates dev-dependencies unless they change what users of the package install.
+      - uses: Borewit/dev-dependency-labeler@v0.2.1
