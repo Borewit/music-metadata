@@ -556,6 +556,38 @@ describe('Matroska formats', () => {
       return { ...sample, tokenizer };
     }
 
+    it('goes to the nearest indexed element when the Seek entries are not in file order', async () => {
+      const header = element('1a45dfa3', element('4282', Buffer.from('matroska')));
+      const cluster = element('1f43b675', new Uint8Array([1, 2, 3]));
+      const tracks = element(
+        '1654ae6b',
+        element(
+          'ae',
+          element('d7', new Uint8Array([1])),
+          element('83', new Uint8Array([1])),
+          element('86', Buffer.from('V_VP8'))
+        )
+      );
+      const cues = element('1c53bb6b');
+      const seek = (id: string, position: number): Buffer => {
+        const offset = Buffer.alloc(2);
+        offset.writeUInt16BE(position);
+        return element('4dbb', element('53ab', Buffer.from(id, 'hex')), element('53ac', offset));
+      };
+      // Cues is listed before Tracks, although Tracks comes first in the file; an entry without a position is ignored.
+      const seekHead = (tracksAt: number, cuesAt: number) =>
+        element(
+          '114d9b74',
+          element('4dbb', element('53ab', Buffer.from('1549a966', 'hex'))),
+          seek('1c53bb6b', cuesAt),
+          seek('1654ae6b', tracksAt)
+        );
+      const tracksAt = seekHead(0, 0).length + cluster.length;
+      const segment = element('18538067', seekHead(tracksAt, tracksAt + tracks.length), cluster, tracks, cues);
+      const { format } = await parseFromTokenizer(fromBuffer(Buffer.concat([header, segment])), { mkvUseIndex: true });
+      assert.isTrue(format.hasVideo, 'format.hasVideo');
+    });
+
     it('resolves index positions relative to the Segment when SeekHead is not its first child', async () => {
       const { tokenizer } = await streamSample(true, true);
       try {
