@@ -98,11 +98,11 @@ describe('write/core/lyrics', () => {
     });
 
     it('throws for invalid type', () => {
-      t.throws(() => normalizeLyrics(123 as any), InvalidPatchError);
+      t.throws(() => normalizeLyrics(123 as never), InvalidPatchError);
     });
 
     it('throws for invalid entry', () => {
-      t.throws(() => normalizeLyrics([123 as any]), InvalidPatchError);
+      t.throws(() => normalizeLyrics([123 as never]), InvalidPatchError);
     });
 
     it('allows empty entry object (results in entry with no text)', () => {
@@ -128,11 +128,11 @@ describe('write/core/lyrics', () => {
     });
 
     it('throws for invalid syncText', () => {
-      t.throws(() => normalizeLyrics([{ syncText: 'not an array' } as any]), InvalidPatchError);
+      t.throws(() => normalizeLyrics([{ syncText: 'not an array' } as never]), InvalidPatchError);
     });
 
     it('throws for syncText line without text', () => {
-      t.throws(() => normalizeLyrics([{ syncText: [{ timestamp: 1000 }] } as any]), InvalidPatchError);
+      t.throws(() => normalizeLyrics([{ syncText: [{ timestamp: 1000 }] } as never]), InvalidPatchError);
     });
 
     it('throws for negative timestamp', () => {

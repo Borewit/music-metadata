@@ -40,7 +40,7 @@ async function readTags(input: Uint8Array | Blob): Promise<ReadTags> {
 }
 
 function toBlob(bytes: Uint8Array): Blob {
-  return new Blob([bytes] as any);
+  return new Blob([bytes as Uint8Array<ArrayBuffer>]);
 }
 
 const mp3Fixture = "test/samples/mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3";
