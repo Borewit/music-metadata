@@ -99,7 +99,10 @@ function videoInfo(video: ITrackVideo): IVideoTrack {
 export class MatroskaParser extends BasicParser {
   private tracksByUid = new Map<string, ITrackInfo>();
   private trackStatistics = new Map<string, Map<string, string>>();
-  private seekHead: ISeekHead | undefined;
+  /** SeekHead positions in the file, ascending */
+  private seekOffsets: number[] = [];
+  /** First entry of seekOffsets that may still lie ahead */
+  private nextSeek = 0;
   private seekHeadOffset = 0;
   private selectedAudioTrackUid?: string;
   private albumCandidates: IAlbumCandidate[] = [];
@@ -178,13 +181,18 @@ export class MatroskaParser extends BasicParser {
             if (this.flagScanClusterTiming || element.length === -1) {
               return ParseAction.ReadNext;
             }
-            if (this.flagUseIndexToSkipClusters && this.seekHead) {
-              const index = (this.seekHead.seek ?? []).find(
-                index => index.position !== undefined && index.position + this.seekHeadOffset > this.tokenizer.position
-              );
-              if (index?.position !== undefined) {
+            if (this.flagUseIndexToSkipClusters) {
+              // The parser only moves forward, so entries behind it are never needed again.
+              while (
+                this.nextSeek < this.seekOffsets.length &&
+                this.seekOffsets[this.nextSeek] <= this.tokenizer.position
+              ) {
+                ++this.nextSeek;
+              }
+              const next = this.seekOffsets[this.nextSeek];
+              if (next !== undefined) {
                 // Go to next index position
-                const ignoreSize = index.position + this.seekHeadOffset - this.tokenizer.position;
+                const ignoreSize = next - this.tokenizer.position;
                 debug(`Use index to go to next position, ignoring ${ignoreSize} bytes`);
                 this.clusterBytes = undefined; // Clusters may be skipped
                 await this.tokenizer.ignore(ignoreSize);
@@ -219,9 +227,15 @@ export class MatroskaParser extends BasicParser {
             this.metadata.setFormat('container', `EBML/${event.value}`);
             break;
 
-          case 0x114d9b74:
-            this.seekHead = event.value;
+          case 0x114d9b74: {
+            // Seek entries are not ordered by position: sort them once, to go to the nearest one ahead.
+            const seekHead = event.value as ISeekHead;
+            this.seekOffsets = (seekHead.seek ?? [])
+              .flatMap(({ position }) => (position === undefined ? [] : [position + this.seekHeadOffset]))
+              .sort((a, b) => a - b);
+            this.nextSeek = 0;
             break;
+          }
 
           case 0x1549a966:
             {
