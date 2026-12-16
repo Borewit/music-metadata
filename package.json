@@ -146,7 +146,7 @@
     "nodemon": "^3.1.14",
     "remark-cli": "^12.0.1",
     "remark-preset-lint-consistent": "^6.0.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "5.1.2"
