@@ -568,8 +568,8 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   metadata remains subject to the limit.
 
 - `skipPostHeaders`: `boolean` (default: `false`)
-  Skips tags at the end of the file, avoiding a full-stream read when those tags
-  are not needed.
+  Skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
+  when other tags were found, so a stream is not read to its end.
 
 #### `IAudioMetadata` interface
 
