@@ -11,18 +11,7 @@ import type { ByteSource } from './source.shared.js';
 const maxFileTypeBoxProbeLength = 4100;
 
 export type ContainerFormat =
-  | 'flac'
-  | 'id3'
-  | 'mp3'
-  | 'aac'
-  | 'wav'
-  | 'mp4'
-  | 'ogg'
-  | 'ape'
-  | 'wv'
-  | 'mpc'
-  | 'asf'
-  | 'unknown';
+  'flac' | 'id3' | 'mp3' | 'aac' | 'wav' | 'mp4' | 'ogg' | 'ape' | 'wv' | 'mpc' | 'asf' | 'unknown';
 
 /** Detect containers with bounded reads, without closing or borrowing the source tokenizer. */
 export async function detectFormat(source: ByteSource): Promise<ContainerFormat> {
