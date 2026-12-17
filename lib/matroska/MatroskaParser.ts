@@ -103,6 +103,7 @@ export class MatroskaParser extends BasicParser {
   private seekOffsets: number[] = [];
   /** First entry of seekOffsets that may still lie ahead */
   private nextSeek = 0;
+  private seekHeadCount = 0;
   private seekHeadOffset = 0;
   private selectedAudioTrackUid?: string;
   private albumCandidates: IAlbumCandidate[] = [];
@@ -145,6 +146,8 @@ export class MatroskaParser extends BasicParser {
         switch (element.id) {
           case 0x18538067: // SeekPosition is relative to the Segment payload, not the SeekHead.
             this.seekHeadOffset = this.tokenizer.position;
+            this.seekOffsets = [];
+            this.seekHeadCount = 0;
             return ParseAction.ReadNext;
           case 0x1941a469: // Attachments are only used for cover pictures.
             return this.options.skipCovers ? ParseAction.IgnoreElement : ParseAction.ReadNext;
@@ -158,7 +161,10 @@ export class MatroskaParser extends BasicParser {
               : ParseAction.ReadNext;
           }
           case 0x114d9b74:
-            return this.flagUseIndexToSkipClusters ? ParseAction.ReadNext : ParseAction.IgnoreElement;
+            // RFC 9559, section 5.1.1: a Segment holds at most two SeekHead elements.
+            return this.flagUseIndexToSkipClusters && ++this.seekHeadCount <= 2
+              ? ParseAction.ReadNext
+              : ParseAction.IgnoreElement;
           case 0x63a2: // CodecPrivate is not exposed as metadata.
           case 0x6d80: // ContentEncodings
           case 0x1043a770: // Chapters are not currently exposed by this parser.
@@ -230,9 +236,11 @@ export class MatroskaParser extends BasicParser {
           case 0x114d9b74: {
             // Seek entries are not ordered by position: sort them once, to go to the nearest one ahead.
             const seekHead = event.value as ISeekHead;
-            this.seekOffsets = (seekHead.seek ?? [])
-              .flatMap(({ position }) => (position === undefined ? [] : [position + this.seekHeadOffset]))
-              .sort((a, b) => a - b);
+            const offsets = (seekHead.seek ?? []).flatMap(({ position }) =>
+              position === undefined ? [] : [position + this.seekHeadOffset]
+            );
+            // The second SeekHead adds to the first.
+            this.seekOffsets = [...this.seekOffsets, ...offsets].sort((a, b) => a - b);
             this.nextSeek = 0;
             break;
           }
