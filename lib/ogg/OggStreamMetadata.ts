@@ -28,6 +28,10 @@ export class OggStreamMetadata extends MetadataCollector {
     return this.parent.addTag(tagType, tagId, value);
   }
 
+  public override addNativeTag(tagType: TagType, tagId: string, value: AnyTagValue): void {
+    this.parent.addNativeTag(tagType, tagId, value);
+  }
+
   public override addWarning(warning: string): void {
     this.parent.addWarning(warning);
   }

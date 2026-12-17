@@ -18,8 +18,10 @@ import { FourCcToken } from '../lib/common/FourCC.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseFromTokenizer } from '../lib/core.js';
 import { ChunkHeader64 } from '../lib/dsdiff/DsdiffToken.js';
+import { type Chapter, FrameParser } from '../lib/id3v2/FrameParser.js';
 import * as mm from '../lib/index.js';
 import { CouldNotDetermineFileTypeError, UnexpectedFileContentError, UnsupportedFileTypeError } from '../lib/index.js';
+import { OggStreamMetadata } from '../lib/ogg/OggStreamMetadata.js';
 import type { IPageHeader } from '../lib/ogg/OggToken.js';
 import { VorbisStream } from '../lib/ogg/vorbis/VorbisStream.js';
 import { dff, dffChunk } from './helpers/dsdiff-util.js';
@@ -155,6 +157,247 @@ describe('Shared metadata allocation limits', () => {
     assert.lengthOf(collector.native['ID3v2.4'], 3);
   });
 
+  describe('Entries of all lists together', () => {
+    const uint32LE = (value: number): Buffer => {
+      const buffer = Buffer.alloc(4);
+      buffer.writeUInt32LE(value);
+      return buffer;
+    };
+    const uint64LE = (value: number): Buffer => Buffer.concat([uint32LE(value), uint32LE(0)]);
+    const repeat = (data: Uint8Array, count: number): Buffer => Buffer.alloc(data.length * count, data);
+
+    /** FLAC blocks, with the last one flagged as such */
+    const flac = (type: number, body: Uint8Array, count: number): Buffer => {
+      const block = Buffer.concat([Buffer.alloc(4), body]);
+      block.writeUInt32BE(body.length);
+      block[0] = type;
+      const blocks = repeat(block, count);
+      blocks[block.length * (count - 1)] |= 0x80;
+      return Buffer.concat([Buffer.from('fLaC'), blocks]);
+    };
+    const emptyComments = (count: number): Buffer =>
+      Buffer.concat([uint32LE(0), uint32LE(count), Buffer.alloc(count * 4)]);
+
+    const id3v2 = (id: string, body: Uint8Array, count: number): Buffer => {
+      const frame = Buffer.concat([Buffer.from(id), Buffer.alloc(6), body]);
+      frame.writeUInt32BE(body.length, 4);
+      const size = frame.length * count;
+      const sizeBytes = [21, 14, 7, 0].map(shift => (size >> shift) & 0x7f);
+      return Buffer.concat([Buffer.from('ID3'), Buffer.from([3, 0, 0, ...sizeBytes]), repeat(frame, count)]);
+    };
+
+    const asf = (guid: string, body: Uint8Array, count: number): Buffer => {
+      const object = Buffer.concat([Buffer.from(guid, 'hex'), uint64LE(24 + body.length), body]);
+      const objects = repeat(object, count);
+      return Buffer.concat([
+        Buffer.from('3026b2758e66cf11a6d900aa0062ce6c', 'hex'),
+        uint64LE(30 + objects.length),
+        uint32LE(count),
+        Buffer.from([1, 2]),
+        objects
+      ]);
+    };
+
+    it('limits the tags of repeated FLAC Vorbis comments', async () => {
+      const half = await mm.parseBuffer(flac(4, emptyComments(50_000), 2), 'audio/flac');
+      assert.lengthOf(half.native.vorbis, 100_000);
+      await expect(mm.parseBuffer(flac(4, emptyComments(50_001), 2), 'audio/flac')).rejects.toThrow(
+        'Total metadata entry count exceeds limit 100000'
+      );
+    });
+
+    it('raises the total with maxMetadataEntries, and does not lower it', async () => {
+      const raised = await mm.parseBuffer(flac(4, emptyComments(50_001), 2), 'audio/flac', {
+        maxMetadataEntries: 150_000
+      });
+      assert.lengthOf(raised.native.vorbis, 100_002);
+      const lowered = await mm.parseBuffer(flac(4, emptyComments(2), 3), 'audio/flac', { maxMetadataEntries: 2 });
+      assert.lengthOf(lowered.native.vorbis, 6);
+    });
+
+    it('accepts a nested list at the limit', async () => {
+      const lyrics = new MetadataCollector();
+      await lyrics.addTag('vorbis', 'LYRICS', repeat(Buffer.from('[00:01]a\n'), 100_000).toString().trimEnd());
+      assert.lengthOf(lyrics.common.lyrics?.[0].syncText ?? [], 100_000);
+      const syncText = new Array(100_000).fill({ text: 'a', timestamp: 0 });
+      const collector = new MetadataCollector();
+      await collector.addTag('ID3v2.3', 'SYLT', { syncText });
+      await expect(collector.addTag('ID3v2.3', 'TIT2', 'a')).rejects.toThrow('Total metadata entry count');
+    });
+
+    it('counts the lines of synchronized lyrics', async () => {
+      const collector = new MetadataCollector();
+      const lines = repeat(Buffer.from('[00:01]a\n'), 60_000).toString();
+      await collector.addTag('vorbis', 'LYRICS', lines);
+      await expect(collector.addTag('vorbis', 'LYRICS', lines)).rejects.toThrow('Total metadata entry count');
+      const uslt = new MetadataCollector();
+      await uslt.addTag('ID3v2.3', 'USLT', { text: lines });
+      await expect(uslt.addTag('ID3v2.3', 'USLT', { text: lines })).rejects.toThrow('Total metadata entry count');
+    });
+
+    it('counts the names in ID3v2 people lists', async () => {
+      const people = Buffer.concat([Buffer.from('\0producer\0', 'latin1'), Buffer.alloc(60_000, ',')]);
+      await expect(mm.parseBuffer(id3v2('IPLS', people, 2), 'audio/mpeg')).rejects.toThrow(
+        'Total frame value count exceeds limit'
+      );
+    });
+
+    it('counts the lists of frames which are embedded in ID3v2 chapters', async () => {
+      const people = Buffer.concat([Buffer.from('\0producer\0', 'latin1'), Buffer.alloc(60_000, ',')]);
+      const embedded = Buffer.concat([Buffer.from('IPLS'), Buffer.alloc(6), people]);
+      embedded.writeUInt32BE(people.length, 4);
+      const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), embedded]);
+      await expect(mm.parseBuffer(id3v2('CHAP', chapter, 2), 'audio/mpeg')).rejects.toThrow(
+        'Total frame value count exceeds limit'
+      );
+    });
+
+    it('counts the frames which are embedded in an ID3v2 chapter while reading it', async () => {
+      const people = Buffer.concat([Buffer.from('\0producer\0', 'latin1'), Buffer.alloc(60_000, ',')]);
+      const embedded = ['IPLS', 'TIPL'].map(id => {
+        const frame = Buffer.concat([Buffer.from(id), Buffer.alloc(6), people]);
+        frame.writeUInt32BE(people.length, 4);
+        return frame;
+      });
+      const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), ...embedded]);
+      await expect(mm.parseBuffer(id3v2('CHAP', chapter, 1), 'audio/mpeg')).rejects.toThrow(
+        'Embedded frame value count exceeds limit 100000'
+      );
+    });
+
+    it('counts the names of an embedded people list of which the role is named as a property of a chapter', async () => {
+      const people = Buffer.concat([Buffer.from('\0frames\0', 'latin1'), Buffer.alloc(60_000, ',')]);
+      const embedded = ['IPLS', 'TIPL'].map(id => {
+        const frame = Buffer.concat([Buffer.from(id), Buffer.alloc(6), people]);
+        frame.writeUInt32BE(people.length, 4);
+        return frame;
+      });
+      const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), ...embedded]);
+      await expect(mm.parseBuffer(id3v2('CHAP', chapter, 1), 'audio/mpeg')).rejects.toThrow(
+        'Embedded frame value count exceeds limit 100000'
+      );
+    });
+
+    it('counts embedded frames of which the value is an empty list', async () => {
+      const unknown = Buffer.concat(
+        Array.from({ length: 40_000 }, (_, n) => {
+          const frame = Buffer.concat([
+            Buffer.from(`X${n.toString(36).toUpperCase().padStart(3, '0')}`),
+            Buffer.alloc(7)
+          ]);
+          frame.writeUInt32BE(1, 4);
+          return frame;
+        })
+      );
+      const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), unknown]);
+      await expect(mm.parseBuffer(id3v2('CHAP', chapter, 3), 'audio/mpeg')).rejects.toThrow(
+        'Total frame value count exceeds limit'
+      );
+    });
+
+    it('counts the frames of a chapter which is embedded in a chapter once', () => {
+      const people = Buffer.concat([Buffer.from('\0producer\0', 'latin1'), Buffer.alloc(60_000, ',')]);
+      const frame = (id: string, body: Uint8Array) => {
+        const header = Buffer.concat([Buffer.from(id), Buffer.alloc(6)]);
+        header.writeUInt32BE(body.length, 4);
+        return Buffer.concat([header, body]);
+      };
+      const inner = Buffer.concat([Buffer.from('i\0'), Buffer.alloc(16), frame('IPLS', people)]);
+      const outer = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), frame('CHAP', inner)]);
+      const chapter = new FrameParser(3, new MetadataCollector()).readData(outer, 'CHAP', true) as Chapter;
+      assert.strictEqual((chapter.frames.get('CHAP') as Chapter).label, 'i');
+    });
+
+    it('counts the embedded frames of each frame which a parser reads apart', () => {
+      const people = Buffer.concat([Buffer.from('\0producer\0', 'latin1'), Buffer.alloc(60_000, ',')]);
+      const embedded = Buffer.concat([Buffer.from('IPLS'), Buffer.alloc(6), people]);
+      embedded.writeUInt32BE(people.length, 4);
+      const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), embedded]);
+      const parser = new FrameParser(3, new MetadataCollector());
+      for (let n = 0; n < 2; n++) {
+        assert.strictEqual((parser.readData(chapter, 'CHAP', true) as Chapter).label, 'c');
+      }
+    });
+
+    it('counts the child IDs of a table of contents which is embedded in an ID3v2 chapter', async () => {
+      const toc = Buffer.concat([Buffer.from('t\0'), Buffer.from([1, 255]), repeat(Buffer.from('a\0'), 255)]);
+      const embedded = Buffer.concat([Buffer.from('CTOC'), Buffer.alloc(6), toc]);
+      embedded.writeUInt32BE(toc.length, 4);
+      const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), repeat(embedded, 400)]);
+      await expect(mm.parseBuffer(id3v2('CHAP', chapter, 1), 'audio/mpeg')).rejects.toThrow(
+        'Embedded frame value count exceeds limit 100000'
+      );
+    });
+
+    it('limits native tags which are not mapped', () => {
+      const collector = new MetadataCollector();
+      const value = new Array(100_000).fill('');
+      collector.addNativeTag('matroska', 'track:ALBUM', value);
+      assert.throws(() => collector.addNativeTag('matroska', 'track:ALBUM', 'a'), 'Total metadata entry count');
+    });
+
+    it('shares the total between the logical streams of an Ogg file', () => {
+      const parent = new MetadataCollector();
+      new OggStreamMetadata(parent).addNativeTag('vorbis', 'TITLE', new Array(100_000).fill(''));
+      assert.lengthOf(parent.native.vorbis, 1);
+      const other = new OggStreamMetadata(parent);
+      assert.throws(() => other.addNativeTag('vorbis', 'TITLE', 'a'), 'Total metadata entry count');
+    });
+
+    it('limits the number of tracks', () => {
+      const collector = new MetadataCollector();
+      collector.format.trackInfo.length = 100_000;
+      assert.throws(() => collector.addStreamInfo({}), 'Track count exceeds limit 100000');
+    });
+
+    it('limits the frames of successive ID3v2 tags before they are merged', async () => {
+      const tag = id3v2('TXYZ', Buffer.from([0]), 50_001);
+      await expect(mm.parseBuffer(Buffer.concat([tag, tag]), 'audio/mpeg')).rejects.toThrow(
+        'Total frame value count exceeds limit'
+      );
+    });
+
+    it('limits the codecs of repeated ASF Codec List objects', async () => {
+      const codecs = Buffer.concat([Buffer.alloc(16), uint32LE(50_001), Buffer.alloc(50_001 * 8)]);
+      await expect(
+        mm.parseBuffer(asf('4052d1861d31d011a3a400a0c90348f6', codecs, 2), 'audio/x-ms-wma')
+      ).rejects.toThrow('ASF Codec List entry count 50001 exceeds entry limit 49999');
+    });
+
+    const riff = Buffer.concat([
+      Buffer.from('RIFF'),
+      uint32LE(4 + 5_000 * 8),
+      Buffer.from('WAVE'),
+      repeat(Buffer.concat([Buffer.from('junq'), uint32LE(0)]), 5_000)
+    ]);
+    for (const [name, data, mimeType] of [
+      ['FLAC', flac(127, Buffer.alloc(0), 5_000), 'audio/flac'],
+      ['WAVE', riff, 'audio/wav'],
+      ['ASF', asf('00112233445566778899aabbccddeeff', Buffer.alloc(0), 5_000), 'audio/x-ms-wma']
+    ] as const) {
+      it(`keeps at most 1000 warnings of a ${name} file, and says so`, async () => {
+        const { warnings } = (await mm.parseBuffer(data, mimeType)).quality;
+        assert.lengthOf(warnings, 1_001);
+        assert.strictEqual(warnings[1_000].message, 'Warning limit of 1000 exceeded, further warnings are omitted');
+      });
+    }
+
+    it('keeps the number of warnings given by maxWarnings', async () => {
+      const options = { maxWarnings: 3 };
+      const { warnings } = (await mm.parseBuffer(riff, 'audio/wav', options)).quality;
+      assert.lengthOf(warnings, 4);
+      assert.strictEqual(warnings[3].message, 'Warning limit of 3 exceeded, further warnings are omitted');
+      assert.lengthOf((await mm.parseBuffer(riff, 'audio/wav', { maxWarnings: 5_000 })).quality.warnings, 5_000);
+    });
+
+    it('adds no warning of the limit when the limit is met, not exceeded', () => {
+      const collector = new MetadataCollector({ maxWarnings: 2 });
+      collector.addWarning('First');
+      collector.addWarning('Second');
+      assert.deepEqual(collector.quality.warnings, [{ message: 'First' }, { message: 'Second' }]);
+    });
+  });
+
   it('parses lyrics with default limits when collector options are omitted', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('vorbis', 'LYRICS', '[00:00.00]First');
@@ -197,6 +440,16 @@ describe('Shared metadata allocation limits', () => {
         asymmetricMatch: (error: Error) =>
           error instanceof UnexpectedFileContentError &&
           expect.stringContaining('Invalid allocation size').asymmetricMatch(error.message)
+      });
+    });
+  }
+
+  for (const maxWarnings of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    it(`rejects invalid warning limit ${maxWarnings} through the public API`, async () => {
+      await expect(mm.parseBuffer(new Uint8Array(0), 'audio/wav', { maxWarnings })).rejects.toThrowError({
+        asymmetricMatch: (error: Error) =>
+          error instanceof RangeError &&
+          expect.stringContaining('maxWarnings must be a positive safe integer').asymmetricMatch(error.message)
       });
     });
   }

@@ -1,6 +1,6 @@
 import { createDebug } from 'obug';
 import * as Token from 'token-types';
-import { defaultMaxMetadataEntries } from '../common/Allocation.js';
+import { countMetadataEntries, defaultMaxMetadataEntries } from '../common/Allocation.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
 import { decodeUintBE } from '../common/Util.js';
@@ -206,6 +206,9 @@ export function isSeparatedList(id: string, description = ''): boolean {
 
 export class FrameParser {
   private embeddedFrameDepth = 0;
+
+  /** Entries of the frames which are embedded in this frame */
+  private embeddedEntries = 0;
   private major: ID3v2MajorVersion;
 
   private warningCollector: IWarningCollector;
@@ -233,6 +236,10 @@ export class FrameParser {
   };
 
   public readData(uint8Array: Uint8Array, type: string, includeCovers: boolean) {
+    if (this.embeddedFrameDepth === 0) {
+      // A parser can read the frames of several tags
+      this.embeddedEntries = 0;
+    }
     if (uint8Array.length === 0) {
       if (type === 'CHAP' || type === 'CTOC') {
         throw new Id3v2ContentError(`Truncated ${type} header`);
@@ -665,6 +672,7 @@ export class FrameParser {
         continue;
       }
       ++this.embeddedFrameDepth;
+      const counted = this.embeddedEntries;
       let value: unknown;
       try {
         value = this.readData(stripFrameInfo(body, frame.flags, this.major), frame.id, includeCovers);
@@ -672,6 +680,12 @@ export class FrameParser {
         --this.embeddedFrameDepth;
       }
       offset += frame.length;
+      // Count while decoding, as a chapter is held as a whole. This holds the frames of an embedded chapter.
+      this.embeddedEntries = counted + countMetadataEntries(value);
+      const limit = Math.max(this.maxEntries, defaultMaxMetadataEntries);
+      if (this.embeddedEntries > limit) {
+        throw new Id3v2ContentError(`Embedded frame value count exceeds limit ${limit}`);
+      }
       frames.set(frame.id, value);
     }
     return frames;

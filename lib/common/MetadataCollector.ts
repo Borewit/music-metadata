@@ -1,5 +1,6 @@
 import { createDebug } from 'obug';
 import { isLrc, normalizeLyricsTag, parseLrc, parseLyrics } from '../lrc/LyricsParser.js';
+import { UnexpectedFileContentError } from '../ParseError.js';
 import {
   type AnyTagValue,
   type IAudioMetadata,
@@ -17,7 +18,13 @@ import {
   TrackTypeValueToKeyMap
 } from '../type.js';
 import { parseOriginationDate } from '../wav/OriginationDate.js';
-import { getMaxMemoryAllocation, getMaxMetadataEntries } from './Allocation.js';
+import {
+  countMetadataEntries,
+  getMaxMemoryAllocation,
+  getMaxMetadataEntries,
+  getMaxTotalEntries,
+  getMaxWarnings
+} from './Allocation.js';
 import { getArtist, getArtists } from './Artists.js';
 import { CombinedTagMapper } from './CombinedTagMapper.js';
 import { CommonTagMapper } from './GenericTagMapper.js';
@@ -81,6 +88,9 @@ export interface INativeMetadataCollector extends IWarningCollector {
   registerTagType(tagType: TagType): void;
 
   addTag(tagType: TagType, tagId: string, value: AnyTagValue): Promise<void>;
+
+  /** Add a native tag which is not mapped to a common tag. */
+  addNativeTag(tagType: TagType, tagId: string, value: AnyTagValue): void;
 
   /** Map a derived common value without adding a synthetic native tag. */
   postMap(tagType: TagType, tag: IGenericTag): Promise<void>;
@@ -151,8 +161,18 @@ export class MetadataCollector implements INativeMetadataCollector {
 
   private opts?: IOptions;
 
+  /** Entries retained by all tags together */
+  private entryCount = 0;
+
+  /** The limits are read once, not for each tag or warning */
+  private readonly maxTotalEntries: number;
+
+  private readonly maxWarnings: number;
+
   public constructor(opts?: IOptions) {
     this.opts = opts;
+    this.maxTotalEntries = getMaxTotalEntries(opts ?? {});
+    this.maxWarnings = getMaxWarnings(opts ?? {});
     let priority = 1;
     for (const tagType of TagPriority) {
       this.originPriority[tagType] = priority++;
@@ -174,6 +194,10 @@ export class MetadataCollector implements INativeMetadataCollector {
     );
     if (normalizeBitrate(streamInfo.bitrate) === undefined) {
       delete streamInfo.bitrate;
+    }
+    const limit = this.maxTotalEntries;
+    if (this.format.trackInfo.length >= limit) {
+      throw new UnexpectedFileContentError('metadata', `Track count exceeds limit ${limit}`);
     }
     this.format.trackInfo.push(streamInfo);
   }
@@ -210,18 +234,40 @@ export class MetadataCollector implements INativeMetadataCollector {
   }
 
   public async addTag(tagType: TagType, tagId: string, value: AnyTagValue): Promise<void> {
+    this.addNativeTag(tagType, tagId, value);
+    this.toCommon(tagType, tagId, value);
+  }
+
+  public addNativeTag(tagType: TagType, tagId: string, value: AnyTagValue): void {
     debug('tag %s.%s = %o', tagType, tagId, value);
+    this.reserveEntries(countMetadataEntries(value));
     if (!this.native[tagType]) {
       this.registerTagType(tagType);
       this.native[tagType] = [];
     }
     this.native[tagType].push({ id: tagId, value });
+  }
 
-    this.toCommon(tagType, tagId, value);
+  /** Count the lines of parsed lyrics, of which the text is already counted as one entry */
+  private reserveLyricLines({ syncText }: ILyricsTag): void {
+    this.reserveEntries(Math.max(0, syncText.length - 1));
+  }
+
+  private reserveEntries(count: number): void {
+    const limit = this.maxTotalEntries;
+    this.entryCount += count;
+    if (this.entryCount > limit) {
+      throw new UnexpectedFileContentError('metadata', `Total metadata entry count exceeds limit ${limit}`);
+    }
   }
 
   public addWarning(warning: string) {
-    this.quality.warnings.push({ message: warning });
+    const { warnings } = this.quality;
+    if (warnings.length < this.maxWarnings) {
+      warnings.push({ message: warning });
+    } else if (warnings.length === this.maxWarnings) {
+      warnings.push({ message: `Warning limit of ${this.maxWarnings} exceeded, further warnings are omitted` });
+    }
   }
 
   public async postMap(tagType: TagType | 'artificial', tag: IGenericTag): Promise<void> {
@@ -445,6 +491,7 @@ export class MetadataCollector implements INativeMetadataCollector {
             getMaxMetadataEntries(this.opts ?? {}),
             getMaxMemoryAllocation(this.opts ?? {})
           );
+          this.reserveLyricLines(tag.value as ILyricsTag);
         } else if (tag.value && typeof tag.value === 'object' && !Array.isArray(tag.value)) {
           const lyrics = tag.value as IComment & Partial<ILyricsTag>;
           if (lyrics.syncText === undefined && typeof lyrics.text === 'string' && isLrc(lyrics.text)) {
@@ -453,6 +500,7 @@ export class MetadataCollector implements INativeMetadataCollector {
               ...lyrics,
               ...parseLrc(lyrics.text, getMaxMetadataEntries(this.opts ?? {}), getMaxMemoryAllocation(this.opts ?? {}))
             };
+            this.reserveLyricLines(tag.value as ILyricsTag);
           } else {
             tag.value = normalizeLyricsTag(lyrics);
           }

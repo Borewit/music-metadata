@@ -6,7 +6,12 @@ import { amrParserLoader } from './amr/AmrLoader.js';
 import { apeParserLoader, apeTagLoader } from './apev2/Apev2Loader.js';
 import { asfParserLoader } from './asf/AsfLoader.js';
 import { cafParserLoader } from './caf/CafLoader.js';
-import { getMaxChapterCount, getMaxMemoryAllocation, getMaxMetadataEntries } from './common/Allocation.js';
+import {
+  getMaxChapterCount,
+  getMaxMemoryAllocation,
+  getMaxMetadataEntries,
+  getMaxWarnings
+} from './common/Allocation.js';
 import { detectMediaType, skipPostId3Zeros } from './common/MediaFileType.js';
 import { type INativeMetadataCollector, MetadataCollector } from './common/MetadataCollector.js';
 import { createAudioTrackInfo, finalizeContainerInfo } from './common/TrackInfo.js';
@@ -150,6 +155,7 @@ export class ParserFactory {
     const maxBufferSize = getMaxMemoryAllocation(opts);
     getMaxMetadataEntries(opts);
     getMaxChapterCount(opts);
+    getMaxWarnings(opts);
     const metadata = new MetadataCollector(opts);
     let parsedHeader = false;
     let parsedId3 = false;

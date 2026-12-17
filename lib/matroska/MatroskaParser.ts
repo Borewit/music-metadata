@@ -394,7 +394,7 @@ export class MatroskaParser extends BasicParser {
               if (simpleTag.name && value !== undefined) {
                 const nameUpper = simpleTag.name.toUpperCase();
                 if (isTrackTarget && nameUpper === 'ALBUM') {
-                  this.addNativeTag('track:ALBUM', value);
+                  this.metadata.addNativeTag('matroska', 'track:ALBUM', value);
                   this.albumCandidates.push({
                     value,
                     targetUIDs: targetUidKeys,
@@ -410,7 +410,7 @@ export class MatroskaParser extends BasicParser {
                   // Map track-level tags only when they target the selected audio track (or are untargeted).
                   // Tags targeting other tracks are preserved as native tags only.
                   if (selectedAudioUid !== undefined && !targetsSelectedAudio && !isUntargeted) {
-                    this.addNativeTag(`track:${simpleTag.name}`, value);
+                    this.metadata.addNativeTag('matroska', `track:${simpleTag.name}`, value);
                   } else {
                     await this.addTag(`${targetType}:${simpleTag.name}`, value);
                   }
@@ -668,14 +668,6 @@ export class MatroskaParser extends BasicParser {
       stream.bitrate = bitrate;
       this.metadata.setFormat('bitrate', bitrate);
     }
-  }
-
-  private addNativeTag(tagId: string, value: AnyTagValue): void {
-    this.metadata.registerTagType('matroska');
-    if (!this.metadata.native.matroska) {
-      this.metadata.native.matroska = [];
-    }
-    this.metadata.native.matroska.push({ id: tagId, value });
   }
 
   private async resolveTrackAlbum(): Promise<void> {

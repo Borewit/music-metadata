@@ -17,7 +17,12 @@ export class MediaFile {
       metadata.common,
       metadata.native,
       metadata.format.container,
-      metadata.quality.warnings.some(({ message }) => /^Chapter count exceeds the \d+ chapter limit$/.test(message))
+      // The warning that chapters are omitted, can be omitted itself
+      metadata.quality.warnings.some(({ message }) =>
+        /^(Chapter count exceeds the \d+ chapter limit|Warning limit of \d+ exceeded, further warnings are omitted)$/.test(
+          message
+        )
+      )
     );
   }
 

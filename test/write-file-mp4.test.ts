@@ -3051,6 +3051,30 @@ describe('MP4 chapter writing', () => {
       }
     );
 
+    it('rejects to convert chapters of which the warning that these were cut, is omitted', async () => {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapters-'));
+      try {
+        const file = path.join(dir, 'book.m4b');
+        const nero = await fixture('chapters-nero');
+        // An atom which raises a warning before the chapters are read
+        const stray = Buffer.alloc(16);
+        stray.writeUInt32BE(stray.length, 0);
+        stray.write('stsd', 4);
+        const ftyp = nero.readUInt32BE(0);
+        const input = Buffer.concat([nero.subarray(0, ftyp), stray, nero.subarray(ftyp)]);
+        await fs.writeFile(file, input);
+        const mediaFile = await MediaFile.open(file, { includeChapters: true, maxChapterCount: 1, maxWarnings: 1 });
+        expect(mediaFile.metadata.quality.warnings.map(({ message }) => message)).toEqual([
+          'Ignoring track-specific atom stsd outside a track',
+          'Warning limit of 1 exceeded, further warnings are omitted'
+        ]);
+        await expect(mediaFile.save({ mp4ChapterFormat: 'quicktime' })).rejects.toThrow('higher maxChapterCount');
+        expect(await fs.readFile(file)).toEqual(input);
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+      }
+    });
+
     it('rejects to convert chapters which were cut at maxChapterCount', async () => {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-common-chapters-'));
       try {
