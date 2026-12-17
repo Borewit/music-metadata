@@ -704,10 +704,13 @@ export class MP4Parser extends BasicParser {
         switch (tagKey) {
           case 'trkn':
           case 'disk': {
-            const num = Token.UINT8.get(dataAtom.value, 3);
-            const of = Token.UINT8.get(dataAtom.value, 5);
-            // console.log("  %s[data] = %s/%s", tagKey, num, of);
-            await this.addTag(tagKey, `${num}/${of}`, scope);
+            // 16-bit number and total, the value may end after the number
+            const { value } = dataAtom;
+            if (value.length >= 4) {
+              const num = Token.UINT16_BE.get(value, 2);
+              const tag = value.length >= 6 ? `${num}/${Token.UINT16_BE.get(value, 4)}` : `${num}`;
+              await this.addTag(tagKey, tag, scope);
+            }
             break;
           }
 

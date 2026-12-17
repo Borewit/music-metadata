@@ -25,6 +25,36 @@ import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
 
 describe('ID3v2', () => {
+  describe('truncated SYLT frame', () => {
+    const header = [0, ...Buffer.from('eng'), 2, 1];
+    const line = [...Buffer.from('First line\0'), 0, 0, 4, 226];
+    const syncText = [{ text: 'First line', timestamp: 1250 }];
+    const frame = (id: string, body: number[]) => [...Buffer.from(id), 0, 0, 0, body.length, 0, 0, ...body];
+
+    for (const [name, body, warning, expected] of [
+      ['an empty frame', [], undefined, undefined],
+      ['a truncated header', header.slice(0, 5), 'header', undefined],
+      ['a trailing zero byte', [...header, 0, ...line, 0], 'timestamp', syncText],
+      ['a truncated timestamp', [...header, 0, ...line, 65, 0, 0, 0, 1], 'timestamp', syncText]
+    ] as [string, number[], string | undefined, typeof syncText | undefined][]) {
+      for (const major of [3, 4]) {
+        it(`reads the other ID3v2.${major} frames with ${name}`, async () => {
+          const frames = [...frame('SYLT', body), ...frame('TIT2', [0, ...Buffer.from('Title')])];
+          const tag = [...Buffer.from('ID3'), major, 0, 0, 0, 0, 0, frames.length, ...frames];
+          const { common, quality } = await mm.parseBuffer(Uint8Array.from(tag), 'audio/mpeg');
+          assert.strictEqual(common.title, 'Title');
+          assert.deepEqual(common.lyrics?.[0].syncText, expected);
+          if (warning) {
+            assert.include(
+              quality.warnings.map(({ message }) => message),
+              `id3v2.${major} type=SYLT frame has a truncated ${warning}`
+            );
+          }
+        });
+      }
+    }
+  });
+
   describe('variable-length counters', () => {
     for (const length of [4, 6, 7, 8]) {
       const counter = new Uint8Array(length);

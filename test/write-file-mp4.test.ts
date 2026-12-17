@@ -1983,6 +1983,44 @@ describe('MP4 structure variants', () => {
     await expect(updateBuffer(truncated, { title: 'No' })).rejects.toBeInstanceOf(InvalidFileError);
   });
 
+  describe('updates one part of a track number', () => {
+    const size32 = (length: number) => [0, 0, 0, length + 16, ...Buffer.from('data')];
+    const size64 = (length: number) => [0, 0, 0, 1, ...Buffer.from('data'), 0, 0, 0, 0, 0, 0, 0, length + 24];
+    const title = [0, 0, 0, 25, 0xa9, ...Buffer.from('nam'), ...size32(1), 0, 0, 0, 1, 0, 0, 0, 0, 65];
+
+    it.each([
+      ['total, without a stored total', size32, [0, 0, 1, 5], { of: 7 }, [0, 0, 1, 5, 0, 7, 0, 0]],
+      ['total, without a stored total (64-bit atom size)', size64, [0, 0, 1, 5], { of: 7 }, [0, 0, 1, 5, 0, 7, 0, 0]],
+      ['total, with an empty value', size32, [], { of: 7 }, [0, 0, 0, 0, 0, 7, 0, 0]],
+      ['number, with a stored total', size32, [0, 0, 0, 5, 1, 44, 0, 0], { no: 6 }, [0, 0, 0, 6, 1, 44, 0, 0]]
+    ])('%s', (_, dataHeader, value, track, expected) => {
+      const data = [...dataHeader(value.length), 0, 0, 0, 0, 0, 0, 0, 0, ...value];
+      const items = Uint8Array.from([0, 0, 0, data.length + 8, ...Buffer.from('trkn'), ...data, ...title]);
+      const output = mp4Tags.editItems(items, { track });
+      const written = boxes(output, 8).find(box => box.type === 'trkn') as Atom;
+      expect([...output.subarray(written.start + 24, written.end)]).toEqual(expected);
+    });
+
+    it.each([
+      ['0261', { of: 7 }, [0, 0, 1, 5, 0, 7, 0, 0]],
+      ['12/345', { of: 7 }, [0, 0, 0, 12, 0, 7, 0, 0]],
+      ['12/345', { no: 13 }, [0, 0, 0, 13, 1, 89, 0, 0]],
+      ['', { of: 7 }, [0, 0, 0, 0, 0, 7, 0, 0]]
+    ])('of a number stored as text: "%s"', (text, track, expected) => {
+      const data = [...size32(text.length), 0, 0, 0, 1, 0, 0, 0, 0, ...Buffer.from(text)];
+      const items = Uint8Array.from([0, 0, 0, data.length + 8, ...Buffer.from('trkn'), ...data, ...title]);
+      const output = mp4Tags.editItems(items, { track });
+      const written = boxes(output, 8).find(box => box.type === 'trkn') as Atom;
+      expect([...output.subarray(written.start + 24, written.end)]).toEqual(expected);
+    });
+
+    it('reads back a number above 255 after updating the total', async () => {
+      const initial = await updateBuffer(await fixture('alac'), { track: { no: 261, of: 300 } });
+      const output = await updateBuffer(initial, { track: { of: 301 } });
+      expect((await readTags(output)).common).toMatchObject({ trackNumber: 261, trackTotal: 301 });
+    });
+  });
+
   describe('movie builds per update', () => {
     // The item list is edited once for each build of the movie
     async function update(name: string, patch: TagPatch) {

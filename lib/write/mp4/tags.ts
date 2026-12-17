@@ -280,9 +280,18 @@ export function editItems(
       const child = boxes(old.bytes, header(old.bytes, 0, old.bytes.length).header, old.bytes.length, budget).find(
         b => b.type === 'data'
       );
-      if (child && child.end - child.start >= 22) {
-        no = Token.UINT16_BE.get(old.bytes, child.start + child.header + 10);
-        of = Token.UINT16_BE.get(old.bytes, child.start + child.header + 12);
+      if (child) {
+        const body = old.bytes.subarray(child.start + child.header, child.end);
+        const value = body.subarray(8);
+        if (body.length >= 8 && [1, 18].includes(Token.UINT32_BE.get(body, 0))) {
+          const pair = CommonTagMapper.normalizeTrack(decodeUtf8(value));
+          no = pair.no ?? 0;
+          of = pair.of ?? 0;
+        } else {
+          // The value may end after the number, without a total
+          no = value.length >= 4 ? Token.UINT16_BE.get(value, 2) : 0;
+          of = value.length >= 6 ? Token.UINT16_BE.get(value, 4) : 0;
+        }
       }
     }
     no = value.no === undefined ? no : (value.no ?? 0);

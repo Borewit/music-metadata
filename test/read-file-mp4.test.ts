@@ -299,6 +299,35 @@ describe('Parse MPEG-4', () => {
     }
   });
 
+  describe('track and disc numbers', () => {
+    function box(name: string, payload: Buffer): Buffer {
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(payload.length + 8);
+      header.write(name, 4, 'latin1');
+      return Buffer.concat([header, payload]);
+    }
+    const cases: [string, number[], string | undefined, number?, number?][] = [
+      ['above 255', [0, 0, 1, 5, 1, 44], '261/300', 261, 300],
+      ['without a total', [0, 0, 0, 5], '5', 5],
+      ['with an empty value', [], undefined]
+    ];
+    for (const [id, field] of [
+      ['trkn', 'track'],
+      ['disk', 'disc']
+    ] as const) {
+      for (const [name, value, native, no, of] of cases) {
+        it(`reads ${id} ${name}`, async () => {
+          const data = box('data', Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, ...value]));
+          const meta = box('meta', Buffer.concat([Buffer.alloc(4), box('ilst', box(id, data))]));
+          const result = await mm.parseBuffer(box('moov', box('udta', meta)), 'audio/mp4');
+          assert.deepEqual(result.native.iTunes ?? [], native === undefined ? [] : [{ id, value: native }]);
+          assert.equal(result.common[`${field}Number`], no);
+          assert.equal(result.common[`${field}Total`], of);
+        });
+      }
+    }
+  });
+
   describe('selective artwork buffering', () => {
     function box(name: string, body: Buffer): Buffer {
       const header = Buffer.alloc(8);
