@@ -626,6 +626,35 @@ describe('Matroska formats', () => {
       assert.isTrue(format.hasVideo, 'format.hasVideo');
     });
 
+    it('ignores SeekHead elements beyond the maximum of two', async () => {
+      const header = element('1a45dfa3', element('4282', Buffer.from('matroska')));
+      const empty = element('114d9b74');
+      const cluster = element('1f43b675', new Uint8Array([1, 2, 3]));
+      const unindexedTags = tags('TITLE', 'Unindexed title');
+      const seekHead = (tagsAt: number): Buffer => {
+        const offset = Buffer.alloc(2);
+        offset.writeUInt16BE(tagsAt);
+        return element(
+          '114d9b74',
+          element('4dbb', element('53ab', Buffer.from('1254c367', 'hex')), element('53ac', offset))
+        );
+      };
+      // Using the third SeekHead would skip the unindexed tags.
+      const third = seekHead(2 * empty.length + seekHead(0).length + cluster.length + unindexedTags.length);
+      const segment = element(
+        '18538067',
+        empty,
+        empty,
+        third,
+        cluster,
+        unindexedTags,
+        tags('ARTIST', 'Indexed artist')
+      );
+      const { common } = await parseFromTokenizer(fromBuffer(Buffer.concat([header, segment])), { mkvUseIndex: true });
+      assert.strictEqual(common.title, 'Unindexed title');
+      assert.strictEqual(common.artist, 'Indexed artist');
+    });
+
     it('resolves index positions relative to the Segment when SeekHead is not its first child', async () => {
       const { tokenizer } = await streamSample(true, true);
       try {
