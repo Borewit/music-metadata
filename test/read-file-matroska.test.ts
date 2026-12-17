@@ -588,6 +588,44 @@ describe('Matroska formats', () => {
       assert.isTrue(format.hasVideo, 'format.hasVideo');
     });
 
+    it('combines the entries of two SeekHead elements', async () => {
+      const header = element('1a45dfa3', element('4282', Buffer.from('matroska')));
+      const cluster = element('1f43b675', new Uint8Array([1, 2, 3]));
+      const tracks = element(
+        '1654ae6b',
+        element(
+          'ae',
+          element('d7', new Uint8Array([1])),
+          element('83', new Uint8Array([1])),
+          element('86', Buffer.from('V_VP8'))
+        )
+      );
+      const seekHead = (...entries: [id: string, position: number][]): Buffer =>
+        element(
+          '114d9b74',
+          ...entries.map(([id, position]) => {
+            const offset = Buffer.alloc(2);
+            offset.writeUInt16BE(position);
+            return element('4dbb', element('53ab', Buffer.from(id, 'hex')), element('53ac', offset));
+          })
+        );
+      // RFC 9559, section 6.3: the first SeekHead refers to the second one, which only lists Clusters.
+      const first = (secondAt: number, tracksAt: number) => seekHead(['114d9b74', secondAt], ['1654ae6b', tracksAt]);
+      const second = (clusterAt: number) => seekHead(['1f43b675', clusterAt]);
+      const secondAt = first(0, 0).length;
+      const tracksAt = secondAt + second(0).length + cluster.length;
+      const segment = element(
+        '18538067',
+        first(secondAt, tracksAt),
+        second(tracksAt + tracks.length),
+        cluster,
+        tracks,
+        cluster
+      );
+      const { format } = await parseFromTokenizer(fromBuffer(Buffer.concat([header, segment])), { mkvUseIndex: true });
+      assert.isTrue(format.hasVideo, 'format.hasVideo');
+    });
+
     it('resolves index positions relative to the Segment when SeekHead is not its first child', async () => {
       const { tokenizer } = await streamSample(true, true);
       try {
