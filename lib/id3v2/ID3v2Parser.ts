@@ -1,5 +1,12 @@
 import * as Token from 'token-types';
-import { getMaxChapterCount, getMaxMemoryAllocation, getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
+import {
+  countMetadataEntries,
+  getMaxChapterCount,
+  getMaxMemoryAllocation,
+  getMaxMetadataEntries,
+  getMaxTotalEntries,
+  readBuffer
+} from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
 import { inflate } from '../common/Inflate.js';
@@ -60,6 +67,9 @@ export class ID3v2Parser extends BasicParser {
 
   /** The frames of the tags which are read, by major version */
   private readonly tags = new Map<ID3v2MajorVersion, ITag[][]>();
+
+  /** Entries held by the tags which are read: successive tags are kept until they are merged */
+  private entryCount = 0;
 
   /** Major version of the last tag which has chapters */
   private chapterMajor?: ID3v2MajorVersion;
@@ -339,6 +349,10 @@ export class ID3v2Parser extends BasicParser {
         this.options.id3v23Separator
       );
       if (values) {
+        this.entryCount += countMetadataEntries(values);
+        if (this.entryCount > getMaxTotalEntries(this.options)) {
+          throw new Id3v2ContentError('Total frame value count exceeds limit');
+        }
         tags.push({ id: frameHeader.id, value: values });
       }
     }

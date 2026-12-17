@@ -1739,9 +1739,17 @@ export interface IOptions {
    * Maximum entries in an individual decoded user metadata list or table.
    * MP4 media indexes and container structures use a separate internal limit of 5000000 entries.
    * Defaults to 100000. Must be a positive safe integer.
-   * Independent of maxMemoryAllocation; does not limit total collected metadata or process memory.
+   * Independent of maxMemoryAllocation; does not limit process memory.
+   * All tags of a file together may hold 100000 entries, or maxMetadataEntries if that is higher.
    */
   maxMetadataEntries?: number;
+
+  /**
+   * Maximum warnings kept in quality.warnings.
+   * Defaults to 1000. Must be a positive safe integer.
+   * Further warnings are omitted, which a final warning tells.
+   */
+  maxWarnings?: number;
 
   /**
    * Stops reading when it is aborted, and rejects with its `reason`.

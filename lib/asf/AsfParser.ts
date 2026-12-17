@@ -1,7 +1,7 @@
 import { createDebug } from 'obug';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
-import { getMaxMetadataEntries, validateAllocation } from '../common/Allocation.js';
+import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { type ITag, type ITrackInfo, TrackType } from '../type.js';
 import AsfGuid from './AsfGuid.js';
@@ -175,7 +175,11 @@ export class AsfParser extends BasicParser {
           this.validateAllocationSize(payloadSize, 'Codec List Object');
           let codecs: AsfObject.ICodecEntry[];
           try {
-            codecs = await AsfObject.readCodecEntries(this.tokenizer, payloadSize, getMaxMetadataEntries(this.options));
+            codecs = await AsfObject.readCodecEntries(
+              this.tokenizer,
+              payloadSize,
+              Math.min(getMaxMetadataEntries(this.options), getMaxTotalEntries(this.options) - this.codecs.length)
+            );
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             throw new AsfContentParseError(`Invalid ASF Codec List Object: ${message}`);

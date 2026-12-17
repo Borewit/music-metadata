@@ -543,8 +543,14 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
 - `maxMetadataEntries`: `number` (default: `100000`)
 
   Maximum entries per decoded user metadata list or table. Must be a positive
-  safe integer. Independent of `maxMemoryAllocation`; it does not cap total
-  collected metadata or process memory.
+  safe integer. Independent of `maxMemoryAllocation`; it does not cap process
+  memory. All tags of a file together may hold 100000 entries, or
+  `maxMetadataEntries` if that is higher.
+
+- `maxWarnings`: `number` (default: `1000`)
+
+  Maximum warnings kept in `quality.warnings`. Must be a positive safe integer.
+  Further warnings are omitted, which a final warning tells.
 
 - `mkvUseIndex`: `boolean` (default: `false`)
 
