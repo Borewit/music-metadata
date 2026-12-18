@@ -140,7 +140,9 @@ export async function writeChunks(
 
     // Apply the saved mode after ownership changes so its permission bits
     // remain intact.
-    if (mode !== undefined) {
+    // Volumes without permissions, such as exFAT and FAT, refuse chmod by a process other than the owner set at
+    // mount time, even when the mode does not change.
+    if (mode !== undefined && (staged.mode & 0o7777) !== (mode & 0o7777)) {
       await fs.chmod(temporaryPath, mode & 0o7777);
     }
 

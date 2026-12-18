@@ -113,6 +113,9 @@ describe('atomic write failure safety', () => {
         vi.spyOn(fs, 'chown').mockRejectedValue(injected);
       }
       if (failure === 'chmod') {
+        // Differ from the staged mode on every platform, so chmod is required.
+        const { mode } = await fs.stat(target);
+        mockDestinationOwnership(await fs.realpath(target), { mode: (mode & ~0o7777) | 0o644 });
         vi.spyOn(fs, 'chmod').mockRejectedValue(injected);
       }
       if (failure === 'backup' || failure === 'backup ENOENT') {
@@ -258,6 +261,55 @@ describe('atomic write failure safety', () => {
       }
     }
   );
+
+  it('commits without chmod when the staged file already has the original mode', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'atomic-mode-'));
+    const target = path.join(directory, 'audio.mp3');
+    await fs.writeFile(target, original);
+    // The staged file is created with the owner bits of the original only.
+    await fs.chmod(target, 0o600);
+    const { mode } = await fs.stat(target);
+    // Volumes without permissions, such as exFAT and FAT, refuse chmod by a process other than the owner set at
+    // mount time.
+    const chmod = vi.spyOn(fs, 'chmod').mockRejectedValue(Object.assign(new Error('Not permitted'), { code: 'EPERM' }));
+    try {
+      await updateFile(target, { title: 'Fixed mode' });
+      expect(chmod).not.toHaveBeenCalled();
+      const output = await fs.readFile(target);
+      expect(output.subarray(-original.length)).toEqual(original);
+      expect((await parseBuffer(output)).common.title).toBe('Fixed mode');
+      vi.restoreAllMocks();
+      expect((await fs.stat(target)).mode & 0o7777).toBe(mode & 0o7777);
+      expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the original file when chmod is denied and the staged mode differs', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'atomic-mode-denied-'));
+    const target = path.join(directory, 'audio.mp3');
+    try {
+      await fs.writeFile(target, original);
+      const before = await fs.stat(target);
+      mockDestinationOwnership(await fs.realpath(target), { mode: (before.mode & ~0o7777) | 0o644 });
+      const denied = Object.assign(new Error('Not permitted'), { code: 'EPERM' });
+      const chmod = vi.spyOn(fs, 'chmod').mockRejectedValue(denied);
+
+      const error = await updateFile(target, { title: 'Denied mode' }).catch(caught => caught);
+      expect(error).toBeInstanceOf(WriteError);
+      expect(error.cause).toBe(denied);
+      expect(chmod).toHaveBeenCalledTimes(1);
+      vi.restoreAllMocks();
+      expect(await fs.readFile(target)).toEqual(original);
+      expect((await fs.stat(target)).mode).toBe(before.mode);
+      expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
 
   // A privileged process may write any file, as it may with a write in place
   it.skipIf(process.getuid?.() === 0)('refuses to replace a file which is not writable', async () => {
