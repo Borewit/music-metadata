@@ -1,3 +1,4 @@
+import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { WriteChunk } from './chunks.js';
@@ -54,18 +55,22 @@ export async function writeChunks(
     for (const chunk of chunks) {
       parts.push(chunk instanceof Uint8Array ? chunk : await chunk.source.read(chunk.offset, chunk.length));
     }
-    if (options.backup) {
-      await backupFile(filePath);
-    }
-    const target = await fs.open(filePath, 'r+');
     try {
-      for (const part of parts) {
-        await writeAll(target, part);
+      if (options.backup) {
+        await backupFile(filePath);
       }
-      await target.truncate(totalBytes);
-      await target.sync();
-    } finally {
-      await target.close();
+      const target = await fs.open(filePath, 'r+');
+      try {
+        for (const part of parts) {
+          await writeAll(target, part);
+        }
+        await target.truncate(totalBytes);
+        await target.sync();
+      } finally {
+        await target.close();
+      }
+    } catch (error) {
+      throw toWriteError(filePath, error);
     }
     return { bytesWritten: totalBytes, atomic: false };
   }
@@ -155,7 +160,7 @@ export async function writeChunks(
     if (options.atomic) {
       await fs.rename(temporaryPath, filePath);
     } else {
-      await fs.copyFile(temporaryPath, filePath);
+      await copyContents(temporaryPath, filePath);
       await fs.unlink(temporaryPath);
     }
 
@@ -165,11 +170,12 @@ export async function writeChunks(
       await handle.close().catch(() => undefined);
     }
     await fs.unlink(temporaryPath).catch(() => undefined);
-    if (error instanceof WriteError) {
-      throw error;
-    }
-    throw new WriteError(`Failed to write '${filePath}'`, { cause: error });
+    throw toWriteError(filePath, error);
   }
+}
+
+function toWriteError(filePath: string, error: unknown): WriteError {
+  return error instanceof WriteError ? error : new WriteError(`Failed to write '${filePath}'`, { cause: error });
 }
 
 async function matchesSource(source: ByteSource, chunks: readonly WriteChunk[]): Promise<boolean> {
@@ -205,7 +211,49 @@ async function backupFile(filePath: string): Promise<void> {
   }
   if (stat.isFile()) {
     // Once a source exists, every copy failure must prevent replacement.
-    await fs.copyFile(filePath, `${filePath}.bak`);
+    await copyContents(filePath, `${filePath}.bak`, stat.mode & 0o7777);
+  }
+}
+
+/**
+ * Copy the content of a file, and give the copy the given mode.
+ * fs.copyFile always sets the mode of the copy, which volumes without permissions, such as exFAT and FAT, refuse
+ * from a process other than the owner set at mount time.
+ */
+async function copyContents(from: string, to: string, mode?: number): Promise<void> {
+  const source = await fs.open(from, 'r');
+  try {
+    // Open without truncating: the copy can be a link to the source.
+    let target = await fs.open(to, fsConstants.O_WRONLY | fsConstants.O_CREAT, mode);
+    try {
+      const sourceStat = await source.stat({ bigint: true });
+      let targetStat = await target.stat({ bigint: true });
+      if (sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino) {
+        // A link is not a copy: a write in place would change both. Replace it with a file of its own.
+        await target.close();
+        await fs.unlink(to);
+        target = await fs.open(to, 'wx', mode);
+        targetStat = await target.stat({ bigint: true });
+      }
+      // The mode given on opening applies to a new file only, and less the umask.
+      // Set it before copying, so that an existing copy with a wider mode does not expose the content.
+      if (mode !== undefined && (Number(targetStat.mode) & 0o7777) !== mode) {
+        await target.chmod(mode);
+      }
+      await target.truncate(0);
+      const buffer = new Uint8Array(COPY_CHUNK_SIZE);
+      for (;;) {
+        const { bytesRead } = await source.read(buffer, 0, buffer.length);
+        if (bytesRead === 0) {
+          break;
+        }
+        await writeAll(target, buffer.subarray(0, bytesRead));
+      }
+    } finally {
+      await target.close();
+    }
+  } finally {
+    await source.close();
   }
 }
 

@@ -73,6 +73,11 @@ describe('atomic write failure safety', () => {
         return source;
       });
       vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
+        if (failure.startsWith('backup') && String(args[0]).endsWith('.bak')) {
+          // A failed backup may have already overwritten an existing backup.
+          await fs.writeFile(args[0], 'partial backup');
+          throw injected;
+        }
         const handle = await open(...args);
         live.add(handle);
         const write = handle.write.bind(handle);
@@ -117,13 +122,6 @@ describe('atomic write failure safety', () => {
         const { mode } = await fs.stat(target);
         mockDestinationOwnership(await fs.realpath(target), { mode: (mode & ~0o7777) | 0o644 });
         vi.spyOn(fs, 'chmod').mockRejectedValue(injected);
-      }
-      if (failure === 'backup' || failure === 'backup ENOENT') {
-        vi.spyOn(fs, 'copyFile').mockImplementation(async (_from, to) => {
-          // A failed backup may have already overwritten an existing backup.
-          await fs.writeFile(to, 'partial backup');
-          throw injected;
-        });
       }
       const rename = vi.spyOn(fs, 'rename');
       if (failure === 'rename') {
@@ -287,6 +285,67 @@ describe('atomic write failure safety', () => {
     }
   });
 
+  it.each([true, false])('keeps a backup without setting a mode it already has (atomic=%s)', async atomic => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'backup-mode-'));
+    const target = path.join(directory, 'audio.mp3');
+    await fs.writeFile(target, original);
+    await fs.chmod(target, 0o600);
+    const { mode } = await fs.stat(target);
+    // Volumes without permissions, such as exFAT and FAT, refuse to set a mode, which fs.copyFile always does.
+    const denied = Object.assign(new Error('Not permitted'), { code: 'EPERM' });
+    const open = fs.open.bind(fs);
+    vi.spyOn(fs, 'copyFile').mockRejectedValue(denied);
+    vi.spyOn(fs, 'chmod').mockRejectedValue(denied);
+    vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      vi.spyOn(handle, 'chmod').mockRejectedValue(denied);
+      return handle;
+    });
+    try {
+      await updateFile(target, { title: 'With backup' }, { atomic, backup: true });
+      vi.restoreAllMocks();
+      expect((await parseBuffer(await fs.readFile(target))).common.title).toBe('With backup');
+      expect(await fs.readFile(`${target}.bak`)).toEqual(original);
+      expect((await fs.stat(`${target}.bak`)).mode & 0o7777).toBe(mode & 0o7777);
+      expect((await fs.readdir(directory)).sort()).toEqual(['audio.mp3', 'audio.mp3.bak']);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  // Windows has no mode other than read-only
+  it.skipIf(process.platform === 'win32')('gives an existing backup the mode of the original', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'backup-mode-existing-'));
+    const target = path.join(directory, 'audio.mp3');
+    try {
+      await fs.writeFile(target, original);
+      await fs.chmod(target, 0o640);
+      await fs.writeFile(`${target}.bak`, 'older backup', { mode: 0o600 });
+      await updateFile(target, { title: 'With backup' }, { backup: true });
+      expect(await fs.readFile(`${target}.bak`)).toEqual(original);
+      expect((await fs.stat(`${target}.bak`)).mode & 0o7777).toBe(0o640);
+      expect((await fs.stat(target)).mode & 0o7777).toBe(0o640);
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([true, false])('replaces a backup which is a link to the original (atomic=%s)', async atomic => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'backup-link-'));
+    const target = path.join(directory, 'audio.mp3');
+    try {
+      await fs.writeFile(target, original);
+      await fs.link(target, `${target}.bak`);
+      await updateFile(target, { title: 'Linked' }, { atomic, backup: true });
+      expect((await parseBuffer(await fs.readFile(target))).common.title).toBe('Linked');
+      // A write in place would have changed a link as well
+      expect(await fs.readFile(`${target}.bak`)).toEqual(original);
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('keeps the original file when chmod is denied and the staged mode differs', async () => {
     const directory = await fs.mkdtemp(path.join(tmpdir(), 'atomic-mode-denied-'));
     const target = path.join(directory, 'audio.mp3');
@@ -343,11 +402,10 @@ describe('atomic write failure safety', () => {
       }
       return stat(...args);
     });
-    const copy = vi.spyOn(fs, 'copyFile');
     try {
       await updateFile(target, { title: 'No backup available' }, { backup: true });
       expect(destinationStats).toBe(2);
-      expect(copy).not.toHaveBeenCalled();
+      expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
       const result = await fs.readFile(target);
       expect(result.includes(Buffer.from('No backup available'))).toBe(true);
       expect(result.subarray(-original.length)).toEqual(original);
@@ -365,13 +423,20 @@ describe('atomic write failure safety', () => {
     // Match the writer's resolved path (Windows expands short temp-directory names).
     const target = await fs.realpath(inputPath);
     const injected = Object.assign(new Error('Backup copy failed'), { code: 'ENOENT' });
-    const copy = vi.spyOn(fs, 'copyFile').mockRejectedValue(injected);
-    const open = vi.spyOn(fs, 'open');
+    const fsOpen = fs.open.bind(fs);
+    const open = vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
+      if (args[0] === `${target}.bak`) {
+        throw injected;
+      }
+      return fsOpen(...args);
+    });
     try {
-      await expect(updateFile(target, { title: 'Replacement' }, { atomic: false, backup: true })).rejects.toBe(
-        injected
+      const error = await updateFile(target, { title: 'Replacement' }, { atomic: false, backup: true }).catch(
+        caught => caught
       );
-      expect(copy).toHaveBeenCalledWith(target, `${target}.bak`);
+      expect(error).toBeInstanceOf(WriteError);
+      expect(error.cause).toBe(injected);
+      expect(open).toHaveBeenCalledWith(`${target}.bak`, expect.any(Number), expect.any(Number));
       expect(open).not.toHaveBeenCalledWith(target, 'r+');
       expect(await fs.readFile(target)).toEqual(original);
       expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
