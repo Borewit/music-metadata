@@ -30,6 +30,7 @@ export interface AtomicWriteResult {
  * The default path writes to a temporary file in the same directory, flushes
  * it, and renames it over the destination. The source ranges are read lazily,
  * so large audio payloads are copied in chunks rather than loaded into memory.
+ * A file with more than one hard link is overwritten with the temporary file instead, so each link keeps the content.
  */
 export async function writeChunks(
   filePath: string,
@@ -43,8 +44,18 @@ export async function writeChunks(
     return { bytesWritten: 0, atomic: false };
   }
 
+  // Renaming a new file into place would leave the other hard links of the file with the old content:
+  // such a file is overwritten, staged on disk as its content is not held in memory by default.
+  let destination: Awaited<ReturnType<typeof statFile>>;
+  try {
+    destination = await statFile(filePath);
+  } catch (error) {
+    throw toWriteError(filePath, error);
+  }
+  const replace = options.atomic && destination.nlink <= 1n;
+
   if (options.dryRun) {
-    return { bytesWritten: totalBytes, atomic: options.atomic };
+    return { bytesWritten: totalBytes, atomic: replace };
   }
 
   // Resolve links before replacing a directory entry.
@@ -98,6 +109,7 @@ export async function writeChunks(
     // Destination does not exist yet; use the process default.
   }
 
+  const overwrite: OverwriteGuard = { dev: destination.dev, ino: destination.ino };
   let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
   try {
     // Renaming over a file needs write access to its directory only: fail as writing the file itself would.
@@ -157,21 +169,41 @@ export async function writeChunks(
 
     // Release inputs before replacing or overwriting the staged destination.
     await options.beforeReplace?.();
-    if (options.atomic) {
+    if (replace) {
       await fs.rename(temporaryPath, filePath);
     } else {
-      await copyContents(temporaryPath, filePath);
-      await fs.unlink(temporaryPath);
+      await copyContents(temporaryPath, filePath, undefined, overwrite);
+      // The destination is complete: a staged file which cannot be removed does not fail the write
+      await fs.unlink(temporaryPath).catch(() => undefined);
     }
 
-    return { bytesWritten: totalBytes, atomic: options.atomic };
+    return { bytesWritten: totalBytes, atomic: replace };
   } catch (error) {
     if (handle !== undefined) {
       await handle.close().catch(() => undefined);
     }
+    if (overwrite.started) {
+      // The destination is overwritten in part: the staged file is the only complete copy of the new content
+      throw new WriteError(`Failed to write '${filePath}': its new content is kept in '${temporaryPath}'`, {
+        cause: error
+      });
+    }
     await fs.unlink(temporaryPath).catch(() => undefined);
     throw toWriteError(filePath, error);
   }
+}
+
+/** The file to overwrite; another file at its path is left as it is */
+interface OverwriteGuard {
+  dev: bigint;
+  ino: bigint;
+  /** Set once the content of the file is changed */
+  started?: boolean;
+}
+
+/** The links and the identity of a file */
+function statFile(filePath: string) {
+  return fs.stat(filePath, { bigint: true });
 }
 
 function toWriteError(filePath: string, error: unknown): WriteError {
@@ -219,15 +251,23 @@ async function backupFile(filePath: string): Promise<void> {
  * Copy the content of a file, and give the copy the given mode.
  * fs.copyFile always sets the mode of the copy, which volumes without permissions, such as exFAT and FAT, refuse
  * from a process other than the owner set at mount time.
+ * @param expected - The file to overwrite; another file at its path is left as it is
  */
-async function copyContents(from: string, to: string, mode?: number): Promise<void> {
+async function copyContents(from: string, to: string, mode?: number, expected?: OverwriteGuard): Promise<void> {
   const source = await fs.open(from, 'r');
   try {
     // Open without truncating: the copy can be a link to the source.
-    let target = await fs.open(to, fsConstants.O_WRONLY | fsConstants.O_CREAT, mode);
+    // Without blocking: a pipe which took the place of the file would wait for a reader.
+    // A file to overwrite is not created: it is gone when another process removed it.
+    const create = expected ? 0 : fsConstants.O_CREAT;
+    let target = await fs.open(to, fsConstants.O_WRONLY | create | (fsConstants.O_NONBLOCK ?? 0), mode);
     try {
       const sourceStat = await source.stat({ bigint: true });
       let targetStat = await target.stat({ bigint: true });
+      if (expected && (targetStat.dev !== expected.dev || targetStat.ino !== expected.ino)) {
+        // Another file took the place of the file to overwrite: leave it as it is
+        throw new WriteError(`'${to}' was replaced while it was written`);
+      }
       if (sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino) {
         // A link is not a copy: a write in place would change both. Replace it with a file of its own.
         await target.close();
@@ -240,6 +280,9 @@ async function copyContents(from: string, to: string, mode?: number): Promise<vo
       if (mode !== undefined && (Number(targetStat.mode) & 0o7777) !== mode) {
         await target.chmod(mode);
       }
+      if (expected) {
+        expected.started = true;
+      }
       await target.truncate(0);
       const buffer = new Uint8Array(COPY_CHUNK_SIZE);
       for (;;) {
@@ -249,6 +292,7 @@ async function copyContents(from: string, to: string, mode?: number): Promise<vo
         }
         await writeAll(target, buffer.subarray(0, bytesRead));
       }
+      await target.sync();
     } finally {
       await target.close();
     }
