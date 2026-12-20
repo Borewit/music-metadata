@@ -957,7 +957,7 @@ await updateFile('untagged.flac', {
 
 `updateFile` is Node.js-only and replaces the file atomically by default.
 For bytes in Node.js or browsers, `updateBuffer` returns a new `Uint8Array`
-without changing the input; it also accepts a `Blob` in browsers:
+without changing the input; it also accepts a `Blob`:
 
 ```js
 import { updateBuffer } from 'music-metadata';
@@ -970,7 +970,7 @@ const updatedBytes = await updateBuffer(originalBytes, { album: 'New album' });
 `updateFile(path, patch, options?)` updates a local file in Node.js and returns a
 `WriteResult` with `format`, `bytesWritten`, `paddingBytes` and `atomic`.
 `updateBuffer(bytes, patch, options?)` returns a new `Uint8Array`; it also accepts
-a `Blob` in browsers. The input is unchanged. Root exports select the
+a `Blob`. The input is unchanged. Root exports select the
 implementation for your environment, and named imports allow tree-shaking.
 
 To load `music-metadata` on demand without including unused functions in the
