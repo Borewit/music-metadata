@@ -250,6 +250,19 @@ describe('Parse MP3 files', () => {
     assert.approximately(result.format.duration!, durationSleepAwayMp3, 1 / 10);
   });
 
+  // The audio is preceded by junk, in which a few bytes read as an ADTS frame
+  it.each(['Sleep Away.mp3', "07 - I'm Cool.mp3"])(
+    'does not take the profile of a false ADTS sync for that of the MPEG audio: %s',
+    async sample => {
+      for (const options of [{}, { duration: true }]) {
+        const { format } = await mm.parseFile(path.join(mp3SamplePath, sample), options);
+        assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
+        assert.notInclude(format.codecProfile ?? '', 'AAC');
+        assert.notInclude(format.trackInfo[0].codecProfile ?? '', 'AAC');
+      }
+    }
+  );
+
   it('should be able to parse: Sleep Away.mp3', () => {
     const filePath = path.join(mp3SamplePath, 'Sleep Away.mp3');
 
