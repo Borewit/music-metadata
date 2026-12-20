@@ -287,16 +287,13 @@ describe('Observer updates during asynchronous parsing', () => {
     }
 
     for (const file of ['cest_invalid-id3-before-data.wav', 'cest_info-invalid-id3-no-cset.wav']) {
-      it(`should reject malformed ID3 before requesting audio: ${file}`, async () => {
+      it(`should warn about malformed ID3 and read the audio format: ${file}`, async () => {
         const source = await openSample(file);
-        try {
-          await mm.parseWebStream(source.stream, { mimeType: 'audio/wav' });
-          assert.fail('Expected an invalid ID3 error');
-        } catch (error) {
-          assert.instanceOf(error, mm.UnexpectedFileContentError);
-          assert.match((error as Error).message, /expected ID3-header/);
-        }
-        assert.isFalse(source.audioRequested());
+        const { format, native, quality } = await mm.parseWebStream(source.stream, { mimeType: 'audio/wav' });
+        assert.isTrue(quality.warnings.some(({ message }) => /expected ID3-header/.test(message)));
+        assert.isUndefined(native['ID3v2.3']);
+        assert.strictEqual(format.sampleRate, 8000);
+        assert.isAbove(format.duration!, 0);
       });
     }
   });

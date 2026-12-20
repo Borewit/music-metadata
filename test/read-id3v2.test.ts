@@ -1442,11 +1442,21 @@ describe('ID3v2', () => {
               }
             });
 
-            it(`rejects an invalid embedded ID3 header (${source})`, async () => {
+            it(`${container.root === 'RIFF' ? 'skips' : 'rejects'} an invalid embedded ID3 header (${source})`, async () => {
               const invalidTag = textTag('TIT2', 'Title');
               invalidTag.write('BAD');
               const tokenizer = await tokenize(sample(invalidTag));
               try {
+                if (container.root === 'RIFF') {
+                  const { native, quality } = await parseFromTokenizer(tokenizer);
+                  assert.isEmpty(native);
+                  assert.lengthOf(quality.warnings, 1);
+                  assert.include(
+                    quality.warnings[0].message,
+                    "expected ID3-header file-identifier 'ID3' was not found"
+                  );
+                  return;
+                }
                 await expect(parseFromTokenizer(tokenizer)).rejects.toThrowError({
                   asymmetricMatch: (error: Error) =>
                     error instanceof Id3v2ContentError &&
@@ -1459,10 +1469,17 @@ describe('ID3v2', () => {
               }
             });
 
-            it(`rejects an ID3 size that extends into the next chunk (${source})`, async () => {
+            it(`${container.root === 'RIFF' ? 'skips' : 'rejects'} an ID3 size that extends into the next chunk (${source})`, async () => {
               const oversizedTag = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 30]);
               const tokenizer = await tokenize(sample(oversizedTag, textTag('TPE1', 'Artist')));
               try {
+                if (container.root === 'RIFF') {
+                  const { common, quality } = await parseFromTokenizer(tokenizer);
+                  assert.strictEqual(common.artist, 'Artist', 'reads the next chunk');
+                  assert.lengthOf(quality.warnings, 1);
+                  assert.include(quality.warnings[0].message, 'ID3v2 tag size 30 exceeds remaining file size 0');
+                  return;
+                }
                 await expect(parseFromTokenizer(tokenizer)).rejects.toThrowError({
                   asymmetricMatch: (error: Error) =>
                     error instanceof Id3v2ContentError &&

@@ -11,6 +11,7 @@ import { buildId3Update } from '../id3v2/id3v2.js';
 import type { InternalPatch } from '../mapping/common.js';
 
 const MAX_INFO_BYTES = 16 * 1024 * 1024;
+const MAX_CHUNKS = 100_000;
 
 /** Rebuild RIFF framing while streaming all non-ID3 chunks unchanged. */
 export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, options: WriteOptions) {
@@ -34,7 +35,7 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
   let hasData = false;
   let count = 0;
   for (let offset = 12; offset < end; ) {
-    if (++count > 100_000) {
+    if (++count > MAX_CHUNKS) {
       throw new InvalidFileError('Too many RIFF chunks');
     }
     if (offset + 8 > end) {
@@ -69,12 +70,7 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
       if (id === 'data') {
         hasData = true;
       }
-      if (
-        id === 'LIST' &&
-        size >= 4 &&
-        size <= MAX_INFO_BYTES &&
-        decodeAscii(await source.read(offset + 8, 4)) === 'INFO'
-      ) {
+      if (id === 'LIST' && size >= 4 && decodeAscii(await source.read(offset + 8, 4)) === 'INFO') {
         info.push({ index: chunks.length, offset: offset + 8, size });
       }
       const bextDate = offset + 8 + originationDate.offset;
@@ -156,6 +152,28 @@ for (const [id, field] of Object.entries(riffInfoTagMap) as [string, string][]) 
   infoFields.set(field, [...(infoFields.get(field) ?? []), id]);
 }
 
+/** Look for fields in an INFO list which is too large to rebuild, reading the headers of its fields only. */
+async function hasInfoField(source: ByteSource, start: number, listSize: number, ids: Set<string>): Promise<boolean> {
+  const end = start + listSize;
+  let count = 0;
+  for (let offset = start + 4; offset + 8 <= end; ) {
+    if (++count > MAX_CHUNKS) {
+      throw new InvalidFileError('Too many RIFF INFO fields');
+    }
+    const header = await source.read(offset, 8);
+    const size = new DataView(header.buffer, header.byteOffset, 8).getUint32(4, true);
+    if (size > end - offset - 8) {
+      // Damaged: the parser reads no field from here on
+      return false;
+    }
+    if (ids.has(String.fromCharCode(...header.subarray(0, 4)))) {
+      return true;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  return false;
+}
+
 /**
  * RIFF INFO is read next to the ID3 chunk, which is the one written: an INFO value shows when the ID3 field is removed,
  * and an INFO date keeps supplying the year. Remove the INFO fields which the patch sets or clears.
@@ -197,6 +215,13 @@ async function removeInfoFields(
   let trackRemoved = false;
   // A list is read only when the patch can affect it, one at a time.
   for (const { index, offset: start, size: listSize } of ids.size > 0 ? info : []) {
+    if (listSize > MAX_INFO_BYTES) {
+      if (await hasInfoField(source, start, listSize, ids)) {
+        // The value would stay in the file
+        throw new InvalidFileError('RIFF INFO list exceeds 16 MiB');
+      }
+      continue;
+    }
     const data = await source.read(start, listSize);
     const kept: Uint8Array[] = [];
     let removed = false;
@@ -217,9 +242,12 @@ async function removeInfoFields(
       }
       offset = end;
     }
-    if (offset !== data.length || !removed) {
-      // Leave a list which is not understood, or not affected, as it is.
+    if (!removed) {
       continue;
+    }
+    if (offset < data.length) {
+      // Keep what follows the last field which can be read as it is.
+      kept.push(data.subarray(offset));
     }
     trackRemoved ||= removedTrack;
     const length = kept.reduce((sum, field) => sum + field.length, 0);

@@ -309,7 +309,7 @@ describe('WAV ID3v2.4 writing to a file with RIFF INFO tags', () => {
     expect(common.trackTotal).toBe(12);
   });
 
-  it('does not keep a half which cannot be written, or of a file which the parser does not read', async () => {
+  it('does not keep a half which cannot be written, and keeps the one of a file with a damaged list', async () => {
     const negative = wav([infoList([['ITRK', '-1/12']])]);
     expect((await parseBuffer(negative)).common.trackNumber).toBe(-1);
     const { common } = await parseBuffer(await updateBuffer(negative, { trackTotal: null }));
@@ -318,11 +318,64 @@ describe('WAV ID3v2.4 writing to a file with RIFF INFO tags', () => {
 
     // The second list holds a field which exceeds it
     const overrun = Buffer.concat([Buffer.from('INFOINAM'), Buffer.from([200, 0, 0, 0]), Buffer.from('Title\0')]);
-    const unreadable = wav([infoList([['ITRK', '3/12']]), chunk('LIST', overrun)]);
-    await expect(parseBuffer(unreadable)).rejects.toThrow();
-    expect(Buffer.from(await updateBuffer(unreadable, { trackNumber: null })).includes('ITRK')).toBe(false);
+    const damaged = wav([infoList([['ITRK', '3/12']]), chunk('LIST', overrun)]);
+    const cleared = await updateBuffer(damaged, { trackNumber: null });
+    expect(Buffer.from(cleared).includes('ITRK')).toBe(false);
+    expect(Buffer.from(cleared).includes(overrun)).toBe(true);
+    const track = (await parseBuffer(cleared)).common;
+    expect(track.trackNumber).toBeUndefined();
+    expect(track.trackTotal).toBe(12);
     // Half of the track which is set leaves the INFO track field, and its total, in place
-    expect(Buffer.from(await updateBuffer(unreadable, { trackNumber: 5 })).includes('ITRK')).toBe(true);
+    expect(Buffer.from(await updateBuffer(damaged, { trackNumber: 5 })).includes('ITRK')).toBe(true);
+  });
+
+  it('removes a field before the damaged part of a list, and keeps that part', async () => {
+    const overrun = Buffer.concat([Buffer.from('ICMT'), Buffer.from([200, 0, 0, 0]), Buffer.from('Comment\0')]);
+    const fields = infoList([
+      ['INAM', 'Title'],
+      ['IART', 'Artist']
+    ]).subarray(8);
+    const damaged = wav([chunk('LIST', Buffer.concat([fields, overrun]))]);
+    expect((await parseBuffer(damaged)).common.title).toBe('Title');
+    const output = Buffer.from(await updateBuffer(damaged, { title: null }));
+    const { common, format } = await parseBuffer(output);
+    expect(common.title).toBeUndefined();
+    expect(common.artist).toBe('Artist');
+    expect(format.duration).toBe((await parseBuffer(damaged)).format.duration);
+    expect(output.includes(overrun)).toBe(true);
+  });
+
+  it('removes a last field of an odd size without its padding byte', async () => {
+    const title = Buffer.concat([Buffer.from('INAM'), Buffer.from([5, 0, 0, 0]), Buffer.from('Song\0')]);
+    const input = wav([chunk('LIST', Buffer.concat([Buffer.from('INFO'), title]))]);
+    expect((await parseBuffer(input)).common.title).toBe('Song');
+    const output = Buffer.from(await updateBuffer(input, { title: null }));
+    expect((await parseBuffer(output)).common.title).toBeUndefined();
+    expect(output.includes('INAM')).toBe(false);
+  });
+
+  describe('INFO list which is too large to rebuild', () => {
+    const filler = chunk('ICMT', Buffer.alloc(16 * 1024 * 1024));
+    const title = chunk('INAM', Buffer.from('Title\0'));
+    const overrun = Buffer.concat([Buffer.from('ISFT'), Buffer.from([200, 0, 0, 0]), Buffer.from('Tool')]);
+    const intact = wav([chunk('LIST', Buffer.concat([Buffer.from('INFO'), filler, title]))]);
+    const damaged = wav([chunk('LIST', Buffer.concat([Buffer.from('INFO'), title, filler, overrun]))]);
+
+    for (const [name, input] of [
+      ['intact', intact],
+      ['damaged', damaged]
+    ] as const) {
+      it(`refuses to clear a field which would stay in the file (${name})`, async () => {
+        expect((await parseBuffer(input)).common.title).toBe('Title');
+        await expect(updateBuffer(input, { title: null })).rejects.toThrow(/RIFF INFO list exceeds 16 MiB/);
+      });
+
+      it(`updates a field which the list does not hold (${name})`, async () => {
+        const { common } = await parseBuffer(await updateBuffer(input, { artist: 'Artist' }));
+        expect(common.title).toBe('Title');
+        expect(common.artist).toBe('Artist');
+      });
+    }
   });
 
   it('carries the frames without a common field of an ID3 chunk which is replaced', async () => {
