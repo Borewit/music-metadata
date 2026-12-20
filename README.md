@@ -567,6 +567,10 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   promises are not awaited; unchanged primitive format values do not trigger
   callbacks. Keep it lightweight or batch expensive work in your application.
 
+  Throw from the observer to cancel parsing; the parse call rejects with that
+  error. For MP4, Matroska and Ogg, `format.hasAudio` and `format.hasVideo` are
+  both set once the tracks are known.
+
 - `skipCovers`: `boolean` (default: `false`)
 
   Skips embedded cover art to reduce memory use and processing. MP4 JPEG/PNG data

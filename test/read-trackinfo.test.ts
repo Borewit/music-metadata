@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { fromBuffer } from 'strtok3';
-import { assert } from 'vitest';
+import { fromBuffer, fromFile } from 'strtok3';
+import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { createAudioTrackInfo } from '../lib/common/TrackInfo.js';
 import * as mm from '../lib/index.js';
@@ -693,5 +693,42 @@ describe('format.trackInfo', () => {
       assert.isTrue(format.hasAudio);
       assert.isTrue(format.hasVideo);
     });
+  });
+  describe('Kinds of tracks, known to an observer before the media data', () => {
+    for (const { file, hasAudio, hasVideo } of [
+      { file: 'mp4/frag_bunny.mp4', hasAudio: true, hasVideo: true },
+      { file: 'mp4/fragmented-duration.mp4', hasAudio: true, hasVideo: true },
+      { file: 'matroska/matroska-test-w1-test5-short.mkv', hasAudio: true, hasVideo: true },
+      { file: 'matroska/fixture-null.webm', hasAudio: false, hasVideo: true },
+      { file: 'matroska/alac-in-matroska-short.mka', hasAudio: true, hasVideo: false },
+      { file: 'ogg/audio.vorbis.ogg', hasAudio: true, hasVideo: false },
+      { file: 'ogg/ogg-theora-skeleton-v3.ogg', hasAudio: false, hasVideo: true }
+    ]) {
+      it(file, async () => {
+        const tokenizer = await fromFile(path.join(samplePath, file));
+        const known = new Error('The kinds of tracks are known');
+        let kinds: { hasAudio?: boolean; hasVideo?: boolean } | undefined;
+        try {
+          const parsing = mm.parseFromTokenizer(tokenizer, {
+            observer: ({ metadata }) => {
+              const { hasAudio, hasVideo } = metadata.format;
+              if (hasAudio !== undefined && hasVideo !== undefined) {
+                kinds = { hasAudio, hasVideo };
+                // Cancels the parsing
+                throw known;
+              }
+            }
+          });
+          await expect(parsing).rejects.toBe(known);
+          assert.deepEqual(kinds, { hasAudio, hasVideo });
+          assert.isBelow(tokenizer.position, (tokenizer.fileInfo.size as number) / 10, 'position in the file');
+          // The same as a complete parse gives
+          const { format } = await mm.parseFile(path.join(samplePath, file));
+          assert.deepEqual({ hasAudio: format.hasAudio, hasVideo: format.hasVideo }, kinds);
+        } finally {
+          await tokenizer.close();
+        }
+      });
+    }
   });
 });

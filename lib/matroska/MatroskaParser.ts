@@ -360,6 +360,16 @@ export class MatroskaParser extends BasicParser {
                     this.metadata.setFormat('bitsPerSample', audioTrack.audio.bitDepth);
                   }
                 }
+                // All tracks are known: tell an observer which kinds there are, before the clusters are passed
+                for (const [flag, type] of [
+                  ['hasAudio', TrackType.audio],
+                  ['hasVideo', TrackType.video]
+                ] as const) {
+                  this.metadata.setFormat(
+                    flag,
+                    this.metadata.format.trackInfo.some(track => track.type === type)
+                  );
+                }
               }
             }
             break;
