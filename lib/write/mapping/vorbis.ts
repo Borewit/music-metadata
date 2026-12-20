@@ -1,7 +1,8 @@
 import { VorbisMovement } from '../../common/VorbisMovement.js';
+import { isLrc } from '../../lrc/LyricsParser.js';
 import { chapterKey } from '../../ogg/vorbis/VorbisChapters.js';
 import { InvalidPatchError } from '../core/errors.js';
-import { normalizeLyrics, vorbisLrc } from '../core/lyrics.js';
+import { matchSources, normalizeLyrics, vorbisLrc } from '../core/lyrics.js';
 import { normalizeComments, normalizeNumberPair, numberValue, textValues } from '../core/patch.js';
 import type { TextPatch } from '../core/types.js';
 import { makeChapterComments } from '../vorbis/chapters.js';
@@ -219,10 +220,20 @@ export function applyVorbisPatch(
     } else {
       // A single LYRICS field cannot hold plain text and synchronized text at
       // the same time; synchronized lines take precedence.
+      // LRC text which is stored already is written as it is, with its own time tags and spacing
+      const stored = matchSources(
+        lyrics,
+        comments
+          .filter(comment => comment.key.toUpperCase() === 'LYRICS' && isLrc(comment.value))
+          .map(comment => ({ text: comment.value }))
+      );
       setField(
         comments,
         'LYRICS',
-        lyrics.map(entry => (entry.syncText.length > 0 ? vorbisLrc(entry) : (entry.text ?? '')))
+        lyrics.map(
+          (entry, index) =>
+            stored.get(index)?.text ?? (entry.syncText.length > 0 ? vorbisLrc(entry) : (entry.text ?? ''))
+        )
       );
     }
   }

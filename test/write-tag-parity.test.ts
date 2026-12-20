@@ -505,7 +505,7 @@ describe('lyrics patch semantics', () => {
     expect(metadata.common.lyrics?.[0]?.descriptor).toBeUndefined();
   });
 
-  it('documents FLAC LRC normalization and keeps native LRC byte-identical', async () => {
+  it('keeps a stored FLAC LRC text, and writes milliseconds when a time changes', async () => {
     const input = makeFlac({ comments: [{ key: 'LYRICS', value: '[00:01.25]First' }] });
     const before = await parseBuffer(input, { mimeType: 'audio/flac' });
     expect(before.native.vorbis).toContainEqual({ id: 'LYRICS', value: '[00:01.25]First' });
@@ -514,7 +514,16 @@ describe('lyrics patch semantics', () => {
     const commonRoundTrip = await updateBuffer(input, { lyrics: before.common.lyrics ?? null });
     expect((await parseBuffer(commonRoundTrip, { mimeType: 'audio/flac' })).native.vorbis).toContainEqual({
       id: 'LYRICS',
-      value: '[00:01.250]First'
+      value: '[00:01.25]First'
+    });
+
+    const [entry] = before.common.lyrics!;
+    const edited = await updateBuffer(input, {
+      lyrics: [{ ...entry, text: undefined, syncText: [{ text: 'First', timestamp: 1300 }] }]
+    });
+    expect((await parseBuffer(edited, { mimeType: 'audio/flac' })).native.vorbis).toContainEqual({
+      id: 'LYRICS',
+      value: '[00:01.300]First'
     });
 
     const nativeRoundTrip = await updateBuffer(input, { native: { LYRICS: '[00:01.25]First' } });

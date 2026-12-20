@@ -6,7 +6,7 @@ import { isLrc } from '../lrc/LyricsParser.js';
 import type { IChapter, INativeTags, ITag } from '../type.js';
 import { detectFormat } from './core/detect.js';
 import { UnsupportedFeatureError } from './core/errors.js';
-import { storedLrc } from './core/lyrics.js';
+import { type LrcSource, matchSources } from './core/lyrics.js';
 import { assertPatch, buildUpdate } from './core/shared.js';
 import { openSource } from './core/source.js';
 import type { CommonTags, LyricsEntry, TagPatch, WriteOptions, WriteResult } from './core/types.js';
@@ -22,14 +22,6 @@ interface DateReconciliation {
   expectedYear: TagPatch['year'];
 }
 
-interface LrcSource {
-  text: string;
-  /** Tag type which holds the text, undefined for a text this snapshot saw written */
-  tagType?: string;
-  language?: string;
-  descriptor?: string;
-}
-
 const tagMapper = new CombinedTagMapper();
 const ignoreWarnings = { addWarning: () => undefined } as unknown as INativeMetadataCollector;
 
@@ -40,48 +32,6 @@ function isLyricsTag(tagType: string, tag: ITag): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * The stored LRC text of each entry, each used once: first of the lyrics tag with the same language and descriptor,
- * then, for an entry left without, the only stored text left which reads as the entry
- * @return The stored text by entry index
- */
-function matchSources(entries: readonly unknown[], lrcSources: readonly LrcSource[]): Map<number, LrcSource> {
-  const sources = [...lrcSources];
-  const matched = new Map<number, LrcSource>();
-  const claim = (index: number, source: LrcSource | undefined) => {
-    if (source) {
-      matched.set(index, source);
-      sources.splice(sources.indexOf(source), 1);
-    }
-  };
-  const lyricsEntries = entries.map(entry =>
-    typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? (entry as LyricsEntry) : undefined
-  );
-  lyricsEntries.forEach((entry, index) => {
-    if (entry) {
-      const same = sources.filter(
-        source =>
-          (source.language ?? '') === (entry.language ?? '') && (source.descriptor ?? '') === (entry.descriptor ?? '')
-      );
-      const text = storedLrc(
-        entry,
-        same.map(source => source.text)
-      );
-      claim(
-        index,
-        same.find(source => text !== undefined && source.text === text)
-      );
-    }
-  });
-  lyricsEntries.forEach((entry, index) => {
-    if (entry && !matched.has(index)) {
-      const matches = sources.filter(source => storedLrc(entry, [source.text]) !== undefined);
-      claim(index, matches.length === 1 ? matches[0] : undefined);
-    }
-  });
-  return matched;
 }
 
 /** Key to recognize a loaded chapter by */

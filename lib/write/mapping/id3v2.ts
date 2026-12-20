@@ -1,9 +1,10 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
 import { getListSeparator } from '../../id3v2/FrameParser.js';
 import { isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
+import { isLrc } from '../../lrc/LyricsParser.js';
 import type { IUrlTag, UrlType } from '../../type.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
-import { combinedLrc, normalizeLyrics } from '../core/lyrics.js';
+import { combinedLrc, type LrcSource, matchSources, normalizeLyrics } from '../core/lyrics.js';
 import {
   groupCustomTags,
   normalizeComments,
@@ -259,7 +260,8 @@ export function applyId3Patch(
   replace: (key: string, value: unknown) => void,
   textEncoding?: Id3TextEncoding,
   version: Id3Version = 4,
-  separator?: string
+  separator?: string,
+  replacedLyrics: Frame[][] = []
 ): void {
   // ID3v2.3 has no frame for these: Picard writes them as user defined text
   const replaceText = (key: string, value: unknown) => {
@@ -512,9 +514,11 @@ export function applyId3Patch(
   if (patch.lyrics !== undefined) {
     const lyrics = normalizeLyrics(patch.lyrics) ?? [];
     const replacementFrames: Frame[] = [];
-    for (const entry of lyrics) {
+    // LRC text which is stored already is written as it is, with its own time tags and spacing
+    const stored = matchSources(lyrics, storedLrcTexts([frames, ...replacedLyrics]));
+    for (const [index, entry] of lyrics.entries()) {
       // Lyrics which were read from LRC text are stored as LRC text again: one frame which holds the text and its times
-      const lrc = combinedLrc(entry);
+      const lrc = stored.get(index)?.text ?? combinedLrc(entry);
       if (lrc !== undefined) {
         replacementFrames.push(...make('USLT', { language: entry.language, descriptor: entry.descriptor, text: lrc }));
         continue;
@@ -677,6 +681,51 @@ function commentDescriptor(frame: Frame): string {
   text[0] = data[0];
   text.set(data.subarray(4), 1); // Skip the three-byte language code.
   return decodeText(text).split('\0')[0];
+}
+
+/**
+ * The LRC texts of the un-synchronized lyrics frames; a frame which cannot be read has none.
+ * As the reader does, a frame of a later tag replaces the frames with the same language and descriptor of earlier tags.
+ * @param tags - Frames of each tag, in the order of the file
+ */
+function storedLrcTexts(tags: Frame[][]): LrcSource[] {
+  const sources: LrcSource[] = [];
+  const replaced = new Set<string>();
+  for (const frames of tags.toReversed()) {
+    const found: LrcSource[] = [];
+    const keys: string[] = [];
+    for (const frame of frames) {
+      if (frame.id !== 'USLT') {
+        continue;
+      }
+      try {
+        const data = decodeFrameData(frame);
+        const body = new Uint8Array(Math.max(1, data.length - 3));
+        body[0] = data[0];
+        body.set(data.subarray(4), 1); // Skip the three-byte language code.
+        const [descriptor, text] = decodeText(body).split('\0');
+        const code = textDecode(data.subarray(1, 4), 'latin1');
+        // As the reader: no language when it is not known
+        const language = /^[a-zA-Z]{3}$/.test(code) && code.toUpperCase() !== 'XXX' ? code : undefined;
+        const key = `${language}\0${descriptor}`;
+        if (text && !replaced.has(key)) {
+          keys.push(key);
+          if (isLrc(text)) {
+            found.push({ text, language, descriptor });
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof InvalidFileError || error instanceof UnsupportedFeatureError)) {
+          throw error;
+        }
+      }
+    }
+    sources.unshift(...found);
+    for (const key of keys) {
+      replaced.add(key);
+    }
+  }
+  return sources;
 }
 
 /** The values of the text frames with this id, which ID3v2.3 separates with `separator` */

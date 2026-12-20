@@ -226,12 +226,17 @@ describe('ID3 common lyrics writing', () => {
         { timestamp: 2500, text: '<00:02.50>Second <00:03.00>line' }
       ]
     };
-    const stored = 'Intro\n[00:01.000]First line\n(spoken)\n[00:02.500]<00:02.50>Second <00:03.00>line';
+    const rendered = 'Intro\n[00:01.000]First line\n(spoken)\n[00:02.500]<00:02.50>Second <00:03.00>line';
 
-    it.each([3, 4] as const)(
-      'keeps the time of each line when the common tags of ID3v2.%i are written back',
-      async version => {
-        const input = source(version, 3, [plain(lrc)]);
+    it.each([
+      [3, 0],
+      [3, 1],
+      [4, 2],
+      [4, 3]
+    ] as const)(
+      'keeps the stored text when the common tags of ID3v2.%i are written back (text encoding %i)',
+      async (version, encoding) => {
+        const input = source(version, encoding, [plain(lrc)]);
         const { common } = await parseBuffer(input);
         expect(common.lyrics).toEqual([lyrics]);
 
@@ -240,10 +245,86 @@ describe('ID3 common lyrics writing', () => {
         const after = await parseBuffer(updated);
         expect(after.common.lyrics).toEqual([lyrics]);
         expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT' || tag.id === 'SYLT')).toEqual([
-          { id: 'USLT', value: { language: 'eng', descriptor: '', text: stored } }
+          { id: 'USLT', value: { language: 'eng', descriptor: '', text: lrc } }
         ]);
       }
     );
+
+    it('writes the time tags in milliseconds when a time of the stored text is changed', async () => {
+      const input = source(3, 3, [plain(lrc)]);
+      const { common } = await parseBuffer(input);
+      const [entry] = common.lyrics!;
+      const syncText = entry.syncText.map((line, index) => (index === 0 ? { ...line, timestamp: 1100 } : line));
+
+      const updated = await updateBuffer(input, { lyrics: [{ ...entry, syncText }] }, { replaceId3: true });
+
+      const after = await parseBuffer(updated);
+      expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT')).toEqual([
+        { id: 'USLT', value: { language: 'eng', descriptor: '', text: rendered.replace('01.000', '01.100') } }
+      ]);
+    });
+
+    it('keeps the stored text of each of two entries with the same lines', async () => {
+      const first = '[ar:First]\n[00:01.00]Words';
+      const second = '[ar:Second]\n[00:01.00]Words';
+      const input = source(3, 1, [plain(first, 'A'), plain(second, 'B')]);
+      const { common } = await parseBuffer(input);
+
+      const updated = await updateBuffer(input, { ...common, title: 'New title' }, { replaceId3: true });
+
+      const after = await parseBuffer(updated);
+      expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+        { language: 'eng', descriptor: 'A', text: first },
+        { language: 'eng', descriptor: 'B', text: second }
+      ]);
+    });
+
+    it('keeps the stored text of the last of two tags which are replaced', async () => {
+      const first = source(3, 3, [plain('[ar:First]\n[00:01.00]Words')]);
+      const last = '[ar:Last]\n[00:01.00]Words';
+      const input = Buffer.concat([first.subarray(0, first.length - audio.length), source(3, 3, [plain(last)])]);
+      const { common } = await parseBuffer(input);
+
+      const updated = await updateBuffer(input, { ...common, title: 'New title' }, { replaceId3: true });
+
+      const after = await parseBuffer(updated);
+      expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+        { language: 'eng', descriptor: '', text: last }
+      ]);
+    });
+
+    it('does not take the stored text of an earlier tag, which the last tag replaces', async () => {
+      const first = source(3, 3, [plain('[ar:First]\n[00:01.00]Words')]);
+      const input = Buffer.concat([
+        first.subarray(0, first.length - audio.length),
+        source(3, 3, [plain('[ar:Last]\n[00:02.00]Words')])
+      ]);
+      const { common } = await parseBuffer(input);
+      const [entry] = common.lyrics!;
+      const lyrics = [{ ...entry, syncText: [{ text: 'Words', timestamp: 1000 }] }];
+
+      const updated = await updateBuffer(input, { ...common, lyrics }, { replaceId3: true });
+
+      const after = await parseBuffer(updated);
+      expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+        { descriptor: '', text: '[00:01.000]Words', language: 'eng' }
+      ]);
+    });
+
+    it('keeps the stored text of each of two entries without a language', async () => {
+      const first = '[ar:First]\n[00:01.00]Words';
+      const second = '[ar:Second]\n[00:01.00]Words';
+      const input = source(3, 3, [plain(first, 'A', 'XXX'), plain(second, 'B', 'XXX')]);
+      const { common } = await parseBuffer(input);
+
+      const updated = await updateBuffer(input, { ...common, title: 'New title' }, { replaceId3: true });
+
+      const after = await parseBuffer(updated);
+      expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT').map(tag => tag.value)).toEqual([
+        { descriptor: 'A', text: first },
+        { descriptor: 'B', text: second }
+      ]);
+    });
 
     it('keeps the time of each line through MediaFile', async () => {
       const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-lrc-'));
@@ -431,7 +512,7 @@ describe('ID3 common lyrics writing', () => {
         const after = await parseFile(filePath);
         expect(after.common.lyrics).toEqual([edited]);
         expect(after.native['ID3v2.4'].filter(tag => tag.id === 'USLT')).toEqual([
-          { id: 'USLT', value: { language: 'eng', descriptor: '', text: stored.replace('02.500', '02.600') } }
+          { id: 'USLT', value: { language: 'eng', descriptor: '', text: rendered.replace('02.500', '02.600') } }
         ]);
       } finally {
         await rm(directory, { recursive: true });
