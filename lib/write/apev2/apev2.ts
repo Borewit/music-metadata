@@ -11,6 +11,7 @@ import type { ByteSource } from '../core/source.shared.js';
 import type { WriteOptions } from '../core/types.js';
 import type { InternalPatch } from '../mapping/common.js';
 import { commonText, structuredText } from '../mapping/common.js';
+import { nativeAliases } from '../mapping/fields.js';
 
 const MAX_TAG_BYTES = 64 * 1024 * 1024;
 const MAX_ITEMS = 100_000;
@@ -19,12 +20,7 @@ const HAS_HEADER = 0x80000000;
 const IS_HEADER = 0x20000000;
 const FRONT = 'Cover Art (Front)';
 const BACK = 'Cover Art (Back)';
-const aliases = new Map<string, string[]>();
-for (const [key, field] of Object.entries(apev2TagMap)) {
-  if (field !== undefined) {
-    aliases.set(field, [...(aliases.get(field) ?? []), key]);
-  }
-}
+const aliases = nativeAliases(apev2TagMap);
 aliases.set('track', aliases.get('trackNumber') ?? ['Track']);
 aliases.set('disk', aliases.get('discNumber') ?? ['Disc']);
 

@@ -1,8 +1,8 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
 import { getListSeparator } from '../../id3v2/FrameParser.js';
-import { isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
+import { id3v24TagMap, isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
 import { isLrc } from '../../lrc/LyricsParser.js';
-import type { IUrlTag, UrlType } from '../../type.js';
+import type { ICommonTagsResult, IUrlTag, UrlType } from '../../type.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
 import { combinedLrc, type LrcSource, matchSources, normalizeLyrics } from '../core/lyrics.js';
 import {
@@ -13,7 +13,7 @@ import {
   validatePictures,
   validateUrls
 } from '../core/patch.js';
-import type { TagPatch } from '../core/types.js';
+import type { TagPatch, TextPatch } from '../core/types.js';
 import { makeChapterFrames } from '../id3v2/chapters.js';
 import {
   decodeFrameData,
@@ -24,50 +24,69 @@ import {
   makeFrames
 } from '../id3v2/frames.js';
 import type { InternalPatch } from './common.js';
-import { COMMON_FIELDS, commonText, EXTRA_COMMON_FIELDS, structuredText } from './common.js';
+import { commonText, structuredText } from './common.js';
+import { EXTRA_COMMON_FIELDS, textFieldName } from './fields.js';
 
-const textFields = {
-  title: 'TIT2',
-  album: 'TALB',
+const frameName = textFieldName(id3v24TagMap, {
   date: 'TDRC',
   originalDate: 'TDOR',
   releaseDate: 'TDRL',
-  recordingDate: 'TXXX:RECORDINGDATE',
   genres: 'TCON',
-  composers: 'TCOM',
-  lyricists: 'TEXT',
-  writers: 'TXXX:Writer',
-  conductors: 'TPE3',
-  remixers: 'TPE4',
   labels: 'TPUB',
   catalogNumber: 'TXXX:CATALOGNUMBER',
   isrcs: 'TSRC',
-  copyright: 'TCOP',
-  media: 'TMED',
   mood: 'TMOO',
   grouping: 'TIT1',
-  subtitles: 'TIT3',
-  website: 'WOAR',
-  barcode: 'TXXX:BARCODE',
-  asin: 'TXXX:ASIN',
-  script: 'TXXX:SCRIPT',
-  releaseStatus: 'TXXX:MusicBrainz Album Status',
-  releaseType: 'TXXX:MusicBrainz Album Type',
   releaseCountry: 'TXXX:MusicBrainz Album Release Country',
   acoustId: 'TXXX:Acoustid Id',
-  artistSort: 'TSOP',
-  albumArtistSort: 'TSO2',
-  mbReleaseTrackId: 'TXXX:MusicBrainz Release Track Id',
-  mbReleaseId: 'TXXX:MusicBrainz Album Id',
-  mbArtistId: 'TXXX:MusicBrainz Artist Id',
-  mbAlbumArtistId: 'TXXX:MusicBrainz Album Artist Id',
-  mbReleaseGroupId: 'TXXX:MusicBrainz Release Group Id',
-  mbWorkId: 'TXXX:MusicBrainz Work Id',
-  replayGainTrackGain: 'TXXX:REPLAYGAIN_TRACK_GAIN',
-  replayGainTrackPeak: 'TXXX:REPLAYGAIN_TRACK_PEAK',
-  replayGainAlbumGain: 'TXXX:REPLAYGAIN_ALBUM_GAIN',
-  replayGainAlbumPeak: 'TXXX:REPLAYGAIN_ALBUM_PEAK'
-} as const;
+  license: 'WCOP'
+});
+
+// The order here determines the order of new frames.
+const textFields = [
+  'title',
+  'album',
+  'date',
+  'originalDate',
+  'releaseDate',
+  'recordingDate',
+  'genres',
+  'composers',
+  'lyricists',
+  'writers',
+  'conductors',
+  'remixers',
+  'labels',
+  'catalogNumber',
+  'isrcs',
+  'copyright',
+  'media',
+  'mood',
+  'grouping',
+  'subtitles',
+  'website',
+  'barcode',
+  'asin',
+  'script',
+  'releaseStatus',
+  'releaseType',
+  'releaseCountry',
+  'acoustId',
+  'artistSort',
+  'albumArtistSort',
+  'mbReleaseTrackId',
+  'mbReleaseId',
+  'mbArtistId',
+  'mbAlbumArtistId',
+  'mbReleaseGroupId',
+  'mbWorkId',
+  'replayGainTrackGain',
+  'replayGainTrackPeak',
+  'replayGainAlbumGain',
+  'replayGainAlbumPeak',
+  'notes',
+  'technicians'
+] as const;
 
 /**
  * Number and total of the existing number-pair frames; the text may end in a terminator.
@@ -328,7 +347,7 @@ export function applyId3Patch(
         replace('TXXX:LICENSE', null);
       }
       const values = commonText(patch[key], key);
-      replaceText(COMMON_FIELDS[key].id3, values);
+      replaceText(frameName(key), values);
     }
   }
   if (patch.artists !== undefined) {
@@ -349,22 +368,16 @@ export function applyId3Patch(
       writeArtists(frames, patch, replace, role, version, separator);
     }
   }
-  for (const [key, frame] of Object.entries(textFields)) {
-    const value = patch[key as keyof typeof textFields];
+  for (const key of textFields) {
+    const value = patch[key];
     if (value !== undefined) {
-      const values = textValues(value as import('../core/types.js').TextPatch);
+      const values = textValues(value as TextPatch);
       if (version === 3 && (key === 'date' || key === 'originalDate')) {
         writeV23Date(key, values ?? null, replace, originalYearOfDate);
       } else {
-        replaceText(frame, values);
+        replaceText(frameName(key), values);
       }
     }
-  }
-  if (patch.notes !== undefined) {
-    replace('TXXX:NOTES', textValues(patch.notes));
-  }
-  if (patch.technicians !== undefined) {
-    replace('TXXX:TECHNICIAN', textValues(patch.technicians));
   }
   if (patch['performer:instrument'] !== undefined) {
     replace('TXXX:PERFORMER', null);
@@ -388,7 +401,7 @@ export function applyId3Patch(
     }
   }
   for (const [key, value] of Object.entries(structuredText(patch, 'mp3gain'))) {
-    replaceText(COMMON_FIELDS[key as keyof typeof COMMON_FIELDS].id3, value);
+    replaceText(frameName(key as keyof ICommonTagsResult), value);
   }
   if (patch.movementIndex !== undefined) {
     const pair = normalizeNumberPair(patch.movementIndex, 'movementIndex');

@@ -1,5 +1,6 @@
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
 import type { INativeTagMap } from '../common/GenericTagTypes.js';
+import { musicBrainzIds, replayGainTags } from '../common/SharedTagMaps.js';
 import { VorbisTagMapper } from '../ogg/vorbis/VorbisTagMapper.js';
 import type { IPicture, ITag } from '../type.js';
 
@@ -7,15 +8,11 @@ import type { IPicture, ITag } from '../type.js';
  * APEv2 tag mappings
  */
 export const apev2TagMap: INativeTagMap = {
-  MUSICBRAINZ_COMPOSERID: 'mbComposerId',
-  MUSICBRAINZ_ORIGINALARTISTID: 'mbOriginalArtistId',
-  MUSICBRAINZ_ORIGINALALBUMID: 'mbOriginalReleaseId',
+  ...musicBrainzIds,
   DIRECTOR: 'directors',
   ORIGINALFILENAME: 'originalFilename',
   ITUNES_CDDB_1: 'itunesCddb1',
-  REPLAYGAIN_ALBUM_RANGE: 'replayGainAlbumRange',
-  REPLAYGAIN_TRACK_RANGE: 'replayGainTrackRange',
-  REPLAYGAIN_REFERENCE_LOUDNESS: 'replayGainReferenceLoudness',
+  ...replayGainTags,
   Title: 'title',
   Artist: 'artist',
   Artists: 'artists',
@@ -85,21 +82,10 @@ export const apev2TagMap: INativeTagMap = {
   ASIN: 'asin',
   musicbrainz_trackid: 'mbRecordingId',
   musicbrainz_releasetrackid: 'mbReleaseTrackId',
-  MUSICBRAINZ_ALBUMID: 'mbReleaseId',
-  MUSICBRAINZ_ARTISTID: 'mbArtistId',
-  MUSICBRAINZ_ALBUMARTISTID: 'mbAlbumArtistId',
-  MUSICBRAINZ_RELEASEGROUPID: 'mbReleaseGroupId',
-  MUSICBRAINZ_WORKID: 'mbWorkId',
-  MUSICBRAINZ_TRMID: 'mbTrmId',
-  MUSICBRAINZ_DISCID: 'mbDiscId',
   Acoustid_Id: 'acoustId',
   ACOUSTID_FINGERPRINT: 'acoustIdFingerprint',
   MUSICIP_PUID: 'musicIpPuid',
   Weblink: 'website',
-  REPLAYGAIN_TRACK_GAIN: 'replayGainTrackGain',
-  REPLAYGAIN_TRACK_PEAK: 'replayGainTrackPeak',
-  REPLAYGAIN_ALBUM_GAIN: 'replayGainAlbumGain',
-  REPLAYGAIN_ALBUM_PEAK: 'replayGainAlbumPeak',
   MP3GAIN_ALBUM_MINMAX: 'replayGainAlbumMinMax',
   MP3GAIN_MINMAX: 'replayGainTrackMinMax',
   MP3GAIN_UNDO: 'replayGainUndo',

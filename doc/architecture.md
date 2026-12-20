@@ -47,7 +47,8 @@ tags to the destination container’s native representation and copies the audio
 
 ### Common mapping (`lib/write/mapping/`)
 
-- `common.ts` — `COMMON_FIELDS` maps common tag names to native IDs for ID3 and Vorbis; `normalizeCommonPatch` handles aliases (e.g., `year` → `date`, `totaltracks` → `track.of`), ReplayGain structuring, and extra fields.
+- `common.ts` — `normalizeCommonPatch` handles aliases such as `year` → `date` and `trackTotal` → `track.of`, and converts ReplayGain values to text.
+- `fields.ts` — Groups native tags by common field for the writers and resolves the preferred text field for ID3 and Vorbis.
 - `id3v2.ts` — Applies common patch to ID3 frames (text, APIC, USLT/SYLT, POPM, TXXX, etc.).
 - `vorbis.ts` — Applies common patch to Vorbis comment fields (including `METADATA_BLOCK_PICTURE` for pictures).
 
@@ -64,7 +65,11 @@ Parsers call `MetadataCollector.addTag(tagType, id, value)` (`lib/common/Metadat
 
 ## From common tags to native tags (writer)
 
-The writer uses `lib/write/mapping/common.ts` as the single source of truth for common→native field mappings (`COMMON_FIELDS`). Format-specific writers (`id3v2.ts`, `vorbis.ts`, `mp4/tags.ts`, `flac/flac.ts`) translate the normalized patch into native frames/boxes/blocks.
+ID3 and Vorbis writers reuse native names from the reader maps.
+When several names map to the same common field, the writer specifies which name to write.
+Each writer keeps its own field order and handles structured fields such as track numbers, lyrics and pictures.
+MP4 shares its writable text items in [MP4TextAtoms.ts](../lib/mp4/MP4TextAtoms.ts) and keeps read-only aliases in the reader.
+The [test fixtures](../test/helpers/common-tags.ts) specify the expected native names independently.
 
 ## Resource limits (`lib/common/Allocation.ts`)
 
@@ -87,7 +92,7 @@ Both work under ESM because the imported values are only used at call time.
 
 1. Add `lib/<format>/` with a loader and parser implementing the interfaces in [ParserFactory.ts](../lib/ParserFactory.ts). Reuse shared tag readers when the format embeds ID3v2, APEv2 or Vorbis comments.
 2. Register the loader in the `ParserFactory` constructor, declare its extensions and MIME types, and add its identifier to `ParserType` in [lib/type.ts](../lib/type.ts).
-3. For a new native tag format, register a mapper in [CombinedTagMapper.ts](../lib/common/CombinedTagMapper.ts). Add the tag identifier to `TagType` in [GenericTagTypes.ts](../lib/common/GenericTagTypes.ts) and to `TagPriority` in [MetadataCollector.ts](../lib/common/MetadataCollector.ts); without a priority entry, mapped tags are silently dropped.
+3. For a new native tag format, register a mapper in [CombinedTagMapper.ts](../lib/common/CombinedTagMapper.ts). Add the tag identifier to `TagType` in [GenericTagTypes.ts](../lib/common/GenericTagTypes.ts) and set its priority in `TagPriority` in [MetadataCollector.ts](../lib/common/MetadataCollector.ts).
 4. Apply the allocation, entry and chapter limits when reading untrusted lengths or counts.
 5. Add a `test/test-file-<format>.ts` suite for a new format. Extend the matching suite for an existing format; DSDIFF uses `test/test-dsdiff.ts`. Use small local fixtures in `test/samples` and follow [CONTRIBUTING.md](../CONTRIBUTING.md#unit-tests-and-fixtures).
 
@@ -95,7 +100,7 @@ Both work under ESM because the imported values are only used at call time.
 
 1. Implement format writer in `lib/write/<format>/` following the pattern of existing writers (detect → rebuild metadata → copy audio).
 2. Add a format case to `buildUpdate` in `lib/write/core/shared.ts`. Load the writer there with a dynamic `import()`, so it is not part of the code loaded with the entry points.
-3. Extend `COMMON_FIELDS` in `lib/write/mapping/common.ts` with the format's native IDs.
+3. Reuse the format's reader map for native IDs and specify the preferred name where aliases exist.
 4. Add format-specific mapping in `lib/write/mapping/<format>.ts` if needed.
 5. Add `test/write-file-<format>.test.ts` with fixtures.
 

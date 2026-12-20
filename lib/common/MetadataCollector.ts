@@ -39,20 +39,24 @@ const debug = createDebug('music-metadata:collector');
 type SingularArtistId = 'artist' | 'albumArtist';
 type PluralArtistId = 'artists' | 'albumArtists';
 
-const TagPriority: TagType[] = [
-  'matroska',
-  'APEv2',
-  'vorbis',
-  'ID3v2.4',
-  'ID3v2.3',
-  'ID3v2.2',
-  'exif',
-  'asf',
-  'iTunes',
-  'AIFF',
-  'CAF',
-  'ID3v1'
-];
+/**
+ * Maps a tag type to a priority. Lower numbers take precedence across all inputs.
+ */
+const TagPriority: Record<TagType | 'artificial', number> = {
+  matroska: 1,
+  APEv2: 2,
+  vorbis: 3,
+  'ID3v2.4': 4,
+  'ID3v2.3': 5,
+  'ID3v2.2': 6,
+  exif: 7,
+  asf: 8,
+  iTunes: 9,
+  AIFF: 10,
+  CAF: 11,
+  ID3v1: 12, // Consider as the worst because of the field length limit
+  artificial: 500 // Filled using alternative tags
+};
 
 /**
  * Combines all generic-tag-mappers for each tag type
@@ -146,13 +150,6 @@ export class MetadataCollector implements INativeMetadataCollector {
   } = {};
 
   /**
-   * Maps a tag type to a priority
-   */
-  private readonly originPriority: {
-    [tagType: string]: number;
-  } = {};
-
-  /**
    * The selected year tag (e.g. TYER or ID3v1), which applies when the selected date holds no year
    */
   private yearTag?: { priority: number; value: number };
@@ -173,12 +170,6 @@ export class MetadataCollector implements INativeMetadataCollector {
     this.opts = opts;
     this.maxTotalEntries = getMaxTotalEntries(opts ?? {});
     this.maxWarnings = getMaxWarnings(opts ?? {});
-    let priority = 1;
-    for (const tagType of TagPriority) {
-      this.originPriority[tagType] = priority++;
-    }
-    this.originPriority.artificial = 500; // Filled using alternative tags
-    this.originPriority.id3v1 = 600; // Consider as the worst because of the field length limit
   }
 
   /**
@@ -331,7 +322,7 @@ export class MetadataCollector implements INativeMetadataCollector {
           tag.id === 'trackNumber' ? 'trackTotal' : tag.id === 'discNumber' ? 'discTotal' : 'movementTotal';
         if (
           pair.of !== null &&
-          (this.common[totalId] === undefined || this.originPriority[tagType] < this.commonOrigin[totalId])
+          (this.common[totalId] === undefined || TagPriority[tagType] < this.commonOrigin[totalId])
         ) {
           this.setGenericTag(tagType, { id: totalId, value: pair.of });
         }
@@ -339,7 +330,7 @@ export class MetadataCollector implements INativeMetadataCollector {
       }
 
       case 'year': {
-        const priority = this.originPriority[tagType];
+        const priority = TagPriority[tagType];
         if (!this.yearTag || priority <= this.yearTag.priority) {
           this.yearTag = { priority, value: Number.parseInt(tag.value as string, 10) };
         }
@@ -542,7 +533,7 @@ export class MetadataCollector implements INativeMetadataCollector {
     pluralId: PluralArtistId
   ): void {
     const previousPriority = this.commonOrigin[singularId];
-    const priority = this.originPriority[tagType];
+    const priority = TagPriority[tagType];
     if (previousPriority === priority) {
       // Repeated values from one source are individual names, starting with the first value.
       const first = this.common[singularId];
@@ -554,7 +545,7 @@ export class MetadataCollector implements INativeMetadataCollector {
     }
 
     // A higher-priority credit starts a new group. Native lists have their own source priority.
-    if (priority < previousPriority && this.commonOrigin[pluralId] === this.originPriority.artificial) {
+    if (priority < previousPriority && this.commonOrigin[pluralId] === TagPriority.artificial) {
       delete this.common[pluralId];
       delete this.commonOrigin[pluralId];
     }
@@ -572,7 +563,7 @@ export class MetadataCollector implements INativeMetadataCollector {
     singularId: SingularArtistId,
     pluralId: PluralArtistId
   ): void {
-    if (!this.common[singularId] || this.commonOrigin[singularId] === this.originPriority.artificial) {
+    if (!this.common[singularId] || this.commonOrigin[singularId] === TagPriority.artificial) {
       if (!this.common[pluralId] || this.common[pluralId].indexOf(tag.value as string) === -1) {
         // Fill singular using plural source
         const values = (this.common[pluralId] || []).concat([tag.value as string]);
@@ -679,7 +670,7 @@ export class MetadataCollector implements INativeMetadataCollector {
   private setGenericTag(tagType: TagType | 'artificial', tag: IGenericTag) {
     debug('common.%s = %s', tag.id, tag.value);
     const prio0 = this.commonOrigin[tag.id] || 1000;
-    const prio1 = this.originPriority[tagType];
+    const prio1 = TagPriority[tagType];
 
     if (isSingleton(tag.id)) {
       if (prio1 <= prio0) {

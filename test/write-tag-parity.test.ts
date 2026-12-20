@@ -12,8 +12,7 @@ import {
   updateFile
 } from '../lib/index.js';
 import * as sourceModule from '../lib/write/core/source.js';
-import { COMMON_FIELDS } from '../lib/write/mapping/common.js';
-import { completePatch, fullCommon } from './helpers/common-tags.js';
+import { COMMON_FIELDS, completePatch, fullCommon } from './helpers/common-tags.js';
 import { makeFlac } from './helpers/flac.js';
 import { readTags } from './helpers/read.js';
 
@@ -166,7 +165,7 @@ describe('complete common-tag writing', () => {
     expect((await parseBuffer(updated)).common).toMatchObject(tags);
   });
 
-  it('accounts for every common tag in the public mapping inventory', () => {
+  it('includes an expected native name for every common tag', () => {
     expect(Object.keys(COMMON_FIELDS).sort()).toEqual(Object.keys(completePatch).sort());
   });
   for (const format of ['flac', 'mp3'] as const) {
