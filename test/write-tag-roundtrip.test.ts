@@ -7,8 +7,7 @@ import { asfTagMap } from '../lib/asf/AsfTagMapper.js';
 import type { ICommonTagsResult, TagPatch } from '../lib/index.js';
 import { MediaFile, parseBuffer, parseFile, UnsupportedFeatureError, updateBuffer } from '../lib/index.js';
 import type { WriteResult } from '../lib/write/core/types.js';
-import { COMMON_FIELDS } from '../lib/write/mapping/common.js';
-import { completePatch } from './helpers/common-tags.js';
+import { COMMON_FIELDS, completePatch } from './helpers/common-tags.js';
 import { makeWav } from './helpers/wav.js';
 
 type Format = WriteResult['format'];

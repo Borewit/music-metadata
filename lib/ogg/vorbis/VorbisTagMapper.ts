@@ -3,6 +3,7 @@ import type { IGenericTag, INativeTagMap } from '../../common/GenericTagTypes.js
 
 import type { IWarningCollector } from '../../common/MetadataCollector.js';
 
+import { discogsTags, musicBrainzIds, replayGainTags } from '../../common/SharedTagMaps.js';
 import type { IRating, ITag } from '../../type.js';
 
 /**
@@ -12,16 +13,12 @@ import type { IRating, ITag } from '../../type.js';
  * The common entries aim to read the same information from different media files
  * independent of the underlying format
  */
-const vorbisTagMap: INativeTagMap = {
-  MUSICBRAINZ_COMPOSERID: 'mbComposerId',
-  MUSICBRAINZ_ORIGINALARTISTID: 'mbOriginalArtistId',
-  MUSICBRAINZ_ORIGINALALBUMID: 'mbOriginalReleaseId',
+export const vorbisTagMap: INativeTagMap = {
+  ...musicBrainzIds,
   DIRECTOR: 'directors',
   ORIGINALFILENAME: 'originalFilename',
   ITUNES_CDDB_1: 'itunesCddb1',
-  REPLAYGAIN_ALBUM_RANGE: 'replayGainAlbumRange',
-  REPLAYGAIN_TRACK_RANGE: 'replayGainTrackRange',
-  REPLAYGAIN_REFERENCE_LOUDNESS: 'replayGainReferenceLoudness',
+  ...replayGainTags,
   TECHNICIAN: 'technicians',
   LONGDESCRIPTION: 'longDescription',
   TVSHOW: 'tvShow',
@@ -116,13 +113,6 @@ const vorbisTagMap: INativeTagMap = {
   ASIN: 'asin',
   MUSICBRAINZ_TRACKID: 'mbRecordingId',
   MUSICBRAINZ_RELEASETRACKID: 'mbReleaseTrackId',
-  MUSICBRAINZ_ALBUMID: 'mbReleaseId',
-  MUSICBRAINZ_ARTISTID: 'mbArtistId',
-  MUSICBRAINZ_ALBUMARTISTID: 'mbAlbumArtistId',
-  MUSICBRAINZ_RELEASEGROUPID: 'mbReleaseGroupId',
-  MUSICBRAINZ_WORKID: 'mbWorkId',
-  MUSICBRAINZ_TRMID: 'mbTrmId',
-  MUSICBRAINZ_DISCID: 'mbDiscId',
   ACOUSTID_ID: 'acoustId',
   ACOUSTID_FINGERPRINT: 'acoustIdFingerprint',
   ACOUSTID_ID_FINGERPRINT: 'acoustIdFingerprint',
@@ -133,30 +123,12 @@ const vorbisTagMap: INativeTagMap = {
   TOTALTRACKS: 'trackTotal',
   TOTALDISCS: 'discTotal',
   // Discogs
-  DISCOGS_ARTIST_ID: 'discogsArtistId',
-  DISCOGS_ARTISTS: 'artists',
-  DISCOGS_ARTIST_NAME: 'artists',
-  DISCOGS_ALBUM_ARTISTS: 'albumArtists',
-  DISCOGS_CATALOG: 'catalogNumber',
-  DISCOGS_COUNTRY: 'releaseCountry',
-  DISCOGS_DATE: 'originalDate',
-  DISCOGS_LABEL: 'labels',
-  DISCOGS_LABEL_ID: 'discogsLabelId',
-  DISCOGS_MASTER_RELEASE_ID: 'discogsMasterReleaseId',
-  DISCOGS_RATING: 'discogsRating',
-  DISCOGS_RELEASED: 'date',
-  DISCOGS_RELEASE_ID: 'discogsReleaseId',
-  DISCOGS_VOTES: 'discogsVotes',
+  ...discogsTags,
 
   CATALOGID: 'catalogNumber',
   STYLE: 'genres',
 
   //
-  REPLAYGAIN_TRACK_GAIN: 'replayGainTrackGain',
-  REPLAYGAIN_TRACK_PEAK: 'replayGainTrackPeak',
-  REPLAYGAIN_ALBUM_GAIN: 'replayGainAlbumGain',
-  REPLAYGAIN_ALBUM_PEAK: 'replayGainAlbumPeak',
-
   // To Sure if these (REPLAYGAIN_MINMAX, REPLAYGAIN_ALBUM_MINMAX & REPLAYGAIN_UNDO) are used for Vorbis:
   REPLAYGAIN_MINMAX: 'replayGainTrackMinMax',
   REPLAYGAIN_ALBUM_MINMAX: 'replayGainAlbumMinMax',

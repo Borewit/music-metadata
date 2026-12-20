@@ -8,6 +8,7 @@ import { InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
 import { lyricsText, normalizeLyrics } from '../core/lyrics.js';
 import { normalizeComments, normalizeNumberPair, textValues, validatePictures } from '../core/patch.js';
 import { canonicalNumberClears, commonText, type InternalPatch } from '../mapping/common.js';
+import { nativeAliases } from '../mapping/fields.js';
 import {
   type AsfObject,
   type Attribute,
@@ -19,12 +20,7 @@ import {
   unicode
 } from './objects.js';
 
-const aliases = new Map<string, string[]>();
-for (const [key, field] of Object.entries(asfTagMap)) {
-  if (field !== undefined) {
-    aliases.set(field, [...(aliases.get(field) ?? []), key]);
-  }
-}
+const aliases = nativeAliases(asfTagMap);
 aliases.set('track', ['WM/TrackNumber']);
 aliases.set('disk', ['WM/PartOfSet']);
 

@@ -1,6 +1,7 @@
 import { CommonTagMapper } from '../common/GenericTagMapper.js';
 import type { INativeTagMap } from '../common/GenericTagTypes.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
+import { replayGainTags } from '../common/SharedTagMaps.js';
 import { toRatio } from '../common/Util.js';
 import type { IRating, ITag } from '../type.js';
 
@@ -14,11 +15,9 @@ export const asfTagMap: INativeTagMap = {
   'MusicBrainz/Original Album Id': 'mbOriginalReleaseId',
   'WM/Director': 'directors',
   'WM/OriginalFilename': 'originalFilename',
-  REPLAYGAIN_ALBUM_RANGE: 'replayGainAlbumRange',
+  ...replayGainTags,
   replaygain_album_range: 'replayGainAlbumRange',
-  REPLAYGAIN_TRACK_RANGE: 'replayGainTrackRange',
   replaygain_track_range: 'replayGainTrackRange',
-  REPLAYGAIN_REFERENCE_LOUDNESS: 'replayGainReferenceLoudness',
   replaygain_reference_loudness: 'replayGainReferenceLoudness',
   Title: 'title',
   Author: 'artist',
@@ -54,10 +53,6 @@ export const asfTagMap: INativeTagMap = {
   'WM/ContentGroupDescription': 'grouping',
   'WM/SubTitle': 'subtitles',
   'WM/SetSubTitle': 'discSubtitle',
-  REPLAYGAIN_TRACK_GAIN: 'replayGainTrackGain',
-  REPLAYGAIN_TRACK_PEAK: 'replayGainTrackPeak',
-  REPLAYGAIN_ALBUM_GAIN: 'replayGainAlbumGain',
-  REPLAYGAIN_ALBUM_PEAK: 'replayGainAlbumPeak',
   replaygain_track_gain: 'replayGainTrackGain',
   replaygain_track_peak: 'replayGainTrackPeak',
   replaygain_album_gain: 'replayGainAlbumGain',

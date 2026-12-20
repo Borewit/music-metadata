@@ -1,7 +1,8 @@
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
 import type { INativeTagMap } from '../common/GenericTagTypes.js';
+import { prefixTags } from '../common/SharedTagMaps.js';
 import type { ITag } from '../type.js';
-import { id3v24TagMap, isCustomTextFrame, toUrlTag } from './ID3v24TagMapper.js';
+import { involvedPeopleTags, isCustomTextFrame, toUrlTag, userTextTags } from './ID3v24TagMapper.js';
 
 /**
  * ID3v2.2 tag mappings
@@ -14,11 +15,7 @@ export const id3v22TagMap: INativeTagMap = {
   TYE: 'year',
   COM: 'comments',
   ULT: 'lyrics',
-  'IPL:arranger': 'arrangers',
-  'IPL:engineer': 'engineers',
-  'IPL:producer': 'producers',
-  'IPL:DJ-mix': 'djMixers',
-  'IPL:mix': 'mixers',
+  ...prefixTags('IPL:', involvedPeopleTags),
   TRK: 'trackNumber',
   TPA: 'discNumber',
   TCO: 'genres',
@@ -59,11 +56,7 @@ export const id3v22TagMap: INativeTagMap = {
   WXX: 'urls',
 
   // A user defined text frame (TXX) maps as TXXX does in ID3v2.3 and ID3v2.4
-  ...Object.fromEntries(
-    Object.entries(id3v24TagMap)
-      .filter(([id]) => id.startsWith('TXXX:'))
-      .map(([id, common]) => [`TXX:${id.slice(5)}`, common])
-  )
+  ...prefixTags('TXX:', userTextTags)
 };
 
 export class ID3v22TagMapper extends CaseInsensitiveTagMap {
