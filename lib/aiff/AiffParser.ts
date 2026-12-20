@@ -83,39 +83,36 @@ export class AIFFParser extends BasicParser {
       }
     }
 
-    // COMM and SSND can appear in either order. Derive timing from the final frame count.
-    const common = this.common;
-    if (!common || !Number.isFinite(common.sampleRate) || common.sampleRate <= 0) {
-      return;
-    }
-    this.metadata.setFormat('sampleRate', common.sampleRate);
-    let samples = common.numSampleFrames;
-
     // Apple IMA4 COMM stores packet counts; some encoders already store decoded
     // frames. Only expand counts corroborated by the complete SSND payload.
     // Each packet contains 64 frames in 34 bytes per channel.
+    const common = this.common;
     if (
-      common.compressionType === 'ima4' &&
+      common?.compressionType === 'ima4' &&
       common.numChannels > 0 &&
       common.numSampleFrames > 0 &&
+      this.metadata.format.sampleRate !== undefined &&
       this.soundDataComplete &&
       this.soundDataBytes === common.numSampleFrames * common.numChannels * 34
     ) {
-      samples *= 64;
-      this.metadata.setFormat('numberOfSamples', samples);
+      this.setFrameCount(common.numSampleFrames * 64);
     }
 
-    const duration = samples / common.sampleRate;
-    if (!Number.isFinite(duration)) {
-      return;
-    }
-    this.metadata.setFormat('duration', duration);
-    if (this.soundDataBytes !== undefined && duration > 0) {
+    // COMM and SSND can appear in either order.
+    const duration = this.metadata.format.duration;
+    if (this.soundDataBytes !== undefined && duration !== undefined && duration > 0) {
       const bitrate = (8 * this.soundDataBytes) / duration;
       if (Number.isFinite(bitrate)) {
         this.metadata.setFormat('bitrate', bitrate);
       }
     }
+  }
+
+  private setFrameCount(samples: number): void {
+    this.metadata.setFormat('numberOfSamples', samples);
+    const rate = this.metadata.format.sampleRate;
+    const duration = rate === undefined ? undefined : samples / rate;
+    this.metadata.setFormat('duration', Number.isFinite(duration) ? duration : undefined);
   }
 
   public async readData(header: iff.IChunkHeader): Promise<number> {
@@ -128,8 +125,10 @@ export class AIFFParser extends BasicParser {
         const common = await this.readToken<AiffToken.ICommon>(new AiffToken.Common(header, this.isCompressed));
         this.common = common;
         this.metadata.setFormat('bitsPerSample', common.sampleSize);
+        const rate = common.sampleRate;
+        this.metadata.setFormat('sampleRate', Number.isFinite(rate) && rate > 0 ? rate : undefined);
         this.metadata.setFormat('numberOfChannels', common.numChannels);
-        this.metadata.setFormat('numberOfSamples', common.numSampleFrames);
+        this.setFrameCount(common.numSampleFrames);
         if (common.compressionName || common.compressionType) {
           this.metadata.setFormat(
             'codec',
