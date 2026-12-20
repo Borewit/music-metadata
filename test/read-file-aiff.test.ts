@@ -241,12 +241,18 @@ describe('AIFF sound-data bitrate', () => {
     return Buffer.concat([header, payload, Buffer.alloc(payload.length & 1)]);
   }
 
-  function sample({ soundFirst = false, offset = 0, frames = 8, soundBytes = 16 } = {}): Buffer {
+  function sample({
+    soundFirst = false,
+    offset = 0,
+    frames = 8,
+    soundBytes = 16,
+    rate = [0x40, 0x0b, 0xfa, 0x00] // 8000 Hz
+  } = {}): Buffer {
     const common = Buffer.alloc(18);
     common.writeUInt16BE(1); // Mono
     common.writeUInt32BE(frames, 2);
     common.writeUInt16BE(16, 6);
-    common.set([0x40, 0x0b, 0xfa, 0x00], 8); // 8000 Hz, 80-bit extended
+    common.set(rate, 8); // 80-bit extended
     const sound = Buffer.alloc(8 + offset + soundBytes);
     sound.writeUInt32BE(offset);
     const chunks = [chunk('COMM', common), chunk('SSND', sound)];
@@ -254,6 +260,19 @@ describe('AIFF sound-data bitrate', () => {
       chunks.reverse();
     }
     return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), ...chunks, chunk('NAME', Buffer.from('Title'))]));
+  }
+
+  for (const { sampleRate, rate } of [
+    { sampleRate: 96001, rate: [0x40, 0x0f, 0xbb, 0x80, 0x80] },
+    { sampleRate: 44100.5, rate: [0x40, 0x0e, 0xac, 0x44, 0x80] },
+    { sampleRate: 48000 + 2 ** -21, rate: [0x40, 0x0e, 0xbb, 0x80, 0, 0, 0x08] }
+  ]) {
+    it(`reads a sample rate of ${sampleRate} Hz`, async () => {
+      const { format } = await mm.parseBuffer(sample({ frames: 960, soundBytes: 1920, rate }), 'audio/aiff');
+      assert.strictEqual(format.sampleRate, sampleRate);
+      assert.strictEqual(format.duration, 960 / sampleRate);
+      assert.strictEqual(format.bitrate, (8 * 1920) / (960 / sampleRate));
+    });
   }
 
   it('rejects text chunks that exceed the decoded-value allocation limit', async () => {
