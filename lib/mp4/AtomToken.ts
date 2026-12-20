@@ -436,12 +436,30 @@ export interface ITrackHeaderAtom extends IVersionAndFlags {
   alternateGroup: number;
   displayWidth?: number;
   displayHeight?: number;
+  /** Degrees, clockwise, by which the matrix rotates the picture for display: 0, 90, 180 or 270 */
+  rotation?: number;
 
   /**
    * A 16-bit fixed-point value that indicates how loudly this track’s sound is to be played.
    * A value of 1.0 indicates normal volume.
    */
   volume: number;
+}
+
+/**
+ * The rotation of a matrix structure: a, b, u, c, d, v, x, y, w, where a, b, c and d are 16.16 fixed-point numbers.
+ * @returns Degrees clockwise, or `undefined` for a matrix which is not a rotation by a quarter turn, such as a mirror
+ */
+function matrixRotation(buf: Uint8Array, off: number): number | undefined {
+  const [a, b, u, c, d, v, w] = [0, 4, 8, 12, 16, 20, 32].map(position => Token.INT32_BE.get(buf, off + position));
+  // u, v and w are 2.30 fixed-point numbers: other than 0, 0 and 1 they add perspective or scale
+  if (u !== 0 || v !== 0 || w !== 0x40000000) {
+    return undefined;
+  }
+  const quarterTurns = ['1,0,0,1', '0,1,-1,0', '-1,0,0,-1', '0,-1,1,0'].indexOf(
+    [a, b, c, d].map(value => value / 65536).join()
+  );
+  return quarterTurns < 0 ? undefined : quarterTurns * 90;
 }
 
 /**
@@ -485,7 +503,8 @@ export class TrackHeaderAtom implements IGetToken<ITrackHeaderAtom> {
           ...(available >= 84
             ? {
                 displayWidth: Token.UINT32_BE.get(buf, off + 76) / 65536,
-                displayHeight: Token.UINT32_BE.get(buf, off + 80) / 65536
+                displayHeight: Token.UINT32_BE.get(buf, off + 80) / 65536,
+                rotation: matrixRotation(buf, off + 40)
               }
             : {})
         };
@@ -507,7 +526,8 @@ export class TrackHeaderAtom implements IGetToken<ITrackHeaderAtom> {
           ...(available >= 96
             ? {
                 displayWidth: Token.UINT32_BE.get(buf, off + 88) / 65536,
-                displayHeight: Token.UINT32_BE.get(buf, off + 92) / 65536
+                displayHeight: Token.UINT32_BE.get(buf, off + 92) / 65536,
+                rotation: matrixRotation(buf, off + 52)
               }
             : {})
         };
