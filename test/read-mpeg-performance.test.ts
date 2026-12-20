@@ -280,6 +280,29 @@ describe('MPEG lookahead regressions', () => {
     assert.strictEqual(format.bitrate, (audio.length * 8) / format.duration!);
   });
 
+  it('counts MPEG frames from a lookahead after a frame which reads as ADTS', async () => {
+    // An ADTS header of a frame of 64 bytes: AAC LC, 44.1 kHz, stereo
+    const adts = Buffer.alloc(64);
+    adts.set([0xff, 0xf1, 0x50, 0x80, 64 >> 3, ((64 & 7) << 5) | 0x1f, 0xfc]);
+    const count = 2000;
+    const frame = makeFrame(0xfb, 0, 0xe0);
+    const stream = Buffer.concat([adts, Buffer.alloc(100), ...Array.from({ length: count }, () => frame)]);
+    const tokenizer = fromBuffer(stream);
+    let reads = 0;
+    for (const method of ['peekBuffer', 'readBuffer'] as const) {
+      const original = tokenizer[method].bind(tokenizer);
+      tokenizer[method] = (buffer, options) => {
+        ++reads;
+        return original(buffer, options);
+      };
+    }
+    const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+    // The frame which reads as ADTS is counted as a frame
+    assert.strictEqual(format.numberOfSamples, (count + 1) * 1152);
+    // Not a read for each frame
+    assert.isBelow(reads, 100);
+  });
+
   describe('estimateCbrDuration', () => {
     // Junk between the frames counts towards the estimate from the file size, not towards the frame count.
     const frames = Array.from({ length: 400 }, () => makeFrame(0xfb, 0, 0xe0));
