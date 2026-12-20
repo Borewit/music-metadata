@@ -73,9 +73,7 @@ describe('atomic write failure safety', () => {
         return source;
       });
       vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-        if (failure.startsWith('backup') && String(args[0]).endsWith('.bak')) {
-          // A failed backup may have already overwritten an existing backup.
-          await fs.writeFile(args[0], 'partial backup');
+        if (failure.startsWith('backup') && path.basename(String(args[0])).startsWith('.audio.mp3.bak.')) {
           throw injected;
         }
         const handle = await open(...args);
@@ -123,10 +121,14 @@ describe('atomic write failure safety', () => {
         mockDestinationOwnership(await fs.realpath(target), { mode: (mode & ~0o7777) | 0o644 });
         vi.spyOn(fs, 'chmod').mockRejectedValue(injected);
       }
-      const rename = vi.spyOn(fs, 'rename');
-      if (failure === 'rename') {
-        rename.mockRejectedValue(injected);
-      }
+      const fsRename = fs.rename.bind(fs);
+      const rename = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+        // The backup takes its place by a rename as well
+        if (failure === 'rename' && !String(to).endsWith('.bak')) {
+          throw injected;
+        }
+        return fsRename(from, to);
+      });
       try {
         try {
           await updateFile(target, { title: 'Replacement title' }, { backup: true });
@@ -147,12 +149,14 @@ describe('atomic write failure safety', () => {
         if (failure !== 'read') {
           expect(writes).toBeGreaterThan(1);
         }
-        expect(rename).toHaveBeenCalledTimes(failure === 'rename' ? 1 : 0);
+        const renamed = rename.mock.calls.map(([, to]) => path.basename(String(to)));
         if (failure === 'rename' || failure === 'release') {
+          expect(renamed).toEqual(failure === 'rename' ? ['audio.mp3.bak', 'audio.mp3'] : ['audio.mp3.bak']);
           expect(await fs.readFile(`${target}.bak`)).toEqual(original);
-        }
-        if (failure.startsWith('backup')) {
-          expect(await fs.readFile(`${target}.bak`, 'utf8')).toBe('partial backup');
+        } else {
+          // A backup which failed is not left behind in part
+          expect(renamed).toEqual([]);
+          expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
         }
       } finally {
         vi.restoreAllMocks();
@@ -346,6 +350,33 @@ describe('atomic write failure safety', () => {
     }
   });
 
+  // Creating a symbolic link needs a privilege on Windows
+  describe.each(['symbolic link', 'hard link'] as const)('a backup which is a %s to another file', link => {
+    it.skipIf(link === 'symbolic link' && process.platform === 'win32').each([true, false])(
+      'is replaced, leaving the other file as it is (atomic=%s)',
+      async atomic => {
+        const directory = await fs.mkdtemp(path.join(tmpdir(), 'backup-other-link-'));
+        const target = path.join(directory, 'audio.mp3');
+        const other = path.join(directory, 'other.txt');
+        try {
+          await fs.writeFile(target, original);
+          await fs.writeFile(other, 'other file');
+          await (link === 'hard link' ? fs.link(other, `${target}.bak`) : fs.symlink(other, `${target}.bak`));
+          await updateFile(target, { title: 'Linked' }, { atomic, backup: true });
+          expect((await parseBuffer(await fs.readFile(target))).common.title).toBe('Linked');
+          expect(await fs.readFile(other, 'utf8')).toBe('other file');
+          const backup = await fs.lstat(`${target}.bak`);
+          expect(backup.isFile()).toBe(true);
+          expect(backup.nlink).toBe(1);
+          expect(await fs.readFile(`${target}.bak`)).toEqual(original);
+          expect((await fs.readdir(directory)).sort()).toEqual(['audio.mp3', 'audio.mp3.bak', 'other.txt']);
+        } finally {
+          await fs.rm(directory, { recursive: true, force: true });
+        }
+      }
+    );
+  });
+
   it('keeps the original file when chmod is denied and the staged mode differs', async () => {
     const directory = await fs.mkdtemp(path.join(tmpdir(), 'atomic-mode-denied-'));
     const target = path.join(directory, 'audio.mp3');
@@ -425,8 +456,10 @@ describe('atomic write failure safety', () => {
     const target = await fs.realpath(inputPath);
     const injected = Object.assign(new Error('Backup copy failed'), { code: 'ENOENT' });
     const fsOpen = fs.open.bind(fs);
+    await fs.writeFile(`${target}.bak`, 'older backup');
+    const staged = (file: unknown) => path.basename(String(file)).startsWith('.audio.mp3.bak.');
     const open = vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-      if (args[0] === `${target}.bak`) {
+      if (staged(args[0])) {
         throw injected;
       }
       return fsOpen(...args);
@@ -437,10 +470,12 @@ describe('atomic write failure safety', () => {
       );
       expect(error).toBeInstanceOf(WriteError);
       expect(error.cause).toBe(injected);
-      expect(open).toHaveBeenCalledWith(`${target}.bak`, expect.any(Number), expect.any(Number));
+      expect(open.mock.calls.some(([file]) => staged(file))).toBe(true);
       expect(open).not.toHaveBeenCalledWith(target, 'r+');
       expect(await fs.readFile(target)).toEqual(original);
-      expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
+      // The backup which was there is kept as it is
+      expect(await fs.readFile(`${target}.bak`, 'utf8')).toBe('older backup');
+      expect((await fs.readdir(directory)).sort()).toEqual(['audio.mp3', 'audio.mp3.bak']);
     } finally {
       vi.restoreAllMocks();
       await fs.rm(directory, { recursive: true, force: true });
