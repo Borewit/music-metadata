@@ -256,6 +256,20 @@ describe('AIFF sound-data bitrate', () => {
     return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), ...chunks, chunk('NAME', Buffer.from('Title'))]));
   }
 
+  it('omits timing fields that overflow at extreme finite rates', async () => {
+    const data = sample();
+    const rateOffset = data.indexOf('COMM') + 16;
+    data.set(Buffer.from('3c018000000000000000', 'hex'), rateOffset); // 2^-1022 Hz
+    const slow = await mm.parseBuffer(data, 'audio/aiff');
+    assert.isUndefined(slow.format.duration);
+    assert.isUndefined(slow.format.bitrate);
+
+    data.set(Buffer.from('43fe8000000000000000', 'hex'), rateOffset); // 2^1023 Hz
+    const fast = await mm.parseBuffer(data, 'audio/aiff');
+    assert.strictEqual(fast.format.duration, 8 / 2 ** 1023);
+    assert.isUndefined(fast.format.bitrate);
+  });
+
   it('rejects text chunks that exceed the decoded-value allocation limit', async () => {
     const file = chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('NAME', Buffer.from([0, 0]))]));
     await expect(mm.parseBuffer(file, { mimeType: 'audio/aiff' }, { maxMetadataEntries: 1 })).rejects.toThrowError({
