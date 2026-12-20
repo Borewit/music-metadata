@@ -360,6 +360,10 @@ export class MP4Parser extends BasicParser {
       );
       // Release the root tree budget; each table is limited separately.
       this.remainingAtoms = atomsBeforeRoot;
+      if (rootAtom.header.name === 'moov') {
+        // The movie box holds all tracks: tell an observer which kinds there are, before the media data is passed
+        this.setTrackKinds();
+      }
       remainingFileSize = rootAtom.header.length === 0n ? 0 : remainingFileSize - Number(rootAtom.header.length);
       // A keys box can follow its ilst. Keep wire order and resolve only within the owning meta box.
       for (const tag of this.pendingTags) {
@@ -472,8 +476,7 @@ export class MP4Parser extends BasicParser {
       this.metadata.addStreamInfo(this.getTrackInfo(track));
     }
 
-    this.metadata.setFormat('hasAudio', this.hasAudioTrack || audioTracks.length > 0);
-    this.metadata.setFormat('hasVideo', this.hasVideoTrack);
+    this.setTrackKinds();
     const movieDuration = this.getDuration(this.movieHeader);
     const endTimes = [...this.tracks.values()]
       .filter(track => isAudioTrack(track) || track.handler?.handlerType === 'vide')
@@ -524,6 +527,11 @@ export class MP4Parser extends BasicParser {
       }
       this.metadata.setFormat('chapters', quickTimeChapters);
     }
+  }
+
+  private setTrackKinds(): void {
+    this.metadata.setFormat('hasAudio', this.hasAudioTrack || [...this.tracks.values()].some(isAudioTrack));
+    this.metadata.setFormat('hasVideo', this.hasVideoTrack);
   }
 
   public async handleAtom(atom: Atom, remaining: number): Promise<void> {

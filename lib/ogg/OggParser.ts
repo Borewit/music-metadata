@@ -304,6 +304,7 @@ export class OggParser extends BasicParser {
     let endOfStream = false;
     let stoppedEarly = false;
     let tailLookupAttempted = false;
+    let trackKindsSet = false;
     // The final page of the file, and the logical stream it belongs to
     let tail: { stream: OggStream; header: IPageHeader } | undefined;
     // Coalesce the fixed header and its lacing table into one I/O operation.
@@ -322,6 +323,11 @@ export class OggParser extends BasicParser {
           }
           stream = new OggStream(this.metadata, header.streamSerialNumber, this.options);
           this.streams.set(header.streamSerialNumber, stream);
+        }
+        if (!header.headerType.firstPage && !trackKindsSet) {
+          // All logical streams of this link have begun: tell an observer which kinds there are
+          trackKindsSet = true;
+          this.setTrackKinds();
         }
         const metadataWasComplete = stream.pageConsumer?.isMetadataComplete;
         await stream.parsePage(this.tokenizer, header, segmentTable);
@@ -420,7 +426,11 @@ export class OggParser extends BasicParser {
         this.metadata.addStreamInfo(track);
       }
     }
-    // Absence can only be determined after discovering the logical streams.
+    this.setTrackKinds();
+  }
+
+  /** Absence can only be determined after discovering the logical streams. */
+  private setTrackKinds(): void {
     for (const flag of ['hasAudio', 'hasVideo'] as const) {
       const present = [...this.streams.values()].some(stream => stream.metadata.format[flag] === true);
       if (this.metadata.format[flag] !== present) {
