@@ -83,28 +83,38 @@ export class AIFFParser extends BasicParser {
       }
     }
 
+    // COMM and SSND can appear in either order. Derive timing from the final frame count.
+    const common = this.common;
+    if (!common || !Number.isFinite(common.sampleRate) || common.sampleRate <= 0) {
+      return;
+    }
+    this.metadata.setFormat('sampleRate', common.sampleRate);
+    let samples = common.numSampleFrames;
+
     // Apple IMA4 COMM stores packet counts; some encoders already store decoded
     // frames. Only expand counts corroborated by the complete SSND payload.
     // Each packet contains 64 frames in 34 bytes per channel.
-    const common = this.common;
     if (
-      common?.compressionType === 'ima4' &&
+      common.compressionType === 'ima4' &&
       common.numChannels > 0 &&
       common.numSampleFrames > 0 &&
-      Number.isFinite(common.sampleRate) &&
-      common.sampleRate > 0 &&
       this.soundDataComplete &&
       this.soundDataBytes === common.numSampleFrames * common.numChannels * 34
     ) {
-      const samples = common.numSampleFrames * 64;
+      samples *= 64;
       this.metadata.setFormat('numberOfSamples', samples);
-      this.metadata.setFormat('duration', samples / common.sampleRate);
     }
 
-    // COMM and SSND can appear in either order.
-    const duration = this.metadata.format.duration;
-    if (this.soundDataBytes !== undefined && duration !== undefined && Number.isFinite(duration) && duration > 0) {
-      this.metadata.setFormat('bitrate', (8 * this.soundDataBytes) / duration);
+    const duration = samples / common.sampleRate;
+    if (!Number.isFinite(duration)) {
+      return;
+    }
+    this.metadata.setFormat('duration', duration);
+    if (this.soundDataBytes !== undefined && duration > 0) {
+      const bitrate = (8 * this.soundDataBytes) / duration;
+      if (Number.isFinite(bitrate)) {
+        this.metadata.setFormat('bitrate', bitrate);
+      }
     }
   }
 
@@ -120,10 +130,6 @@ export class AIFFParser extends BasicParser {
         this.metadata.setFormat('bitsPerSample', common.sampleSize);
         this.metadata.setFormat('numberOfChannels', common.numChannels);
         this.metadata.setFormat('numberOfSamples', common.numSampleFrames);
-        if (Number.isFinite(common.sampleRate) && common.sampleRate > 0) {
-          this.metadata.setFormat('sampleRate', common.sampleRate);
-          this.metadata.setFormat('duration', common.numSampleFrames / common.sampleRate);
-        }
         if (common.compressionName || common.compressionType) {
           this.metadata.setFormat(
             'codec',
