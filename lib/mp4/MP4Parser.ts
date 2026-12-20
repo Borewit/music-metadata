@@ -126,6 +126,15 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     lossy: true,
     format: 'MPEG-1 layer 3'
   },
+  // 3GPP, named as the AMR parser does
+  samr: {
+    lossy: true,
+    format: 'AMR'
+  },
+  sawb: {
+    lossy: true,
+    format: 'AMR-WB'
+  },
   alac: {
     lossy: false,
     format: 'ALAC'

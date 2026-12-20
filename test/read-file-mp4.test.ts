@@ -2776,6 +2776,19 @@ describe('Parse MPEG-4', () => {
           assert.include(format.trackInfo[0], { codecId: 'mp4a', codecName: codec, lossless: false });
         });
 
+        it.each([
+          ['samr', 'AMR'],
+          ['sawb', 'AMR-WB']
+        ])('names the codec of a 3GPP %s sample entry', async (dataFormat, codec) => {
+          const { format } = await mm.parseBuffer(
+            mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
+            'audio/mp4'
+          );
+          assert.equal(format.codec, codec);
+          assert.isFalse(format.lossless);
+          assert.include(format.trackInfo[0], { codecId: dataFormat, codecName: codec, lossless: false });
+        });
+
         it('reads an MP4 file with MP3 audio', async () => {
           const { format } = await mm.parseFile(path.join(mp4Samples, 'mp3-in-mp4.m4a'));
           assert.equal(format.codec, 'MPEG-1 layer 3');
