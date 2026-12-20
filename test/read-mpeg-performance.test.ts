@@ -327,6 +327,17 @@ describe('MPEG lookahead regressions', () => {
       assert.strictEqual(format.duration, (400 * 1152) / 44100);
     });
 
+    it('estimates the duration when the stream is re-synced after counting had started', async () => {
+      const quiet = Array.from({ length: 8 }, (_, index) => makeFrame(0xfb, 0, index === 3 ? 0xe0 : 0x10));
+      const junk = Buffer.alloc(frames[0].length, 0xff);
+      const resynced = Buffer.concat([...quiet, junk, ...frames]);
+      const counted = await mm.parseBuffer(resynced, 'audio/mpeg', { duration: true });
+      assert.isDefined(counted.format.duration);
+      const { format } = await mm.parseBuffer(resynced, 'audio/mpeg', options);
+      assert.strictEqual(format.codecProfile, 'CBR');
+      assert.strictEqual(format.duration, (400 * 1152) / 44100);
+    });
+
     it('changes nothing without the duration option', async () => {
       const without = await mm.parseBuffer(cbr, 'audio/mpeg', { estimateCbrDuration: true });
       const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');

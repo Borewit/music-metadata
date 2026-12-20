@@ -516,6 +516,8 @@ export class MpegParser extends AbstractID3v1Parser {
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
         if (estimateDuration && constant) {
           // Estimate the duration from the file size in finalize, as without the duration option.
+          // Frames counted before a re-sync do not stand in the way of that estimate.
+          this.calculateEofDuration = false;
           this.applyMpegFormat(header);
           return true;
         }
