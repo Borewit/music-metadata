@@ -973,6 +973,19 @@ const updatedBytes = await updateBuffer(originalBytes, { album: 'New album' });
 a `Blob` in browsers. The input is unchanged. Root exports select the
 implementation for your environment, and named imports allow tree-shaking.
 
+To load `music-metadata` on demand without including unused functions in the
+bundle, such as those for writing tags, re-export the functions you use from a
+module of your own:
+
+```js
+// metadata.js
+export { parseBlob, parseWebStream } from 'music-metadata';
+```
+
+```js
+const { parseBlob } = await import('./metadata.js');
+```
+
 Omitted or `undefined` fields are preserved; `null` removes a field. Common fields
 use the [reader's field names](https://borewit.github.io/music-metadata/doc/mapping/). Writable fields include
 AcoustID/MusicIP identifiers and fingerprints, MusicBrainz TRM IDs, DJ mixers,
