@@ -479,7 +479,7 @@ describe('atomic write failure safety', () => {
 // Delay lazy payload reads so early finally/close is observable even for buffers.
 describe('buffer source lifetime', () => {
   for (const [platform, update, module] of [
-    ['Node', updateBuffer, sources],
+    ['Node', updateBuffer, browserSources],
     ['browser', updateBrowserBuffer, browserSources]
   ] as const) {
     it.each([false, true])(`${platform} closes only after assembly settles (failure=%s)`, async fail => {
@@ -532,9 +532,11 @@ describe('shared byte plumbing', () => {
   });
 
   describe.each([
-    ['Node', updateBuffer, sources, 'data must be a Uint8Array'],
-    ['browser', updateBrowserBuffer, browserSources, 'data must be a Uint8Array or a Blob']
-  ] as const)('%s buffer input', (_platform, update, module, message) => {
+    ['Node', updateBuffer],
+    ['browser', updateBrowserBuffer]
+  ] as const)('%s buffer input', (_platform, update) => {
+    const module = browserSources;
+    const message = 'data must be a Uint8Array or a Blob';
     // A string is not accepted as input in memory: it is the path of a file elsewhere
     it.each([
       ['a string', 'audio.mp3'],
@@ -572,14 +574,14 @@ describe('shared byte plumbing', () => {
       expect(await update(Buffer.from(original), { title: 'Title' })).toEqual(expected);
       expect(await update(foreign, { title: 'Title' })).toEqual(expected);
     });
-  });
 
-  it('accepts an object exposing the size and slice of a Blob in the browser', async () => {
-    const blob = new Blob([original]);
-    const foreign = { size: blob.size, type: blob.type, slice: blob.slice.bind(blob) } as unknown as Blob;
-    expect(await updateBrowserBuffer(foreign, { title: 'Title' })).toEqual(
-      await updateBrowserBuffer(blob, { title: 'Title' })
-    );
+    it('accepts a Blob, and an object exposing the size and slice of a Blob', async () => {
+      const blob = new Blob([original]);
+      const foreign = { size: blob.size, type: blob.type, slice: blob.slice.bind(blob) } as unknown as Blob;
+      const expected = await update(Uint8Array.from(original), { title: 'Title' });
+      expect(await update(blob, { title: 'Title' })).toEqual(expected);
+      expect(await update(foreign, { title: 'Title' })).toEqual(expected);
+    });
   });
 
   it('keeps internal buffer dry runs from reading source ranges', async () => {
