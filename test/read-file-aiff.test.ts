@@ -409,6 +409,21 @@ describe('AIFC duration regression', () => {
     data = await readFile(path.join(samplePath, 'aiff', 'openclaw-ima4-mono.aifc'));
   });
 
+  for (const [rate, encoded] of [
+    ['positive infinity', '7fff8000000000000000'],
+    ['2^1039 Hz', '440e8000000000000000']
+  ]) {
+    it(`expands confirmed IMA4 packets without reporting timing for ${rate}`, async () => {
+      const input = Buffer.from(data);
+      input.set(Buffer.from(encoded, 'hex'), input.indexOf('COMM') + 16);
+      const { format } = await mm.parseBuffer(input, 'audio/aiff');
+      assert.strictEqual(format.numberOfSamples, 28224);
+      assert.isUndefined(format.sampleRate);
+      assert.isUndefined(format.duration);
+      assert.isUndefined(format.bitrate);
+    });
+  }
+
   for (const field of ['channels', 'frames', 'sample rate', 'packet count']) {
     it(`does not expand an invalid or uncorroborated ${field}`, async () => {
       const input = Buffer.from(data);

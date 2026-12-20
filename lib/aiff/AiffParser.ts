@@ -86,12 +86,13 @@ export class AIFFParser extends BasicParser {
     // Apple IMA4 COMM stores packet counts; some encoders already store decoded
     // frames. Only expand counts corroborated by the complete SSND payload.
     // Each packet contains 64 frames in 34 bytes per channel.
+    // A positive rate can overflow Number without changing the packet size.
     const common = this.common;
     if (
       common?.compressionType === 'ima4' &&
       common.numChannels > 0 &&
       common.numSampleFrames > 0 &&
-      this.metadata.format.sampleRate !== undefined &&
+      common.sampleRate > 0 &&
       this.soundDataComplete &&
       this.soundDataBytes === common.numSampleFrames * common.numChannels * 34
     ) {
