@@ -397,14 +397,15 @@ describe('atomic write failure safety', () => {
     const stat = fs.stat.bind(fs);
     let destinationStats = 0;
     vi.spyOn(fs, 'stat').mockImplementation(async (...args) => {
-      if (args[0] === target && ++destinationStats === 2) {
+      // The stats of the destination: its links, its mode and owner, and the source of the backup
+      if (args[0] === target && ++destinationStats === 3) {
         throw Object.assign(new Error('Backup source disappeared'), { code: 'ENOENT' });
       }
       return stat(...args);
     });
     try {
       await updateFile(target, { title: 'No backup available' }, { backup: true });
-      expect(destinationStats).toBe(2);
+      expect(destinationStats).toBe(3);
       expect(await fs.readdir(directory)).toEqual(['audio.mp3']);
       const result = await fs.readFile(target);
       expect(result.includes(Buffer.from('No backup available'))).toBe(true);
@@ -443,6 +444,139 @@ describe('atomic write failure safety', () => {
     } finally {
       vi.restoreAllMocks();
       await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    { options: {}, name: 'by default' },
+    { options: { backup: true }, name: 'with a backup' },
+    { options: { atomic: false }, name: 'without atomic replacement' }
+  ])('keeps the hard links of a file $name', async ({ options }) => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
+    const target = path.join(directory, 'audio.mp3');
+    const link = path.join(directory, 'link.mp3');
+    try {
+      await fs.writeFile(target, original);
+      await fs.link(target, link);
+      const before = await fs.stat(target, { bigint: true });
+
+      const dryRun = await updateFile(target, { title: 'Linked' }, { ...options, dryRun: true });
+      expect(dryRun.atomic).toBe(false);
+      const result = await updateFile(target, { title: 'Linked' }, options);
+
+      expect(result.atomic).toBe(false);
+      const after = await fs.stat(target, { bigint: true });
+      expect(after.ino).toBe(before.ino);
+      expect(after.nlink).toBe(2n);
+      expect(await fs.readFile(link)).toEqual(await fs.readFile(target));
+      expect((await parseBuffer(await fs.readFile(link))).common.title).toBe('Linked');
+      if ('backup' in options) {
+        expect(await fs.readFile(`${target}.bak`)).toEqual(original);
+      }
+      expect((await fs.readdir(directory)).filter(name => name.endsWith('.tmp'))).toEqual([]);
+    } finally {
+      await fs.rm(directory, { recursive: true });
+    }
+  });
+
+  it('does not write a hard-linked file of which the links cannot be read', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
+    const target = path.join(directory, 'audio.mp3');
+    const link = path.join(directory, 'link.mp3');
+    await fs.writeFile(target, original);
+    await fs.link(target, link);
+    const stat = fs.stat.bind(fs);
+    let destinationStats = 0;
+    vi.spyOn(fs, 'stat').mockImplementation(async (...args: Parameters<typeof fs.stat>) => {
+      if (args[0] === target && ++destinationStats === 1) {
+        throw Object.assign(new Error('Injected stat'), { code: 'EIO' });
+      }
+      return stat(...args);
+    });
+    try {
+      await expect(updateFile(target, { title: 'Unknown links' })).rejects.toBeInstanceOf(WriteError);
+      expect(await fs.readFile(target)).toEqual(original);
+      expect(await fs.readFile(link)).toEqual(original);
+      expect((await stat(target)).nlink).toBe(2);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true });
+    }
+  });
+
+  it('leaves a file which took the place of a hard-linked file while it was written', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
+    const target = path.join(directory, 'audio.mp3');
+    const link = path.join(directory, 'link.mp3');
+    const unrelated = Buffer.from('unrelated');
+    await fs.writeFile(target, original);
+    await fs.link(target, link);
+    const open = fs.open.bind(fs);
+    vi.spyOn(fs, 'open').mockImplementation(async (...args: Parameters<typeof fs.open>) => {
+      const handle = await open(...args);
+      if (String(args[0]).endsWith('.tmp') && args[1] === 'wx') {
+        // The output is being staged: another file takes the place of the destination
+        await fs.unlink(target);
+        await fs.writeFile(target, unrelated);
+      }
+      return handle;
+    });
+    try {
+      await expect(updateFile(target, { title: 'Replaced' })).rejects.toBeInstanceOf(WriteError);
+      expect(await fs.readFile(target)).toEqual(unrelated);
+      expect(await fs.readFile(link)).toEqual(original);
+      expect((await fs.readdir(directory)).sort()).toEqual(['audio.mp3', 'link.mp3']);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true });
+    }
+  });
+
+  it('keeps the staged file when overwriting a hard-linked file fails', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
+    const target = await fs.realpath(directory).then(resolved => path.join(resolved, 'audio.mp3'));
+    await fs.writeFile(target, original);
+    await fs.link(target, path.join(path.dirname(target), 'link.mp3'));
+    const open = fs.open.bind(fs);
+    vi.spyOn(fs, 'open').mockImplementation(async (...args: Parameters<typeof fs.open>) => {
+      const handle = await open(...args);
+      if (args[0] === target && typeof args[1] === 'number') {
+        // The overwrite of the destination, which is opened with numeric flags
+        handle.write = (async () => {
+          throw Object.assign(new Error('Injected write'), { code: 'ENOSPC' });
+        }) as typeof handle.write;
+      }
+      return handle;
+    });
+    try {
+      const error = await updateFile(target, { title: 'Staged' }).catch(caught => caught);
+      vi.restoreAllMocks();
+      expect(error).toBeInstanceOf(WriteError);
+      const [staged] = (await fs.readdir(path.dirname(target))).filter(name => name.endsWith('.tmp'));
+      expect(error.message).toContain(staged);
+      expect((await parseBuffer(await fs.readFile(path.join(path.dirname(target), staged)))).common.title).toBe(
+        'Staged'
+      );
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true });
+    }
+  });
+
+  it('renames a file without other hard links into place', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
+    const target = path.join(directory, 'audio.mp3');
+    try {
+      await fs.writeFile(target, original);
+      const before = await fs.stat(target, { bigint: true });
+
+      const result = await updateFile(target, { title: 'Single' });
+
+      expect(result.atomic).toBe(true);
+      // The inode number of a replaced file is not compared: a file system may reuse it
+      expect(before.nlink).toBe(1n);
+    } finally {
+      await fs.rm(directory, { recursive: true });
     }
   });
 

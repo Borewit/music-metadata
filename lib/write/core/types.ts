@@ -329,6 +329,7 @@ export interface WriteOptions {
    * and overwrite the existing file in place; MP4, WMA/ASF and Ogg instead
    * stage on disk, requiring directory write access and space for a second
    * copy. Neither overwrite is crash-atomic.
+   * A file with more than one hard link is always overwritten, to keep its links.
    */
   atomic?: boolean;
   /**

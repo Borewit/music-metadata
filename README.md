@@ -994,7 +994,9 @@ numbers must be non-negative safe integers; podcast flags must be booleans.
 
 File writes use atomic replacement by default. Set `backup: true` to keep a
 backup, `dryRun: true` to report the planned byte count without writing, or
-`atomic: false` to overwrite the file in place. Byte-identical updates leave the
+`atomic: false` to overwrite the file in place. A file with more than one hard
+link is always overwritten, so its other links keep the same content, and
+`atomic` is `false` in the result. Byte-identical updates leave the
 file and any backup untouched, returning `bytesWritten: 0` and `atomic: false`,
 including for dry runs.
 
