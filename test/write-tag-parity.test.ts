@@ -687,14 +687,18 @@ describe('Windows replacement ownership', () => {
       });
       const renameSpy = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
         // Model Windows refusing replacement while the tokenizer owns an input handle.
-        if (opened.size) {
+        // The backup, which takes its place by a rename as well, is not an input.
+        if (opened.size && !String(to).endsWith('.bak')) {
           throw Object.assign(new Error('Input still open'), { code: 'EPERM' });
         }
         await rename(from, to);
       });
       try {
         await updateFile(target, { title: 'Windows replacement' }, { backup: true });
-        expect(renameSpy).toHaveBeenCalledOnce();
+        expect(renameSpy.mock.calls.map(([, to]) => path.basename(String(to)))).toEqual([
+          `audio.${format}.bak`,
+          `audio.${format}`
+        ]);
         expect(opened.size).toBe(0);
         expect((await readFile(`${target}.bak`)).equals(Buffer.from(original))).toBe(true);
         expect(preservedRegions(await readFile(target), format)).toEqual(preservedRegions(original, format));

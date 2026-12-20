@@ -86,16 +86,7 @@ export async function writeChunks(
     return { bytesWritten: totalBytes, atomic: false };
   }
 
-  const directory = path.dirname(filePath);
-  // Keep the staged name within common 255-byte name limits.
-  const baseName = Buffer.from(path.basename(filePath))
-    .subarray(0, 160)
-    .toString('utf8')
-    .replace(/\uFFFD+$/, '');
-  const temporaryPath = path.join(
-    directory,
-    `.${baseName}.${process.pid}.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}.tmp`
-  );
+  const temporaryPath = stagedPath(filePath);
 
   let mode: number | undefined;
   let uid: number | undefined;
@@ -193,6 +184,19 @@ export async function writeChunks(
   }
 }
 
+/** The path of a temporary file next to the given file */
+function stagedPath(filePath: string): string {
+  // Keep the staged name within common 255-byte name limits.
+  const baseName = Buffer.from(path.basename(filePath))
+    .subarray(0, 160)
+    .toString('utf8')
+    .replace(/\uFFFD+$/, '');
+  return path.join(
+    path.dirname(filePath),
+    `.${baseName}.${process.pid}.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  );
+}
+
 /** The file to overwrite; another file at its path is left as it is */
 interface OverwriteGuard {
   dev: bigint;
@@ -243,7 +247,17 @@ async function backupFile(filePath: string): Promise<void> {
   }
   if (stat.isFile()) {
     // Once a source exists, every copy failure must prevent replacement.
-    await copyContents(filePath, `${filePath}.bak`, stat.mode & 0o7777);
+    // The copy takes the place of an existing backup: written into it, a link would pass the content on to the
+    // file it refers to.
+    const backupPath = `${filePath}.bak`;
+    const temporaryPath = stagedPath(backupPath);
+    try {
+      await copyContents(filePath, temporaryPath, stat.mode & 0o7777);
+      await fs.rename(temporaryPath, backupPath);
+    } catch (error) {
+      await fs.unlink(temporaryPath).catch(() => undefined);
+      throw error;
+    }
   }
 }
 
@@ -256,24 +270,16 @@ async function backupFile(filePath: string): Promise<void> {
 async function copyContents(from: string, to: string, mode?: number, expected?: OverwriteGuard): Promise<void> {
   const source = await fs.open(from, 'r');
   try {
-    // Open without truncating: the copy can be a link to the source.
     // Without blocking: a pipe which took the place of the file would wait for a reader.
     // A file to overwrite is not created: it is gone when another process removed it.
-    const create = expected ? 0 : fsConstants.O_CREAT;
-    let target = await fs.open(to, fsConstants.O_WRONLY | create | (fsConstants.O_NONBLOCK ?? 0), mode);
+    // Any other copy is a new file: an existing file or link at its path is not written to.
+    const create = expected ? 0 : fsConstants.O_CREAT | fsConstants.O_EXCL;
+    const target = await fs.open(to, fsConstants.O_WRONLY | create | (fsConstants.O_NONBLOCK ?? 0), mode);
     try {
-      const sourceStat = await source.stat({ bigint: true });
-      let targetStat = await target.stat({ bigint: true });
+      const targetStat = await target.stat({ bigint: true });
       if (expected && (targetStat.dev !== expected.dev || targetStat.ino !== expected.ino)) {
         // Another file took the place of the file to overwrite: leave it as it is
         throw new WriteError(`'${to}' was replaced while it was written`);
-      }
-      if (sourceStat.dev === targetStat.dev && sourceStat.ino === targetStat.ino) {
-        // A link is not a copy: a write in place would change both. Replace it with a file of its own.
-        await target.close();
-        await fs.unlink(to);
-        target = await fs.open(to, 'wx', mode);
-        targetStat = await target.stat({ bigint: true });
       }
       // The mode given on opening applies to a new file only, and less the umask.
       // Set it before copying, so that an existing copy with a wider mode does not expose the content.
@@ -282,8 +288,8 @@ async function copyContents(from: string, to: string, mode?: number, expected?: 
       }
       if (expected) {
         expected.started = true;
+        await target.truncate(0);
       }
-      await target.truncate(0);
       const buffer = new Uint8Array(COPY_CHUNK_SIZE);
       for (;;) {
         const { bytesRead } = await source.read(buffer, 0, buffer.length);
