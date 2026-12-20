@@ -49,6 +49,8 @@ export class MpegParser extends AbstractID3v1Parser {
   private adts = false;
   /** The last frame is ADTS: the frames in a lookahead are counted as such */
   private countAdts = false;
+  /** The profile which is set by an ADTS frame */
+  private adtsProfile?: string;
   private countBuffer?: Uint8Array;
   private countRetry = 0;
   private samplesPerFrame: number | null = null;
@@ -142,6 +144,16 @@ export class MpegParser extends AbstractID3v1Parser {
    */
   protected finalize() {
     const format = this.metadata.format;
+    if (
+      this.adtsProfile !== undefined &&
+      format.codecProfile === this.adtsProfile &&
+      format.codec?.startsWith('MPEG ') &&
+      this.audioFrameHeader
+    ) {
+      // A false ADTS sync, such as in junk before the audio, left its profile: it is not that of the MPEG audio,
+      // of which at least one frame is complete
+      this.metadata.setFormat('codecProfile', undefined);
+    }
     const hasID3v1 = !!this.metadata.native.ID3v1;
     if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
       // All frames are counted: the bitrate which is set is that of the last one
@@ -626,6 +638,7 @@ export class MpegParser extends AbstractID3v1Parser {
     }
 
     if (this.frameCount === 1) {
+      this.adtsProfile = header.codecProfile;
       this.metadata.setFormat('codecProfile', header.codecProfile);
       if (header.numberOfChannels) {
         this.metadata.setFormat('numberOfChannels', header.numberOfChannels);
