@@ -256,6 +256,18 @@ describe('AIFF sound-data bitrate', () => {
     return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), ...chunks, chunk('NAME', Buffer.from('Title'))]));
   }
 
+  it('reports the COMM timing to observers before the following title', async () => {
+    let duration: number | undefined;
+    await mm.parseBuffer(sample(), 'audio/aiff', {
+      observer: ({ tag, metadata }) => {
+        if (tag.type === 'common' && tag.id === 'title') {
+          duration = metadata.format.duration;
+        }
+      }
+    });
+    assert.strictEqual(duration, 0.001);
+  });
+
   it('omits timing fields that overflow at extreme finite rates', async () => {
     const data = sample();
     const rateOffset = data.indexOf('COMM') + 16;
