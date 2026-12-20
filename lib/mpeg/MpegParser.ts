@@ -47,6 +47,8 @@ export class MpegParser extends AbstractID3v1Parser {
 
   private calculateEofDuration = false;
   private adts = false;
+  /** The last frame is ADTS: the frames in a lookahead are counted as such */
+  private countAdts = false;
   private countBuffer?: Uint8Array;
   private countRetry = 0;
   private samplesPerFrame: number | null = null;
@@ -191,7 +193,7 @@ export class MpegParser extends AbstractID3v1Parser {
       if (this.audioEnd !== undefined) {
         length = Math.min(length, this.audioEnd - this.tokenizer.position);
       }
-      if (this.adts) {
+      if (this.countAdts) {
         const counts = await this.countAdtsFrames(buffer, length);
         counted ||= counts;
         if (!counts) {
@@ -438,6 +440,8 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('container', header.container);
     this.metadata.setFormat('codec', header.codec);
     this.metadata.setFormat('lossless', false);
+    // A false ADTS sync, such as in junk before the audio, does not make the frames which follow ADTS
+    this.countAdts = false;
     this.frameCount++;
     this.frameBytes += header.frameSize;
     this.priorConstantBitrate = this.constantBitrate;
@@ -607,6 +611,7 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('sampleRate', header.samplingRate ?? undefined);
     // Only complete frames contribute samples, including clips shorter than three frames.
     this.adts = true;
+    this.countAdts = true;
     this.frameCount++;
     this.totalDataLength += frameLength;
     this.samplesPerFrame = 1024;
