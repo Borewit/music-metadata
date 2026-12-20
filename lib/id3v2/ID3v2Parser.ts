@@ -21,7 +21,14 @@ import {
   removeUnsyncBytes,
   stripFrameInfo
 } from './FrameHeader.js';
-import { type Chapter, FrameParser, Id3v2ContentError, type ITextTag, type TableOfContents } from './FrameParser.js';
+import {
+  type Chapter,
+  FrameParser,
+  Id3v2ContentError,
+  Id3v2LimitError,
+  type ITextTag,
+  type TableOfContents
+} from './FrameParser.js';
 import { ID3v2Header, type ID3v2MajorVersion, type IID3v2header, UINT32SYNCSAFE } from './ID3v2Token.js';
 
 export interface FrameWarningCollector extends IWarningCollector {
@@ -283,7 +290,7 @@ export class ID3v2Parser extends BasicParser {
         }
       }
       if (++frameCount > maxEntries) {
-        throw new Id3v2ContentError('Frame count exceeds entry limit');
+        throw new Id3v2LimitError('Frame count exceeds entry limit');
       }
 
       const frameDataBytes = data.subarray(offset, offset + frameHeader.length);
@@ -351,7 +358,7 @@ export class ID3v2Parser extends BasicParser {
       if (values) {
         this.entryCount += countMetadataEntries(values);
         if (this.entryCount > getMaxTotalEntries(this.options)) {
-          throw new Id3v2ContentError('Total frame value count exceeds limit');
+          throw new Id3v2LimitError('Total frame value count exceeds limit');
         }
         tags.push({ id: frameHeader.id, value: values });
       }

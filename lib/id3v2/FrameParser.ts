@@ -88,7 +88,7 @@ export function parseGenre(origVal: string, maxEntries = defaultMaxMetadataEntri
   const genres: string[] = [];
   const addGenre = (value: string): void => {
     if (genres.length >= maxEntries) {
-      throw new Id3v2ContentError(`TCON value count ${genres.length + 1} exceeds entry limit ${maxEntries}`);
+      throw new Id3v2LimitError(`TCON value count ${genres.length + 1} exceeds entry limit ${maxEntries}`);
     }
     genres.push(value);
   };
@@ -231,7 +231,7 @@ export class FrameParser {
 
   private readonly validateTextValues = (count: number, context: string): void => {
     if (count > this.maxEntries) {
-      throw new Id3v2ContentError(`${context} value count ${count} exceeds entry limit ${this.maxEntries}`);
+      throw new Id3v2LimitError(`${context} value count ${count} exceeds entry limit ${this.maxEntries}`);
     }
   };
 
@@ -684,7 +684,7 @@ export class FrameParser {
       this.embeddedEntries = counted + countMetadataEntries(value);
       const limit = Math.max(this.maxEntries, defaultMaxMetadataEntries);
       if (this.embeddedEntries > limit) {
-        throw new Id3v2ContentError(`Embedded frame value count exceeds limit ${limit}`);
+        throw new Id3v2LimitError(`Embedded frame value count exceeds limit ${limit}`);
       }
       frames.set(frame.id, value);
     }
@@ -806,6 +806,9 @@ export class FrameParser {
 }
 
 export class Id3v2ContentError extends makeUnexpectedFileContentError('id3v2') {}
+
+/** The tag exceeds a limit, such as `maxMetadataEntries`; it is not malformed */
+export class Id3v2LimitError extends Id3v2ContentError {}
 
 function makeUnexpectedMajorVersionError(majorVer: number) {
   throw new Id3v2ContentError(`Unexpected majorVer: ${majorVer}`);

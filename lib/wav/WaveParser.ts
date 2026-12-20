@@ -7,6 +7,9 @@ import { getMaxMemoryAllocation, getMaxMetadataEntries, readBuffer } from '../co
 import { BasicParser } from '../common/BasicParser.js';
 import { FourCcToken } from '../common/FourCC.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
+import { Id3v2ContentError, Id3v2LimitError } from '../id3v2/FrameParser.js';
+import { ID3v2Header } from '../id3v2/ID3v2Token.js';
+import { FieldDecodingError } from '../ParseError.js';
 import * as riff from '../riff/RiffChunk.js';
 import { BroadcastAudioExtensionChunk, type IBroadcastAudioExtensionChunk } from './BwfChunk.js';
 import * as WaveChunk from './WaveChunk.js';
@@ -89,12 +92,20 @@ export class WaveParser extends BasicParser {
       }
       if (header.chunkSize > remaining) {
         this.metadata.addWarning('Data chunk size exceeds file size');
-        const required = ['CSET', 'LIST', 'fact', 'fmt ', 'id3 ', 'ID3 ', 'bext'];
+        const required = ['fact', 'fmt '];
         if (required.includes(header.chunkID) || (header.chunkID === 'ds64' && this.is64Bit)) {
           throw new WaveContentError(
             `Chunk ${header.chunkID} size ${header.chunkSize} exceeds remaining RIFF data ${remaining}`
           );
         }
+      }
+      if (['LIST', 'id3 ', 'ID3 '].includes(header.chunkID)) {
+        this.limitChunkSize(header, remaining);
+      }
+      if (['CSET', 'bext'].includes(header.chunkID) && header.chunkSize > remaining) {
+        // Incomplete, and the last chunk: do not read beyond the RIFF chunk
+        await this.tokenizer.ignore(remaining);
+        return;
       }
       remaining -= header.chunkSize + (header.chunkSize & 1);
 
@@ -147,7 +158,7 @@ export class WaveParser extends BasicParser {
         case 'id3 ': // The way Picard, FooBar currently stores, ID3 meta-data
         case 'ID3 ': {
           // The way Mp3Tags stores ID3 meta-data
-          await parseEmbeddedID3v2(this.metadata, this.tokenizer, this.options, header.chunkSize);
+          await this.readId3Chunk(header);
           break;
         }
 
@@ -218,10 +229,46 @@ export class WaveParser extends BasicParser {
           await this.tokenizer.ignore(header.chunkSize);
       }
 
-      if (header.chunkSize % 2 === 1) {
+      // A negative remainder: the RIFF chunk ends without the padding byte
+      if (header.chunkSize % 2 === 1 && remaining >= 0) {
         debug('Read odd padding byte'); // https://wiki.multimedia.cx/index.php/RIFF
         await this.tokenizer.ignore(1);
       }
+    }
+  }
+
+  /**
+   * Limit a metadata chunk to the bytes which are there, so that the part which is present can be read
+   * @param remaining Bytes left in the RIFF chunk
+   */
+  private limitChunkSize(header: riff.IChunkHeader, remaining: number): void {
+    const { size } = this.tokenizer.fileInfo;
+    const available = size === undefined ? remaining : Math.min(remaining, size - this.tokenizer.position);
+    if (header.chunkSize > available) {
+      this.metadata.addWarning(
+        `Chunk ${header.chunkID} size ${header.chunkSize} exceeds the ${available} bytes available`
+      );
+      header.chunkSize = Math.max(0, available);
+    }
+  }
+
+  /** Read an ID3v2 tag; a malformed tag is skipped, as it does not affect the audio or the other tags */
+  private async readId3Chunk(header: riff.IChunkHeader): Promise<void> {
+    if (header.chunkSize < ID3v2Header.len) {
+      this.metadata.addWarning(`Ignore malformed chunk: RIFF/${header.chunkID}: too short to hold an ID3v2 header`);
+      await this.tokenizer.ignore(header.chunkSize);
+      return;
+    }
+    const end = this.tokenizer.position + header.chunkSize;
+    try {
+      await parseEmbeddedID3v2(this.metadata, this.tokenizer, this.options, header.chunkSize);
+    } catch (error) {
+      const malformed = error instanceof Id3v2ContentError || error instanceof FieldDecodingError;
+      if (!malformed || error instanceof Id3v2LimitError) {
+        throw error;
+      }
+      this.metadata.addWarning(`Ignore malformed chunk: RIFF/${header.chunkID}: ${error.message}`);
+      await this.tokenizer.ignore(end - this.tokenizer.position);
     }
   }
 
@@ -328,6 +375,11 @@ export class WaveParser extends BasicParser {
   }
 
   public async parseListTag(listHeader: riff.IChunkHeader): Promise<void> {
+    if (listHeader.chunkSize < FourCcToken.len) {
+      this.metadata.addWarning('LIST chunk is too short to hold a list type');
+      await this.tokenizer.ignore(listHeader.chunkSize);
+      return;
+    }
     const listType = await this.readToken(new Token.StringType(4, 'latin1'));
     debug('pos=%s, parseListTag: chunkID=RIFF/WAVE/LIST/%s', this.tokenizer.position, listType);
     switch (listType) {
@@ -347,21 +399,27 @@ export class WaveParser extends BasicParser {
       if (this.codePage === undefined && this.pendingInfoTags.length >= getMaxMetadataEntries(this.options)) {
         throw new WaveContentError('Pending RIFF INFO tag count exceeds entry limit');
       }
-      if (valueToken.len > chunkSize - 8) {
-        throw new WaveContentError('RIFF INFO tag size exceeds remaining LIST data');
+      if (header.chunkSize > chunkSize - 8) {
+        // The position of the next tag is unknown
+        this.metadata.addWarning(`RIFF INFO tag ${header.chunkID} size exceeds remaining LIST data`);
+        await this.tokenizer.ignore(chunkSize - 8);
+        return;
       }
-      const bytes = await this.readToken(new Token.Uint8ArrayType(valueToken.len));
+      // The padding byte of the last tag may be missing
+      const length = Math.min(valueToken.len, chunkSize - 8);
+      const bytes = await this.readToken(new Token.Uint8ArrayType(length));
       if (this.codePage === undefined) {
         this.metadata.registerTagType('exif');
         this.pendingInfoTags.push({ header, bytes });
       } else {
         await this.addInfoTag(header, bytes);
       }
-      chunkSize -= 8 + valueToken.len;
+      chunkSize -= 8 + length;
     }
 
-    if (chunkSize !== 0) {
-      throw new WaveContentError(`Illegal remaining size: ${chunkSize}`);
+    if (chunkSize > 0) {
+      this.metadata.addWarning(`Ignore ${chunkSize} bytes after the last RIFF INFO tag`);
+      await this.tokenizer.ignore(chunkSize);
     }
   }
 
