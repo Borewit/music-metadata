@@ -3102,6 +3102,64 @@ describe('Parse MPEG-4', () => {
   describe('Track Header (tkhd) atom', () => {
     const MAC_EPOCH_OFFSET = 2082844800; // seconds between 1904-01-01 and 1970-01-01
 
+    // The entries a, b, c and d of the matrix, and the rotation for display, clockwise
+    const matrices: [name: string, abcd: number[], rotation: number | undefined, uvw?: number[]][] = [
+      ['no rotation', [1, 0, 0, 1], 0],
+      ['a quarter turn', [0, 1, -1, 0], 90],
+      ['a half turn', [-1, 0, 0, -1], 180],
+      ['three quarter turns', [0, -1, 1, 0], 270],
+      ['a mirror', [-1, 0, 0, 1], undefined],
+      ['a mirror with a quarter turn', [0, 1, 1, 0], undefined],
+      ['a scale', [2, 0, 0, 2], undefined],
+      // u, v and w, as 2.30 fixed-point numbers
+      ['a quarter turn with perspective', [0, 1, -1, 0], undefined, [0x100000, 0, 0x40000000]],
+      ['a quarter turn with a scale in w', [0, 1, -1, 0], undefined, [0, 0, 0x20000000]]
+    ];
+
+    function writeMatrix(
+      view: DataView,
+      offset: number,
+      [a, b, c, d]: number[],
+      [u, v, w]: number[] = [0, 0, 0x40000000]
+    ): void {
+      [a * 65536, b * 65536, u, c * 65536, d * 65536, v, 0, 0, w].forEach((value, index) => {
+        view.setInt32(offset + 4 * index, value);
+      });
+    }
+
+    describe.each(matrices)('reads the rotation of %s', (_name, abcd, rotation, uvw) => {
+      it.each([
+        [0, 40],
+        [1, 52]
+      ])('from a version %s header', (version, matrixOffset) => {
+        const buf = new Uint8Array(matrixOffset + 44);
+        buf[0] = version;
+        const view = new DataView(buf.buffer);
+        writeMatrix(view, matrixOffset, abcd, uvw);
+        view.setUint32(matrixOffset + 36, 640 * 65536);
+        view.setUint32(matrixOffset + 40, 360 * 65536);
+        const header = new TrackHeaderAtom(buf.length).get(buf, 0);
+        assert.strictEqual(header.rotation, rotation);
+        assert.strictEqual(header.displayWidth, 640);
+        assert.strictEqual(header.displayHeight, 360);
+      });
+
+      it('in the video track of a file', async () => {
+        const data = fs.readFileSync(path.join(mp4Samples, 'mp4-video.mp4'));
+        const plain = (await mm.parseBuffer(data)).format.trackInfo.find(track => track.video);
+        assert.isUndefined(plain?.video?.rotation, 'rotation of the sample as it is');
+        const tkhd = data.indexOf('tkhd') + 4;
+        assert.strictEqual(data[tkhd], 0, 'version of the track header');
+        writeMatrix(new DataView(data.buffer, data.byteOffset), tkhd + 40, abcd, uvw);
+        const video = (await mm.parseBuffer(data)).format.trackInfo.find(track => track.video)?.video;
+        // No rotation is not reported
+        assert.strictEqual(video?.rotation, rotation || undefined);
+        // The sizes are those of the picture as stored
+        assert.strictEqual(video?.displayWidth, plain?.video?.displayWidth);
+        assert.strictEqual(video?.displayHeight, plain?.video?.displayHeight);
+      });
+    });
+
     for (const [version, minimumLength] of [
       [0, 38],
       [1, 50]

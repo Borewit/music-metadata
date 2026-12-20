@@ -986,6 +986,9 @@ export class MP4Parser extends BasicParser {
         info.video.displayWidth = track.header.displayWidth;
         info.video.displayHeight = track.header.displayHeight;
       }
+      if (track.header.rotation) {
+        info.video.rotation = track.header.rotation;
+      }
     }
     if (info.video && description && description.length >= 20) {
       const pixelWidth = Token.UINT16_BE.get(description, 16);

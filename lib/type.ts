@@ -658,6 +658,11 @@ export interface IVideoTrack {
   pixelHeight?: number;
   displayWidth?: number;
   displayHeight?: number;
+  /**
+   * Degrees, clockwise, by which the picture is to be rotated for display: 90, 180 or 270; MP4 only.
+   * The widths and heights are those of the picture as stored: a rotation of 90 or 270 swaps them on display.
+   */
+  rotation?: number;
   displayUnit?: number;
   aspectRatioType?: number;
   colourSpace?: Uint8Array;

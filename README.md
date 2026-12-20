@@ -704,6 +704,7 @@ Per-track properties from `ITrackInfo`:
 - `trackInfo.video.pixelHeight?: number`
 - `trackInfo.video.displayWidth?: number`
 - `trackInfo.video.displayHeight?: number`
+- `trackInfo.video.rotation?: number` Degrees, clockwise, by which the picture is to be rotated for display; MP4 only
 - `trackInfo.video.displayUnit?: number`
 - `trackInfo.video.aspectRatioType?: number`
 - `trackInfo.video.colourSpace?: Uint8Array`
