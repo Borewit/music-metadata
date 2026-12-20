@@ -102,6 +102,64 @@ export function storedLrc(entry: unknown, sources: readonly string[]): string | 
   });
 }
 
+/** LRC text as it is stored in a lyrics tag */
+export interface LrcSource {
+  text: string;
+  /** Tag type which holds the text, undefined for a text this snapshot saw written */
+  tagType?: string;
+  language?: string;
+  descriptor?: string;
+}
+
+/**
+ * The stored LRC text of each entry, each used once: first of the lyrics tag with the same language and descriptor,
+ * then, for an entry left without, the only stored text left which reads as the entry
+ * @return The stored text by entry index
+ */
+export function matchSources(entries: readonly unknown[], lrcSources: readonly LrcSource[]): Map<number, LrcSource> {
+  const sources = [...lrcSources];
+  const matched = new Map<number, LrcSource>();
+  const claim = (index: number, source: LrcSource | undefined) => {
+    if (source) {
+      matched.set(index, source);
+      sources.splice(sources.indexOf(source), 1);
+    }
+  };
+  const lyricsEntries = entries.map(entry =>
+    typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? (entry as LyricsEntry) : undefined
+  );
+  lyricsEntries.forEach((entry, index) => {
+    if (entry && !matched.has(index)) {
+      const same = sources.filter(
+        source =>
+          (source.language ?? '') === (entry.language ?? '') && (source.descriptor ?? '') === (entry.descriptor ?? '')
+      );
+      const text = storedLrc(
+        entry,
+        same.map(source => source.text)
+      );
+      claim(
+        index,
+        same.find(source => text !== undefined && source.text === text)
+      );
+    }
+  });
+  // A stored text which an entry holds as it is, is not taken for another entry
+  for (const entry of lyricsEntries) {
+    const index = entry?.syncText?.length ? -1 : sources.findIndex(source => source.text === entry?.text);
+    if (index >= 0) {
+      sources.splice(index, 1);
+    }
+  }
+  lyricsEntries.forEach((entry, index) => {
+    if (entry && !matched.has(index)) {
+      const matches = sources.filter(source => storedLrc(entry, [source.text]) !== undefined);
+      claim(index, matches.length === 1 ? matches[0] : undefined);
+    }
+  });
+  return matched;
+}
+
 function normalizeEntry(entry: string | LyricsEntry, index: number): NormalizedLyricsEntry {
   if (typeof entry === 'string') {
     return { text: entry, syncText: [] };

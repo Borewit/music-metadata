@@ -467,6 +467,21 @@ describe('FLAC file updates', () => {
     expect(metadata.common.title).toBe('New');
     expect(metadata.native.vorbis?.filter(tag => tag.id === 'LYRICS')).toEqual([{ id: 'LYRICS', value: lrc }]);
   });
+
+  it('keeps the time tags of LRC lyrics when the common tags are written back', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'music-metadata-editor-'));
+    temporaryDirectories.push(directory);
+    const filePath = path.join(directory, 'sample.flac');
+    const lrc = '[00:00.00] 作词 : ZAQ\n[00:00.30] 作曲 : ZAQ\n[00:00.920]歪んだ憂い';
+    await writeFile(filePath, makeFlac({ comments: [{ key: 'LYRICS', value: lrc }] }));
+
+    const { common } = await readTags(filePath);
+    await updateFile(filePath, { ...common, title: 'New' });
+
+    const metadata = await readTags(filePath);
+    expect(metadata.common.title).toBe('New');
+    expect(metadata.native.vorbis?.filter(tag => tag.id === 'LYRICS')).toEqual([{ id: 'LYRICS', value: lrc }]);
+  });
 });
 
 describe('FLAC block headers', () => {

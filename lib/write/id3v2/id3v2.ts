@@ -183,7 +183,8 @@ function collectReplacedFrames(
   header: Uint8Array,
   body: Uint8Array,
   ratings: boolean,
-  version: Id3Version
+  version: Id3Version,
+  lyrics: Frame[]
 ): void {
   const tag = ID3v2Header.get(header, 0);
   const major = tag.version.major;
@@ -232,6 +233,10 @@ function collectReplacedFrames(
     const body = plain();
     if (body.length === 0) {
       return; // Only a data length indicator: an ID3v2.4 frame holds at least one byte
+    }
+    if (id === 'USLT') {
+      // Not carried, as the patch supplies the lyrics: kept to write a stored LRC text as it is
+      lyrics.push({ id, flags: 0, data: Uint8Array.from(body) });
     }
     if (id === 'WXXX' && body[0] > 3) {
       return; // A description in no known text encoding cannot be matched to a key of a native patch
@@ -485,6 +490,8 @@ export async function buildId3Update(
   const version: Id3Version = options.id3Version ?? 4;
   let audioOffset = 0;
   let oldLength = 0;
+  /** The un-synchronized lyrics frames of each tag which is replaced */
+  const replacedLyrics: Frame[][] = [];
   /** The frames of the tags, by major version */
   const tags = new Map<number, Frame[][]>();
   let audioEnd = source.size;
@@ -527,7 +534,9 @@ export async function buildId3Update(
         await checkFooter(source, audioOffset - 10, header);
       }
       const body = await source.read(tagOffset + 10, length);
-      collectReplacedFrames(frames, header, body, !!patch.rating?.length, version);
+      const lyrics: Frame[] = [];
+      replacedLyrics.push(lyrics);
+      collectReplacedFrames(frames, header, body, !!patch.rating?.length, version, lyrics);
     } else {
       // An ID3v2.3 tag is edited as such only on request: otherwise it is to be replaced by an ID3v2.4 tag
       if (header[3] !== version) {
@@ -649,7 +658,7 @@ export async function buildId3Update(
     retained.splice(Math.min(index, retained.length), 0, ...makeNew(key, value));
     frames.splice(0, frames.length, ...retained);
   };
-  applyId3Patch(frames, patch, replace, options.id3TextEncoding, version, options.id3v23Separator);
+  applyId3Patch(frames, patch, replace, options.id3TextEncoding, version, options.id3v23Separator, replacedLyrics);
   for (const [key, value] of Object.entries(patch.native ?? {})) {
     replace(key, value);
   }
