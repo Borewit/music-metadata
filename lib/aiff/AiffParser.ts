@@ -91,6 +91,7 @@ export class AIFFParser extends BasicParser {
       common?.compressionType === 'ima4' &&
       common.numChannels > 0 &&
       common.numSampleFrames > 0 &&
+      Number.isFinite(common.sampleRate) &&
       common.sampleRate > 0 &&
       this.soundDataComplete &&
       this.soundDataBytes === common.numSampleFrames * common.numChannels * 34
@@ -117,10 +118,12 @@ export class AIFFParser extends BasicParser {
         const common = await this.readToken<AiffToken.ICommon>(new AiffToken.Common(header, this.isCompressed));
         this.common = common;
         this.metadata.setFormat('bitsPerSample', common.sampleSize);
-        this.metadata.setFormat('sampleRate', common.sampleRate);
         this.metadata.setFormat('numberOfChannels', common.numChannels);
         this.metadata.setFormat('numberOfSamples', common.numSampleFrames);
-        this.metadata.setFormat('duration', common.numSampleFrames / common.sampleRate);
+        if (Number.isFinite(common.sampleRate) && common.sampleRate > 0) {
+          this.metadata.setFormat('sampleRate', common.sampleRate);
+          this.metadata.setFormat('duration', common.numSampleFrames / common.sampleRate);
+        }
         if (common.compressionName || common.compressionType) {
           this.metadata.setFormat(
             'codec',

@@ -274,6 +274,30 @@ describe('AIFF sound-data bitrate', () => {
           : mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/aiff');
     }
 
+    for (const [rate, encoded] of [
+      [44100.5, '400eac44800000000000'],
+      [96001, '400fbb80800000000000']
+    ] as const) {
+      it(`preserves the extended COMM sample rate of ${rate} Hz (${source})`, async () => {
+        const data = sample();
+        data.set(Buffer.from(encoded, 'hex'), data.indexOf('COMM') + 16);
+        const { format } = await parse(data);
+        assert.strictEqual(format.sampleRate, rate);
+        assert.strictEqual(format.duration, 8 / rate);
+        assert.strictEqual(format.bitrate, 128 / (8 / rate));
+      });
+    }
+
+    it(`keeps the frame count without deriving timing from a non-finite rate (${source})`, async () => {
+      const data = sample();
+      data.set(Buffer.from('7fff8000000000000000', 'hex'), data.indexOf('COMM') + 16);
+      const { format } = await parse(data);
+      assert.strictEqual(format.numberOfSamples, 8);
+      assert.isUndefined(format.sampleRate);
+      assert.isUndefined(format.duration);
+      assert.isUndefined(format.bitrate);
+    });
+
     for (const soundFirst of [false, true]) {
       for (const offset of [0, 5]) {
         it(`excludes the SSND header and ${offset} alignment bytes, soundFirst=${soundFirst} (${source})`, async () => {

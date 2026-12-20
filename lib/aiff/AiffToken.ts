@@ -59,15 +59,11 @@ export class Common implements IGetToken<ICommon> {
   }
 
   public get(buf: Uint8Array, off: number): ICommon {
-    // see: https://cycling74.com/forums/aiffs-80-bit-sample-rate-value
-    const shift = Token.UINT16_BE.get(buf, off + 8) - 16398;
-    const baseSampleRate = Token.UINT16_BE.get(buf, off + 8 + 2);
-
     const res: ICommon = {
       numChannels: Token.UINT16_BE.get(buf, off),
       numSampleFrames: Token.UINT32_BE.get(buf, off + 2),
       sampleSize: Token.UINT16_BE.get(buf, off + 6),
-      sampleRate: shift < 0 ? baseSampleRate >> Math.abs(shift) : baseSampleRate << shift
+      sampleRate: Token.Float80_BE.get(buf, off + 8)
     };
 
     if (this.isAifc) {
