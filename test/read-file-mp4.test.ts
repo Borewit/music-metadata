@@ -3388,6 +3388,37 @@ describe('Parse MPEG-4', () => {
       assert.strictEqual(parent?.parent, root);
     });
 
+    describe('QuickTime user data list ending with a 32-bit zero', () => {
+      const date = box('date', Buffer.from('2026'));
+      const terminator = Buffer.alloc(4);
+
+      it('reads the user data and the atoms after it', async () => {
+        const data = box(
+          'moov',
+          Buffer.concat([box('udta', Buffer.concat([date, terminator])), box('udta', box('date', Buffer.from('2027')))])
+        );
+        const { native } = await mm.parseBuffer(data, 'video/quicktime');
+        assert.deepEqual(native.iTunes, [
+          { id: 'date', value: '2026' },
+          { id: 'date', value: '2027' }
+        ]);
+      });
+
+      it('accepts a user data list holding the terminator only', async () => {
+        await mm.parseBuffer(box('moov', box('udta', terminator)), 'video/quicktime');
+      });
+
+      it('rejects 4 other bytes at the end of the user data', async () => {
+        const data = box('moov', box('udta', Buffer.concat([date, Buffer.from([0, 0, 0, 1])])));
+        await rejects(mm.parseBuffer(data, 'video/quicktime'), /Truncated atom header/);
+      });
+
+      it('rejects a 32-bit zero at the end of another container', async () => {
+        const data = box('moov', Buffer.concat([box('udta', date), terminator]));
+        await rejects(mm.parseBuffer(data, 'video/quicktime'), /Truncated atom header/);
+      });
+    });
+
     it('deduplicates normalized brands in first-seen order', async () => {
       const { format } = await mm.parseBuffer(box('ftyp', Buffer.from('M4A isomM4A mp42isom', 'latin1')), 'audio/mp4');
       assert.equal(format.container, 'M4A/isom/mp42');
@@ -3417,6 +3448,19 @@ describe('Parse MPEG-4', () => {
         const { native } = await parseStream(box('udta', box('date', Buffer.from('2026')), 0n));
         assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
       });
+
+      it('accepts a 32-bit zero at the end of an open-ended user data list', async () => {
+        const { native } = await parseStream(
+          box('udta', Buffer.concat([box('date', Buffer.from('2026')), Buffer.alloc(4)]), 0n)
+        );
+        assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
+      });
+
+      for (const length of [1, 2, 3, 5, 6, 7]) {
+        it(`rejects ${length} zero bytes at the end of an open-ended user data list`, async () => {
+          await rejects(parseStream(box('udta', Buffer.alloc(length), 0n)), /Truncated atom header/);
+        });
+      }
 
       for (const length of [1, 2, 3, 4, 5, 6, 7]) {
         it(`rejects a partial child header of ${length} bytes`, async () => {
