@@ -71,6 +71,56 @@ describe('a written common field does not read back from another native field', 
     });
   }
 
+  describe('the grouping (GRP1) and the peak level (private frame of the owner PeakValue) of an ID3v2.4 tag', () => {
+    const frame = (id: string, body: string) => {
+      const data = Buffer.from(body, 'latin1');
+      return Buffer.concat([Buffer.from(id), Buffer.from([0, 0, 0, data.length, 0, 0]), data]);
+    };
+    const frames = Buffer.concat([
+      frame('GRP1', '\x03Old'),
+      frame('PRIV', 'PeakValue\0\x2a\0\0\0'),
+      frame('PRIV', 'Other\0data')
+    ]);
+    const tagged = Buffer.concat([
+      Buffer.from('ID3\x04\0\0\0\0\0', 'latin1'),
+      Buffer.from([frames.length]),
+      frames,
+      Buffer.from([255, 251, 144, 196]),
+      Buffer.alloc(413)
+    ]);
+    const read = async (data: Uint8Array) => {
+      const { common, native } = await parseBuffer(data, 'audio/mpeg');
+      const frames = native['ID3v2.4'].map(tag =>
+        tag.id === 'PRIV' ? `PRIV:${(tag.value as { owner_identifier: string }).owner_identifier}` : tag.id
+      );
+      return { grouping: common.grouping, peakLevel: common.peakLevel, frames };
+    };
+
+    it('are read', async () => {
+      expect(await read(tagged)).toEqual({
+        grouping: 'Old',
+        peakLevel: 42,
+        frames: ['GRP1', 'PRIV:PeakValue', 'PRIV:Other']
+      });
+    });
+
+    it('are replaced', async () => {
+      expect(await read(await updateBuffer(tagged, { grouping: 'New', peakLevel: 7 }))).toEqual({
+        grouping: 'New',
+        peakLevel: 7,
+        frames: ['PRIV:Other', 'PRIV:PeakLevel', 'TIT1']
+      });
+    });
+
+    it('are removed, leaving the private frame of another owner', async () => {
+      expect(await read(await updateBuffer(tagged, { grouping: null, peakLevel: null }))).toEqual({
+        grouping: undefined,
+        peakLevel: undefined,
+        frames: ['PRIV:Other']
+      });
+    });
+  });
+
   describe.each(['flac/acoustid-fingerprint.flac', 'picard/home_id3v2.4.mp3', 'mp4/aac-faststart.m4a'])(
     'the deprecated publishers of %s',
     file => {

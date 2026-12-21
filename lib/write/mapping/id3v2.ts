@@ -214,6 +214,7 @@ const readAliases = {
   originalYear: ['TORY'],
   releaseDate: ['TXXX:RELEASEDATE'],
   genres: ['TXXX:STYLE'],
+  grouping: ['GRP1'],
   labels: ['TXXX:DISCOGS_LABEL'],
   catalogNumber: ['TXXX:DISCOGS_CATALOG', 'TXXX:CATALOGID'],
   releaseCountry: ['TXXX:RELEASECOUNTRY', 'TXXX:DISCOGS_COUNTRY'],
@@ -326,12 +327,14 @@ export function applyId3Patch(
         const value = patch[key];
         const owner = key === 'averageLevel' ? 'AverageLevel' : 'PeakLevel';
         const prefix = textEncode(`${owner}\0`, 'latin1');
+        // The peak level is also read from the owner PeakValue
+        const prefixes = key === 'peakLevel' ? [prefix, textEncode('PeakValue\0', 'latin1')] : [prefix];
         if (value !== null && (!Number.isInteger(value) || value < 0 || value > 0xffffffff)) {
           throw new InvalidPatchError(`Invalid ${key}`);
         }
         for (let i = frames.length - 1; i >= 0; i--) {
           const frame = frames[i];
-          if (frame.id === 'PRIV' && prefix.every((byte, index) => frame.data[index] === byte)) {
+          if (frame.id === 'PRIV' && prefixes.some(owner => owner.every((byte, index) => frame.data[index] === byte))) {
             frames.splice(i, 1);
           }
         }
