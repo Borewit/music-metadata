@@ -1126,7 +1126,7 @@ describe('Parse MPEG-4', () => {
 
   it('should be able handle fragmented duration', async () => {
     const filePath = path.join(mp4Samples, 'fragmented-duration.mp4');
-    const { format } = await mm.parseFile(filePath);
+    const { format } = await mm.parseFile(filePath, { duration: true });
 
     assert.strictEqual(format.container, 'isom/iso6/iso2/avc1/mp41', 'format.container');
     assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
@@ -1136,13 +1136,168 @@ describe('Parse MPEG-4', () => {
     assert.approximately(format.bitrate!, 127947, 1 / 2, 'format.bitrate');
   });
 
+  describe('fragment random access index (mfra)', () => {
+    const fragmentedDuration = path.join(mp4Samples, 'fragmented-duration.mp4');
+    const durations = ({ format }: mm.IAudioMetadata) => ({
+      duration: format.duration,
+      containerDuration: format.containerDuration,
+      tracks: format.trackInfo.map(track => track.duration)
+    });
+
+    describe.each([
+      'frag_bunny.mp4',
+      'fragmented-duration.mp4',
+      'fragmented-empty-moov.mp4',
+      'fragmented-moov-samples.mp4',
+      'fragmented-base-data-offset.m4a',
+      'fragmented-sidx.m4a'
+    ])('gives the durations of %s, as visiting every fragment does', fileName => {
+      const filePath = path.join(mp4Samples, fileName);
+
+      for (const parser of Parsers) {
+        it(parser.description, async context => {
+          const expected = await mm.parseFile(filePath, { duration: true });
+          const actual = await parser.parse(() => context.skip(), filePath, 'video/mp4');
+          assert.isNumber(actual.format.duration);
+          assert.deepEqual(durations(actual), durations(expected));
+        });
+      }
+    });
+
+    for (const parser of Parsers) {
+      it(`skips fragments only when the input can be read at any position: ${parser.description}`, async context => {
+        const { format } = await parser.parse(() => context.skip(), fragmentedDuration, 'video/mp4');
+        const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
+        if (parser.randomRead) {
+          // The sizes and the number of samples of the skipped fragments are not known
+          assert.isUndefined(format.bitrate, 'format.bitrate');
+          assert.isUndefined(video?.bitrate, 'bitrate of the video track');
+          assert.isUndefined(video?.video?.frameRate, 'frame rate');
+        } else {
+          assert.approximately(format.bitrate as number, 127947, 1, 'format.bitrate');
+          assert.approximately(video?.bitrate as number, 1323242, 1, 'bitrate of the video track');
+          assert.strictEqual(video?.video?.frameRate, 25, 'frame rate');
+        }
+        assert.approximately(format.overallBitrate as number, 1453278, 1, 'format.overallBitrate');
+      });
+    }
+
+    it('reads a fraction of the movie fragments', async () => {
+      const data = fs.readFileSync(path.join(mp4Samples, 'frag_bunny.mp4'));
+      const countFragments = async (options: mm.IOptions) => {
+        let fragments = 0;
+        const tokenizer = fromBuffer(data);
+        const readBuffer = tokenizer.readBuffer.bind(tokenizer);
+        tokenizer.readBuffer = async (buffer, readOptions) => {
+          const bytesRead = await readBuffer(buffer, readOptions);
+          if (bytesRead === 8 && Buffer.from(buffer.subarray(4, 8)).toString('latin1') === 'moof') {
+            ++fragments;
+          }
+          return bytesRead;
+        };
+        await mm.parseFromTokenizer(tokenizer, options);
+        return fragments;
+      };
+      assert.strictEqual(await countFragments({ duration: true }), 93, 'every fragment');
+      assert.isAtMost(await countFragments({}), 12, 'the first and the last fragments');
+    });
+
+    it('visits the skipped fragments when a track does not appear after them', async () => {
+      // The audio track of this file is in the first fragment only
+      const { format } = await mm.parseFile(path.join(mp4Samples, 'fragmented-moov-samples.mp4'));
+      assert.approximately(format.bitrate as number, 33730, 1, 'format.bitrate');
+      assert.approximately(format.duration as number, 1.04644, 1e-5, 'format.duration');
+      assert.approximately(format.containerDuration as number, 2.046484, 1e-5, 'format.containerDuration');
+    });
+
+    describe('visits every fragment when a fragment after the skipped ones has no decode time', () => {
+      // Such a fragment continues the timing of the fragment before
+      it.each(['frag_bunny.mp4', 'fragmented-duration.mp4', 'fragmented-moov-samples.mp4'])('%s', async fileName => {
+        const data = fs.readFileSync(path.join(mp4Samples, fileName));
+        const lastFragment = data.lastIndexOf('moof') - 4;
+        const end = lastFragment + data.readUInt32BE(lastFragment);
+        for (let offset = data.indexOf('tfdt', lastFragment); offset !== -1 && offset < end; ) {
+          data.write('free', offset, 'latin1');
+          offset = data.indexOf('tfdt', offset + 4);
+        }
+        const expected = await mm.parseBuffer(data, 'video/mp4', { duration: true });
+        const actual = await mm.parseBuffer(data, 'video/mp4');
+        assert.isNumber(actual.format.duration);
+        assert.deepEqual(durations(actual), durations(expected));
+        assert.strictEqual(actual.format.bitrate, expected.format.bitrate, 'format.bitrate');
+      });
+    });
+
+    describe('visits every fragment when the index cannot be used', () => {
+      const original = fs.readFileSync(fragmentedDuration);
+      const indexOffset = original.length - original.readUInt32BE(original.length - 4);
+
+      const cases: [name: string, change: (data: Buffer) => void][] = [
+        ['the size in mfro does not lead to mfra', data => data.writeUInt32BE(100, data.length - 4)],
+        ['mfro is missing', data => data.write('free', data.length - 12, 'latin1')],
+        [
+          'mfra holds no tfra',
+          data => {
+            for (
+              let offset = data.indexOf('tfra', indexOffset);
+              offset !== -1;
+              offset = data.indexOf('tfra', offset + 4)
+            ) {
+              data.write('free', offset, 'latin1');
+            }
+          }
+        ],
+        [
+          'an entry does not point to a movie fragment',
+          data => {
+            // The last entry of the last tfra, version 1: time and moof offset of 8 bytes, 3 numbers of 1 byte
+            const entry = data.length - 16 - 19;
+            data.writeBigUInt64BE(2000000n, entry + 8); // Within the media data
+          }
+        ],
+        [
+          'an entry points to what looks like a movie fragment, within the media data after the first fragment',
+          data => {
+            const firstFragment = data.indexOf('moof') - 4;
+            const target = firstFragment + data.readUInt32BE(firstFragment) + 16;
+            data.writeUInt32BE(4, target);
+            data.write('moof', target + 4, 'latin1');
+            data.writeBigUInt64BE(BigInt(target), data.length - 16 - 19 + 8);
+          }
+        ],
+        [
+          'an entry points to what looks like a movie fragment, within the media data after the second fragment',
+          data => {
+            const firstFragment = data.indexOf('moof') - 4;
+            const mediaData = firstFragment + data.readUInt32BE(firstFragment);
+            const secondFragment = mediaData + data.readUInt32BE(mediaData);
+            assert.strictEqual(data.toString('latin1', secondFragment + 4, secondFragment + 8), 'moof');
+            const target = secondFragment + data.readUInt32BE(secondFragment) + 16;
+            data.writeUInt32BE(4, target);
+            data.write('moof', target + 4, 'latin1');
+            data.writeBigUInt64BE(BigInt(target), data.length - 16 - 19 + 8);
+          }
+        ]
+      ];
+
+      it.each(cases)('%s', async (_name, change) => {
+        const data = Buffer.from(original);
+        change(data);
+        const { format } = await mm.parseBuffer(data, 'video/mp4');
+        assert.approximately(format.bitrate as number, 127947, 1, 'format.bitrate');
+        assert.approximately(format.duration as number, 96.98331065759638, 1e-6, 'format.duration');
+      });
+    });
+  });
+
   describe('returns video metadata and overall bitrate for fragmented-duration.mp4 (#2701)', () => {
     Parsers.forEach(parser => {
       it(parser.description, async context => {
         const { format } = await parser.parse(
           () => context.skip(),
           path.join(mp4Samples, 'fragmented-duration.mp4'),
-          'video/mp4'
+          'video/mp4',
+          { duration: true }
         );
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
         assert.approximately(video.duration, 96.88, 1e-6);

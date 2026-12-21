@@ -493,6 +493,11 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   [`format.trackInfo`](#metadataformattrackinfo). Estimates may be approximate;
   a single block without duration information remains unknown.
 
+  For a fragmented MP4 with a fragment index (`mfra`), the duration is read with the index, without visiting
+  every fragment, when the input can be read at any position (a file, `Blob` or buffer).
+  The bitrate of each track and the video frame rate are not given when fragments are skipped;
+  set this option to get them.
+
 - `estimateCbrDuration`: `boolean` (default: `false`)
 
   With `duration`, takes the duration of a constant bitrate MPEG audio stream

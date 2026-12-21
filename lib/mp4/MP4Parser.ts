@@ -297,6 +297,18 @@ export class MP4Parser extends BasicParser {
   private trackDefaults = new Map<number, { duration: number; size: number }>();
   private tracks = new Map<number, ITrackDescription>();
   private mediaDataRanges: IMediaDataRange[] = [];
+  /** Whether the fragment index may still be used to skip movie fragments */
+  private fragmentIndexUsable = false;
+  /** The movie fragments skipped with the fragment index */
+  private skippedFragments?: IMediaDataRange;
+  /** The tracks of the movie fragments read since fragments were skipped */
+  private fragmentTracks = new Set<number>();
+  /** The fragment statistics of each track, when fragments were skipped */
+  private statisticsBeforeSkipping = new Map<number, IFragmentStatistics>();
+  /** Whether a fragment read after the skipped fragments continues their timing */
+  private skippedTimingNeeded = false;
+  /** Whether only movie fragments are handled */
+  private fragmentsOnly = false;
   private streamedChapters = new Map<number, ITrackChapter>();
   private streamedChapterCount?: number;
   private neroChapters: IChapter[] = [];
@@ -327,57 +339,16 @@ export class MP4Parser extends BasicParser {
     this.pendingTags = [];
     this.metadataKeys = new WeakMap();
 
-    let remainingFileSize = this.tokenizer.fileInfo.size ?? Number.POSITIVE_INFINITY;
+    this.skippedFragments = undefined;
+    this.skippedTimingNeeded = false;
+    this.fragmentsOnly = false;
+    this.fragmentTracks.clear();
+    // Visiting every movie fragment is the complete scan the duration option asks for
+    this.fragmentIndexUsable =
+      !this.options.duration && this.tokenizer.fileInfo.size !== undefined && supportsSeeking(this.tokenizer);
 
-    while (remainingFileSize > 0) {
-      try {
-        const token = await this.tokenizer.peekToken<AtomToken.IAtomHeader>(AtomToken.Header);
-        if (token.name === '\0\0\0\0') {
-          const errMsg = `Error at offset=${this.tokenizer.position}: box.id=0`;
-          this.addWarning(errMsg);
-          break;
-        }
-      } catch (error) {
-        if (error instanceof Error) {
-          const errMsg = `Error at offset=${this.tokenizer.position}: ${error.message}`;
-          this.addWarning(errMsg);
-        } else {
-          throw error;
-        }
-        break;
-      }
-      const atomsBeforeRoot = this.remainingAtoms;
-      const rootAtom = await Atom.readAtom(
-        this.tokenizer,
-        (atom, remaining) => this.handleAtom(atom, remaining),
-        null,
-        remainingFileSize,
-        () => this.reserveAtom()
-      );
-      // Release the root tree budget; each table is limited separately.
-      this.remainingAtoms = atomsBeforeRoot;
-      if (rootAtom.header.name === 'moov') {
-        // The movie box holds all tracks: tell an observer which kinds there are, before the media data is passed
-        this.setTrackKinds();
-      }
-      remainingFileSize = rootAtom.header.length === 0n ? 0 : remainingFileSize - Number(rootAtom.header.length);
-      // A keys box can follow its ilst. Keep wire order and resolve only within the owning meta box.
-      for (const tag of this.pendingTags) {
-        let id = tag.id;
-        if (tag.scope && id.length === 4 && id.charCodeAt(0) === 0) {
-          const index = [...id].reduce((value, character) => value * 256 + character.charCodeAt(0), 0);
-          const key = this.metadataKeys.get(tag.scope)?.[index - 1];
-          if (key !== undefined) {
-            id = key;
-          } else {
-            this.addWarning(`Unresolved MP4 metadata key index ${index}`);
-          }
-        }
-        await this.metadata.addTag(tagFormat, id, tag.value);
-      }
-      this.pendingTags = [];
-      this.metadataKeys = new WeakMap();
-    }
+    await this.parseRootAtoms(this.tokenizer.fileInfo.size ?? Number.POSITIVE_INFINITY);
+    await this.parseSkippedFragments();
 
     if (this.mediaDataRanges.length > 0 && supportsSeeking(this.tokenizer)) {
       // Track references and sample tables may follow the media data in a trailing moov box.
@@ -525,12 +496,246 @@ export class MP4Parser extends BasicParser {
     }
   }
 
+  /**
+   * Read the boxes at the top level
+   * @param remainingFileSize - Number of bytes to read, from the current position
+   */
+  private async parseRootAtoms(remainingFileSize: number): Promise<void> {
+    while (remainingFileSize > 0) {
+      try {
+        const token = await this.tokenizer.peekToken<AtomToken.IAtomHeader>(AtomToken.Header);
+        if (token.name === '\0\0\0\0') {
+          const errMsg = `Error at offset=${this.tokenizer.position}: box.id=0`;
+          this.addWarning(errMsg);
+          break;
+        }
+      } catch (error) {
+        if (error instanceof Error) {
+          const errMsg = `Error at offset=${this.tokenizer.position}: ${error.message}`;
+          this.addWarning(errMsg);
+        } else {
+          throw error;
+        }
+        break;
+      }
+      const atomsBeforeRoot = this.remainingAtoms;
+      const rootAtom = await Atom.readAtom(
+        this.tokenizer,
+        (atom, remaining) => this.handleAtom(atom, remaining),
+        null,
+        remainingFileSize,
+        () => this.reserveAtom()
+      );
+      // Release the root tree budget; each table is limited separately.
+      this.remainingAtoms = atomsBeforeRoot;
+      if (rootAtom.header.name === 'moov') {
+        // The movie box holds all tracks: tell an observer which kinds there are, before the media data is passed
+        this.setTrackKinds();
+      }
+      remainingFileSize = rootAtom.header.length === 0n ? 0 : remainingFileSize - Number(rootAtom.header.length);
+      if (rootAtom.header.name === 'moof' && (await this.skipIndexedFragments())) {
+        remainingFileSize = (this.tokenizer.fileInfo.size as number) - this.tokenizer.position;
+      }
+      // A keys box can follow its ilst. Keep wire order and resolve only within the owning meta box.
+      for (const tag of this.pendingTags) {
+        let id = tag.id;
+        if (tag.scope && id.length === 4 && id.charCodeAt(0) === 0) {
+          const index = [...id].reduce((value, character) => value * 256 + character.charCodeAt(0), 0);
+          const key = this.metadataKeys.get(tag.scope)?.[index - 1];
+          if (key !== undefined) {
+            id = key;
+          } else {
+            this.addWarning(`Unresolved MP4 metadata key index ${index}`);
+          }
+        }
+        await this.metadata.addTag(tagFormat, id, tag.value);
+      }
+      this.pendingTags = [];
+      this.metadataKeys = new WeakMap();
+    }
+  }
+
+  /**
+   * Use the fragment random access index (mfra), at the end of the file, to skip movie fragments.
+   * Called after a movie fragment: the first fragment of each track gives the start of its timing.
+   * Continues at the last indexed fragment, which is at or before the last fragment of each indexed track.
+   * @returns true if fragments are skipped
+   */
+  private async skipIndexedFragments(): Promise<boolean> {
+    const tokenizer = this.tokenizer;
+    const size = tokenizer.fileInfo.size;
+    if (!this.fragmentIndexUsable || size === undefined || !supportsSeeking(tokenizer)) {
+      return false;
+    }
+    const tracks = [...this.tracks.values()];
+    if (this.options.includeChapters && tracks.some(track => track.chapterList?.length)) {
+      // The samples of a chapter track are read from the media data
+      this.fragmentIndexUsable = false;
+      return false;
+    }
+    if (
+      [...this.trackDefaults.keys()].some(trackId => !this.tracks.get(trackId)?.fragmentStatistics) ||
+      // A track without samples in the movie box has them in fragments, also without defaults (trex)
+      tracks.some(track => track.sampleCount === 0 && !track.fragmentStatistics)
+    ) {
+      return false; // Wait for the first fragment of each track
+    }
+    this.fragmentIndexUsable = false;
+    const position = tokenizer.position;
+    let target: number | undefined;
+    try {
+      target = await this.readLastIndexedFragmentOffset(position, size);
+    } finally {
+      tokenizer.setPosition(target ?? position);
+    }
+    if (target === undefined) {
+      return false;
+    }
+    this.skippedFragments = { offset: position, end: target };
+    this.statisticsBeforeSkipping = new Map(
+      tracks.flatMap(track =>
+        track.fragmentStatistics ? [[track.header.trackId, { ...track.fragmentStatistics }]] : []
+      )
+    );
+    this.fragmentTracks.clear();
+    return true;
+  }
+
+  /**
+   * @param position - Offset after the movie fragments read
+   * @param size - File size
+   * @returns Offset of the last movie fragment each indexed track has an entry for, if beyond the given position
+   */
+  private async readLastIndexedFragmentOffset(position: number, size: number): Promise<number | undefined> {
+    const tokenizer = this.tokenizer as ITokenizer & Pick<IRandomAccessTokenizer, 'setPosition'>;
+    const headerLength = AtomToken.Header.len;
+    // The movie fragment random access offset box (mfro) is the last box of the file, and gives the size of mfra
+    const offsetBoxLength = 16;
+    if (size - position < headerLength + offsetBoxLength) {
+      return;
+    }
+    const buffer = new Uint8Array(24);
+    const read = async (offset: number, length: number): Promise<boolean> => {
+      tokenizer.setPosition(offset);
+      return (await tokenizer.readBuffer(buffer, { length, mayBeLess: true })) === length;
+    };
+    const boxName = () => textDecode(buffer.subarray(4, 8), 'latin1');
+
+    if (
+      !(await read(size - offsetBoxLength, offsetBoxLength)) ||
+      Token.UINT32_BE.get(buffer, 0) !== offsetBoxLength ||
+      boxName() !== 'mfro'
+    ) {
+      return;
+    }
+    const indexOffset = size - Token.UINT32_BE.get(buffer, 12);
+    const indexEnd = size - offsetBoxLength;
+    if (
+      indexOffset < position ||
+      indexOffset + headerLength > indexEnd ||
+      !(await read(indexOffset, headerLength)) ||
+      Token.UINT32_BE.get(buffer, 0) !== size - indexOffset ||
+      boxName() !== 'mfra'
+    ) {
+      return;
+    }
+
+    let target: number | undefined;
+    let offset = indexOffset + headerLength;
+    // One track fragment random access box (tfra) per indexed track
+    for (let remainingBoxes = this.tracks.size + 1; offset + headerLength <= indexEnd; --remainingBoxes) {
+      if (remainingBoxes === 0 || !(await read(offset, headerLength))) {
+        return;
+      }
+      const length = Token.UINT32_BE.get(buffer, 0);
+      if (length < headerLength || offset + length > indexEnd) {
+        return;
+      }
+      if (boxName() === 'tfra') {
+        const entriesOffset = offset + headerLength + 16;
+        if (entriesOffset > offset + length || !(await read(offset + headerLength, 16))) {
+          return;
+        }
+        const wide = buffer[0] === 1;
+        const lengthSizes = Token.UINT32_BE.get(buffer, 8);
+        const entryCount = Token.UINT32_BE.get(buffer, 12);
+        // Time and moof offset, followed by the numbers of the traf, the trun and the sample
+        const entryLength =
+          (wide ? 16 : 8) + ((lengthSizes >> 4) & 3) + ((lengthSizes >> 2) & 3) + (lengthSizes & 3) + 3;
+        if (entryCount > 0) {
+          const lastEntry = entriesOffset + (entryCount - 1) * entryLength;
+          if (lastEntry + entryLength > offset + length || !(await read(lastEntry, wide ? 16 : 8))) {
+            return;
+          }
+          const fragmentOffset = wide ? Number(Token.UINT64_BE.get(buffer, 8)) : Token.UINT32_BE.get(buffer, 4);
+          target = Math.min(target ?? fragmentOffset, fragmentOffset);
+        }
+      }
+      offset += length;
+    }
+    if (
+      target === undefined ||
+      target <= position ||
+      target + headerLength > indexOffset ||
+      !(await read(target, headerLength)) ||
+      boxName() !== 'moof' ||
+      Token.UINT32_BE.get(buffer, 0) < headerLength ||
+      target + Token.UINT32_BE.get(buffer, 0) > indexOffset ||
+      !(await read(position, headerLength))
+    ) {
+      return;
+    }
+    // No fragment to skip, if the next box ends at the indexed fragment; the fragment cannot be within that box
+    const nextBoxLength = Token.UINT32_BE.get(buffer, 0);
+    return nextBoxLength >= headerLength && nextBoxLength < target - position ? target : undefined;
+  }
+
+  /**
+   * Read every movie fragment after all, if the durations do not follow from the fragments read
+   */
+  private async parseSkippedFragments(): Promise<void> {
+    const skipped = this.skippedFragments;
+    const tokenizer = this.tokenizer;
+    if (!skipped || !supportsSeeking(tokenizer)) {
+      return;
+    }
+    const before = this.statisticsBeforeSkipping;
+    if (
+      !this.skippedTimingNeeded &&
+      before.size === this.fragmentTracks.size &&
+      [...before.keys()].every(trackId => this.fragmentTracks.has(trackId))
+    ) {
+      return; // Each track starts before and ends after the skipped fragments
+    }
+    // Read the fragments in the order of the file, as a fragment may continue the timing of the one before
+    for (const track of this.tracks.values()) {
+      track.fragmentStatistics = before.get(track.header.trackId);
+    }
+    this.skippedFragments = undefined;
+    const end = tokenizer.position;
+    tokenizer.setPosition(skipped.offset);
+    try {
+      await this.parseRootAtoms(skipped.end - skipped.offset);
+      // The other boxes after the skipped fragments are already handled
+      this.fragmentsOnly = true;
+      tokenizer.setPosition(skipped.end);
+      await this.parseRootAtoms(end - skipped.end);
+    } finally {
+      this.fragmentsOnly = false;
+      tokenizer.setPosition(end);
+    }
+  }
+
   private setTrackKinds(): void {
     this.metadata.setFormat('hasAudio', this.hasAudioTrack || [...this.tracks.values()].some(isAudioTrack));
     this.metadata.setFormat('hasVideo', this.hasVideoTrack);
   }
 
   public async handleAtom(atom: Atom, remaining: number): Promise<void> {
+    if (this.fragmentsOnly && !atom.atomPath.startsWith('moof')) {
+      await this.tokenizer.ignore(remaining);
+      return;
+    }
     if (atom.header.name === 'keys' && atom.parent?.header.name === 'meta') {
       return this.parseMetadataKeys(atom.parent, remaining);
     }
@@ -817,8 +1022,12 @@ export class MP4Parser extends BasicParser {
     const fragments = track.fragmentStatistics;
     if (fragments) {
       const size = (track.sizeInBytes ?? 0) + fragments.size;
-      const sizesComplete = (track.sampleCount === 0 || track.sizeInBytes !== undefined) && fragments.sizesComplete;
-      sampleCount += fragments.sampleCount;
+      const sizesComplete =
+        (track.sampleCount === 0 || track.sizeInBytes !== undefined) &&
+        fragments.sizesComplete &&
+        !this.skippedFragments;
+      // The samples of skipped fragments are not counted
+      sampleCount = this.skippedFragments ? 0 : sampleCount + fragments.sampleCount;
       if (sizesComplete && Number.isSafeInteger(size)) {
         track.sizeInBytes = size;
       } else {
@@ -1211,11 +1420,25 @@ export class MP4Parser extends BasicParser {
     );
     if (tfhd) {
       const track = this.tracks.get(tfhd.trackId);
+      if (track && decodeTime === undefined) {
+        // The fragments of this file do not state their own time
+        this.fragmentIndexUsable = false;
+      }
+      const untimed = decodeTime === undefined;
+      if (runs.some(run => run.sampleCount > 0)) {
+        this.fragmentTracks.add(tfhd.trackId);
+      }
       for (const run of runs) {
         if (track) {
           this.aggregateFragment(track, tfhd, run, decodeTime);
         }
-        decodeTime = undefined;
+        if (run.sampleCount > 0) {
+          decodeTime = undefined;
+        }
+      }
+      if (untimed && track && this.skippedFragments) {
+        // Without a decode time, the timing follows from the fragments before, which are skipped
+        this.skippedTimingNeeded = true;
       }
     }
   }
