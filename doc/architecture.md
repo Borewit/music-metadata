@@ -135,5 +135,4 @@ Direct dependencies and their roles (see [package.json](../package.json) for ver
 | [token-types](https://github.com/Borewit/token-types) | Binary numeric and string tokens. |
 | [@borewit/text-codec](https://github.com/Borewit/text-codec) | Metadata text encoding and decoding. |
 | [content-type](https://github.com/jshttp/content-type), [media-typer](https://github.com/jshttp/media-typer) | Content-Type and MIME parsing for loader selection. |
-| [obug](https://github.com/sxzz/obug) | Namespaced diagnostic logging. |
 | [win-guid](https://github.com/Borewit/win-guid) | Windows GUID decoding for ASF. |

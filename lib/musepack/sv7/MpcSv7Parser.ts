@@ -1,11 +1,8 @@
-import { createDebug } from 'obug';
 import { tryParseApeHeader } from '../../apev2/APEv2Parser.js';
 import { BasicParser } from '../../common/BasicParser.js';
 import { MusepackContentError } from '../MusepackConentError.js';
 import { BitReader } from './BitReader.js';
 import * as SV7 from './StreamVersion7.js';
-
-const debug = createDebug('music-metadata:parser:musepack');
 
 export class MpcSv7Parser extends BasicParser {
   private bitreader: BitReader = null as unknown as BitReader;
@@ -18,7 +15,6 @@ export class MpcSv7Parser extends BasicParser {
     if (header.signature !== 'MP+') {
       throw new MusepackContentError('Unexpected magic number');
     }
-    debug(`stream-version=${header.streamMajorVersion}.${header.streamMinorVersion}`);
     this.metadata.setFormat('container', 'Musepack, SV7');
     this.metadata.setFormat('sampleRate', header.sampleFrequency);
     const numberOfSamples = 1152 * (header.frameCount - 1) + header.lastFrameLength;
@@ -30,7 +26,6 @@ export class MpcSv7Parser extends BasicParser {
     const version = await this.bitreader.read(8);
     this.metadata.setFormat('codec', (version / 100).toFixed(2));
     await this.skipAudioData(header.frameCount);
-    debug(`End of audio stream, switching to APEv2, offset=${this.tokenizer.position}`);
     return tryParseApeHeader(this.metadata, this.tokenizer, this.options);
   }
 

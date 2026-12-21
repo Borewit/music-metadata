@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
@@ -7,8 +6,6 @@ import type * as Ogg from '../OggToken.js';
 import { IdentificationHeader, type IIdentificationHeader } from './Theora.js';
 
 class TheoraContentError extends makeUnexpectedFileContentError('Theora') {}
-
-const debug = createDebug('music-metadata:parser:ogg:theora');
 
 /**
  * Ref:
@@ -68,7 +65,6 @@ export class TheoraStream implements Ogg.IPageConsumer {
    * Parse first Theora Ogg page. the initial identification header packet
    */
   protected async parseFirstPage(_header: Ogg.IPageHeader, pageData: Uint8Array): Promise<void> {
-    debug('First Ogg/Theora page');
     this.metadata.setFormat('codec', 'Theora');
     if (pageData.length < IdentificationHeader.len) {
       throw new TheoraContentError('Truncated Theora identification header');

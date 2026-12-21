@@ -1,12 +1,9 @@
-import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import * as CafToken from './CafToken.js';
 import { CafContentError, type IAudioDescription, type IPacketTableHeader } from './CafToken.js';
-
-const debug = createDebug('music-metadata:parser:caf');
 
 interface ICodecInfo {
   codec: string;
@@ -63,12 +60,10 @@ export class CafParser extends BasicParser {
         chunkHeader = await this.tokenizer.readToken<CafToken.ICafChunkHeader>(CafToken.ChunkHeader);
       } catch (error) {
         if (error instanceof strtok3.EndOfStreamError) {
-          debug('End-of-stream');
           break;
         }
         throw error;
       }
-      debug(`Reading CAF chunk type=${chunkHeader.chunkType} size=${chunkHeader.chunkSize}`);
       if (this.expectedFirstChunk) {
         this.expectedFirstChunk = false;
         if (chunkHeader.chunkType !== 'desc') {
@@ -107,7 +102,6 @@ export class CafParser extends BasicParser {
         return this.readChannelLayout(header.chunkSize);
 
       default:
-        debug(`Ignore chunk type=${header.chunkType} size=${header.chunkSize}`);
         return this.skipUnknownChunk(header.chunkSize);
     }
   }
@@ -174,7 +168,6 @@ export class CafParser extends BasicParser {
         return;
       }
       if (!this.options.duration) {
-        debug('Audio Data chunk has an unknown size and duration was not requested');
         return;
       }
       const desc = this.desc;
@@ -233,7 +226,6 @@ export class CafParser extends BasicParser {
           );
         }
       }
-      debug(`info key=${key}`);
       await this.metadata.addTag('CAF', key, value);
     }
   }
@@ -319,7 +311,6 @@ export class CafParser extends BasicParser {
     }
     const frames = this.deriveFrameCount(desc);
     if (frames === undefined) {
-      debug('Unable to derive the number of sample frames');
       return;
     }
     const duration = frames / desc.sampleRate;
@@ -337,7 +328,6 @@ export class CafParser extends BasicParser {
       if (packetTable.numberValidFrames > 0) {
         return packetTable.numberValidFrames;
       }
-      debug(`Ignoring packet table with mNumberValidFrames=${packetTable.numberValidFrames}`);
     }
     if (desc.bytesPerPacket > 0 && desc.framesPerPacket > 0 && this.dataBytes !== undefined) {
       // Count only complete packets so truncated payloads cannot inflate the extent.

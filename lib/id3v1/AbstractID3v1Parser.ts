@@ -1,10 +1,7 @@
-import { createDebug } from 'obug';
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 import { BasicParser } from '../common/BasicParser.js';
 import { ID3v1Parser } from './ID3v1Parser.js';
 import { scanAppendingHeaders } from './TrailingTags.js';
-
-const debug = createDebug('music-metadata:parser:ID3');
 
 /**
  * Parse the audio payload and collect any trailing ID3v1 and APEv2 metadata.
@@ -42,7 +39,6 @@ export abstract class AbstractID3v1Parser extends BasicParser {
       return true;
     } catch (err) {
       if (err instanceof EndOfStreamError) {
-        debug('End-of-stream');
         return false;
       }
       throw err;

@@ -1,5 +1,3 @@
-import { createDebug } from 'obug';
-
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { parseID3v2 } from '../id3v2/ID3v2Loader.js';
 import { ID3v2Header } from '../id3v2/ID3v2Token.js';
@@ -12,8 +10,6 @@ import {
   type IDsdChunk,
   type IFormatChunk
 } from './DsfChunk.js';
-
-const debug = createDebug('music-metadata:parser:DSF');
 
 export class DsdContentParseError extends makeUnexpectedFileContentError('DSD') {}
 
@@ -47,11 +43,8 @@ export class DsfParser extends AbstractID3v1Parser {
     await this.parseChunks(dsdChunk.fileSize - chunkHeader.size);
 
     if (dsdChunk.metadataPointer === 0n) {
-      debug('No ID3v2 tag present');
       return;
     }
-
-    debug(`expect ID3v2 at offset=${dsdChunk.metadataPointer}`);
 
     const metadataOffset = dsdChunk.metadataPointer - BigInt(this.tokenizer.position - p0);
 
@@ -73,8 +66,6 @@ export class DsfParser extends AbstractID3v1Parser {
 
     while (bytesRemaining >= chunkHeaderSize) {
       const chunkHeader = await this.tokenizer.readToken<IChunkHeader>(ChunkHeader);
-
-      debug(`Parsing chunk name=${chunkHeader.id} size=${chunkHeader.size}`);
 
       if (chunkHeader.size < chunkHeaderSize) {
         throw new DsdContentParseError(`Invalid ${chunkHeader.id} chunk size: ${chunkHeader.size}`);

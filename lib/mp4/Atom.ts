@@ -1,11 +1,9 @@
-import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import * as AtomToken from './AtomToken.js';
 import { Header, Mp4ContentError } from './AtomToken.js';
 
 export type AtomDataHandler = (atom: Atom, remaining: number) => Promise<void>;
 
-const debug = createDebug('music-metadata:parser:MP4:Atom');
 const maxAtomDepth = 64;
 
 export class Atom {
@@ -28,7 +26,6 @@ export class Atom {
     if (remaining < AtomToken.Header.len) {
       throw new Mp4ContentError('Truncated atom header');
     }
-    debug(`Reading next token on offset=${offset}...`); //  buf.toString('ascii')
     const header = await tokenizer.readToken<AtomToken.IAtomHeader>(AtomToken.Header);
     const extended = header.length === 1n;
     if (extended) {
@@ -53,9 +50,6 @@ export class Atom {
     const payloadLength = length - headerLength;
     reserveAtom();
     const atomBean = new Atom(header, extended, parent, payloadLength, reserveAtom);
-    debug(
-      `parse atom name=${atomBean.atomPath}, extended=${atomBean.extended}, offset=${offset}, len=${atomBean.header.length}`
-    ); //  buf.toString('ascii')
     await atomBean.readData(tokenizer, dataHandler, payloadLength);
     return atomBean;
   }

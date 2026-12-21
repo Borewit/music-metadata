@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import * as Token from 'token-types';
 
@@ -20,7 +19,6 @@ import { VorbisStream } from './vorbis/VorbisStream.js';
 
 export class OggContentError extends makeUnexpectedFileContentError('Ogg') {}
 
-const debug = createDebug('music-metadata:parser:ogg');
 const maxPageSize = PageHeader.len + 255 + 255 * 255;
 
 class OggStream {
@@ -49,8 +47,6 @@ class OggStream {
   }
 
   public async parsePage(tokenizer: ITokenizer, header: IPageHeader, segmentTable?: Ogg.ISegmentTable) {
-    debug('serial=%s page#=%s, Ogg.id=%s', header.streamSerialNumber, header.pageSequenceNo, header.capturePattern);
-
     if (segmentTable) {
       if ((await tokenizer.ignore(header.page_segments)) !== header.page_segments) {
         throw new EndOfStreamError();
@@ -58,7 +54,6 @@ class OggStream {
     } else {
       segmentTable = await tokenizer.readToken<Ogg.ISegmentTable>(new SegmentTable(header));
     }
-    debug('totalPageSize=%s', segmentTable.totalPageSize);
     if (
       !header.headerType.firstPage &&
       this.pageConsumer instanceof OpusStream &&
@@ -93,12 +88,6 @@ class OggStream {
       this.headerBytes = this.pageBytes;
     }
     this.lastPageHeader = header;
-    debug(
-      'firstPage=%s, lastPage=%s, continued=%s',
-      header.headerType.firstPage,
-      header.headerType.lastPage,
-      header.headerType.continued
-    );
 
     if (header.headerType.firstPage) {
       this.metadata.setFormat('container', 'Ogg');
@@ -109,26 +98,21 @@ class OggStream {
         .join('');
       switch (asciiId) {
         case 'vorbis': // Ogg/Vorbis
-          debug(`Set Ogg stream serial ${header.streamSerialNumber}, codec=Vorbis`);
           this.pageConsumer = new VorbisStream(this.metadata, this.options);
           break;
         case 'OpusHea': // Ogg/Opus
-          debug('Set page consumer to Ogg/Opus');
           this.pageConsumer = new OpusStream(this.metadata, this.options, tokenizer);
           break;
         case 'Speex  ': // Ogg/Speex
-          debug('Set page consumer to Ogg/Speex');
           this.pageConsumer = new SpeexStream(this.metadata, this.options, tokenizer);
           break;
         case 'fishead': // Ogg Skeleton describes other streams; it is not a media codec.
           this.isSkeleton = true;
           break;
         case 'theora': // Ogg/Theora
-          debug('Set page consumer to Ogg/Theora');
           this.pageConsumer = new TheoraStream(this.metadata, this.options, tokenizer);
           break;
         case 'FLAC': {
-          debug('Set page consumer to Ogg/FLAC');
           const { FlacStream } = await import('./flac/FlacStream.js');
           this.pageConsumer = new FlacStream(this.metadata, this.options, tokenizer);
           break;
@@ -221,7 +205,6 @@ export class OggParser extends BasicParser {
         if (!(error instanceof UnexpectedFileContentError || error instanceof FieldDecodingError)) {
           throw error;
         }
-        debug('Invalid link: %s', error.message);
       }
       for (const { message } of parser.metadata.quality.warnings) {
         this.metadata.addWarning(message);
@@ -364,13 +347,11 @@ export class OggParser extends BasicParser {
           !(this.options.duration && [...this.streams.values()].some(stream => stream.pageConsumer?.durationOnLastPage))
         ) {
           stoppedEarly = true;
-          debug('Stop processing Ogg stream');
           break;
         }
       } while (![...this.streams.values()].every(item => item.closed));
     } catch (err) {
       if (err instanceof EndOfStreamError) {
-        debug('Reached end-of-stream');
         endOfStream = true;
       } else if (err instanceof OggContentError) {
         this.metadata.addWarning(`Corrupt Ogg content at ${this.tokenizer.position}`);

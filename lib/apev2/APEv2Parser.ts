@@ -1,5 +1,4 @@
 import { textDecode } from '@borewit/text-codec';
-import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import { StringType } from 'token-types';
 import { getMaxMetadataEntries, getTokenizerOptions, readBuffer } from '../common/Allocation.js';
@@ -20,8 +19,6 @@ import {
   TagFooter,
   TagItemHeader
 } from './APEv2Token.js';
-
-const debug = createDebug('music-metadata:parser:APEv2');
 
 const tagFormat = 'APEv2';
 
@@ -74,7 +71,6 @@ export class APEv2Parser extends BasicParser {
    */
   public async tryParseApeHeader(): Promise<void> {
     if (this.tokenizer.fileInfo.size && this.tokenizer.fileInfo.size - this.tokenizer.position < TagFooter.len) {
-      debug('No APEv2 header found, end-of-file reached');
       return;
     }
 
@@ -83,7 +79,6 @@ export class APEv2Parser extends BasicParser {
       await this.tokenizer.ignore(TagFooter.len);
       return this.parseTags(footer);
     }
-    debug(`APEv2 header not found at offset=${this.tokenizer.position}`);
     if (this.tokenizer.fileInfo.size) {
       // Try to read the APEv2 header using just the footer-header
       const remaining = this.tokenizer.fileInfo.size - this.tokenizer.position; // ToDo: take ID3v1 into account
@@ -116,8 +111,6 @@ export class APEv2Parser extends BasicParser {
     const keyBuffer = new Uint8Array(256); // maximum tag key length
 
     let bytesRemaining = footer.size - TagFooter.len;
-
-    debug(`Parse APE tags at offset=${this.tokenizer.position}, size=${bytesRemaining}`);
 
     for (let i = 0; i < footer.fields; i++) {
       if (bytesRemaining < TagItemHeader.len) {
@@ -192,12 +185,10 @@ export class APEv2Parser extends BasicParser {
           break;
 
         case DataType.external_info:
-          debug(`Ignore external info ${key}`);
           await this.tokenizer.ignore(tagItemHeader.size);
           break;
 
         case DataType.reserved:
-          debug(`Ignore external info ${key}`);
           this.metadata.addWarning(`APEv2 header declares a reserved datatype for "${key}"`);
           await this.tokenizer.ignore(tagItemHeader.size);
           break;

@@ -1,11 +1,8 @@
-import { createDebug } from 'obug';
 import { tryParseApeHeader } from '../../apev2/APEv2Parser.js';
 import { BasicParser } from '../../common/BasicParser.js';
 import { FourCcToken } from '../../common/FourCC.js';
 import { MusepackContentError } from '../MusepackConentError.js';
 import * as SV8 from './StreamVersion8.js';
-
-const debug = createDebug('music-metadata:parser:musepack');
 
 export class MpcSv8Parser extends BasicParser {
   private audioLength = 0;
@@ -24,7 +21,6 @@ export class MpcSv8Parser extends BasicParser {
 
     do {
       const header = await sv8reader.readPacketHeader();
-      debug(`packet-header key=${header.key}, payloadLength=${header.payloadLength}`);
 
       switch (header.key) {
         case 'SH': {

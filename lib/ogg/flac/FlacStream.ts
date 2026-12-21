@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import { getMaxMetadataEntries, validateAllocation } from '../../common/Allocation.js';
 import { FourCcToken } from '../../common/FourCC.js';
@@ -11,8 +10,6 @@ import type * as Ogg from '../OggToken.js';
 import { VorbisPictureToken } from '../vorbis/Vorbis.js';
 
 class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
-
-const debug = createDebug('music-metadata:parser:ogg:flac');
 
 /**
  * Ref:
@@ -122,7 +119,6 @@ export class FlacStream implements Ogg.IPageConsumer {
   }
 
   private async parseFirstPage(packet: Uint8Array): Promise<void> {
-    debug('First Ogg/FLAC packet');
     if (packet.length !== 13 + Flac.BlockHeader.len + Flac.BlockStreamInfo.len) {
       throw new FlacContentError('Invalid Ogg/FLAC identification packet length');
     }
@@ -143,7 +139,6 @@ export class FlacStream implements Ogg.IPageConsumer {
   }
 
   private async parseDataBlock(blockHeader: Flac.IBlockHeader, pageData: Uint8Array): Promise<void> {
-    debug('blockHeader type=%s, length=%s', blockHeader.type, blockHeader.length);
     switch (blockHeader.type) {
       case Flac.BlockType.STREAMINFO: {
         const streamInfo = Flac.BlockStreamInfo.get(pageData, 0);

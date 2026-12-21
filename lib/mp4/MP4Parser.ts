@@ -1,6 +1,5 @@
 import { textDecode } from '@borewit/text-codec';
 import type { IGetToken } from '@tokenizer/token';
-import { createDebug } from 'obug';
 import { createTokenizerView, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
@@ -13,7 +12,6 @@ import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds } from './ChapterEdit.js';
 
-const debug = createDebug('music-metadata:parser:MP4');
 const tagFormat = 'iTunes';
 /** A title sample starts with a 16-bit length and the title; modifier atoms such as `encd` follow */
 const maxChapterTitleBytes = 2 + 0xffff;
@@ -336,14 +334,12 @@ export class MP4Parser extends BasicParser {
         const token = await this.tokenizer.peekToken<AtomToken.IAtomHeader>(AtomToken.Header);
         if (token.name === '\0\0\0\0') {
           const errMsg = `Error at offset=${this.tokenizer.position}: box.id=0`;
-          debug(errMsg);
           this.addWarning(errMsg);
           break;
         }
       } catch (error) {
         if (error instanceof Error) {
           const errMsg = `Error at offset=${this.tokenizer.position}: ${error.message}`;
-          debug(errMsg);
           this.addWarning(errMsg);
         } else {
           throw error;
@@ -581,7 +577,6 @@ export class MP4Parser extends BasicParser {
       }
       return this.atomParsers[atom.header.name](remaining);
     }
-    debug(`No parser for atom path=${atom.atomPath}, payload-len=${remaining}, ignoring atom`);
     await this.tokenizer.ignore(remaining);
   }
 
@@ -644,7 +639,6 @@ export class MP4Parser extends BasicParser {
   }
 
   private addWarning(message: string) {
-    debug(`Warning: ${message}`);
     this.metadata.addWarning(message);
   }
 
@@ -746,7 +740,6 @@ export class MP4Parser extends BasicParser {
           }
 
           default:
-            debug(`unknown proprietary value type for: ${metaAtom.atomPath}`);
         }
         break;
 
@@ -1147,7 +1140,6 @@ export class MP4Parser extends BasicParser {
           case 'dinf':
           case 'vmhd':
           case 'smhd':
-            debug(`Ignoring: ${child.header.name}`);
             await this.tokenizer.ignore(payLoadLength);
             break;
 
@@ -1160,7 +1152,6 @@ export class MP4Parser extends BasicParser {
               await this.handleAtom(child, payLoadLength);
               break;
             }
-            debug(`Unexpected track box: ${child.header.name}`);
             await this.tokenizer.ignore(payLoadLength);
           }
         }
@@ -1305,7 +1296,6 @@ export class MP4Parser extends BasicParser {
           types.push(value); // unshift for backward compatibility
         }
       }
-      debug(`ftyp: ${types.join('/')}`);
       const x = [...new Set(types)].join('/');
       this.metadata.setFormat('container', x);
     },
@@ -1356,11 +1346,7 @@ export class MP4Parser extends BasicParser {
               ssd.description.numAudioChannels = audioConfig.channels;
             }
           }
-        } else {
-          debug(`Warning: sound-sample-description too short: ${description.length} bytes`);
         }
-      } else {
-        debug(`Warning: sound-sample-description ${version} not implemented`);
       }
     }
     return ssd;

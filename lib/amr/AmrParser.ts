@@ -1,13 +1,10 @@
 import { textDecode } from '@borewit/text-codec';
-import { createDebug } from 'obug';
 import * as Token from 'token-types';
 
 import { getMaxMemoryAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { amrFrameSizes, amrWbFrameSizes, FrameHeader } from './AmrToken.js';
-
-const debug = createDebug('music-metadata:parser:AMR');
 
 export class AmrContentError extends makeUnexpectedFileContentError('AMR') {}
 
@@ -81,12 +78,11 @@ export class AmrParser extends BasicParser {
 
     if (this.options.duration) {
       const walk = await this.walkFrames(variant, size === undefined ? undefined : size - audioStart);
-      this.setDuration(variant, channels, Math.floor(walk.frames / channels), walk.bytes);
+      this.setDuration(variant, Math.floor(walk.frames / channels), walk.bytes);
       return;
     }
 
     if (size === undefined) {
-      debug('Duration requires a full scan of an input of unknown size');
       return;
     }
     // Discontinuous transmission stores silence as short SID or NO_DATA frames:
@@ -96,18 +92,17 @@ export class AmrParser extends BasicParser {
     const walk = await this.walkFrames(variant, Math.min(audioBytes, estimateProbeLength), window);
     if (!window) {
       // All audio is walked: count it as with the duration option
-      this.setDuration(variant, channels, Math.floor(walk.frames / channels), walk.bytes);
+      this.setDuration(variant, Math.floor(walk.frames / channels), walk.bytes);
       return;
     }
     if (walk.frames === 0 || !walk.constantType || !walk.valid) {
-      debug('Frame sizes vary: duration requires a full scan');
       return;
     }
     const frameSize = walk.bytes / walk.frames;
-    this.setDuration(variant, channels, Math.floor(audioBytes / frameSize / channels), audioBytes);
+    this.setDuration(variant, Math.floor(audioBytes / frameSize / channels), audioBytes);
   }
 
-  private setDuration(variant: IAmrVariant, channels: number, frameBlocks: number, audioBytes: number): void {
+  private setDuration(variant: IAmrVariant, frameBlocks: number, audioBytes: number): void {
     if (frameBlocks === 0) {
       return;
     }
@@ -115,7 +110,6 @@ export class AmrParser extends BasicParser {
     this.metadata.setFormat('numberOfSamples', (frameBlocks * variant.sampleRate) / framesPerSecond);
     this.metadata.setFormat('duration', duration);
     this.metadata.setFormat('bitrate', (8 * audioBytes) / duration);
-    debug(`frames=${frameBlocks * channels} channels=${channels} duration=${duration}`);
   }
 
   /**

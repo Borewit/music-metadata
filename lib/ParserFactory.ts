@@ -1,5 +1,4 @@
 import { type MediaType, parse as mimeTypeParse } from 'media-typer';
-import { createDebug } from 'obug';
 import { EndOfStreamError, type ITokenizer } from 'strtok3';
 import { aiffParserLoader } from './aiff/AiffLoader.js';
 import { amrParserLoader } from './amr/AmrLoader.js';
@@ -29,8 +28,6 @@ import { CouldNotDetermineFileTypeError } from './ParseError.js';
 import { type IAudioMetadata, type IOptions, type IPrivateOptions, type ParserType, TrackType } from './type.js';
 import { riffParserLoader } from './wav/WaveLoader.js';
 import { wavpackParserLoader } from './wavpack/WavPackLoader.js';
-
-const debug = createDebug('music-metadata:parser:factory');
 
 export interface IParserLoader {
   /**
@@ -263,7 +260,6 @@ export class ParserFactory {
     try {
       mime = parseHttpContentType(httpContentType);
     } catch (_err) {
-      debug(`Invalid HTTP Content-Type header value: ${httpContentType}`);
       return;
     }
 
