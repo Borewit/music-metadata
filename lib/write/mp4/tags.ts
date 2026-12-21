@@ -354,6 +354,9 @@ export function editItems(
     replace('©com', null);
     replace(`${iTunesPrefix}NOTES`, null);
   }
+  if (patch.albumArtist !== undefined) {
+    replace(`${iTunesPrefix}Band`, null);
+  }
   if (patch.albumArtistSort !== undefined) {
     replace(`${iTunesPrefix}ALBUMARTISTSORT`, null);
   }

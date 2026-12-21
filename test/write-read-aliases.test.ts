@@ -50,6 +50,7 @@ const formats: [name: string, file: string, aliases: Alias[]][] = [
     'MP4',
     'mp4/aac-faststart.m4a',
     [
+      ['----:com.apple.iTunes:Band', 'albumArtist', 'Artist'],
       ['----:com.apple.iTunes:NOTES', 'comments', [{ text: 'Comment' }]],
       ['----:com.apple.iTunes:ALBUMARTISTSORT', 'albumArtistSort', 'Artist, The']
     ]
