@@ -1,21 +1,19 @@
-import { createDebug } from 'obug';
 import { isLrc, normalizeLyricsTag, parseLrc, parseLyrics } from '../lrc/LyricsParser.js';
 import { UnexpectedFileContentError } from '../ParseError.js';
-import {
-  type AnyTagValue,
-  type IAudioMetadata,
-  type IComment,
-  type ICommonMetadata,
-  type IFormat,
-  type ILyricsTag,
-  type INativeTags,
-  type IOptions,
-  type IPicture,
-  type IQualityInformation,
-  type IRating,
-  type ITrackInfo,
-  type ITypedNativeTags,
-  TrackTypeValueToKeyMap
+import type {
+  AnyTagValue,
+  IAudioMetadata,
+  IComment,
+  ICommonMetadata,
+  IFormat,
+  ILyricsTag,
+  INativeTags,
+  IOptions,
+  IPicture,
+  IQualityInformation,
+  IRating,
+  ITrackInfo,
+  ITypedNativeTags
 } from '../type.js';
 import { parseOriginationDate } from '../wav/OriginationDate.js';
 import {
@@ -33,8 +31,6 @@ import { detectImageType } from './MediaFileType.js';
 import { normalizeBitrate } from './TrackInfo.js';
 import { toNativeTyped, toRatio } from './Util.js';
 import { VorbisMovement } from './VorbisMovement.js';
-
-const debug = createDebug('music-metadata:collector');
 
 type SingularArtistId = 'artist' | 'albumArtist';
 type PluralArtistId = 'artists' | 'albumArtists';
@@ -180,9 +176,6 @@ export class MetadataCollector implements INativeMetadataCollector {
   }
 
   public addStreamInfo(streamInfo: ITrackInfo) {
-    debug(
-      `streamInfo: type=${streamInfo.type ? TrackTypeValueToKeyMap[streamInfo.type] : '?'}, codec=${streamInfo.codecName}`
-    );
     if (normalizeBitrate(streamInfo.bitrate) === undefined) {
       delete streamInfo.bitrate;
     }
@@ -198,7 +191,6 @@ export class MetadataCollector implements INativeMetadataCollector {
     if ((value === null || typeof value !== 'object') && Object.is(this.format[key], value)) {
       return;
     }
-    debug('format: %s = %s', key, value);
     // Allow internal writes while preserving each property's value type.
     (this.format as { -readonly [P in keyof IFormat]: IFormat[P] })[key] = value;
 
@@ -230,7 +222,6 @@ export class MetadataCollector implements INativeMetadataCollector {
   }
 
   public addNativeTag(tagType: TagType, tagId: string, value: AnyTagValue): void {
-    debug('tag %s.%s = %o', tagType, tagId, value);
     this.reserveEntries(countMetadataEntries(value));
     if (!this.native[tagType]) {
       this.registerTagType(tagType);
@@ -668,7 +659,6 @@ export class MetadataCollector implements INativeMetadataCollector {
    * Set generic tag
    */
   private setGenericTag(tagType: TagType | 'artificial', tag: IGenericTag) {
-    debug('common.%s = %s', tag.id, tag.value);
     const prio0 = this.commonOrigin[tag.id] || 1000;
     const prio1 = TagPriority[tagType];
 
@@ -677,21 +667,21 @@ export class MetadataCollector implements INativeMetadataCollector {
         (this.common[tag.id] as unknown) = tag.value;
         this.commonOrigin[tag.id] = prio1;
       } else {
-        return debug('Ignore native tag (singleton): %s.%s = %s', tagType, tag.id, tag.value);
+        return; // Ignore native tag (singleton)
       }
     } else {
       if (prio1 === prio0) {
         if (!isUnique(tag.id) || (this.common[tag.id] as unknown[]).indexOf(tag.value) === -1) {
           (this.common[tag.id] as unknown[]).push(tag.value);
         } else {
-          return debug('Ignore duplicate value: %s.%s = %s', tagType, tag.id, tag.value);
+          return; // Ignore duplicate value
         }
         // no effect? this.commonOrigin[tag.id] = prio1;
       } else if (prio1 < prio0) {
         (this.common[tag.id] as unknown[]) = [tag.value];
         this.commonOrigin[tag.id] = prio1;
       } else {
-        return debug('Ignore native tag (list): %s.%s = %s', tagType, tag.id, tag.value);
+        return; // Ignore native tag (list)
       }
     }
     this.notifyCommonTag(tag);

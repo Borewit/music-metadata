@@ -1,5 +1,3 @@
-import { createDebug } from 'obug';
-
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { normalizeBitrate } from '../common/TrackInfo.js';
@@ -18,7 +16,6 @@ import {
   TrackType
 } from './types.js';
 
-const debug = createDebug('music-metadata:parser:matroska');
 const targetTypes: Readonly<Record<number, string | undefined>> = TargetType;
 
 interface IAlbumCandidate {
@@ -133,7 +130,6 @@ export class MatroskaParser extends BasicParser {
 
     const attachmentMimeTypes = new WeakMap<IElementContext, string>();
     const matroskaIterator = new EbmlIterator(this.tokenizer, this.options);
-    debug('Initializing DTD end MatroskaIterator');
     await matroskaIterator.iterate(matroskaDtd, containerSize, {
       // Process tags and attachments one at a time. Never assemble a Segment/root tree.
       collect: element =>
@@ -169,7 +165,6 @@ export class MatroskaParser extends BasicParser {
           case 0x6d80: // ContentEncodings
           case 0x1043a770: // Chapters are not currently exposed by this parser.
           case 0x1c53bb6b: // Cueing Data
-            debug(`Skip element: name=${element.name}, id=0x${element.id.toString(16)}`);
             return ParseAction.IgnoreElement;
           case 0x1f43b675: // cluster
             this.clusterTimecode = undefined;
@@ -199,7 +194,6 @@ export class MatroskaParser extends BasicParser {
               if (next !== undefined) {
                 // Go to next index position
                 const ignoreSize = next - this.tokenizer.position;
-                debug(`Use index to go to next position, ignoring ${ignoreSize} bytes`);
                 this.clusterBytes = undefined; // Clusters may be skipped
                 await this.tokenizer.ignore(ignoreSize);
                 return ParseAction.SkipElement;
@@ -224,10 +218,6 @@ export class MatroskaParser extends BasicParser {
         }
       },
       onElement: async event => {
-        if (debug.enabled) {
-          const value = event.value instanceof Uint8Array ? `${event.value.byteLength} bytes` : event.value;
-          debug(`Received: name=${event.element.name}, value=${value}`);
-        }
         switch (event.id) {
           case 0x4282: // docType
             this.metadata.setFormat('container', `EBML/${event.value}`);

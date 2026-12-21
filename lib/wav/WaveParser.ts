@@ -1,5 +1,4 @@
 import type { SupportedEncoding } from '@borewit/text-codec';
-import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { parseAviHeader } from '../avi/AviHeader.js';
@@ -14,8 +13,6 @@ import * as riff from '../riff/RiffChunk.js';
 import { BroadcastAudioExtensionChunk, type IBroadcastAudioExtensionChunk } from './BwfChunk.js';
 import * as WaveChunk from './WaveChunk.js';
 import { WaveContentError } from './WaveChunk.js';
-
-const debug = createDebug('music-metadata:parser:RIFF');
 
 /**
  * Resource Interchange File Format (RIFF) Parser
@@ -49,7 +46,6 @@ export class WaveParser extends BasicParser {
       }
       return undefined; // Too short to hold a header
     });
-    debug(`pos=${this.tokenizer.position}, parse: chunkID=${riffHeader?.chunkID}`);
     this.is64Bit = riffHeader?.chunkID === 'RF64' || riffHeader?.chunkID === 'BW64';
     if (!riffHeader || (riffHeader.chunkID !== 'RIFF' && !this.is64Bit)) {
       this.metadata.addWarning('Not a RIFF file');
@@ -109,7 +105,6 @@ export class WaveParser extends BasicParser {
       }
       remaining -= header.chunkSize + (header.chunkSize & 1);
 
-      debug(`pos=${this.tokenizer.position}, readChunk: chunkID=RIFF/WAVE/${header.chunkID}`);
       switch (header.chunkID) {
         case 'CSET':
           await this.readCharacterSet(header);
@@ -142,7 +137,6 @@ export class WaveParser extends BasicParser {
 
           let subFormat = WaveChunk.WaveFormatNameMap[fmt.wFormatTag];
           if (!subFormat) {
-            debug(`WAVE/non-PCM format=${fmt.wFormatTag}`);
             subFormat = `non-PCM (${fmt.wFormatTag})`;
           }
           this.metadata.setFormat('codec', subFormat);
@@ -211,7 +205,6 @@ export class WaveParser extends BasicParser {
         }
 
         case '\x00\x00\x00\x00': // padding ??
-          debug(`Ignore padding chunk: RIFF/${header.chunkID} of ${header.chunkSize} bytes`);
           this.metadata.addWarning(`Ignore chunk: RIFF/${header.chunkID}`);
           await this.tokenizer.ignore(header.chunkSize);
           if (header.chunkSize === 0) {
@@ -224,14 +217,13 @@ export class WaveParser extends BasicParser {
           break;
 
         default:
-          debug(`Ignore chunk: RIFF/${header.chunkID} of ${header.chunkSize} bytes`);
           this.metadata.addWarning(`Ignore chunk: RIFF/${header.chunkID}`);
           await this.tokenizer.ignore(header.chunkSize);
       }
 
       // A negative remainder: the RIFF chunk ends without the padding byte
       if (header.chunkSize % 2 === 1 && remaining >= 0) {
-        debug('Read odd padding byte'); // https://wiki.multimedia.cx/index.php/RIFF
+        // https://wiki.multimedia.cx/index.php/RIFF
         await this.tokenizer.ignore(1);
       }
     }
@@ -321,7 +313,6 @@ export class WaveParser extends BasicParser {
         const listType = await this.readToken<string>(FourCcToken);
         const listSize = header.chunkSize - FourCcToken.len;
         unread -= FourCcToken.len;
-        debug('pos=%s, readAviChunk: chunkID=RIFF/AVI /LIST/%s', this.tokenizer.position, listType);
         if (listType === 'hdrl') {
           this.addAviHeader(await readBuffer(this.tokenizer, listSize, this.options));
           unread -= listSize;
@@ -381,13 +372,11 @@ export class WaveParser extends BasicParser {
       return;
     }
     const listType = await this.readToken(new Token.StringType(4, 'latin1'));
-    debug('pos=%s, parseListTag: chunkID=RIFF/WAVE/LIST/%s', this.tokenizer.position, listType);
     switch (listType) {
       case 'INFO':
         return this.parseRiffInfoTags(listHeader.chunkSize - 4);
       default:
         this.metadata.addWarning(`Ignore chunk: RIFF/WAVE/LIST/${listType}`);
-        debug(`Ignoring chunkID=RIFF/WAVE/LIST/${listType}`);
         return this.tokenizer.ignore(listHeader.chunkSize - 4).then();
     }
   }

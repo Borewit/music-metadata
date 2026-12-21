@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { createTokenizerView, type IGetToken } from 'strtok3';
 import * as Token from 'token-types';
 import { readToken } from '../common/Allocation.js';
@@ -7,8 +6,6 @@ import { FourCcToken } from '../common/FourCC.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { ChunkHeader64, type IChunkHeader64 } from './DsdiffToken.js';
-
-const debug = createDebug('music-metadata:parser:dsdiff');
 
 export class DsdiffContentParseError extends makeUnexpectedFileContentError('DSDIFF') {}
 
@@ -98,13 +95,11 @@ export class DsdiffParser extends BasicParser {
   }
 
   private async readData(header: IChunkHeader64): Promise<void> {
-    debug(`Reading data of chunk[ID=${header.chunkID}, size=${header.chunkSize}]`);
     switch (header.chunkID.trim()) {
       case 'FVER': {
         this.requireChunkSize(header, Token.UINT32_LE.len);
         // 3.1 FORMAT VERSION CHUNK
-        const version = await this.readToken<number>(Token.UINT32_LE);
-        debug(`DSDIFF version=${version}`);
+        await this.readToken<number>(Token.UINT32_LE); // Version
         break;
       }
 
@@ -138,7 +133,6 @@ export class DsdiffParser extends BasicParser {
         break;
 
       default:
-        debug(`Ignore chunk[ID=${header.chunkID}, size=${header.chunkSize}]`);
         break;
     }
   }
@@ -181,23 +175,20 @@ export class DsdiffParser extends BasicParser {
         case 'ABSS': {
           this.requireChunkSize(sndPropHeader, 8);
           // 3.2.4 Absolute Start Time Chunk
-          const hours = await this.readToken<number>(Token.UINT16_BE);
-          const minutes = await this.readToken<number>(Token.UINT8);
-          const seconds = await this.readToken<number>(Token.UINT8);
-          const samples = await this.readToken<number>(Token.UINT32_BE);
-          debug(`ABSS ${hours}:${minutes}:${seconds}.${samples}`);
+          await this.readToken<number>(Token.UINT16_BE); // Hours
+          await this.readToken<number>(Token.UINT8); // Minutes
+          await this.readToken<number>(Token.UINT8); // Seconds
+          await this.readToken<number>(Token.UINT32_BE); // Samples
           break;
         }
 
         case 'LSCO': {
           this.requireChunkSize(sndPropHeader, Token.UINT16_BE.len);
           // 3.2.5 Loudspeaker Configuration Chunk
-          const lsConfig = await this.readToken<number>(Token.UINT16_BE);
-          debug(`LSCO lsConfig=${lsConfig}`);
+          await this.readToken<number>(Token.UINT16_BE); // Loudspeaker configuration
           break;
         }
         default:
-          debug(`Unknown sound-property-chunk[ID=${sndPropHeader.chunkID}, size=${sndPropHeader.chunkSize}]`);
       }
     });
     if (remainingSize !== 0n) {
@@ -216,10 +207,8 @@ export class DsdiffParser extends BasicParser {
   }
 
   private async handleChannelChunks(remainingSize: bigint): Promise<void> {
-    debug(`Parsing channel-chunks, remainingSize=${remainingSize}`);
     while (remainingSize >= FourCcToken.len) {
-      const channelId = await this.readToken<string>(FourCcToken);
-      debug(`Channel[ID=${channelId}]`);
+      await this.readToken<string>(FourCcToken); // Channel ID
       remainingSize -= BigInt(FourCcToken.len);
     }
   }

@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { type IGetToken, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { StringType, UINT8 } from 'token-types';
 import { APEv2Parser } from '../apev2/APEv2Parser.js';
@@ -7,8 +6,6 @@ import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
 import type { AnyTagValue, IApeHeader, IPrivateOptions } from '../type.js';
 import { id3v1TagLength, isID3v1Header } from './ID3v1Header.js';
-
-const debug = createDebug('music-metadata:parser:ID3v1');
 
 /**
  * ID3v1 Genre mappings
@@ -290,7 +287,6 @@ export class ID3v1Parser extends BasicParser {
 
   public async parse(): Promise<void> {
     if (!this.tokenizer.fileInfo.size) {
-      debug('Skip checking for ID3v1 because the file-size is unknown');
       return;
     }
 
@@ -308,7 +304,6 @@ export class ID3v1Parser extends BasicParser {
 
     const offset = this.tokenizer.fileInfo.size - Iid3v1Token.len;
     if (this.tokenizer.position > offset) {
-      debug('Already consumed the last 128 bytes');
       return;
     }
     if (this.options.hasID3v1 === false && isRandomAccessTokenizer(this.tokenizer)) {
@@ -317,7 +312,6 @@ export class ID3v1Parser extends BasicParser {
     }
     const header = await this.tokenizer.readToken<IId3v1Header | null>(Iid3v1Token, offset);
     if (header) {
-      debug('ID3v1 header found at: pos=%s', this.tokenizer.fileInfo.size - Iid3v1Token.len);
       const props: (keyof IId3v1Header)[] = ['title', 'artist', 'album', 'comment', 'track', 'year'];
       for (const id of props) {
         if (header[id] && header[id] !== '') {
@@ -328,8 +322,6 @@ export class ID3v1Parser extends BasicParser {
       if (genre) {
         await this.addTag('genre', genre);
       }
-    } else {
-      debug('ID3v1 header not found at: pos=%s', this.tokenizer.fileInfo.size - Iid3v1Token.len);
     }
   }
 

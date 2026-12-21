@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import * as Token from 'token-types';
 import { countMetadataEntries, defaultMaxMetadataEntries } from '../common/Allocation.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
@@ -17,8 +16,6 @@ import {
   TextEncodingToken,
   TextHeader
 } from './ID3v2Token.js';
-
-const debug = createDebug('music-metadata:id3v2:frame-parser');
 
 interface IPicture {
   type?: string;
@@ -254,7 +251,6 @@ export class FrameParser {
     const nullTerminatorLength = FrameParser.getNullTerminatorLength(encoding);
     let fzero: number;
 
-    debug('Parsing tag type=%s, encoding=%s, bom=%s', type, encoding, bom);
     switch (type !== 'TXXX' && type !== 'TXX' && type[0] === 'T' ? 'T*' : type) {
       case 'T*': // 4.2.1. Text information frames - details
       case 'GRP1': // iTunes-specific ID3v2 grouping field
@@ -574,7 +570,6 @@ export class FrameParser {
       // https://mutagen-specs.readthedocs.io/en/latest/id3/id3v2-chapters-1.0.html#chapter-frame
       case 'CHAP': {
         //  // Chapter frame
-        debug('Reading CHAP');
         fzero = uint8Array.indexOf(0);
         if (fzero < 0) {
           throw new Id3v2ContentError('Missing CHAP element ID terminator');
@@ -596,7 +591,6 @@ export class FrameParser {
       // https://mutagen-specs.readthedocs.io/en/latest/id3/id3v2-chapters-1.0.html#table-of-contents-frame
       case 'CTOC': {
         // Table of contents frame
-        debug('Reading CTOC');
 
         // Element ID (null-terminated latin1)
         const idEnd = uint8Array.indexOf(0);
@@ -640,7 +634,6 @@ export class FrameParser {
       }
 
       default:
-        debug(`Warning: unsupported id3v2-tag-type: ${type}`);
         break;
     }
 

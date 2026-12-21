@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
@@ -8,7 +7,6 @@ import AsfGuid from './AsfGuid.js';
 import * as AsfObject from './AsfObject.js';
 import { AsfContentParseError } from './AsfObject.js';
 
-const debug = createDebug('music-metadata:parser:ASF');
 const headerType = 'asf';
 
 /**
@@ -109,7 +107,6 @@ export class AsfParser extends BasicParser {
     for (let index = 0; index < numberOfObjectHeaders; ++index) {
       const { header, payloadSize } = await this.readObjectHeader(remainingHeaderSize, 'header');
       // Parse data part of the ASF Object
-      debug('header GUID=%s', header.objectId.str);
       switch (header.objectId.str) {
         case AsfObject.FilePropertiesObject.guid.str: {
           // 3.2
@@ -213,13 +210,11 @@ export class AsfParser extends BasicParser {
 
         case AsfGuid.PaddingObject.str:
           // ToDo: register bytes pad
-          debug('Padding: %s bytes', payloadSize);
           await this.ignorePayload(payloadSize, 'Padding Object');
           break;
 
         default:
           this.metadata.addWarning(`Ignore ASF-Object-GUID: ${header.objectId.str}`);
-          debug('Ignore ASF-Object-GUID: %s', header.objectId.str);
           await this.ignorePayload(payloadSize, `object ${header.objectId.str}`);
       }
       remainingHeaderSize -= header.objectSize;

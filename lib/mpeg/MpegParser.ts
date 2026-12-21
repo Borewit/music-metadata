@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
 import * as common from '../common/Util.js';
@@ -8,8 +7,6 @@ import { AdtsFrameHeader } from './AdtsFrameHeader.js';
 import { MpegContentError, MpegFrameHeader } from './MpegFrameHeader.js';
 import { MpegFrameReader } from './MpegFrameReader.js';
 import { InfoTagHeaderTag, type IXingInfoTag, LameEncoderVersion, readXingHeader } from './XingTag.js';
-
-const debug = createDebug('music-metadata:parser:mpeg');
 
 export { MpegContentError } from './MpegFrameHeader.js';
 
@@ -94,7 +91,6 @@ export class MpegParser extends AbstractID3v1Parser {
       }
     } catch (err) {
       if (err instanceof EndOfStreamError) {
-        debug('End-of-stream');
         // The stream ended before the fourth frame: all its frames are counted
         if (this.frameCount > 0 && this.frameCount < 4 && !(await this.endsInFile(this.frameEnd))) {
           // A size which exceeds the physical file let the last frame pass as complete
@@ -123,7 +119,6 @@ export class MpegParser extends AbstractID3v1Parser {
             this.metadata.setFormat('numberOfSamples', numberOfSamples);
             if (this.metadata.format.sampleRate) {
               const duration = numberOfSamples / this.metadata.format.sampleRate;
-              debug(`Calculate duration at EOF: ${duration} sec.`, duration);
               this.metadata.setFormat('duration', duration);
               this.durationOfFrames = true;
             }
@@ -174,7 +169,6 @@ export class MpegParser extends AbstractID3v1Parser {
           this.metadata.setFormat('numberOfSamples', numberOfSamples);
           if (!format.duration) {
             const duration = numberOfSamples / format.sampleRate;
-            debug('Calculate CBR duration based on file size: %s', duration);
             this.metadata.setFormat('duration', duration);
           }
         }
@@ -380,9 +374,7 @@ export class MpegParser extends AbstractID3v1Parser {
             throw new EndOfStreamError();
           }
           await this.tokenizer.ignore(bo);
-          debug('Sync at offset=%s, frameCount=%s', this.tokenizer.position - 1, this.frameCount);
           if (this.syncFrameCount === this.frameCount) {
-            debug('Re-synced MPEG stream, frameCount=%s', this.frameCount);
             this.frameCount = 0;
             this.frameSize = 0;
             this.frameBytes = 0;
@@ -480,15 +472,6 @@ export class MpegParser extends AbstractID3v1Parser {
    * @return {Promise<boolean>} true if parser should quit
    */
   private async parseMpegFrame(header: MpegFrameHeader): Promise<boolean> {
-    if (this.frameCount < 20 * 10000) {
-      debug(
-        'offset=%s MP%s bitrate=%s sample-rate=%s',
-        this.tokenizer.position - 4,
-        header.layer,
-        header.bitrate,
-        header.samplingRate
-      );
-    }
     this.frameSize = header.frameSize;
     this.audioFrameHeader = header;
 
@@ -634,7 +617,6 @@ export class MpegParser extends AbstractID3v1Parser {
       const bytesPerFrame = this.totalDataLength / this.frameCount;
       const bitrate = 8 * bytesPerFrame * framesPerSec + 0.5;
       this.metadata.setFormat('bitrate', bitrate);
-      debug('frame-count=%s, size=%s bytes, bit-rate=%s', this.frameCount, frameLength, bitrate);
     }
 
     if (this.frameCount === 1) {
@@ -726,7 +708,6 @@ export class MpegParser extends AbstractID3v1Parser {
     if (infoTag.streamSize && this.audioFrameHeader && infoTag.numFrames !== null) {
       const duration = (infoTag.numFrames * this.audioFrameHeader.samplesPerFrame) / this.audioFrameHeader.samplingRate;
       this.metadata.setFormat('duration', duration);
-      debug('Get duration from Xing header: %s', this.metadata.format.duration);
     }
 
     // Always finish the Info/Xing frame, even when its duration is known.

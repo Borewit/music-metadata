@@ -1,9 +1,6 @@
-import { createDebug } from 'obug';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import type { IOptions } from '../../type.js';
 import { type IVorbisPicture, VorbisPictureToken } from './Vorbis.js';
-
-const debug = createDebug('music-metadata:parser:ogg:vorbis1');
 
 /**
  * Add a Vorbis comment, read from Ogg or FLAC.
@@ -17,7 +14,6 @@ export async function addVorbisTag(
 ): Promise<void> {
   if (id === 'METADATA_BLOCK_PICTURE' && typeof value === 'string') {
     if (options.skipCovers) {
-      debug('Ignore picture');
       return;
     }
     try {
@@ -33,9 +29,6 @@ export async function addVorbisTag(
       }
       throw error;
     }
-    debug('Push picture: id=%s, format=%s', id, value.format);
-  } else {
-    debug('Push tag: id=%s, value=%s', id, value);
   }
 
   await metadata.addTag('vorbis', id, value);

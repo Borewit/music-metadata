@@ -1,11 +1,8 @@
-import { createDebug } from 'obug';
 import type { IGetToken, ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
 
 import * as util from '../../common/Util.js';
 import { MusepackContentError } from '../MusepackConentError.js';
-
-const debug = createDebug('music-metadata:parser:musepack:sv8');
 
 const PacketKey = new Token.StringType(2, 'latin1');
 
@@ -111,12 +108,10 @@ export class StreamReader {
 
   public async readStreamHeader(size: number): Promise<IStreamHeader> {
     const streamHeader: IStreamHeader = {} as unknown as IStreamHeader;
-    debug(`Reading SH at offset=${this.tokenizer.position}`);
 
     const part1 = await this.tokenizer.readToken(SH_part1);
     size -= SH_part1.len;
     Object.assign(streamHeader, part1);
-    debug(`SH.streamVersion = ${part1.streamVersion}`);
 
     const sampleCount = await this.readVariableSizeField();
     size -= sampleCount.len;

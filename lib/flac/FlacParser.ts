@@ -1,5 +1,4 @@
 import type { IGetToken } from '@tokenizer/token';
-import { createDebug } from 'obug';
 import { EndOfStreamError, type IRandomAccessTokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { Uint8ArrayType } from 'token-types';
 import { getMaxMemoryAllocation, getMaxMetadataEntries, validateAllocation } from '../common/Allocation.js';
@@ -12,8 +11,6 @@ import { addVorbisTag } from '../ogg/vorbis/VorbisTag.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IBlockStreamInfo } from './FlacToken.js';
 import * as Flac from './FlacToken.js';
-
-const debug = createDebug('music-metadata:parser:FLAC');
 
 class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
 
@@ -205,14 +202,12 @@ export class FlacParser extends AbstractID3v1Parser {
     }
 
     if (totalSamples && totalSamples > 0) {
-      debug(`FLAC frame scan: ${frameCount} frames, ${totalSamples} samples`);
       this.metadata.setFormat('numberOfSamples', totalSamples);
       this.metadata.setFormat('duration', totalSamples / sampleRate);
     }
   }
 
   private async parseDataBlock(blockHeader: Flac.IBlockHeader): Promise<void> {
-    debug('blockHeader type=%s, length=%s', blockHeader.type, blockHeader.length);
     switch (blockHeader.type) {
       case Flac.BlockType.STREAMINFO:
         return this.readBlockStreamInfo(blockHeader.length);

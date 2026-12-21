@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { getMaxMetadataEntries, validateAllocation } from '../../common/Allocation.js';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
@@ -7,8 +6,6 @@ import type { IPageConsumer, IPageHeader } from '../OggToken.js';
 import { CommonHeader, IdentificationHeader, type IVorbisPicture } from './Vorbis.js';
 import { VorbisDecoder } from './VorbisDecoder.js';
 import { addVorbisTag } from './VorbisTag.js';
-
-const debug = createDebug('music-metadata:parser:ogg:vorbis1');
 
 export class VorbisContentError extends makeUnexpectedFileContentError('Vorbis') {}
 
@@ -134,7 +131,6 @@ export class VorbisStream implements IPageConsumer {
     this.metadata.setFormat('codec', 'Vorbis I');
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('hasAudio', true);
-    debug('Parse first page');
     // Parse  Vorbis common header
     if (pageData.length < CommonHeader.len) {
       throw new VorbisContentError('Truncated Vorbis packet header');
@@ -152,12 +148,6 @@ export class VorbisStream implements IPageConsumer {
       this.metadata.setFormat('sampleRate', idHeader.sampleRate);
       this.metadata.setFormat('bitrate', idHeader.bitrateNominal);
       this.metadata.setFormat('numberOfChannels', idHeader.channelMode);
-      debug(
-        'sample-rate=%s[hz], bitrate=%s[b/s], channel-mode=%s',
-        idHeader.sampleRate,
-        idHeader.bitrateNominal,
-        idHeader.channelMode
-      );
     } else {
       throw new VorbisContentError('First Ogg page should be type 1: the identification header');
     }
@@ -172,7 +162,6 @@ export class VorbisStream implements IPageConsumer {
       throw new VorbisContentError('Truncated Vorbis packet header');
     }
     const commonHeader = CommonHeader.get(pageData, 0);
-    debug('Parse full page: type=%s, byteLength=%s', commonHeader.packetType, pageData.byteLength);
     switch (commonHeader.packetType) {
       case 3: //  type 3: comment header
         return this.parseUserCommentList(pageData, CommonHeader.len);

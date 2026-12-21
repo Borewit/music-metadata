@@ -1,5 +1,4 @@
 import { textDecode } from '@borewit/text-codec';
-import { createDebug } from 'obug';
 import type { IGetToken, IToken } from 'strtok3';
 import * as Token from 'token-types';
 import { defaultMaxChapterCount } from '../common/Allocation.js';
@@ -7,8 +6,6 @@ import { FourCcToken } from '../common/FourCC.js';
 import * as util from '../common/Util.js';
 import { FieldDecodingError, makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IChapter } from '../type.js';
-
-const debug = createDebug('music-metadata:parser:MP4:atom');
 
 export class Mp4ContentError extends makeUnexpectedFileContentError('MP4') {}
 
@@ -208,10 +205,6 @@ export abstract class FixedLengthAtom {
     if (len < expLen) {
       throw new Mp4ContentError(`Atom ${atomId} expected to be ${expLen}, but specifies ${len} bytes long.`);
     }
-    if (len > expLen) {
-      debug(`Warning: atom ${atomId} expected to be ${expLen}, but was actually ${len} bytes long.`);
-    }
-
     this.len = len;
   }
 }
@@ -987,8 +980,6 @@ function readTokenTable<T>(
   numberOfEntries: number,
   maxEntries = maxMp4StructureEntries
 ): T[] {
-  debug(`remainingLen=${remainingLen}, numberOfEntries=${numberOfEntries} * token-len=${token.len}`);
-
   if (remainingLen === 0) {
     return [];
   }

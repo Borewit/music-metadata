@@ -130,7 +130,6 @@
     "@borewit/text-codec": "^0.2.3",
     "@tokenizer/token": "^1.0.0",
     "media-typer": "^2.0.0",
-    "obug": "^3.0.0",
     "strtok3": "^10.10.1",
     "token-types": "^6.2.1",
     "win-guid": "^0.2.1"

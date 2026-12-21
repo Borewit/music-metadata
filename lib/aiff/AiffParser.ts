@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
@@ -8,8 +7,6 @@ import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import * as iff from '../iff/index.js';
 import * as AiffToken from './AiffToken.js';
 import { AiffContentError, type CompressionTypeCode, compressionTypes } from './AiffToken.js';
-
-const debug = createDebug('music-metadata:parser:aiff');
 
 /**
  * AIFF - Audio Interchange File Format
@@ -54,7 +51,6 @@ export class AIFFParser extends BasicParser {
     }
     try {
       while (remaining >= iff.Header.len) {
-        debug(`Reading AIFF chunk at offset=${this.tokenizer.position}`);
         const chunkHeader = await this.readToken<iff.IChunkHeader>(iff.Header);
         remaining -= iff.Header.len;
         const available = this.tokenizer.fileInfo.size;
@@ -76,9 +72,7 @@ export class AIFFParser extends BasicParser {
         remaining -= nextChunk;
       }
     } catch (err) {
-      if (err instanceof strtok3.EndOfStreamError) {
-        debug('End-of-stream');
-      } else {
+      if (!(err instanceof strtok3.EndOfStreamError)) {
         throw err;
       }
     }
@@ -166,7 +160,6 @@ export class AIFFParser extends BasicParser {
         return this.readTextChunk(header);
 
       default:
-        debug(`Ignore chunk id=${header.chunkID}, size=${header.chunkSize}`);
         return 0;
     }
   }

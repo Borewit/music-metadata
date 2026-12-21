@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import { Float32_BE, Float64_BE, StringType, UINT8 } from 'token-types';
@@ -15,8 +14,6 @@ import {
   type ITree,
   type ValueType
 } from './types.js';
-
-const debug = createDebug('music-metadata:parser:ebml');
 
 export class EbmlContentError extends makeUnexpectedFileContentError('EBML') {}
 
@@ -170,9 +167,6 @@ export class EbmlIterator {
         switch (action) {
           case ParseAction.ReadNext:
             {
-              debug(
-                `Read element: name=${getElementPath(child)}{id=0x${element.id.toString(16)}, container=${!!child.container}} at position=${elementPosition}`
-              );
               if (child.container) {
                 const declaredEnd = element.len >= 0 ? this.tokenizer.position + element.len : posDone;
                 const childEnd = Math.min(
@@ -240,33 +234,21 @@ export class EbmlIterator {
             break;
 
           case ParseAction.SkipElement:
-            debug(
-              `Go to next element: name=${getElementPath(child)}, element.id=0x${element.id}, container=${!!child.container} at position=${elementPosition}`
-            );
             break;
 
           case ParseAction.IgnoreElement:
-            debug(
-              `Ignore element: name=${getElementPath(child)}, element.id=0x${element.id}, container=${!!child.container} at position=${elementPosition}`
-            );
             if (!(await this.ignore(element.len, posDone))) {
               return tree;
             }
             break;
 
           case ParseAction.SkipSiblings:
-            debug(
-              `Ignore remaining container, at: name=${getElementPath(child)}, element.id=0x${element.id}, container=${!!child.container} at position=${elementPosition}`
-            );
             if (!(await this.ignore(posDone - this.tokenizer.position, posDone))) {
               return tree;
             }
             break;
 
           case ParseAction.TerminateParsing:
-            debug(
-              `Terminate parsing at element: name=${getElementPath(child)}, element.id=0x${element.id}, container=${!!child.container} at position=${elementPosition}`
-            );
             return tree;
         }
       } else {
@@ -277,9 +259,6 @@ export class EbmlIterator {
             }
             break;
           default:
-            debug(
-              `parseEbml: parent=${getElementPath(dtdElement)}, unknown child: id=${element.id.toString(16)} at position=${elementPosition}`
-            );
             if (!(await this.ignore(element.len, posDone))) {
               return tree;
             }

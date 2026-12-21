@@ -1,4 +1,3 @@
-import { createDebug } from 'obug';
 import type { ITokenizer } from 'strtok3';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
@@ -8,8 +7,6 @@ import { VorbisStream } from '../vorbis/VorbisStream.js';
 import * as Speex from './Speex.js';
 
 class SpeexContentError extends makeUnexpectedFileContentError('Speex') {}
-
-const debug = createDebug('music-metadata:parser:ogg:speex');
 
 /**
  * Speex, RFC 5574
@@ -30,7 +27,6 @@ export class SpeexStream extends VorbisStream {
    * @param {Uint8Array} pageData
    */
   protected parseFirstPage(_header: IPageHeader, pageData: Uint8Array) {
-    debug('First Ogg/Speex page');
     if (pageData.length < Speex.Header.len) {
       throw new SpeexContentError('Truncated Speex identification header');
     }
@@ -55,7 +51,6 @@ export class SpeexStream extends VorbisStream {
       return;
     }
     this.commentHeaderParsed = true;
-    debug('Parse Ogg/Speex comment header');
     await this.parseUserCommentList(pageData, 0);
   }
 }

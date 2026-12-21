@@ -1,14 +1,10 @@
-import { createDebug } from 'obug';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { tryParseApeHeader } from '../apev2/APEv2Parser.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { FourCcToken } from '../common/FourCC.js';
-import { uint8ArrayToHex } from '../common/Util.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { BlockHeaderToken, type IBlockHeader, type IMetadataId, MetadataIdToken } from './WavPackToken.js';
-
-const debug = createDebug('music-metadata:parser:WavPack');
 
 export class WavPackContentError extends makeUnexpectedFileContentError('WavPack') {}
 
@@ -58,8 +54,6 @@ export class WavPackParser extends BasicParser {
       if (header.BlockID !== 'wvpk') {
         throw new WavPackContentError('Invalid WavPack Block-ID');
       }
-
-      debug(`WavPack header blockIndex=${header.blockIndex}, len=${BlockHeaderToken.len}`);
 
       if (header.blockIndex === 0 && !this.metadata.format.container) {
         this.metadata.setFormat('container', 'WavPack');
@@ -139,16 +133,12 @@ export class WavPackParser extends BasicParser {
         throw new WavPackContentError('Metadata sub-block exceeds its enclosing block');
       }
       const data = await this.readToken(new Token.Uint8ArrayType(dataSizeInWords * 2 - (id.isOddSize ? 1 : 0)));
-      debug(
-        `Metadata Sub-Blocks functionId=0x${id.functionId.toString(16)}, id.largeBlock=${id.largeBlock},data-size=${data.length}`
-      );
       switch (id.functionId) {
         case 0x0: // ID_DUMMY: could be used to pad WavPack blocks
           break;
 
         case 0xe: {
           // ID_DSD_BLOCK
-          debug('ID_DSD_BLOCK');
           // https://github.com/dbry/WavPack/issues/71#issuecomment-483094813
           if (data.length < 1) {
             throw new WavPackContentError('Truncated WavPack DSD metadata');
@@ -168,7 +158,6 @@ export class WavPackParser extends BasicParser {
           break;
 
         case 0x24: // ID_ALT_TRAILER: maybe used to embed original ID3 tag header
-          debug('ID_ALT_TRAILER: trailer for non-wav files');
           break;
 
         case 0x26: // ID_MD5_CHECKSUM
@@ -176,16 +165,13 @@ export class WavPackParser extends BasicParser {
           break;
 
         case 0x2f: // ID_BLOCK_CHECKSUM
-          debug(`ID_BLOCK_CHECKSUM: checksum=${uint8ArrayToHex(data)}`);
           break;
 
         default:
-          debug(`Ignore unsupported meta-sub-block-id functionId=0x${id.functionId.toString(16)}`);
           break;
       }
 
       remaining -= MetadataIdToken.len + (id.largeBlock ? Token.UINT24_LE.len : Token.UINT8.len) + dataSizeInWords * 2;
-      debug(`remainingLength=${remaining}`);
       if (id.isOddSize) {
         await this.tokenizer.ignore(1);
       }
