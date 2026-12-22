@@ -1,21 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="648" viewBox="0 0 1120 648" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="528" viewBox="0 0 1120 528" role="img" aria-labelledby="title description">
   <title id="title">Reading, editing and saving audio metadata</title>
-  <desc id="description">MediaFile.open reads a local file with parseFile. APEv2, Vorbis comments and ID3v2.3 illustrate how native tags map to common title, artist and album fields. After optional edits, file.save passes the common tags to updateFile for the same path. The writer preserves the audio and writes the container's conventional tags. For an MP3 with ID3v2.3, explicit ID3 replacement writes ID3v2.4.</desc>
+  <desc id="description">Step 1, read: MediaFile.open reads a local file with parseFile. Every tag type stores the title under its own name: title in ID3v1, TT2 in ID3v2.2, TIT2 in ID3v2.3 and ID3v2.4, TITLE in Vorbis comments, ©nam in iTunes, Title in ASF and APEv2, INAM in RIFF INFO, TITLE in Matroska and NAME in AIFF. All of them map to the common field title. Step 2, edit: the common title is changed from Track 01 to So What. Step 3, save: file.save passes the common tags to updateFile, which writes the new title in the current tag type of the file: ID3v2.4 for MP3, AAC and WAV, Vorbis comments for FLAC and Ogg, iTunes for MP4, ASF for WMA and APEv2 for Monkey's Audio, WavPack and Musepack. The audio is not re-encoded. Replacing an ID3v2.2 or ID3v2.3 tag by ID3v2.4 requires replaceId3: true.</desc>
   <defs>
     <style>
       text { font-family: Arial, Helvetica, sans-serif; fill: #172b3a; }
-      .heading { font-size: 24px; font-weight: 700; }
-      .subtitle { font-size: 17px; fill: #43586a; }
-      .format { font-size: 21px; font-weight: 700; }
-      .tag-format { font-size: 18px; fill: #43586a; }
-      .fields { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 18px; }
-      .common-field { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 21px; }
-      .step { font-size: 16px; font-weight: 700; }
-      .api { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 15px; }
-      .note { font-size: 18px; fill: #43586a; }
+      .heading { font-size: 22px; font-weight: 700; }
+      .subtitle { font-size: 16px; fill: #43586a; }
+      .type { font-size: 15px; font-weight: 700; }
+      .files { font-size: 13px; fill: #5b6f80; }
+      .field { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 15px; }
+      .value { font-size: 15px; fill: #43586a; }
+      .changed { font-weight: 700; fill: #1f6b4a; }
+      .common { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 18px; font-weight: 700; }
+      .step { font-size: 17px; font-weight: 700; }
+      .step-number { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .api { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 13px; fill: #43586a; }
+      .code { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 15px; }
+      .note { font-size: 15px; fill: #43586a; }
       .read-line { fill: none; stroke: #326b9b; stroke-width: 2.5; stroke-linejoin: round; }
+      .edit-line { fill: none; stroke: #33765b; stroke-width: 2.5; stroke-dasharray: 6 5; }
       .write-line { fill: none; stroke: #965218; stroke-width: 2.5; stroke-linejoin: round; }
     </style>
+    <filter id="shadow" x="-10%" y="-20%" width="120%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#172b3a" flood-opacity="0.10"/>
+    </filter>
     <marker id="read-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#326b9b"/>
     </marker>
@@ -28,91 +36,128 @@
   </defs>
 
   <!-- A fixed light background keeps the diagram readable in light and dark READMEs. -->
-  <rect width="1120" height="648" rx="16" fill="#ffffff"/>
-  <rect x="16" y="16" width="304" height="584" rx="14" fill="#eef5fc" stroke="#c8dcee"/>
-  <rect x="400" y="16" width="304" height="584" rx="14" fill="#eff8f3" stroke="#c6e2d2"/>
-  <rect x="784" y="16" width="320" height="584" rx="14" fill="#fff5eb" stroke="#ecd4bc"/>
+  <rect width="1120" height="528" rx="16" fill="#ffffff"/>
+  <rect x="16" y="16" width="328" height="462" rx="14" fill="#eef5fc" stroke="#c8dcee"/>
+  <rect x="444" y="16" width="272" height="462" rx="14" fill="#eff8f3" stroke="#c6e2d2"/>
+  <rect x="816" y="16" width="288" height="462" rx="14" fill="#fff5eb" stroke="#ecd4bc"/>
 
-  <!-- Three stages, with alternatives shown on each side. -->
-  <text x="36" y="58" class="heading">Input tags</text>
-  <text x="36" y="89" class="subtitle">Native tags in the file</text>
-  <text x="420" y="58" class="heading">MediaFile</text>
-  <text x="420" y="89" class="subtitle">Editable metadata for one file</text>
-  <text x="804" y="58" class="heading">Output tags</text>
-  <text x="804" y="89" class="subtitle">Conventional tags in the same file</text>
+  <text x="32" y="52" class="heading">Native tags</text>
+  <text x="32" y="78" class="subtitle">Every tag type has its own title field</text>
+  <text x="460" y="52" class="heading">Common tags</text>
+  <text x="460" y="78" class="subtitle">One name for every tag type</text>
+  <text x="832" y="52" class="heading">Native tags</text>
+  <text x="832" y="78" class="subtitle">Saved in the current tag type</text>
 
-  <!-- Read-side native tags. Field order corresponds to the common fields. -->
+  <!-- Step 1: every tag type which is read, with the files it is found in and its title field. -->
   <g>
-    <rect x="32" y="160" width="272" height="126" rx="10" fill="#ffffff" stroke="#b8cfe2"/>
-    <text x="48" y="195" class="format">Monkey's Audio / APE</text>
-    <text x="48" y="224" class="tag-format">APEv2</text>
-    <text x="48" y="261" class="fields">Title · Artist · Album</text>
+    <rect x="28" y="104" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="124" class="type">ID3v1</text><text x="138" y="124" class="files">MP3, AAC</text><text x="318" y="124" text-anchor="end" class="field">title</text>
   </g>
   <g>
-    <rect x="32" y="310" width="272" height="126" rx="10" fill="#ffffff" stroke="#b8cfe2"/>
-    <text x="48" y="345" class="format">FLAC</text>
-    <text x="48" y="374" class="tag-format">Vorbis comments</text>
-    <text x="48" y="411" class="fields">TITLE · ARTIST · ALBUM</text>
+    <rect x="28" y="140" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="160" class="type">ID3v2.2</text><text x="138" y="160" class="files">MP3</text><text x="318" y="160" text-anchor="end" class="field">TT2</text>
   </g>
   <g>
-    <rect x="32" y="460" width="272" height="126" rx="10" fill="#ffffff" stroke="#b8cfe2"/>
-    <text x="48" y="495" class="format">MP3</text>
-    <text x="48" y="524" class="tag-format">ID3v2.3</text>
-    <text x="48" y="561" class="fields">TIT2 · TPE1 · TALB</text>
-  </g>
-
-  <!-- Read paths converge on a single normalized representation. -->
-  <path class="read-line" d="M 304 223 H 352 V 523 H 304 M 304 373 H 352"/>
-  <path class="read-line" d="M 352 300 H 416" marker-end="url(#read-arrow)"/>
-  <rect x="322" y="257" width="77" height="27" rx="4" fill="#ffffff"/>
-  <text x="360" y="278" text-anchor="middle" class="step">Normalize</text>
-  <rect x="317" y="311" width="86" height="24" rx="4" fill="#ffffff"/>
-  <text x="360" y="328" text-anchor="middle" class="api">parseFile</text>
-
-  <!-- Normalization is a read result, not an implicit write patch. -->
-  <rect x="416" y="192" width="272" height="188" rx="10" fill="#ffffff" stroke="#8dbba0"/>
-  <text x="436" y="223" class="api">MediaFile.open(path)</text>
-  <text x="436" y="255" class="common-field" font-weight="700">metadata.common</text>
-  <line x1="436" y1="270" x2="668" y2="270" stroke="#d4e8dc"/>
-  <text x="436" y="300" class="common-field">title</text>
-  <text x="436" y="331" class="common-field">artist</text>
-  <text x="436" y="362" class="common-field">album</text>
-
-  <path d="M 552 380 V 474" fill="none" stroke="#33765b" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#edit-arrow)"/>
-  <text x="568" y="420" class="subtitle">Edit values</text>
-  <text x="568" y="444" class="subtitle">as needed</text>
-  <rect x="416" y="474" width="272" height="100" rx="10" fill="#ffffff" stroke="#8dbba0"/>
-  <text x="436" y="511" class="api">file.save(options)</text>
-  <text x="436" y="545" class="subtitle">Apply common tags as a patch</text>
-
-  <!-- Write paths are alternatives chosen by the file's audio format. -->
-  <path class="write-line" d="M 688 524 H 752 V 223"/>
-  <path class="write-line" d="M 752 223 H 800" marker-end="url(#write-arrow)"/>
-  <path class="write-line" d="M 752 373 H 800" marker-end="url(#write-arrow)"/>
-  <path class="write-line" d="M 752 523 H 800" marker-end="url(#write-arrow)"/>
-  <rect x="705" y="419" width="78" height="26" rx="4" fill="#ffffff"/>
-  <text x="746" y="439" text-anchor="middle" class="step">Map fields</text>
-  <rect x="698" y="447" width="96" height="24" rx="4" fill="#ffffff"/>
-  <text x="746" y="463" text-anchor="middle" class="api">updateFile</text>
-
-  <g>
-    <rect x="800" y="160" width="288" height="126" rx="10" fill="#ffffff" stroke="#dcbf9e"/>
-    <text x="816" y="195" class="format">Monkey's Audio / APE</text>
-    <text x="816" y="224" class="tag-format">APEv2</text>
-    <text x="816" y="261" class="fields">Title · Artist · Album</text>
+    <rect x="28" y="176" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="196" class="type">ID3v2.3 / 2.4</text><text x="138" y="196" class="files">MP3, WAV, AIFF</text><text x="318" y="196" text-anchor="end" class="field">TIT2</text>
   </g>
   <g>
-    <rect x="800" y="310" width="288" height="126" rx="10" fill="#ffffff" stroke="#dcbf9e"/>
-    <text x="816" y="345" class="format">FLAC</text>
-    <text x="816" y="374" class="tag-format">Vorbis comments</text>
-    <text x="816" y="411" class="fields">TITLE · ARTIST · ALBUM</text>
+    <rect x="28" y="212" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="232" class="type">Vorbis</text><text x="138" y="232" class="files">FLAC, Ogg, Opus</text><text x="318" y="232" text-anchor="end" class="field">TITLE</text>
   </g>
   <g>
-    <rect x="800" y="460" width="288" height="126" rx="10" fill="#ffffff" stroke="#dcbf9e"/>
-    <text x="816" y="495" class="format">MP3</text>
-    <text x="816" y="524" class="tag-format">ID3v2.4</text>
-    <text x="816" y="561" class="fields">TIT2 · TPE1 · TALB</text>
+    <rect x="28" y="248" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="268" class="type">iTunes</text><text x="138" y="268" class="files">MP4, M4A</text><text x="318" y="268" text-anchor="end" class="field">©nam</text>
+  </g>
+  <g>
+    <rect x="28" y="284" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="304" class="type">ASF</text><text x="138" y="304" class="files">WMA, ASF</text><text x="318" y="304" text-anchor="end" class="field">Title</text>
+  </g>
+  <g>
+    <rect x="28" y="320" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="340" class="type">APEv2</text><text x="138" y="340" class="files">APE, WavPack, MPC</text><text x="318" y="340" text-anchor="end" class="field">Title</text>
+  </g>
+  <g>
+    <rect x="28" y="356" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="376" class="type">RIFF INFO</text><text x="138" y="376" class="files">WAV, AVI</text><text x="318" y="376" text-anchor="end" class="field">INAM</text>
+  </g>
+  <g>
+    <rect x="28" y="392" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="412" class="type">Matroska</text><text x="138" y="412" class="files">MKV, WebM</text><text x="318" y="412" text-anchor="end" class="field">TITLE</text>
+  </g>
+  <g>
+    <rect x="28" y="428" width="304" height="30" rx="8" fill="#ffffff" stroke="#b8cfe2"/>
+    <text x="42" y="448" class="type">AIFF</text><text x="138" y="448" class="files">AIFF</text><text x="318" y="448" text-anchor="end" class="field">NAME</text>
+  </g>
+  <path class="read-line" d="M 332 119 H 362 M 332 155 H 362 M 332 191 H 362 M 332 227 H 362 M 332 263 H 362 M 332 299 H 362 M 332 335 H 362 M 332 371 H 362 M 332 407 H 362 M 332 443 H 362 M 362 119 V 443"/>
+  <path class="read-line" d="M 362 174 H 455" marker-end="url(#read-arrow)"/>
+  <circle cx="376" cy="148" r="12" fill="#326b9b"/><text x="376" y="153.5" text-anchor="middle" class="step-number">1</text><text x="394" y="154" class="step" fill="#326b9b">Read</text>
+  <text x="404" y="196" text-anchor="middle" class="api">parseFile</text>
+
+  <g>
+    <rect x="456" y="104" width="248" height="146" rx="10" fill="#ffffff" stroke="#8dbba0" filter="url(#shadow)"/>
+    <text x="472" y="128" class="api">MediaFile.open(path)</text>
+    <text x="472" y="153" class="common">metadata.common</text>
+    <line x1="472" y1="166" x2="688" y2="166" stroke="#d4e8dc"/>
+    <text x="472" y="191" class="field">title</text><text x="548" y="191" class="value">Track 01</text>
+    <text x="472" y="214" class="field">artist</text><text x="548" y="214" class="value">Miles Davis</text>
+    <text x="472" y="237" class="field">album</text><text x="548" y="237" class="value">Kind of Blue</text>
   </g>
 
-  <text x="560" y="630" text-anchor="middle" class="note">The writer preserves the audio payload. ID3v2.3 replacement requires replaceId3: true.</text>
+  <!-- Step 2: an edit is made once, on the common field. -->
+  <path class="edit-line" d="M 580 250 V 367" marker-end="url(#edit-arrow)"/>
+  <circle cx="600" cy="276" r="12" fill="#33765b"/><text x="600" y="281.5" text-anchor="middle" class="step-number">2</text><text x="618" y="282" class="step" fill="#33765b">Edit</text>
+  <rect x="462" y="298" width="236" height="34" rx="17" fill="#e1f3e8" stroke="#8dbba0"/>
+  <text x="580" y="320" text-anchor="middle" class="code">common.title = 'So What'</text>
+
+  <g>
+    <rect x="456" y="368" width="248" height="94" rx="10" fill="#ffffff" stroke="#8dbba0" filter="url(#shadow)"/>
+    <text x="472" y="397" class="common">file.save()</text>
+    <line x1="472" y1="410" x2="688" y2="410" stroke="#d4e8dc"/>
+    <text x="472" y="432" class="value">Maps common tags back to</text>
+    <text x="472" y="451" class="value">the tag type of the file</text>
+  </g>
+
+  <!-- Step 3: the change is written in the current tag type of the file. -->
+  <path class="write-line" d="M 704 415 H 796 M 796 135 V 427"/>
+  <path class="write-line" d="M 796 135 H 827" marker-end="url(#write-arrow)"/>
+  <path class="write-line" d="M 796 208 H 827" marker-end="url(#write-arrow)"/>
+  <path class="write-line" d="M 796 281 H 827" marker-end="url(#write-arrow)"/>
+  <path class="write-line" d="M 796 354 H 827" marker-end="url(#write-arrow)"/>
+  <path class="write-line" d="M 796 427 H 827" marker-end="url(#write-arrow)"/>
+  <circle cx="724" cy="391" r="12" fill="#965218"/><text x="724" y="396.5" text-anchor="middle" class="step-number">3</text><text x="742" y="397" class="step" fill="#965218">Save</text>
+  <text x="747" y="437" text-anchor="middle" class="api">updateFile</text>
+
+  <g>
+    <rect x="828" y="104" width="264" height="62" rx="10" fill="#ffffff" stroke="#dcbf9e" filter="url(#shadow)"/>
+    <text x="842" y="128" class="type">ID3v2.4</text><text x="1078" y="128" text-anchor="end" class="files">MP3, AAC, WAV</text>
+    <rect x="836" y="137" width="248" height="23" rx="5" fill="#e1f3e8"/>
+    <text x="842" y="154" class="field">TIT2</text><text x="912" y="154" class="value changed">So What</text>
+  </g>
+  <g>
+    <rect x="828" y="177" width="264" height="62" rx="10" fill="#ffffff" stroke="#dcbf9e" filter="url(#shadow)"/>
+    <text x="842" y="201" class="type">Vorbis</text><text x="1078" y="201" text-anchor="end" class="files">FLAC, Ogg, Opus</text>
+    <rect x="836" y="210" width="248" height="23" rx="5" fill="#e1f3e8"/>
+    <text x="842" y="227" class="field">TITLE</text><text x="912" y="227" class="value changed">So What</text>
+  </g>
+  <g>
+    <rect x="828" y="250" width="264" height="62" rx="10" fill="#ffffff" stroke="#dcbf9e" filter="url(#shadow)"/>
+    <text x="842" y="274" class="type">iTunes</text><text x="1078" y="274" text-anchor="end" class="files">MP4, M4A, M4B</text>
+    <rect x="836" y="283" width="248" height="23" rx="5" fill="#e1f3e8"/>
+    <text x="842" y="300" class="field">©nam</text><text x="912" y="300" class="value changed">So What</text>
+  </g>
+  <g>
+    <rect x="828" y="323" width="264" height="62" rx="10" fill="#ffffff" stroke="#dcbf9e" filter="url(#shadow)"/>
+    <text x="842" y="347" class="type">ASF</text><text x="1078" y="347" text-anchor="end" class="files">WMA, ASF</text>
+    <rect x="836" y="356" width="248" height="23" rx="5" fill="#e1f3e8"/>
+    <text x="842" y="373" class="field">Title</text><text x="912" y="373" class="value changed">So What</text>
+  </g>
+  <g>
+    <rect x="828" y="396" width="264" height="62" rx="10" fill="#ffffff" stroke="#dcbf9e" filter="url(#shadow)"/>
+    <text x="842" y="420" class="type">APEv2</text><text x="1078" y="420" text-anchor="end" class="files">APE, WavPack, Musepack</text>
+    <rect x="836" y="429" width="248" height="23" rx="5" fill="#e1f3e8"/>
+    <text x="842" y="446" class="field">Title</text><text x="912" y="446" class="value changed">So What</text>
+  </g>
+
+  <text x="560" y="508" text-anchor="middle" class="note">Older tag types stay readable and the audio is not re-encoded. Replacing an ID3v2.2 or ID3v2.3 tag by ID3v2.4 requires replaceId3: true.</text>
 </svg>
