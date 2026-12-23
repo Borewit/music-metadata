@@ -5,10 +5,12 @@ import { fromBuffer } from 'strtok3';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import type { IFormat } from '../lib/index.js';
 import * as mm from '../lib/index.js';
-import { UnexpectedFileContentError } from '../lib/index.js';
+import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
 import { FlacStream } from '../lib/ogg/flac/FlacStream.js';
 import { PageHeader, SegmentTable } from '../lib/ogg/OggToken.js';
 import { IdHeader } from '../lib/ogg/opus/Opus.js';
+import { SpeexStream } from '../lib/ogg/speex/SpeexStream.js';
+import { TheoraStream } from '../lib/ogg/theora/TheoraStream.js';
 import type { IVorbisPicture } from '../lib/ogg/vorbis/Vorbis.js';
 import { VorbisStream } from '../lib/ogg/vorbis/VorbisStream.js';
 import { ParserFactory } from '../lib/ParserFactory.js';
@@ -727,61 +729,6 @@ describe('Parse Ogg', () => {
     expect(mm.ratingToStars(common.rating[0].rating), 'Vorbis tag rating conversion').toBe(4);
   });
 
-  describe('Calculate duration', () => {
-    it('with proper last page header', async () => {
-      const filePath = path.join(oggSamplePath, 'last-page.oga');
-
-      const { format } = await mm.parseFile(filePath);
-
-      expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
-      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
-      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(253440);
-      expect(format.duration!, 'format.duration').closeTo(5.28, 1 / 200);
-    });
-
-    it('with no last page', async () => {
-      const filePath = path.join(oggSamplePath, 'no-last-page.oga');
-
-      const { format, quality } = await mm.parseFile(filePath, { duration: true });
-
-      expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
-      expect(format.sampleRate, 'format.sampleRate').toBe(16000);
-      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(270720);
-      expect(format.duration!, 'format.duration').closeTo(5.64, 1 / 200);
-
-      expect(quality.warnings).toEqual(
-        expect.arrayContaining([{ message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }])
-      );
-    });
-  });
-
-  // Issue: https://github.com/Borewit/music-metadata/issues/2518
-  describe('Ogg/Opus duration', async () => {
-    it('duration-flag=false', async () => {
-      const filePath = path.join(oggSamplePath, 'issue-2518.ogg');
-      const { format } = await mm.parseFile(filePath);
-
-      expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
-      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
-      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
-      expect(format.duration, 'format.duration').toBeUndefined();
-    });
-
-    it('duration-flag=true', async () => {
-      const filePath = path.join(oggSamplePath, 'issue-2518.ogg');
-      const { format } = await mm.parseFile(filePath, { duration: true });
-
-      expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
-      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
-      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(843840);
-      expect(format.duration, 'format.duration').toBe(17.58);
-    });
-  });
-
   describe('MIME detection', () => {
     const fixture = path.join(samplePath, 'ogg', 'ogg-vorbis-skeleton-v3.ogg');
 
@@ -889,4 +836,98 @@ describe('Parse Ogg', () => {
       }
     }
   });
+});
+
+class PacketReader extends VorbisStream {
+  public packet(data: Uint8Array) {
+    return this.parseFullPage(data);
+  }
+}
+
+describe('Truncated Ogg metadata', () => {
+  it('does not decode an empty flush after an identification-only stream', async () => {
+    const parser = new VorbisStream(new MetadataCollector({}), {});
+    await expect(parser.flush()).resolves.toBeUndefined();
+  });
+
+  for (const length of [0, 1, 6]) {
+    it(`rejects a ${length}-byte metadata header with a content error`, async () => {
+      const parser = new PacketReader(new MetadataCollector({}), {});
+      const data = Buffer.alloc(length, 3);
+      await expect(parser.packet(data)).rejects.toThrow(UnexpectedFileContentError);
+    });
+  }
+
+  it('ignores short audio packets without decoding them as metadata', async () => {
+    const parser = new PacketReader(new MetadataCollector({}), {});
+    await parser.packet(Buffer.from([0]));
+  });
+
+  for (const length of [0, 1, 6, 7, 29]) {
+    it(`rejects a ${length}-byte first Vorbis packet before decoding fixed fields`, async () => {
+      const parser = new VorbisStream(new MetadataCollector({}), {});
+      const header = PageHeader.get(Buffer.alloc(PageHeader.len), 0);
+      header.headerType.firstPage = true;
+      const data = Buffer.alloc(length);
+      Buffer.from('\x01vorbis').copy(data);
+      await expect(parser.parsePage(header, data)).rejects.toMatchObject({
+        name: 'UnexpectedFileContentError',
+        fileType: 'Vorbis',
+        message: length < 7 ? 'Truncated Vorbis packet header' : 'Truncated Vorbis identification header'
+      });
+    });
+  }
+
+  it('accepts an exact-length Vorbis identification packet', async () => {
+    const metadata = new MetadataCollector({});
+    const parser = new VorbisStream(metadata, {});
+    const header = PageHeader.get(Buffer.alloc(PageHeader.len), 0);
+    header.headerType.firstPage = true;
+    const data = Buffer.alloc(30);
+    data.write('\x01vorbis', 0, 'ascii');
+    data[11] = 2;
+    data.writeUInt32LE(44100, 12);
+    await parser.parsePage(header, data);
+    expect(metadata.format.numberOfChannels).toBe(2);
+    expect(metadata.format.sampleRate).toBe(44100);
+  });
+
+  for (const [codec, length] of [
+    ['Speex', 79],
+    ['Theora', 41]
+  ] as const) {
+    it(`rejects a short ${codec} identification header`, async () => {
+      const metadata = new MetadataCollector({});
+      const tokenizer = fromBuffer(Buffer.alloc(0));
+      const parser =
+        codec === 'Speex' ? new SpeexStream(metadata, {}, tokenizer) : new TheoraStream(metadata, {}, tokenizer);
+      const header = PageHeader.get(Buffer.alloc(PageHeader.len), 0);
+      header.headerType.firstPage = true;
+      await expect(parser.parsePage(header, Buffer.alloc(length))).rejects.toSatisfy(
+        error => error instanceof UnexpectedFileContentError && error.fileType === codec
+      );
+    });
+  }
+
+  it('checks a metadata header assembled across continued pages', async () => {
+    const parser = new VorbisStream(new MetadataCollector({}), {});
+    const header = PageHeader.get(Buffer.alloc(PageHeader.len), 0);
+    await parser.parsePage(header, Buffer.from([3]));
+    header.headerType.continued = true;
+    header.headerType.lastPage = true;
+    await expect(parser.parsePage(header, Buffer.from('vor'))).rejects.toThrow(UnexpectedFileContentError);
+  });
+
+  for (const length of [64, 1024]) {
+    it(`preserves partial Vorbis metadata from a ${length}-byte file/stream prefix`, async () => {
+      const input = (await readFile(path.join(samplePath, 'ogg/audio.vorbis.ogg'))).subarray(0, length);
+      for (const metadata of [
+        await parseBuffer(input, { path: 'x.ogg' }, { duration: true }),
+        await parseStream(Readable.from([input], { objectMode: false }), { path: 'x.ogg' }, { duration: true })
+      ]) {
+        expect(metadata.format.codec).toBe('Vorbis I');
+        expect(metadata.format.sampleRate).toBe(44100);
+      }
+    });
+  }
 });

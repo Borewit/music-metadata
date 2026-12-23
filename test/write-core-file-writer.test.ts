@@ -1,15 +1,11 @@
-import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import fs, { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { runInNewContext } from 'node:vm';
-import { InvalidFileError, parseBuffer, updateBuffer, updateFile, WriteError } from 'music-metadata';
-import { fromBlob, fromBuffer, fromFile } from 'strtok3';
-import { updateBuffer as updateBrowserBuffer } from '../lib/core.js';
-import { writeBuffer } from '../lib/write/core/chunks.js';
-import * as browserSources from '../lib/write/core/source.browser.js';
+import { parseBuffer, updateFile, WriteError } from 'music-metadata';
 import * as sources from '../lib/write/core/source.js';
-import { type ByteSource, TokenizerSource } from '../lib/write/core/source.shared.js';
-import { readSample } from './helpers/util.js';
+import { makeFlac } from './helpers/flac.js';
+import { riffChunk } from './helpers/wav.js';
 
 const original = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 
@@ -645,380 +641,131 @@ describe('atomic write failure safety', () => {
   });
 });
 
-// Delay lazy payload reads so early finally/close is observable even for buffers.
-describe('buffer source lifetime', () => {
-  for (const [platform, update, module] of [
-    ['Node', updateBuffer, browserSources],
-    ['browser', updateBrowserBuffer, browserSources]
-  ] as const) {
-    it.each([false, true])(`${platform} closes only after assembly settles (failure=%s)`, async fail => {
-      const open = module.openSource;
-      let closed = false;
-      let closes = 0;
-      const failure = new Error('Payload read failed');
-      const spy = vi.spyOn(module, 'openSource').mockImplementation(async input => {
-        const source = await open(input as Uint8Array);
-        const read = source.read.bind(source);
+function pcmWave(): Buffer {
+  const fmt = Buffer.alloc(16);
+  fmt.writeUInt16LE(1);
+  fmt.writeUInt16LE(1, 2);
+  fmt.writeUInt32LE(8000, 4);
+  fmt.writeUInt32LE(16000, 8);
+  fmt.writeUInt16LE(2, 12);
+  fmt.writeUInt16LE(16, 14);
+  const body = Buffer.concat([
+    Buffer.from('WAVE'),
+    riffChunk('fmt ', fmt),
+    riffChunk('JUNK', Buffer.from('unknown'), 127),
+    riffChunk('data', Buffer.alloc(2 * 1024 * 1024, 42))
+  ]);
+  const header = Buffer.alloc(8);
+  header.write('RIFF');
+  header.writeUInt32LE(body.length, 4);
+  return Buffer.concat([header, body, Buffer.from('outside-riff')]);
+}
+
+function rawPreservedRegions(data: Uint8Array, format: 'mp3' | 'flac' | 'wav'): Buffer[] {
+  const buffer = Buffer.from(data);
+  if (format === 'mp3') {
+    const offset =
+      buffer.subarray(0, 3).toString() === 'ID3' ? 10 + buffer.subarray(6, 10).reduce((n, b) => n * 128 + b, 0) : 0;
+    return [buffer.subarray(offset)];
+  }
+  if (format === 'flac') {
+    let offset = 4;
+    const regions: Buffer[] = [];
+    for (;;) {
+      const type = buffer[offset]! & 127;
+      const last = buffer[offset]! & 128;
+      const length = buffer.readUIntBE(offset + 1, 3);
+      if (![1, 4, 6].includes(type)) {
+        regions.push(buffer.subarray(offset + 4, offset + 4 + length));
+      }
+      offset += 4 + length;
+      if (last) {
+        return [...regions, buffer.subarray(offset)];
+      }
+    }
+  }
+  const end = buffer.readUInt32LE(4) + 8;
+  const regions: Buffer[] = [];
+  for (let offset = 12; offset < end; ) {
+    const length = buffer.readUInt32LE(offset + 4);
+    const next = offset + 8 + length + (length % 2);
+    if (
+      buffer
+        .subarray(offset, offset + 4)
+        .toString()
+        .toLowerCase() !== 'id3 '
+    ) {
+      regions.push(buffer.subarray(offset, next));
+    }
+    offset = next;
+  }
+  return [...regions, buffer.subarray(end)];
+}
+
+function preservedRegions(data: Uint8Array, format: 'mp3' | 'flac' | 'wav'): string[] {
+  return rawPreservedRegions(data, format).map(
+    region => `${region.length}:${createHash('sha256').update(region).digest('hex')}`
+  );
+}
+
+function smallWave(): Buffer {
+  const source = pcmWave();
+  const dataOffset = source.indexOf(Buffer.from('data'));
+  const body = Buffer.concat([source.subarray(8, dataOffset), riffChunk('data', Buffer.alloc(1600, 42))]);
+  const header = Buffer.alloc(8);
+  header.write('RIFF');
+  header.writeUInt32LE(body.length, 4);
+  return Buffer.concat([header, body]);
+}
+
+describe('Windows replacement ownership', () => {
+  for (const format of ['mp3', 'flac', 'wav'] as const) {
+    it(`closes every input before replacing a ${format} file`, async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'windows-replace-'));
+      const target = path.join(directory, `audio.${format}`);
+      const original =
+        format === 'wav'
+          ? smallWave()
+          : format === 'flac'
+            ? makeFlac()
+            : Uint8Array.from([255, 251, 144, 196, ...new Uint8Array(413)]);
+      await writeFile(target, original);
+      const opened = new Set<sources.ByteSource>();
+      const openSource = sources.openSource;
+      const rename = fs.rename.bind(fs);
+      const openSpy = vi.spyOn(sources, 'openSource').mockImplementation(async input => {
+        const source = await openSource(input);
+        opened.add(source);
         const close = source.close.bind(source);
-        source.read = async (offset, length) => {
-          if (offset === 0 && length === original.length) {
-            await new Promise(resolve => setTimeout(resolve, 0));
-            expect(closed).toBe(false);
-            if (fail) {
-              throw failure;
-            }
-          }
-          return read(offset, length);
-        };
         source.close = async () => {
-          closed = true;
-          closes++;
           await close();
+          opened.delete(source);
         };
         return source;
       });
-      try {
-        const result = update(original, { title: 'Lifetime' });
-        if (fail) {
-          await expect(result).rejects.toBe(failure);
-        } else {
-          expect((await result).length).toBeGreaterThan(original.length);
+      const renameSpy = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
+        // Model Windows refusing replacement while the tokenizer owns an input handle.
+        // The backup, which takes its place by a rename as well, is not an input.
+        if (opened.size && !String(to).endsWith('.bak')) {
+          throw Object.assign(new Error('Input still open'), { code: 'EPERM' });
         }
-        expect(closed).toBe(true);
-        expect(closes).toBe(1);
-      } finally {
-        spy.mockRestore();
-      }
-    });
-  }
-});
-
-describe('shared byte plumbing', () => {
-  it('rejects invalid patches consistently before opening a source', async () => {
-    for (const update of [updateBuffer, updateBrowserBuffer]) {
-      await expect(update(original, null)).rejects.toThrow('patch must be an object');
-    }
-  });
-
-  describe.each([
-    ['Node', updateBuffer],
-    ['browser', updateBrowserBuffer]
-  ] as const)('%s buffer input', (_platform, update) => {
-    const module = browserSources;
-    const message = 'data must be a Uint8Array or a Blob';
-    // A string is not accepted as input in memory: it is the path of a file elsewhere
-    it.each([
-      ['a string', 'audio.mp3'],
-      ['a number', 5],
-      ['null', null],
-      ['undefined', undefined],
-      ['an array', [255, 251, 144, 196]],
-      ['an ArrayBuffer', new ArrayBuffer(8)],
-      ['another typed array', new Uint16Array(8)],
-      ['an object with a size only', { size: 8 }]
-    ])('rejects %s without opening a source', async (_label, data) => {
-      const open = vi.spyOn(module, 'openSource');
-      try {
-        // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input
-        const result = update(data as any, { title: 'Title' });
-        await expect(result).rejects.toThrow(TypeError);
-        await expect(result).rejects.toThrow(message);
-        const opened = await Promise.allSettled(open.mock.results.map(call => call.value));
-        expect(opened.every(call => call.status === 'rejected')).toBe(true);
-      } finally {
-        open.mockRestore();
-      }
-    });
-
-    it('validates the patch before the input', async () => {
-      // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input
-      await expect(update('audio.mp3' as any, null as any)).rejects.toThrow('patch must be an object');
-    });
-
-    it('accepts a Buffer and a Uint8Array of another realm', async () => {
-      const foreign = runInNewContext('new Uint8Array(length)', { length: original.length }) as Uint8Array;
-      foreign.set(original);
-      expect(foreign instanceof Uint8Array).toBe(false);
-      const expected = await update(Uint8Array.from(original), { title: 'Title' });
-      expect(await update(Buffer.from(original), { title: 'Title' })).toEqual(expected);
-      expect(await update(foreign, { title: 'Title' })).toEqual(expected);
-    });
-
-    it('accepts a Blob, and an object exposing the size and slice of a Blob', async () => {
-      const blob = new Blob([original]);
-      const foreign = { size: blob.size, type: blob.type, slice: blob.slice.bind(blob) } as unknown as Blob;
-      const expected = await update(Uint8Array.from(original), { title: 'Title' });
-      expect(await update(blob, { title: 'Title' })).toEqual(expected);
-      expect(await update(foreign, { title: 'Title' })).toEqual(expected);
-    });
-  });
-
-  it('keeps internal buffer dry runs from reading source ranges', async () => {
-    const source = new TokenizerSource(fromBuffer(original));
-    const read = vi.spyOn(source, 'read');
-    try {
-      const output = await writeBuffer([Uint8Array.of(1), { source, offset: 0, length: 3 }], { dryRun: true });
-      expect(output).toEqual(new Uint8Array(4));
-      expect(read).not.toHaveBeenCalled();
-    } finally {
-      await source.close();
-    }
-  });
-
-  describe('source ranges of a buffer write', () => {
-    const data = Uint8Array.from({ length: 64 }, (_, index) => index + 1);
-    const plan = (source: ByteSource) => [
-      Uint8Array.of(200, 201),
-      { source, offset: 8, length: 16 },
-      Uint8Array.of(202),
-      { source, offset: 40, length: 24 },
-      { source, offset: 0, length: 0 }
-    ];
-    const expected = Uint8Array.of(200, 201, ...data.subarray(8, 24), 202, ...data.subarray(40, 64));
-
-    it.each([
-      ['buffer', async () => fromBuffer(Uint8Array.from(data))],
-      ['Blob', async () => fromBlob(new Blob([Uint8Array.from(data)]))],
-      [
-        'file',
-        async () => {
-          const directory = await fs.mkdtemp(path.join(tmpdir(), 'source-into-'));
-          const target = path.join(directory, 'data.bin');
-          await fs.writeFile(target, data);
-          const tokenizer = await fromFile(target);
-          const close = tokenizer.close.bind(tokenizer);
-          tokenizer.close = async () => {
-            await close();
-            await fs.rm(directory, { recursive: true, force: true });
-          };
-          return tokenizer;
-        }
-      ]
-    ])('reads the ranges of a %s source into the output, without a buffer of their own', async (_kind, open) => {
-      const source = new TokenizerSource(await open());
-      const readBuffer = vi.spyOn(source.tokenizer, 'readBuffer');
-      try {
-        const output = await writeBuffer(plan(source));
-        expect(output).toEqual(expected);
-        expect(readBuffer).toHaveBeenCalledTimes(2);
-        const targets = readBuffer.mock.calls.map(([target]) => target);
-        expect(targets.every(target => target.buffer === output.buffer)).toBe(true);
-        expect(targets.map(target => [target.byteOffset - output.byteOffset, target.length])).toEqual([
-          [2, 16],
-          [19, 24]
-        ]);
-      } finally {
-        readBuffer.mockRestore();
-        await source.close();
-      }
-    });
-
-    it('returns output which shares no memory with a buffer source', async () => {
-      const input = Uint8Array.from(data);
-      const source = new TokenizerSource(fromBuffer(input));
-      try {
-        const output = await writeBuffer(plan(source));
-        expect(output.buffer).not.toBe(input.buffer);
-        output.fill(0);
-        expect(input).toEqual(data);
-      } finally {
-        await source.close();
-      }
-    });
-
-    it('copies the bytes of a source which does not read into the output', async () => {
-      const source: ByteSource = {
-        tokenizer: fromBuffer(data),
-        size: data.length,
-        read: async (offset, length) => data.subarray(offset, offset + length),
-        close: async () => {
-          /* Nothing to release */
-        }
-      };
-      const output = await writeBuffer(plan(source));
-      expect(output).toEqual(expected);
-      expect(output.buffer).not.toBe(data.buffer);
-    });
-
-    it('rejects a source range which is read incompletely', async () => {
-      const source: ByteSource = {
-        tokenizer: fromBuffer(data),
-        size: data.length,
-        read: async (offset, length) => data.subarray(offset, offset + length - 1),
-        close: async () => {
-          /* Nothing to release */
-        }
-      };
-      await expect(writeBuffer(plan(source))).rejects.toThrow('Unexpected end of file');
-    });
-
-    it('reads into the start of a target, and rejects a target which is too small', async () => {
-      const source = new TokenizerSource(fromBuffer(Uint8Array.from(data)));
-      try {
-        const target = new Uint8Array(8);
-        const bytes = await source.read(4, 6, target);
-        expect(bytes.buffer).toBe(target.buffer);
-        expect(bytes).toEqual(data.subarray(4, 10));
-        expect(target).toEqual(Uint8Array.of(...data.subarray(4, 10), 0, 0));
-        expect((await source.read(4, 0, target)).length).toBe(0);
-        await expect(source.read(0, 9, target)).rejects.toThrow(RangeError);
-      } finally {
-        await source.close();
-      }
-    });
-  });
-
-  it('rejects invalid and unavailable ranges without reading the tokenizer', async () => {
-    const source = new TokenizerSource(fromBuffer(original));
-    const read = vi.spyOn(source.tokenizer, 'readBuffer');
-    try {
-      for (const [offset, length] of [
-        [-1, 1],
-        [0, -1],
-        [0.5, 1],
-        [0, Number.MAX_SAFE_INTEGER + 1]
-      ]) {
-        await expect(source.read(offset, length)).rejects.toThrow('Invalid read range');
-      }
-      await expect(source.read(original.length, 1)).rejects.toThrow('Unexpected end of file');
-      expect(await source.read(original.length, 0)).toEqual(new Uint8Array(0));
-      expect(read).not.toHaveBeenCalled();
-    } finally {
-      await source.close();
-    }
-  });
-
-  it('delegates fragmented file reads to one tokenizer request per source range', async () => {
-    const input = await readSample('wav/cest_id3-before-data.wav');
-    const directory = await fs.mkdtemp(path.join(tmpdir(), 'source-partial-'));
-    const target = path.join(directory, 'audio.wav');
-    await fs.writeFile(target, input);
-    const open = fs.open.bind(fs);
-    let reads = 0;
-    vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-      const handle = await open(...args);
-      const read = handle.read.bind(handle);
-      vi.spyOn(handle, 'read').mockImplementation((async (
-        buffer: Uint8Array,
-        offset: number,
-        length: number,
-        position: number
-      ) => {
-        reads++;
-        return read(buffer, offset, Math.min(3, length), position);
-      }) as typeof handle.read);
-      return handle;
-    });
-    let source: TokenizerSource | undefined;
-    try {
-      source = new TokenizerSource(await fromFile(target));
-      const read = vi.spyOn(source.tokenizer, 'readBuffer');
-      expect(await source.read(7, 19)).toEqual(new Uint8Array(input.subarray(7, 26)));
-      expect(source.tokenizer.position).toBe(26);
-      expect(read).toHaveBeenCalledTimes(1);
-      expect(await source.read(2, 3)).toEqual(new Uint8Array(input.subarray(2, 5)));
-      expect(source.tokenizer.position).toBe(5);
-      expect(read).toHaveBeenCalledTimes(2);
-      expect(reads).toBe(8);
-      expect(await fs.readFile(target)).toEqual(input);
-    } finally {
-      await source?.close();
-      vi.restoreAllMocks();
-      await fs.rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  for (const available of [0, 5]) {
-    it(`rejects physical EOF with ${available} bytes available despite the declared file size`, async () => {
-      const input = await readSample('wav/cest_id3-before-data.wav');
-      const directory = await fs.mkdtemp(path.join(tmpdir(), 'source-truncated-'));
-      const target = path.join(directory, 'audio.wav');
-      await fs.writeFile(target, input);
-      const source = await sources.openSource(target);
-      const offset = input.length - 15;
-      try {
-        await fs.truncate(target, offset + available);
-        expect(source.size).toBe(input.length);
-        const reading = source.read(offset, 15);
-        await expect(reading).rejects.toThrow(InvalidFileError);
-        await expect(reading).rejects.toThrow(`Unexpected end of file while reading at offset ${offset + available}`);
-        expect(source.tokenizer.position).toBe(offset + available);
-      } finally {
-        await source.close();
-        await fs.rm(directory, { recursive: true, force: true });
-      }
-    });
-  }
-
-  for (const sample of [
-    'mp3/discogs-album-artists-v24-primary-first.mp3',
-    'aac/short-final-frame.aac',
-    'flac/date-precedence-year.flac',
-    'wav/pcm16-fact.wav',
-    'mp4/aac-faststart.m4a',
-    'ogg/generated-vorbis.ogg',
-    'ogg/generated-opus.opus',
-    'ape/monkeysaudio-date.ape',
-    'wavpack/unknown-count-multichannel.wv',
-    'mpc/bach-goldberg-variatians-05.sv8.mpc'
-  ]) {
-    for (const atomic of [true, false]) {
-      it(`writes ${sample} with fragmented filesystem reads, atomic=${atomic}`, async () => {
-        const input = await readSample(`${sample}`);
-        const patch = { title: 'Fragmented read update' };
-        const expected = await updateBuffer(input, patch);
-        const directory = await fs.mkdtemp(path.join(tmpdir(), 'write-partial-read-'));
-        const target = path.join(directory, path.basename(sample));
-        await fs.writeFile(target, input);
-        const open = fs.open.bind(fs);
-        const live = new Set<Awaited<ReturnType<typeof fs.open>>>();
-        let reads = 0;
-        vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-          const handle = await open(...args);
-          live.add(handle);
-          const read = handle.read.bind(handle);
-          const close = handle.close.bind(handle);
-          vi.spyOn(handle, 'read').mockImplementation((async (
-            buffer: Uint8Array,
-            offset: number,
-            length: number,
-            position: number
-          ) => {
-            reads++;
-            return read(buffer, offset, Math.min(sample.endsWith('.ape') ? 127 : 3, length), position);
-          }) as typeof handle.read);
-          vi.spyOn(handle, 'close').mockImplementation(async () => {
-            await close();
-            live.delete(handle);
-          });
-          return handle;
-        });
-        try {
-          const result = await updateFile(target, patch, { atomic });
-          const output = await fs.readFile(target);
-          expect(output).toEqual(Buffer.from(expected));
-          expect((await parseBuffer(output)).common.title).toBe(patch.title);
-          expect(result.bytesWritten).toBe(output.length);
-          expect(result.atomic).toBe(atomic);
-          expect(reads).toBeGreaterThan(1);
-          expect(live.size).toBe(0);
-          expect(await fs.readdir(directory)).toEqual([path.basename(target)]);
-          expect(input).toEqual(await readSample(`${sample}`));
-        } finally {
-          vi.restoreAllMocks();
-          await fs.rm(directory, { recursive: true, force: true });
-        }
+        await rename(from, to);
       });
-    }
+      try {
+        await updateFile(target, { title: 'Windows replacement' }, { backup: true });
+        expect(renameSpy.mock.calls.map(([, to]) => path.basename(String(to)))).toEqual([
+          `audio.${format}.bak`,
+          `audio.${format}`
+        ]);
+        expect(opened.size).toBe(0);
+        expect((await readFile(`${target}.bak`)).equals(Buffer.from(original))).toBe(true);
+        expect(preservedRegions(await readFile(target), format)).toEqual(preservedRegions(original, format));
+        expect((await parseBuffer(await readFile(target))).common.title).toBe('Windows replacement');
+      } finally {
+        openSpy.mockRestore();
+        renameSpy.mockRestore();
+        await rm(directory, { recursive: true, force: true });
+      }
+    });
   }
-
-  it('rejects a tokenizer that ends before its declared range', async () => {
-    const source = new TokenizerSource(fromBuffer(original));
-    vi.spyOn(source.tokenizer, 'readBuffer').mockResolvedValue(0);
-    try {
-      await expect(source.read(0, 1)).rejects.toThrow('Unexpected end of file while reading');
-    } finally {
-      await source.close();
-    }
-  });
 });

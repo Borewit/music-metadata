@@ -6,7 +6,7 @@ import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
 import { EbmlIterator, getElementPath, ParseAction } from '../lib/ebml/EbmlIterator.js';
 import type { IElementType } from '../lib/ebml/types.js';
 import * as mm from '../lib/index.js';
-import { parseBuffer, parseFromTokenizer } from '../lib/index.js';
+import { parseBuffer, parseFromTokenizer, TrackType } from '../lib/index.js';
 import { matroskaDtd } from '../lib/matroska/MatroskaDtd.js';
 import type { IDecodedAttachedFile, IDecodedTrackEntry } from '../lib/matroska/types.js';
 import { Parsers } from './helpers/metadata-parsers.js';
@@ -1748,5 +1748,51 @@ describe('Matroska formats', () => {
         }
       });
     }
+  });
+});
+
+function makeEbmlTimingFixture(docType: string): Buffer {
+  function element(id: string, ...parts: Buffer[]): Buffer {
+    const payload = Buffer.concat(parts);
+    // All elements in this fixture fit in a one-byte EBML size.
+    expect(payload.length).toBeLessThan(127);
+    return Buffer.concat([Buffer.from(id, 'hex'), Buffer.of(0x80 | payload.length), payload]);
+  }
+
+  function track(number: number, type: TrackType, codec: string): Buffer {
+    return element(
+      'ae',
+      element('d7', Buffer.of(number)),
+      element('83', Buffer.of(type)),
+      element('86', Buffer.from(codec))
+    );
+  }
+
+  function blockGroup(trackNumber: number, durationMs: number): Buffer {
+    const block = Buffer.of(0x80 | trackNumber, 0, 0, 0, 0);
+    return element('a0', element('a1', block), element('9b', Buffer.of(durationMs)));
+  }
+
+  const header = element('1a45dfa3', element('4282', Buffer.from(docType)));
+  const tracks = element('1654ae6b', track(1, TrackType.audio, 'A_OPUS'), track(2, TrackType.video, 'V_VP9'));
+  // Omit Segment Duration so the parser derives both timelines from the blocks.
+  const cluster = element('1f43b675', element('e7', Buffer.of(0)), blockGroup(1, 40), blockGroup(2, 100));
+  return Buffer.concat([header, element('18538067', tracks, cluster)]);
+}
+
+describe('OpenClaw integration: Matrix EBML duration', () => {
+  it.each([
+    { docType: 'matroska', mimeType: 'video/x-matroska', fileName: 'clip.mkv' },
+    { docType: 'webm', mimeType: 'video/webm', fileName: 'clip.webm' }
+  ])('reports separate audio and presentation durations for $docType', async ({ docType, mimeType, fileName }) => {
+    const buffer = makeEbmlTimingFixture(docType);
+    const { format } = await parseBuffer(
+      buffer,
+      { mimeType, size: buffer.byteLength, path: fileName },
+      { duration: true, skipCovers: true }
+    );
+    expect(format.container).toBe(`EBML/${docType}`);
+    expect(format.duration).toBe(0.04);
+    expect(format.containerDuration).toBe(0.1);
   });
 });

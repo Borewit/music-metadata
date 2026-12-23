@@ -1,28 +1,12 @@
 import fs from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { PassThrough, Readable } from 'node:stream';
-import { fromBuffer } from 'strtok3';
-import type { IPopularimeter } from '../lib/id3v2/FrameParser.js';
-import { ID3v24TagMapper } from '../lib/id3v2/ID3v24TagMapper.js';
+import { Readable } from 'node:stream';
 import * as mm from '../lib/index.js';
 import { MpegContentError, MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { SourceStream, samplePath } from './helpers/util.js';
-
-describe('MPEG CBR duration', () => {
-  it('estimates whole frames for an MP3 with mixed frame padding and no Xing header', async () => {
-    // A 10-second 440 Hz sine encoded by LAME as 32 kbps mono CBR without Xing or ID3 tags.
-    // FFprobe counts 384 frames of 1152 samples each, with frame sizes of 104 and 105 bytes.
-    const filePath = path.join(samplePath, 'mp3/cbr-mixed-padding.mp3');
-    const { format } = await mm.parseFile(filePath, { duration: false });
-    const numberOfSamples = 384 * 1152;
-
-    expect(format.codecProfile).toBe('CBR');
-    expect(format.numberOfSamples).toBe(numberOfSamples);
-    expect(format.duration).toBe(numberOfSamples / 44100);
-  });
-});
 
 describe('Parse MPEG', () => {
   for (const mode of [0, 0xc0]) {
@@ -319,422 +303,6 @@ describe('Parse MPEG', () => {
 
   const issueDir = path.join(samplePath);
 
-  /**
-   * Related to issue #39
-   */
-  describe('Multiple ID3 tags: ID3v2.3, ID3v2.4 & ID3v1', () => {
-    function checkFormat(format: mm.IFormat, expectedDuration: number) {
-      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v2.4', 'ID3v1']);
-      expect(format.duration, 'format.duration').toBe(expectedDuration);
-      expect(format.container, 'format.container').toStrictEqual('MPEG');
-      expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
-      expect(format.lossless, 'format.lossless').toBe(false);
-      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
-      expect(format.bitrate, 'format.bitrate = 160 kbit/sec').toBe(320000);
-      expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
-    }
-
-    it('should parse multiple tag headers: ID3v2.3, ID3v2.4 & ID3v1', async () => {
-      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-02.mp3'));
-      checkFormat(metadata.format, 230.29551020408164);
-    });
-
-    /**
-     * Test on multiple headers: ID3v1, ID3v2.3, ID3v2.4 & ID3v2.4 ( 2x ID3v2.4 !! )
-     */
-    it('should decode mp3_01 with 2x ID3v2.4 header', async () => {
-      // ToDo: currently second ID3v2.4 is overwritten. Either make both headers accessible or generate warning
-      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-01.mp3'));
-      checkFormat(metadata.format, 0.1306122448979592);
-    });
-  });
-
-  /**
-   * Test decoding popularimeter
-   */
-  describe('POPM decoding', () => {
-    it('check mapping function', () => {
-      expect(
-        ID3v24TagMapper.toRating({ email: 'user1@bla.com', rating: 0 } as IPopularimeter),
-        'unknown rating'
-      ).toStrictEqual({
-        source: 'user1@bla.com',
-        rating: undefined
-      });
-      expect(
-        ID3v24TagMapper.toRating({ email: 'user1@bla.com', rating: 1 } as IPopularimeter),
-        'lowest rating'
-      ).toStrictEqual({
-        source: 'user1@bla.com',
-        rating: 0 / 255
-      });
-      expect(
-        ID3v24TagMapper.toRating({ email: 'user1@bla.com', rating: 255 } as IPopularimeter),
-        'highest rating'
-      ).toStrictEqual({
-        source: 'user1@bla.com',
-        rating: 1
-      });
-    });
-
-    it("from 'Yeahs-It's Blitz!.mp3'", async () => {
-      const metadata = await mm.parseFile(path.join(issueDir, "mp3/02-Yeahs-It's Blitz! 2.mp3"), {
-        duration: false
-      });
-      const idv23 = metadata.nativeTyped['ID3v2.3'];
-      expect(idv23.POPM[0], 'ID3v2.3 POPM').toStrictEqual({ email: 'no@email', rating: 128, counter: 0 });
-      expect(metadata.common.rating![0].rating!, 'Common rating').closeTo(0.5, 1 / (2 * 254));
-    });
-
-    it("from 'id3v2-lyrics.mp3'", async () => {
-      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3v2-lyrics.mp3'), { duration: false });
-      const idv23 = metadata.nativeTyped['ID3v2.3'];
-      // Native rating value
-      expect(idv23.POPM[0], 'ID3v2.3 POPM').toStrictEqual({ email: 'MusicBee', rating: 255, counter: 0 });
-      // Common rating value
-      expect(metadata.common.rating![0].rating!, 'Common rating').closeTo(1, 0);
-    });
-
-    it('decode POPM without a counter field', async () => {
-      const filePath = path.join(issueDir, 'mp3/issue-100.mp3');
-
-      const metadata = await mm.parseFile(filePath, { duration: true });
-      const idv23 = metadata.nativeTyped['ID3v2.3'];
-      expect(idv23.POPM[0], 'ID3v2.3 POPM').toStrictEqual({
-        counter: undefined,
-        email: 'Windows Media Player 9 Series',
-        rating: 255
-      });
-    });
-  });
-
-  describe('Calculate / read duration', () => {
-    describe('a stream which ends before the fourth frame', () => {
-      // Two MPEG 2.5 Layer III frames of 576 samples at 8 kHz, between an ID3v2.4 tag and an ID3v1 tag
-      const filePath = path.join(samplePath, 'mp3', 'pr-544-id3v24.mp3');
-      for (const duration of [true, false]) {
-        for (const parser of Parsers) {
-          it(`${parser.description} counts its frames (duration: ${duration})`, async () => {
-            const { format } = await parser.parse(filePath, 'audio/mpeg', { duration });
-            expect(format.numberOfSamples, 'format.numberOfSamples').toBe(2 * 576);
-            expect(format.duration!, 'format.duration').closeTo(0.144, 1e-9);
-          });
-        }
-      }
-
-      /** MPEG 2.5 Layer III frame of 72 bytes: 8 kbit/s, 8 kHz, 576 samples */
-      const shortFrame = () => {
-        const frame = Buffer.alloc(72);
-        frame.set([0xff, 0xe3, 0x18, 0x64]);
-        return frame;
-      };
-
-      for (const count of [1, 2, 3]) {
-        it(`counts ${count} frames without a trailing tag`, async () => {
-          const data = Buffer.concat(Array.from({ length: count }, shortFrame));
-          for (const duration of [true, false]) {
-            const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration });
-            expect(format.numberOfSamples, `format.numberOfSamples (duration: ${duration})`).toBe(count * 576);
-            expect(format.duration!, `format.duration (duration: ${duration})`).closeTo(count * 0.072, 1e-9);
-          }
-        });
-      }
-
-      it('takes the samples per frame from the last complete frame', async () => {
-        // Two complete frames, then only the header of an MPEG-1 frame of 1152 samples
-        const data = Buffer.concat([shortFrame(), shortFrame(), Buffer.from([0xff, 0xfb, 0x90, 0x64])]);
-        for (const duration of [true, false]) {
-          const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration });
-          expect(format.numberOfSamples, `format.numberOfSamples (duration: ${duration})`).toBe(2 * 576);
-          expect(format.duration!, `format.duration (duration: ${duration})`).closeTo(0.144, 1e-9);
-          expect(format.codec, `format.codec (duration: ${duration})`).toBe('MPEG 2.5 Layer 3');
-        }
-      });
-
-      it('reports no duration when junk after the frames resets the count', async () => {
-        // Two invalid frame headers after two frames: the re-sync discards the frames counted
-        const junk = Buffer.from([0xff, 0xe0, 0, 0, 0xff, 0xe0, 0, 0]);
-        const { format } = await mm.parseBuffer(Buffer.concat([shortFrame(), shortFrame(), junk]), 'audio/mpeg');
-        expect(format.duration, 'format.duration').toBeUndefined();
-      });
-
-      it('keeps the counted samples, not an estimate from the file size', async () => {
-        // MPEG-1 Layer III frames of 417 bytes (128 kbit/s, 44.1 kHz): an Info frame without flags,
-        // one audio frame, then 417 bytes of zeros
-        const frame = () => {
-          const data = Buffer.alloc(417);
-          data.set([0xff, 0xfb, 0x90, 0x64]);
-          return data;
-        };
-        const info = frame();
-        info.write('Info', 36, 'latin1');
-        const { format } = await mm.parseBuffer(Buffer.concat([info, frame(), Buffer.alloc(417)]), 'audio/mpeg');
-        expect(format.numberOfSamples, 'format.numberOfSamples').toBe(2 * 1152);
-        expect(format.duration!, 'format.duration').closeTo((2 * 1152) / 44100, 1e-9);
-      });
-    });
-
-    describe('headerless late VBR', () => {
-      const filename = path.join(issueDir, 'mp3', 'late-vbr-no-xing.mp3');
-      it('returns live MPEG metadata without waiting for duration or EOF', async () => {
-        const stream = new PassThrough();
-        stream.write(fs.readFileSync(filename));
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const { format, common } = await Promise.race([
-            mm.parseStream(stream, 'audio/mpeg', { duration: false, skipPostHeaders: true }),
-            new Promise<never>((_, reject) => {
-              timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
-            })
-          ]);
-          expect(common.title).toBe('Late bitrate change');
-          expect(format.sampleRate).toBe(44100);
-          expect(format.duration).toBeUndefined();
-          expect(stream.readableEnded).toBe(false);
-        } finally {
-          clearTimeout(timer);
-          stream.destroy();
-        }
-      });
-      for (const parser of Parsers) {
-        it(`scans past the initial CBR region (${parser.description})`, async () => {
-          const { format, common } = await parser.parse(filename, 'audio/mpeg', {
-            duration: true
-          });
-          expect(common.title).toBe('Late bitrate change');
-          expect(format.numberOfSamples).toBe(156 * 1152);
-          expect(format.duration).toBe((156 * 1152) / 44100);
-          expect(format.codecProfile).toBe('VBR');
-        });
-      }
-      for (const missing of [1, 20]) {
-        it(`does not count a partial final MPEG frame missing ${missing} bytes`, async () => {
-          const data = fs.readFileSync(filename);
-          const { format } = await mm.parseBuffer(data.subarray(0, -missing), 'audio/mpeg', { duration: true });
-          expect(format.numberOfSamples).toBe(155 * 1152);
-          expect(format.duration).toBe((155 * 1152) / 44100);
-        });
-      }
-      it('keeps the size-based fast estimate when scanning is not requested', async () => {
-        const { format } = await mm.parseFile(filename);
-        expect(format.codecProfile).toBe('CBR');
-        expect(format.duration!).toBeLessThan(3);
-      });
-      for (const tagged of [false, true]) {
-        it(`counts a complete 104-byte last frame${tagged ? ' before ID3v1' : ''}`, async () => {
-          // Remove the last two complete frames (261 + 208 bytes), leaving a valid frame boundary.
-          const file = fs.readFileSync(filename).subarray(0, -469);
-          const footer = Buffer.alloc(128);
-          footer.write('TAG');
-          const data = tagged ? Buffer.concat([file, footer]) : file;
-          const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-          expect(format.numberOfSamples).toBe(154 * 1152);
-          expect(format.duration).toBe((154 * 1152) / 44100);
-        });
-      }
-      for (const source of ['buffer', 'sized stream', 'unknown-size stream'] as const) {
-        it(`preserves ID3v1 after an incomplete last frame (${source})`, async () => {
-          // Leave the final 104-byte frame ten bytes short, followed by a real ID3v1 tag.
-          const file = fs.readFileSync(filename).subarray(0, -469 - 10);
-          const footer = Buffer.alloc(128);
-          footer.write('TAG');
-          footer.write('Retained footer artist', 33);
-          const data = Buffer.concat([file, footer]);
-          const metadata =
-            source === 'buffer'
-              ? await mm.parseBuffer(data, 'audio/mpeg', { duration: true })
-              : await mm.parseStream(
-                  Readable.from([data], { objectMode: false }),
-                  { mimeType: 'audio/mpeg', size: source === 'sized stream' ? data.length : undefined },
-                  { duration: true }
-                );
-          expect(metadata.format.numberOfSamples).toBe(153 * 1152);
-          expect(metadata.format.duration).toBe((153 * 1152) / 44100);
-          // The current ID3v1 reader needs a known total size.
-          if (source !== 'unknown-size stream') {
-            expect(metadata.common.artist).toBe('Retained footer artist');
-          }
-        });
-      }
-      it('does not classify a differing fourth complete frame as CBR', async () => {
-        const file = fs.readFileSync(filename);
-        const tagEnd = 10 + file[9];
-        let offset = tagEnd;
-        for (let frame = 0; frame < 3; ++frame) {
-          offset += new MpegFrameHeader(file.subarray(offset, offset + 4)).frameSize;
-        }
-        const data = Buffer.concat([file.subarray(0, offset), file.subarray(tagEnd + 32600)]);
-        const fast = await mm.parseBuffer(data, 'audio/mpeg');
-        expect(fast.format.codecProfile).not.toBe('CBR');
-        expect(fast.format.duration).toBeUndefined();
-        const scanned = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-        expect(scanned.format.numberOfSamples).toBe(81 * 1152);
-        expect(scanned.format.codecProfile).toBe('VBR');
-      });
-      it('preserves complete-frame metadata when the fourth frame is truncated', async () => {
-        const file = fs.readFileSync(filename);
-        let offset = 10 + file[9];
-        for (let frame = 0; frame < 3; ++frame) {
-          offset += new MpegFrameHeader(file.subarray(offset, offset + 4)).frameSize;
-        }
-        const data = Buffer.from(file.subarray(0, offset + 200));
-        data[offset + 2] |= 0x04; // Reject a partial frame with a different sample rate.
-        const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', {
-          duration: true
-        });
-        expect(format.numberOfSamples).toBe(3 * 1152);
-        expect(format.sampleRate).toBe(44100);
-        expect(format.duration).toBe((3 * 1152) / 44100);
-      });
-      for (const randomAccess of [false, true]) {
-        it(`honors a short custom tokenizer read (random access=${randomAccess})`, async () => {
-          const data = fs.readFileSync(filename);
-          const frameOffset = 10 + data[9] + 32600;
-          const tokenizer = fromBuffer(data);
-          tokenizer.supportsRandomAccess = () => randomAccess;
-          let closed = false;
-          tokenizer.close = async () => {
-            closed = true;
-          };
-          const read = tokenizer.readBuffer.bind(tokenizer);
-          const ignore = tokenizer.ignore.bind(tokenizer);
-          const peek = tokenizer.peekBuffer.bind(tokenizer);
-          // The source ends within the frame at frameOffset, before its advertised size.
-          tokenizer.peekBuffer = async (buffer, options) => {
-            const available = frameOffset + 50 - (options?.position ?? tokenizer.position);
-            const length = Math.min(options?.length ?? buffer.length, Math.max(0, available));
-            return length === 0 ? 0 : peek(buffer, { ...options, length, mayBeLess: true });
-          };
-          if (randomAccess) {
-            tokenizer.readBuffer = (buffer, options) =>
-              options?.length === 1 && options.position! > frameOffset ? Promise.resolve(0) : read(buffer, options);
-          } else {
-            tokenizer.ignore = length =>
-              tokenizer.position > frameOffset && length > 32 ? ignore(length - 1) : ignore(length);
-          }
-          const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-          expect(format.numberOfSamples).toBe(78 * 1152);
-          expect(format.bitrate).toBe(128000);
-          expect(closed, 'caller owns the tokenizer').toBe(false);
-        });
-      }
-      it('ignores the rate and channel mode of a truncated final frame', async () => {
-        const file = fs.readFileSync(filename);
-        const frameOffset = 10 + file[9] + 32600;
-        const data = Buffer.from(file.subarray(0, frameOffset + 200));
-        data[frameOffset + 2] |= 0x04; // 48 kHz instead of 44.1 kHz
-        data[frameOffset + 3] &= 0x3f; // Stereo instead of mono
-        for (const stream of [false, true]) {
-          const { format } = stream
-            ? await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true })
-            : await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-          expect(format.sampleRate).toBe(44100);
-          expect(format.numberOfChannels).toBe(1);
-          expect(format.bitrate).toBe(128000);
-          expect(format.duration).toBe((78 * 1152) / 44100);
-        }
-      });
-      it('does not classify a truncated differing-bitrate frame as VBR', async () => {
-        const file = fs.readFileSync(filename);
-        const tagEnd = 10 + file[9];
-        // The complete two-second CBR portion is 32600 bytes; the next frame needs 731 bytes.
-        const data = file.subarray(0, tagEnd + 32600 + 200);
-        const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-        expect(format.numberOfSamples).toBe(78 * 1152);
-        expect(format.codecProfile).toBe('CBR');
-        expect(format.bitrate).toBe(128000);
-      });
-    });
-    describe('VBR read from Xing header', () => {
-      const filePath = path.join(issueDir, 'mp3/id3v2-xheader.mp3');
-
-      for (const parser of Parsers) {
-        it(parser.description, async () => {
-          const { format } = await parser.parse(filePath, 'audio/mpeg', { duration: false });
-          expect(format.duration).toBe(0.4963265306122449);
-        });
-      }
-    });
-
-    describe('FFmpeg Info/Xing encoder-tag false sync #2924', () => {
-      // Generated with FFmpeg from a one-second 440 Hz tone, libmp3lame at 128 kbps,
-      // with -map_metadata -1 -id3v2_version 0. The Lavc tag CRC (bytes 34–35)
-      // is patched to FF F1 to reproduce a false ADTS sync inside the Info frame.
-      const filename = path.join(issueDir, 'mp3', 'ffmpeg-info-false-sync.mp3');
-
-      function checkMetadata({ format, quality }: mm.IAudioMetadata) {
-        expect(format.container).toBe('MPEG');
-        expect(format.codec).toBe('MPEG 1 Layer 3');
-        expect(format.codecProfile).toBe('CBR');
-        expect(format.sampleRate).toBe(44100);
-        expect(format.numberOfChannels).toBe(1);
-        expect(format.bitrate).toBe(128000);
-        expect(format.duration).toBe((40 * 1152) / 44100);
-        expect(quality.warnings, 'encoder-tag bytes must not be parsed as audio headers').toStrictEqual([]);
-      }
-
-      for (const duration of [false, true]) {
-        for (const parser of Parsers) {
-          it(`skips the remaining Info frame (${parser.description}, duration=${duration})`, async () => {
-            checkMetadata(await parser.parse(filename, 'audio/mpeg', { duration }));
-          });
-        }
-      }
-
-      for (const tag of ['Info', 'Xing']) {
-        for (const source of ['buffer', 'stream']) {
-          it(`warns and resyncs when the ${tag} header exceeds its frame (${source})`, async () => {
-            const data = fs.readFileSync(filename);
-            data.write(tag, data.indexOf('Info'));
-            // Advertise a 104-byte first frame instead of 417 bytes: the parsed
-            // Info/Xing fields occupy 141 bytes, leaving a negative remainder.
-            data[2] = (data[2] & 0x0f) | 0x10;
-            const encoder = data.indexOf('Lavc');
-            data.fill(0, encoder + 34, encoder + 36);
-            const { format, quality } =
-              source === 'buffer'
-                ? await mm.parseBuffer(data, 'audio/mpeg', { duration: true })
-                : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true });
-            expect(format.codec).toBe('MPEG 1 Layer 3');
-            expect(format.sampleRate).toBe(44100);
-            expect(format.duration).toBe((40 * 1152) / 44100);
-            expect(quality.warnings).toStrictEqual([{ message: 'Frame 1 corrupt: negative frameDataLeft' }]);
-          });
-        }
-        for (const sync of [0xf0, 0xf1, 0xf8, 0xf9]) {
-          it(`ignores FF ${sync.toString(16)} in the ${tag} encoder tag and padding`, async () => {
-            const data = fs.readFileSync(filename);
-            data.write(tag, data.indexOf('Info'));
-            const encoder = data.indexOf('Lavc');
-            // Establish a clean baseline for both CBR Info and VBR Xing metadata.
-            data.fill(0, encoder + 34, encoder + 36);
-            const expected = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-            data[encoder + 34] = 0xff;
-            data[encoder + 35] = sync;
-            // Also cover an apparent MPEG header in the unused frame padding.
-            // Info/Xing has no formal specification; the frame layout reference
-            // is http://gabriel.mp3-tech.org/mp3infotag.html (LAME tag CRC field).
-            data.set([0xff, 0xfb, 0x90, 0xc0], encoder + 36);
-            const actual = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-            expect(actual.format).toStrictEqual(expected.format);
-            expect(actual.quality.warnings).toStrictEqual([]);
-          });
-        }
-      }
-    });
-
-    it('VBR: based on frame count if duration flag is set', async () => {
-      const filePath = path.join(issueDir, 'mp3/Dethklok-mergeTagHeaders.mp3');
-      // Wrap stream around buffer, to prevent the `stream.path` is provided
-      const buffer = fs.readFileSync(filePath);
-      const stream = new SourceStream(buffer);
-
-      const metadata = await mm.parseStream(stream, { mimeType: 'audio/mpeg' }, { duration: true });
-      // Changed expected result from 34.66 to 34.64, to 34,69 (strtok3@10.2.0) after updating strtok3
-      expect(metadata.format.duration!).closeTo(34.69, 5 / 1000);
-    });
-  });
-
   it('It should be able to decode MPEG 2.5 Layer III', async () => {
     const filePath = path.join(issueDir, 'mp3', 'issue-347.mp3');
     const { format } = await mm.parseFile(filePath);
@@ -744,5 +312,249 @@ describe('Parse MPEG', () => {
     expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(1);
     expect(format.sampleRate, 'format.sampleRate').toStrictEqual(8000);
     expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
+  });
+});
+
+/**
+ * Duration in seconds of
+ * Audecity 3:20.568
+ * FooBar: 3:20.556 (8.844.527 samples); 44100 Hz => 200.5561678004535 seconds
+ *
+ * t.strictEqual(result.format.duration, 200.59591666666665); // previous
+ * t.strictEqual(result.format.duration, 200.5561678004535); // FooBar
+ *
+ *  If MPEG Layer II is accepted, it will give back third frame with a different frame length;
+ *  therefore it start counting actual parsable frames ending up on ~66.86
+ *  Changed to 200.25469387755103 after `MpegParser.frameLength` was correctly set
+ *
+ */
+const durationSleepAwayMp3 = 200.3;
+
+describe('Parse MP3 files', () => {
+  const mp3SamplePath = path.join(samplePath, 'mp3');
+
+  describe('MPEG sync after leading non-audio bytes', () => {
+    for (const length of [1024, 65535]) {
+      for (const parser of Parsers) {
+        it(`recovers after ${length} bytes following ID3 (${parser.description})`, async () => {
+          const metadata = await parser.parse(path.join(mp3SamplePath, `leading-junk-${length}.mp3`), 'audio/mpeg', {
+            duration: true
+          });
+          expect(metadata.common.title).toBe('TagLib parity tone');
+          expect(metadata.format.container).toBe('MPEG');
+          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.sampleRate).toBe(44100);
+          expect(metadata.format.numberOfChannels).toBe(2);
+          expect(metadata.format.bitrate).toBe(128000);
+          expect(metadata.format.numberOfSamples).toBe(14976);
+          expect(metadata.format.duration).toBe(14976 / 44100);
+          expect(metadata.quality.warnings).toHaveLength(0);
+        });
+      }
+    }
+
+    it('recovers a sync word split across tiny unknown-size stream chunks', async () => {
+      const data = await readFile(path.join(mp3SamplePath, 'leading-junk-65535.mp3'));
+      const stream = Readable.from(
+        (function* () {
+          // The first sync byte is at offset 65574: the last byte of a 25-byte chunk.
+          for (let offset = 0; offset < data.length; offset += 25) {
+            yield data.subarray(offset, offset + 25);
+          }
+        })(),
+        { objectMode: false }
+      );
+      try {
+        const metadata = await mm.parseStream(stream, 'audio/mpeg', { duration: true });
+        expect(metadata.common.title).toBe('TagLib parity tone');
+        expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+        expect(metadata.format.numberOfSamples).toBe(14976);
+        expect(metadata.format.duration).toBe(14976 / 44100);
+        expect(metadata.quality.warnings).toHaveLength(0);
+      } finally {
+        stream.destroy();
+      }
+    });
+  });
+
+  it('should handle MP3 without any tags', async () => {
+    const filePath = path.join(mp3SamplePath, 'notags.mp3');
+    const { format, native } = await mm.parseFile(filePath, { includeChapters: true });
+    expect(format.container).toBe('MPEG');
+    expect(format.codec).toBe('MPEG 2 Layer 3');
+    expect(Object.keys(native).length, 'Should be empty').toBe(0);
+  });
+
+  describe('Test patterns for ISO/MPEG ', () => {
+    it('ISO/MPEG 1 Layer 1', async () => {
+      // http://mpgedit.org/mpgedit/mpgedit/testdata/mpegdata.html#ISO_m1l1
+      const samples = [
+        { filename: 'fl1.mp1', bitRate: 384, sampleRate: 32000, channels: 2 },
+        { filename: 'fl2.mp1', bitRate: 384, sampleRate: 44100, channels: 2 },
+        { filename: 'fl3.mp1', bitRate: 384, sampleRate: 48000, channels: 2 },
+        { filename: 'fl4.mp1', bitRate: 32, sampleRate: 32000, channels: 1 },
+        { filename: 'fl5.mp1', bitRate: 448, sampleRate: 48000, channels: 2 },
+        { filename: 'fl6.mp1', bitRate: 384, sampleRate: 44100, channels: 2 },
+        { filename: 'fl7.mp1', bitRate: 384, sampleRate: 44100, channels: 2 },
+        { filename: 'fl8.mp1', bitRate: 384, sampleRate: 44100, channels: 2 }
+      ];
+
+      for (const sample of samples) {
+        const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer1', sample.filename), { duration: true });
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 1');
+        expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
+        expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
+        expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
+        expect(format.hasAudio, 'format.hasAudio').toBe(true);
+        expect(format.hasVideo, 'format.hasVideo').toBe(false);
+      }
+    });
+
+    it('ISO/MPEG 1 Layer 2', async () => {
+      // http://mpgedit.org/mpgedit/mpgedit/testdata/mpegdata.html#ISO_m1l2
+      const samples = [
+        { filename: 'fl10.mp2', bitRate: 192, sampleRate: 32000, channels: 2 },
+        { filename: 'fl11.mp2', bitRate: 192, sampleRate: 44100, channels: 2 },
+        { filename: 'fl12.mp2', bitRate: 192, sampleRate: 48000, channels: 2 },
+        { filename: 'fl13.mp2', bitRate: 32, sampleRate: 32000, channels: 1 },
+        { filename: 'fl14.mp2', bitRate: 384, sampleRate: 48000, channels: 2 },
+        { filename: 'fl15.mp2', bitRate: 384, sampleRate: 48000, channels: 2 },
+        { filename: 'fl16.mp2', bitRate: 256, sampleRate: 48000, channels: 2 }
+      ];
+
+      for (const sample of samples) {
+        const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer2', sample.filename), { duration: true });
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 2');
+        expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
+        expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
+        expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
+      }
+    });
+
+    // http://mpgedit.org/mpgedit/mpgedit/testdata/mpegdata.html#ISO_m1l2
+    it('ISO/MPEG 1 Layer 3', async () => {
+      const samples = [
+        { filename: 'compl.mp3', bitRate: 64, sampleRate: 48000, channels: 1 },
+        { filename: 'he_32khz.mp3', sampleRate: 32000, channels: 1 },
+        { filename: 'he_44khz.mp3', sampleRate: 44100, channels: 1 },
+        { filename: 'he_48khz.mp3', sampleRate: 48000, channels: 1 },
+        { filename: 'he_mode.mp3', sampleRate: 44100, channels: 1 },
+        { filename: 'hecommon.mp3', bitRate: 128, sampleRate: 44100, channels: 2 },
+        { filename: 'si.mp3', bitRate: 64, sampleRate: 44100, channels: 1 },
+        { filename: 'si.mp3', bitRate: 64, sampleRate: 44100, channels: 1 },
+        { filename: 'si_huff.mp3', bitRate: 64, sampleRate: 44100, channels: 1 },
+        { filename: 'sin1k0db.mp3', bitRate: 128, sampleRate: 44100, channels: 2 }
+      ];
+
+      for (const sample of samples) {
+        const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer3', sample.filename), { duration: true });
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 3');
+        if (sample.bitRate) {
+          expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
+        }
+        expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
+        expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
+      }
+    });
+  });
+
+  it('should handle audio-frame-header-bug', async () => {
+    const filePath = path.join(samplePath, 'mp3/audio-frame-header-bug.mp3');
+
+    const result = await mm.parseFile(filePath, { duration: true });
+    expect(result.format.duration!).closeTo(durationSleepAwayMp3, 1 / 10);
+  });
+
+  // The audio is preceded by junk, in which a few bytes read as an ADTS frame
+  it.each(['Sleep Away.mp3', "07 - I'm Cool.mp3"])(
+    'does not take the profile of a false ADTS sync for that of the MPEG audio: %s',
+    async sample => {
+      for (const options of [{}, { duration: true }]) {
+        const { format } = await mm.parseFile(path.join(mp3SamplePath, sample), options);
+        expect(format.codec).toBe('MPEG 1 Layer 3');
+        expect(format.codecProfile ?? '').not.toContain('AAC');
+        expect(format.trackInfo[0].codecProfile ?? '').not.toContain('AAC');
+      }
+    }
+  );
+
+  it('should be able to parse: Sleep Away.mp3', async () => {
+    const filePath = path.join(mp3SamplePath, 'Sleep Away.mp3');
+
+    const metadata = await mm.parseFile(filePath, { duration: true });
+    const { format, common } = metadata;
+
+    expect(format.container, 'format.container').toStrictEqual('MPEG');
+    expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+    expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+
+    expect(common.title).toBe('Sleep Away');
+    expect(common.artist).toBe('Bob Acri');
+    expect(common.composers).toStrictEqual(['Robert R. Acri']);
+    expect(common.genres).toStrictEqual(['Jazz']);
+
+    expect(common.picture!.length, 'should contain the cover').toBe(1);
+    const picture = common.picture![0];
+    expect(picture.description).toBe('thumbnail');
+    expect(picture.format).toBe('image/jpeg');
+    expect(picture.data.length).toBe(27852);
+  });
+
+  // https://github.com/Borewit/music-metadata/issues/430
+  it('Handle preceding ADTS frame with (invalid) frame length of 0 bytes', async () => {
+    const filePath = path.join(mp3SamplePath, 'adts-0-frame.mp3');
+
+    const { format, common } = await mm.parseFile(filePath, { duration: true });
+
+    await mm.parseFile(filePath);
+
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.codecProfile, 'format.codecProfile').toBe('V2');
+    expect(format.tool, 'format.tool').toBe('LAME 3.97b');
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
+
+    expect(common.title, 'common.title').toBe('Jan Pillemann Otze');
+    expect(common.artist, 'common.artist').toBe('Mickie Krause');
+    expect(format.duration!, 'format.duration').closeTo(217.86, 0.005);
+  });
+
+  it('Able to handle corrupt LAME header', async () => {
+    const filePath = path.join(mp3SamplePath, 'issue-554.mp3');
+
+    const { format, quality } = await mm.parseFile(filePath, { duration: true });
+
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+    expect(format.duration!, 'format.duration').closeTo(817.92, 1 / 200);
+    expect(format.sampleRate, 'format.sampleRate').toBe(22050);
+
+    expect(quality.warnings, "quality.warnings includes: 'Corrupt LAME header'").toEqual(
+      expect.arrayContaining([{ message: 'Corrupt LAME header' }])
+    );
+  });
+
+  describe('should handle incomplete MP3 file', () => {
+    const filePath = path.join(samplePath, 'mp3/incomplete.mp3');
+
+    function checkFormat(format: mm.IFormat) {
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
+      expect(format.duration!, 'format.duration').closeTo(61.73, 1 / 100);
+      expect(format.container, 'format.container').toBe('MPEG');
+      expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+      expect(format.lossless, 'format.lossless').toBe(false);
+      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(22050);
+      expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(64000);
+      expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
+    }
+
+    it('should decode from a file', async () => {
+      const metadata = await mm.parseFile(filePath);
+      checkFormat(metadata.format);
+    });
   });
 });

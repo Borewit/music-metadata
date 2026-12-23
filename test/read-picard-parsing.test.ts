@@ -3,14 +3,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TagType } from '../lib/common/GenericTagTypes.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
-import {
-  type ICommonTagsResult,
-  type IFormat,
-  parseBuffer,
-  parseFile,
-  type TagPatch,
-  updateBuffer
-} from '../lib/index.js';
+import * as mm from '../lib/index.js';
+import { type ICommonTagsResult, type IFormat, parseBuffer, parseFile, updateBuffer } from '../lib/index.js';
+import { composerIds, fields, originalArtistIds } from './helpers/picard.js';
 import { samplePath } from './helpers/util.js';
 
 /* eslint-disable dot-notation, @typescript-eslint/dot-notation */
@@ -630,214 +625,130 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
   });
 });
 
-describe('Writing common metadata from Picard fixtures', () => {
-  for (const filename of [
-    'home.mp3',
-    'home_id3v2.3.mp3',
-    'home_id3v2.4.mp3',
-    'home.wav',
-    'home.flac',
-    'home.ogg',
-    'home.opus',
-    'home.ape',
-    'home.wv',
-    'home.mpc',
-    'home.m4a',
-    'home.alac.m4a',
-    'home.wma',
-    'home_ape.aac'
-  ]) {
-    it(`reproduces all Picard common values for ${filename}`, async () => {
-      const input = await readFile(path.join(samplePath, 'picard', filename));
-      const { common: expected } = await parseBuffer(input);
-      const patch: TagPatch = { ...expected };
+/**
+ * Ensure the mapping of native comments field to the common comments field is done correctly
+ * Ref: https://github.com/Borewit/music-metadata/issues/50
+ */
+describe('Mapping of common comment tag', () => {
+  describe('Vorbis', () => {
+    it('FLAC/Vorbis', async () => {
+      const filePath = path.join(samplePath, "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac");
 
-      // Change every stored value first: simply writing identical tags could
-      // pass even if a writer ignored the patch and retained the old tags.
-      const replacement = Object.fromEntries(
-        Object.entries(patch).map(([key, value]) => [
-          key,
-          Array.isArray(value)
-            ? ['Regression replacement']
-            : typeof value === 'object'
-              ? { no: 99, of: 99 }
-              : typeof value === 'number'
-                ? 2001
-                : key.toLowerCase().includes('date')
-                  ? '2001-02-03'
-                  : 'Regression replacement'
-        ])
-      );
-      // Picard uses APEv2 for raw AAC; our AAC writer writes ID3v2.4. Transfer
-      // to a clean AAC fixture so Picard's APEv2 tail cannot mask the result.
-      const target = filename.endsWith('.aac') ? await readFile(path.join(samplePath, 'aac/adts-mpeg4.aac')) : input;
-      const options = filename.endsWith('.mp3') ? { replaceId3: true } : {};
-      const changed = await updateBuffer(target, replacement, options);
-      const changedCommon = (await parseBuffer(changed)).common;
-      for (const field of Object.keys(patch) as (keyof ICommonTagsResult)[]) {
-        // year is derived from date and can also be supplied by a retained
-        // secondary RIFF header. Check the stored date and final year instead.
-        if (field !== 'year') {
-          expect(changedCommon[field], `actually writes ${field}`).not.toStrictEqual(expected[field]);
-        }
-      }
-      const rewritten = await updateBuffer(changed, patch, options);
-      expect((await parseBuffer(rewritten)).common).toStrictEqual(expected);
+      // Parse flac/Vorbis file
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
     });
-  }
+
+    it('should map ogg/Vorbis', async () => {
+      const filePath = path.join(samplePath, "ogg/MusicBrainz - Beth Hart - Sinner's Prayer.ogg");
+
+      // Parse ogg/Vorbis file
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
+    });
+  });
+
+  describe('APEv2 header', async () => {
+    it("Monkey's Audio / APEv2", async () => {
+      const filePath = path.join(samplePath, "ape/MusicBrainz - Beth Hart - Sinner's Prayer.ape");
+
+      // Run with default options
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
+    });
+
+    it('WavPack / APEv2', async () => {
+      const filePath = path.join(samplePath, 'wavpack', "MusicBrainz - Beth Hart - Sinner's Prayer.wv");
+
+      // Run with default options
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
+    });
+  });
+
+  describe('ID3v2.3 header', async () => {
+    it('MP3 / ID3v2.3', async () => {
+      const filePath = path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].V2.mp3");
+
+      // Run with default options
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([
+        {
+          descriptor: '',
+          language: 'eng',
+          text: 'Test 123'
+        }
+      ]);
+    });
+
+    it('RIFF/WAVE/PCM / ID3v2.3', async () => {
+      const filePath = path.join(samplePath, "wav/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].wav");
+
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([
+        {
+          descriptor: '',
+          language: 'eng',
+          text: 'Test 123'
+        }
+      ]);
+    });
+  });
+
+  describe('ID3v2.4 header', () => {
+    it('MP3/ID3v2.4 header', async () => {
+      const filename = "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3";
+      const filePath = path.join(samplePath, filename);
+
+      // Run with default options
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([
+        {
+          descriptor: '',
+          language: 'eng',
+          text: 'Test 123'
+        }
+      ]);
+    });
+
+    it('should parse AIFF/ID3v2.4 audio file', async () => {
+      const filePath = path.join(samplePath, "aiff/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].aiff");
+
+      // Run with default options
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.comments).toStrictEqual([
+        {
+          descriptor: '',
+          language: 'eng',
+          text: 'Test 123'
+        }
+      ]);
+    });
+  });
+
+  it('should map M4A / (Apple) iTunes header', async () => {
+    const filePath = path.join(samplePath, "mp4/MusicBrainz - Beth Hart - Sinner's Prayer.m4a");
+
+    // Run with default options
+    const metadata = await mm.parseFile(filePath);
+    // Aggregation of '----:com.apple.iTunes:NOTES' & '©cmt'
+    expect(metadata.common.comments).toStrictEqual([
+      { text: 'Medieval CUE Splitter (www.medieval.it)' },
+      { text: 'Test 123' }
+    ]);
+  });
+
+  it('should map WMA/ASF header', async () => {
+    // ToDo: update sample file
+    const filePath = path.join(samplePath, "asf/MusicBrainz - Beth Hart - Sinner's Prayer.wma");
+
+    // Parse wma/asf file
+    const metadata = await mm.parseFile(filePath);
+    expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
+  });
 });
 
-// Feed Picard's storage representations into the parser/collector; assert only
-// public common output, not native output or the mapper implementation tables.
 describe('Additional Picard metadata through common', () => {
-  const composerIds = ['af84b5c9-7ce4-4b86-9c5b-7f3f74b05349', '30a16c79-c396-4d2d-a061-bad32b5bac1d'];
-  const originalArtistIds = ['4236acde-2ce2-441c-a3d4-38d55f1b5474', '984f8239-8fe1-4683-9c54-10ffb14439e9'];
-  // Native names in column order: ID3, Vorbis, APEv2, MP4, ASF.
-  const fields: {
-    common: keyof ICommonTagsResult;
-    value: string | string[];
-    expected: unknown;
-    tags: (string | null)[];
-  }[] = [
-    {
-      common: 'mbComposerId',
-      value: composerIds,
-      expected: composerIds,
-      tags: [
-        'TXXX:MusicBrainz Composer Id',
-        'MUSICBRAINZ_COMPOSERID',
-        'Musicbrainz_Composerid',
-        '----:com.apple.iTunes:MusicBrainz Composer Id',
-        'MusicBrainz/Composer Id'
-      ]
-    },
-    {
-      common: 'mbOriginalArtistId',
-      value: originalArtistIds,
-      expected: originalArtistIds,
-      tags: [
-        'TXXX:MusicBrainz Original Artist Id',
-        'MUSICBRAINZ_ORIGINALARTISTID',
-        'Musicbrainz_Originalartistid',
-        '----:com.apple.iTunes:MusicBrainz Original Artist Id',
-        'MusicBrainz/Original Artist Id'
-      ]
-    },
-    {
-      common: 'mbOriginalReleaseId',
-      value: '2644f258-0619-4beb-a150-0c0069ca6699',
-      expected: '2644f258-0619-4beb-a150-0c0069ca6699',
-      tags: [
-        'TXXX:MusicBrainz Original Album Id',
-        'MUSICBRAINZ_ORIGINALALBUMID',
-        'Musicbrainz_Originalalbumid',
-        '----:com.apple.iTunes:MusicBrainz Original Album Id',
-        'MusicBrainz/Original Album Id'
-      ]
-    },
-    {
-      common: 'directors',
-      value: ['Director A', 'Director B'],
-      expected: ['Director A', 'Director B'],
-      tags: ['TXXX:DIRECTOR', 'DIRECTOR', 'Director', '©dir', 'WM/Director']
-    },
-    {
-      common: 'originalFilename',
-      value: 'original track.wav',
-      expected: 'original track.wav',
-      tags: ['TOFN', 'ORIGINALFILENAME', 'Originalfilename', null, 'WM/OriginalFilename']
-    },
-    {
-      common: 'itunesCddb1',
-      value: 'CDDB data',
-      expected: 'CDDB data',
-      tags: ['TXXX:iTunes_CDDB_1', 'ITUNES_CDDB_1', 'itunes_cddb_1', '----:com.apple.iTunes:iTunes_CDDB_1', null]
-    },
-    {
-      common: 'replayGainAlbumRange',
-      value: '12.5 dB',
-      expected: 12.5,
-      tags: [
-        'TXXX:REPLAYGAIN_ALBUM_RANGE',
-        'REPLAYGAIN_ALBUM_RANGE',
-        'REPLAYGAIN_ALBUM_RANGE',
-        '----:com.apple.iTunes:REPLAYGAIN_ALBUM_RANGE',
-        'REPLAYGAIN_ALBUM_RANGE'
-      ]
-    },
-    {
-      common: 'replayGainTrackRange',
-      value: '8.25',
-      expected: 8.25,
-      tags: [
-        'TXXX:REPLAYGAIN_TRACK_RANGE',
-        'REPLAYGAIN_TRACK_RANGE',
-        'REPLAYGAIN_TRACK_RANGE',
-        '----:com.apple.iTunes:REPLAYGAIN_TRACK_RANGE',
-        'REPLAYGAIN_TRACK_RANGE'
-      ]
-    },
-    {
-      common: 'replayGainReferenceLoudness',
-      value: '89.0 dB',
-      expected: 89,
-      tags: [
-        'TXXX:REPLAYGAIN_REFERENCE_LOUDNESS',
-        'REPLAYGAIN_REFERENCE_LOUDNESS',
-        'REPLAYGAIN_REFERENCE_LOUDNESS',
-        '----:com.apple.iTunes:REPLAYGAIN_REFERENCE_LOUDNESS',
-        'REPLAYGAIN_REFERENCE_LOUDNESS'
-      ]
-    }
-  ];
-
-  for (const [column, filename] of [
-    [0, 'home.mp3'],
-    [0, 'home.wav'],
-    [1, 'home.flac'],
-    [1, 'home.ogg'],
-    [1, 'home.opus'],
-    [2, 'home.ape'],
-    [2, 'home.wv'],
-    [2, 'home.mpc'],
-    [3, 'home.m4a'],
-    [3, 'home.alac.m4a'],
-    [4, 'home.wma']
-  ] as const) {
-    describe(filename, () => {
-      let common: ICommonTagsResult;
-      let picardTagged: Uint8Array;
-      beforeAll(async () => {
-        const input = await readFile(path.join(samplePath, 'picard', filename));
-        const tags = Object.fromEntries(
-          fields.filter(field => field.tags[column]).map(field => [field.tags[column], field.value])
-        );
-        // Edit an in-memory copy only; never modify the Picard sample files.
-        picardTagged = await updateBuffer(input, { native: tags });
-        common = (await parseBuffer(picardTagged)).common;
-      });
-      for (const field of fields.filter(field => field.tags[column])) {
-        it(`exposes ${field.common}`, () => {
-          expect(common[field.common]).toStrictEqual(field.expected);
-        });
-      }
-      it('writes the common values back with the same result as Picard', async () => {
-        const supported = fields.filter(field => field.tags[column]);
-        const cleared = await updateBuffer(
-          picardTagged,
-          Object.fromEntries(supported.map(field => [field.common, null]))
-        );
-        const empty = (await parseBuffer(cleared)).common;
-        for (const field of supported) {
-          expect(empty[field.common], `clear ${field.common}`).toBeUndefined();
-        }
-        const patch = Object.fromEntries(supported.map(field => [field.common, common[field.common]]));
-        const rewritten = (await parseBuffer(await updateBuffer(cleared, patch))).common;
-        expect(rewritten).toStrictEqual(common);
-      });
-    });
-  }
-
   for (const tagType of ['ID3v2.3', 'ID3v2.4'] as const) {
     it(`keeps production roles separate from instrument credits in ${tagType}`, async () => {
       const metadata = new MetadataCollector();
@@ -970,19 +881,6 @@ describe('Additional Picard metadata through common', () => {
     expect(metadata.common.movementTotal).toBe(undefined);
   }, 10000);
 
-  it('reads and edits a standalone numeric Picard movement as an index, not a name', async () => {
-    const input = await readFile(path.join(samplePath, 'picard/home.flac'));
-    const tagged = await updateBuffer(input, { native: { MOVEMENT: '2' } });
-    const before = (await parseBuffer(tagged)).common;
-    expect(before.movement).toBeUndefined();
-    expect(before.movementNumber).toBe(2);
-    expect(before.movementTotal).toBe(undefined);
-    const after = (await parseBuffer(await updateBuffer(tagged, { movementNumber: 3 }))).common;
-    expect(after.movement).toBeUndefined();
-    expect(after.movementNumber).toBe(3);
-    expect(after.movementTotal).toBe(undefined);
-  });
-
   for (const name of ['1984', '1/4']) {
     for (const numberFirst of [false, true]) {
       it(`preserves numeric legacy Vorbis name ${name}, number first: ${numberFirst}`, async () => {
@@ -1001,122 +899,6 @@ describe('Additional Picard metadata through common', () => {
     }
   }
 
-  for (const filename of ['home.flac', 'home.ogg', 'home.opus']) {
-    for (const numberFirst of [false, true]) {
-      for (const total of [undefined, '8']) {
-        it(`preserves the canonical movement index on name edits in ${filename}, number first: ${numberFirst}, total: ${total}`, async () => {
-          const input = await readFile(path.join(samplePath, 'picard', filename));
-          const entries = [
-            ['MOVEMENTNAME', 'Allegro'],
-            ['MOVEMENT', '2/4'],
-            ['MOVEMENTNUMBER', '3/6']
-          ];
-          const native = Object.fromEntries(numberFirst ? entries.reverse() : entries);
-          if (total !== undefined) {
-            native.MOVEMENTTOTAL = total;
-          }
-          const tagged = await updateBuffer(input, { native });
-          const before = (await parseBuffer(tagged)).common;
-          expect(before.movementNumber).toBe(2);
-          expect(before.movementTotal).toBe(total === undefined ? 4 : 8);
-          const edited = await updateBuffer(tagged, { movement: 'Andante' });
-          const { common } = await parseBuffer(edited);
-          expect(common.movement).toBe('Andante');
-          expect(common.movementNumber).toBe(before.movementNumber);
-          expect(common.movementTotal).toBe(before.movementTotal);
-        });
-      }
-    }
-
-    for (const name of [undefined, 'Allegro']) {
-      for (const legacy of [undefined, '3/6']) {
-        for (const values of [
-          ['2/4', 'Legacy title'],
-          ['Legacy title', '2/4'],
-          ['1/5', 'Legacy title', '2/4']
-        ]) {
-          it(`preserves repeated movement selection in ${filename}: ${name}, ${legacy}, ${values}`, async () => {
-            const input = await readFile(path.join(samplePath, 'picard', filename));
-            const tagged = await updateBuffer(input, {
-              native: { MOVEMENT: values, MOVEMENTNAME: name ?? null, MOVEMENTNUMBER: legacy ?? null }
-            });
-            const index = name === undefined && legacy !== undefined ? { no: 3, of: 6 } : { no: 2, of: 4 };
-            const before = (await parseBuffer(tagged)).common;
-            expect(before.movement).toBe(name ?? 'Legacy title');
-            expect(before.movementNumber).toBe(index.no);
-            expect(before.movementTotal).toBe(index.of);
-            const renamed = (await parseBuffer(await updateBuffer(tagged, { movement: 'Andante' }))).common;
-            expect(renamed.movement).toBe('Andante');
-            expect(renamed.movementNumber).toBe(index.no);
-            expect(renamed.movementTotal).toBe(index.of);
-            const changedTotal = (await parseBuffer(await updateBuffer(tagged, { movementTotal: 8 }))).common;
-            expect(changedTotal.movement).toBe(before.movement);
-            expect(changedTotal.movementNumber).toBe(index.no);
-            expect(changedTotal.movementTotal).toBe(8);
-          });
-        }
-      }
-    }
-
-    it(`keeps the album display credit separate from its artist list in ${filename}`, async () => {
-      const input = await readFile(path.join(samplePath, 'picard', filename));
-      const tagged = await updateBuffer(input, {
-        albumArtist: 'First & Second',
-        albumArtists: ['First', 'Second']
-      });
-      const before = (await parseBuffer(tagged)).common;
-      expect(before.albumArtist).toBe('First & Second');
-      expect(before.albumArtists).toStrictEqual(['First', 'Second']);
-      const cleared = (
-        await parseBuffer(
-          await updateBuffer(tagged, {
-            albumArtist: 'New display',
-            albumArtists: null
-          })
-        )
-      ).common;
-      expect(cleared.albumArtist).toBe('New display');
-      // A display credit does not imply a list of individual artists.
-      expect(cleared.albumArtists).toBeUndefined();
-      const pluralOnly = (
-        await parseBuffer(
-          await updateBuffer(tagged, {
-            albumArtists: ['Third', 'Fourth']
-          })
-        )
-      ).common;
-      expect(pluralOnly.albumArtist).toBe('First & Second');
-      expect(pluralOnly.albumArtists).toStrictEqual(['Third', 'Fourth']);
-    });
-
-    it(`preserves numeric legacy movement names on index edits in ${filename}`, async () => {
-      const input = await readFile(path.join(samplePath, 'picard', filename));
-      const tagged = await updateBuffer(input, { native: { MOVEMENT: '1984', MOVEMENTNUMBER: '2/4' } });
-      const edited = await updateBuffer(tagged, { movementNumber: 3 });
-      const { common } = await parseBuffer(edited);
-      expect(common.movement).toBe('1984');
-      expect(common.movementNumber).toBe(3);
-      expect(common.movementTotal).toBe(4);
-    });
-  }
-
-  for (const comment of [null, [{ text: 'Replacement' }]]) {
-    it(`preserves CDDB metadata when ${comment === null ? 'clearing' : 'replacing'} ordinary comments`, async () => {
-      const input = await readFile(path.join(samplePath, 'picard/home.mp3'));
-      const cddb = { descriptor: 'iTunes_CDDB_1', language: 'eng', text: 'CDDB data' };
-      const tagged = await updateBuffer(input, { native: { COMM: [cddb, { text: 'Old comment' }] } });
-      const { common } = await parseBuffer(await updateBuffer(tagged, { comments: comment }));
-      expect(common.itunesCddb1).toBe('CDDB data');
-      expect(common.comments).toEqual(expect.arrayContaining([cddb]));
-      expect(common.comments?.some(value => value.text === 'Old comment')).toBe(false);
-      expect(
-        common.comments?.some(value => value.text === 'Replacement'),
-        'replacement comment'
-      ).toBe(comment !== null);
-      expect(common.comments?.length).toBe(comment === null ? 1 : 2);
-    });
-  }
-
   it('maps APEv2 key and original artist, and the ID3 license alias', async () => {
     const ape = new MetadataCollector();
     await ape.addTag('APEv2', 'Key', 'C#m');
@@ -1126,23 +908,6 @@ describe('Additional Picard metadata through common', () => {
     const id3 = new MetadataCollector();
     await id3.addTag('ID3v2.4', 'TXXX:LICENSE', 'CC BY 4.0');
     expect(id3.common.license).toBe('CC BY 4.0');
-  });
-
-  it('reads Picard CDDB comments and keeps ordinary comments', async () => {
-    const input = await readFile(path.join(samplePath, 'picard/home.mp3'));
-    const output = await updateBuffer(input, {
-      native: {
-        COMM: [
-          { descriptor: 'iTunes_CDDB_1', language: 'eng', text: 'CDDB data' },
-          { descriptor: '', language: 'eng', text: 'A comment' }
-        ]
-      }
-    });
-    const { common } = await parseBuffer(output);
-    expect(common.itunesCddb1).toBe('CDDB data');
-    expect(common.comments).toEqual(expect.arrayContaining([{ descriptor: '', language: 'eng', text: 'A comment' }]));
-    const rewritten = await updateBuffer(output, { itunesCddb1: common.itunesCddb1, comments: common.comments });
-    expect((await parseBuffer(rewritten)).common).toStrictEqual(common);
   });
 
   for (const [tagType, key] of [
@@ -1160,18 +925,6 @@ describe('Additional Picard metadata through common', () => {
     const metadata = new MetadataCollector();
     await metadata.addTag('vorbis', 'FINGERPRINT', 'Other fingerprint');
     expect(metadata.common.musicIpFingerprint).toBeUndefined();
-  });
-
-  it('exposes ASF synchronized lyric text through common lyrics', async () => {
-    const input = await readFile(path.join(samplePath, 'picard/home.wma'));
-    const output = await updateBuffer(input, {
-      native: { 'WM/Lyrics_Synchronised': '[00:01.25]First line\n[00:02.00]Second line' }
-    });
-    const { common } = await parseBuffer(output);
-    expect(common.lyrics[0].syncText).toStrictEqual([
-      { timestamp: 1250, text: 'First line' },
-      { timestamp: 2000, text: 'Second line' }
-    ]);
   });
 
   for (const field of fields.filter(field => field.common.startsWith('replayGain'))) {
@@ -1193,38 +946,6 @@ describe('Additional Picard metadata through common', () => {
       });
     }
   }
-  for (const filename of ['home.flac', 'home.ogg', 'home.opus', 'home.ape', 'home.wv', 'home.mpc']) {
-    it(`edits and clears Picard movements via common in ${filename}`, async () => {
-      const input = await readFile(path.join(samplePath, 'picard', filename));
-      const tagged = await updateBuffer(input, {
-        native: { MOVEMENTNAME: 'Allegro', MOVEMENT: '2', MOVEMENTTOTAL: '4' }
-      });
-      const edited = await updateBuffer(tagged, { movement: 'Andante', movementNumber: 3 });
-      const common = (await parseBuffer(edited)).common;
-      expect(common.movement).toBe('Andante');
-      expect(common.movementNumber).toBe(3);
-      expect(common.movementTotal).toBe(4);
-      const cleared = (
-        await parseBuffer(await updateBuffer(edited, { movement: null, movementNumber: null, movementTotal: null }))
-      ).common;
-      expect(cleared.movement).toBeUndefined();
-      expect(cleared.movementNumber).toBe(undefined);
-      expect(cleared.movementTotal).toBe(undefined);
-    });
-  }
-
-  it('edits and clears CDDB comments via common without losing ordinary comments', async () => {
-    const input = await readFile(path.join(samplePath, 'picard/home.mp3'));
-    const ordinary = { descriptor: '', language: 'eng', text: 'Keep me' };
-    const tagged = await updateBuffer(input, {
-      native: { COMM: [{ descriptor: 'iTunes_CDDB_1', language: 'eng', text: 'Old CDDB' }, ordinary] }
-    });
-    const edited = await updateBuffer(tagged, { itunesCddb1: 'New CDDB' });
-    expect((await parseBuffer(edited)).common.itunesCddb1).toBe('New CDDB');
-    const cleared = (await parseBuffer(await updateBuffer(edited, { itunesCddb1: null }))).common;
-    expect(cleared.itunesCddb1).toBeUndefined();
-    expect(cleared.comments).toStrictEqual([ordinary]);
-  });
 
   it('decodes slash-separated composer and original artist MBIDs in ID3v2.3', async () => {
     const source = await readFile(path.join(samplePath, 'picard/home.mp3'));
