@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert } from 'vitest';
+import { assert, expect } from 'vitest';
 import type { IPopularimeter } from '../lib/id3v2/FrameParser.js';
 import { ID3v24TagMapper } from '../lib/id3v2/ID3v24TagMapper.js';
 import * as mm from '../lib/index.js';
@@ -145,17 +146,18 @@ describe('Parse MPEG', () => {
     it('should sync efficient from a stream', async () => {
       const streamReader = new SourceStream(buf);
 
-      await mm.parseStream(streamReader, { mimeType: 'audio/mpeg' }, { duration: true });
+      await expect(mm.parseStream(streamReader, { mimeType: 'audio/mpeg' }, { duration: true })).resolves.toBeDefined();
     });
 
     it('should sync efficient, from a file', async () => {
-      const tmpFilePath = path.join(samplePath, 'zeroes.mp3');
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-zeroes-'));
+      const tmpFilePath = path.join(tmpDir, 'zeroes.mp3');
 
       fs.writeFileSync(tmpFilePath, buf);
       try {
-        await mm.parseFile(tmpFilePath, { duration: true });
+        await expect(mm.parseFile(tmpFilePath, { duration: true })).resolves.toBeDefined();
       } finally {
-        fs.unlinkSync(tmpFilePath);
+        fs.rmSync(tmpDir, { recursive: true });
       }
     });
   });

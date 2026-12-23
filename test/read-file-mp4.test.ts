@@ -1430,204 +1430,36 @@ describe('Parse MPEG-4', () => {
 
   // https://github.com/Borewit/music-metadata/pull/544
   describe('Common tag mappings', () => {
-    it('Movement Name', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
+    const commonTagCases: [string, Partial<mm.ICommonTagsResult>][] = [
+      ['Movement Name', { movement: 'Movement Name' }],
+      ['Movement Index', { movementNumber: 1, movementTotal: 4 }],
+      ['Show Movement', { showMovement: true }],
+      ['Work', { work: 'Work' }],
+      ['Podcast', { podcast: true }],
+      ['Podcast Category', { categories: ['Podcast Category'] }],
+      ['Podcast Identifier', { podcastId: '1234' }],
+      ['Podcast Keywords', { keywords: ['Podcast Keywords'] }],
+      ['Podcast Url', { podcastUrl: 'http://podcast.url' }],
+      ['Short Description', { description: ['Short Description'] }],
+      ['Long Description', { longDescription: 'Long Description' }],
+      ['Album Artist Sort', { albumArtistSort: 'Album Artist Sort' }],
+      ['Album Sort', { albumSort: 'Album Sort' }],
+      ['Artist Sort', { artistSort: 'Artist Sort' }],
+      ['Composer Sort', { composerSort: 'Composer Sort' }],
+      ['Title Sort', { titleSort: 'Title Sort' }],
+      ['Copyright', { copyright: 'Copyright' }],
+      ['Compilation', { compilation: true }],
+      ['Comment', { comments: [{ text: 'Tagged with Mp3tag v3.01' }] }],
+      ['Release time', { date: '2020-06-29T00:00:00.000Z', year: 2020 }],
+      ['iTunes Video Quality', { hdVideo: 2 }],
+      ['iTunes Media Type', { stik: 9 }]
+    ];
 
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.movement, 'Movement Name', 'metadata.common.movement');
-      });
-    });
-
-    it('Movement Index', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.movementNumber, 1, 'metadata.common.movementNumber');
-        assert.deepEqual(metadata.common.movementTotal, 4, 'metadata.common.movementTotal');
-      });
-    });
-
-    it('Show Movement', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.showMovement, true, 'metadata.common.showMovement');
-      });
-    });
-
-    it('Work', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.work, 'Work', 'metadata.common.work');
-      });
-    });
-
-    it('Podcast', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.podcast, true, 'metadata.common.podcast');
-      });
-    });
-
-    it('Podcast Category', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.categories, ['Podcast Category'], 'metadata.common.category');
-      });
-    });
-
-    it('Podcast Identifier', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.podcastId, '1234', 'metadata.common.podcastId');
-      });
-    });
-
-    it('Podcast Keywords', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.keywords, ['Podcast Keywords'], 'metadata.common.keywords');
-      });
-    });
-
-    it('Podcast Url', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.podcastUrl, 'http://podcast.url', 'metadata.common.podcasturl');
-      });
-    });
-
-    it('Short Description', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.description, ['Short Description'], 'metadata.common.subscription');
-      });
-    });
-
-    it('Long Description', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.longDescription, 'Long Description', 'metadata.common.description');
-      });
-    });
-
-    it('Album Artist Sort', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.albumArtistSort, 'Album Artist Sort', 'metadata.common.albumartistsort');
-      });
-    });
-
-    it('Album Sort', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.albumSort, 'Album Sort', 'metadata.common.albumsort');
-      });
-    });
-
-    it('Artist Sort', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.artistSort, 'Artist Sort', 'metadata.common.artistsort');
-      });
-    });
-
-    it('Composer Sort', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.composerSort, 'Composer Sort', 'metadata.common.composersort');
-      });
-    });
-
-    it('Title Sort', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.titleSort, 'Title Sort', 'metadata.common.titlesort');
-      });
-    });
-
-    it('Copyright', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.copyright, 'Copyright', 'metadata.common.copyright');
-      });
-    });
-
-    it('Compilation', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.compilation, true, 'metadata.common.compilation');
-      });
-    });
-
-    it('Comment', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.comments, [{ text: 'Tagged with Mp3tag v3.01' }], 'metadata.common.comment');
-      });
-    });
-
-    it('Release time', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.date, '2020-06-29T00:00:00.000Z', 'metadata.common.date');
-        assert.strictEqual(metadata.common.year, 2020, 'metadata.common.year');
-      });
-    });
-
-    it('iTunes Video Quality', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.hdVideo, 2, 'metadata.common.hdVideo');
-      });
-    });
-
-    it('iTunes Media Type', () => {
-      const filename = 'mp4/pr-544.m4a';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.stik, 9, 'metadata.common.stik');
-      });
+    it.each(commonTagCases)('%s', async (_title, expected) => {
+      const { common } = await mm.parseFile(path.join(samplePath, 'mp4/pr-544.m4a'));
+      for (const [field, value] of Object.entries(expected)) {
+        expect(common[field as keyof mm.ICommonTagsResult], `common.${field}`).toEqual(value);
+      }
     });
   });
 

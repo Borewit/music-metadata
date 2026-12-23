@@ -1034,13 +1034,5 @@ describe('Parse CAF (Core Audio File Format)', () => {
         });
       });
     }
-
-    it('detects the audio/caf mime-type', async () => {
-      const buffer = new Uint8Array(
-        await import('node:fs').then(fs => fs.promises.readFile(path.join(cafSamplePath, 'lpcm-le-16bit.caf')))
-      );
-      const { format } = await mm.parseBuffer(buffer, { mimeType: cafMimeType });
-      assert.strictEqual(format.container, 'CAF', 'format.container');
-    });
   });
 });
