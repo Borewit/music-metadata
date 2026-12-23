@@ -1,7 +1,6 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
 import type { TagPatch } from '../lib/index.js';
 import { MediaFile, parseBuffer, parseFile, updateBuffer, updateFile } from '../lib/index.js';
 import { MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';

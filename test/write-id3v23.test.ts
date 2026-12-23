@@ -2,7 +2,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
 import { type ICommonTagsResult, parseBuffer, parseFile, type TagPatch, updateFile } from '../lib/index.js';
 import { makeFrames } from '../lib/write/id3v2/frames.js';
 import { updateBuffer } from '../lib/write/index.js';

@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { APEv2Parser, ApeContentError } from '../lib/apev2/APEv2Parser.js';
 import { TagFooter } from '../lib/apev2/APEv2Token.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
@@ -43,10 +42,10 @@ describe('APEv2 tags', () => {
           const valid = () => collector.addTag('ID3v2.3', `TXXX:${nativeId}`, '0 dB');
           await (invalidFirst ? invalid() : valid());
           await (invalidFirst ? valid() : invalid());
-          assert.deepEqual(collector.common[id], { dB: 0, ratio: 1 });
-          assert.deepEqual(events, [{ type: 'common', id, value: { dB: 0, ratio: 1 } }]);
-          assert.deepEqual(collector.native[invalidType], [{ id: invalidId, value: 'not-a-number' }]);
-          assert.deepEqual(collector.quality.warnings, [
+          expect(collector.common[id]).toStrictEqual({ dB: 0, ratio: 1 });
+          expect(events).toStrictEqual([{ type: 'common', id, value: { dB: 0, ratio: 1 } }]);
+          expect(collector.native[invalidType]).toStrictEqual([{ id: invalidId, value: 'not-a-number' }]);
+          expect(collector.quality.warnings).toStrictEqual([
             { message: `Invalid ReplayGain value for ${invalidType}.${id}` }
           ]);
         });
@@ -57,21 +56,21 @@ describe('APEv2 tags', () => {
   describe('Parse APEv2 Date tag', () => {
     // Derived from monkeysaudio.ape, replacing all tags and artwork with Date=2021-06-15.
     // No Year tag is present, so it cannot mask a missing Date mapping.
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format, common, native, quality } = await parser.parse(
           path.join(samplePath, 'ape/monkeysaudio-date.ape'),
           'audio/ape'
         );
 
-        assert.strictEqual(format.container, "Monkey's Audio");
-        assert.deepEqual(format.tagTypes, ['APEv2']);
-        assert.deepEqual(native.APEv2, [{ id: 'Date', value: '2021-06-15' }]);
-        assert.strictEqual(common.date, '2021-06-15');
-        assert.strictEqual(common.year, 2021);
-        assert.isEmpty(quality.warnings);
+        expect(format.container).toBe("Monkey's Audio");
+        expect(format.tagTypes).toStrictEqual(['APEv2']);
+        expect(native.APEv2).toStrictEqual([{ id: 'Date', value: '2021-06-15' }]);
+        expect(common.date).toBe('2021-06-15');
+        expect(common.year).toBe(2021);
+        expect(quality.warnings).toHaveLength(0);
       });
-    });
+    }
   });
 
   describe('Parse APEv2 header', () => {
@@ -82,27 +81,26 @@ describe('APEv2 tags', () => {
         duration: false
       });
       const { format, common, quality } = metadata;
-      assert.strictEqual(format.container, 'MPEG', 'format.container');
-      assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-      assert.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
-      assert.strictEqual(format.tool, 'LAME 3.99r', 'format.codecProfile');
-      assert.approximately(format.duration!, 348.421, 1 / 500, 'format.duration');
-      assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.deepEqual(format.tagTypes, ['ID3v2.4', 'APEv2', 'ID3v1'], 'format.tagTypes');
-      assert.strictEqual(format.bitrate, 320000, 'format.bitrate');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('MPEG');
+      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
+      expect(format.tool, 'format.codecProfile').toBe('LAME 3.99r');
+      expect(format.duration!, 'format.duration').closeTo(348.421, 1 / 500);
+      expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4', 'APEv2', 'ID3v1']);
+      expect(format.bitrate, 'format.bitrate').toBe(320000);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
-      assert.strictEqual(common.artist, 'Criminal Vibes', 'common.artist');
-      assert.strictEqual(common.title, 'Push The Feeling On (Groove Phenomenon Remix)', 'common.title');
+      expect(common.artist, 'common.artist').toBe('Criminal Vibes');
+      expect(common.title, 'common.title').toBe('Push The Feeling On (Groove Phenomenon Remix)');
 
-      assert.strictEqual(
+      expect(
         quality.warnings.filter(warning => {
           return warning.message === 'APEv2 Tag-header: 1 items remaining, but no more tag data to read.';
         }).length,
-        1,
         'quality.warnings'
-      );
+      ).toBe(1);
     });
   });
 
@@ -140,7 +138,7 @@ describe('APEv2 tags', () => {
       audioHeader.writeUInt32LE(44100, 20);
       const payload = item(forgedSize);
       const sample = Buffer.concat([descriptor, audioHeader, tagHeader(32 + payload.length + forgedSize), payload]);
-      assert.lengthOf(sample, 134);
+      expect(sample).toHaveLength(134);
       await expect(parseBuffer(sample, { mimeType: 'audio/ape' })).rejects.toThrowError({
         asymmetricMatch: (error: Error) =>
           error instanceof ApeContentError &&
@@ -161,7 +159,7 @@ describe('APEv2 tags', () => {
               error instanceof ApeContentError &&
               expect.stringContaining('Invalid tag item size').asymmetricMatch(error.message)
           });
-          assert.strictEqual(tokenizer.position, payload.length);
+          expect(tokenizer.position).toBe(payload.length);
         });
       }
     }
@@ -174,7 +172,7 @@ describe('APEv2 tags', () => {
           error instanceof ApeContentError &&
           expect.stringContaining('Invalid tag item size').asymmetricMatch(error.message)
       });
-      assert.strictEqual(tokenizer.position, 8);
+      expect(tokenizer.position).toBe(8);
     });
 
     it('rejects a key without a terminator inside the tag boundary', async () => {
@@ -186,7 +184,7 @@ describe('APEv2 tags', () => {
           error instanceof ApeContentError &&
           expect.stringContaining('Unterminated tag item key').asymmetricMatch(error.message)
       });
-      assert.strictEqual(tokenizer.position, 8);
+      expect(tokenizer.position).toBe(8);
     });
 
     it('rejects text values that exceed the decoded-value allocation limit', async () => {
@@ -211,7 +209,7 @@ describe('APEv2 tags', () => {
           error instanceof ApeContentError &&
           expect.stringContaining('Tag item count 2 exceeds entry limit 1').asymmetricMatch(error.message)
       });
-      assert.strictEqual(tokenizer.position, 0);
+      expect(tokenizer.position).toBe(0);
     });
 
     for (const size of [undefined, forgedSize * 2]) {
@@ -221,7 +219,7 @@ describe('APEv2 tags', () => {
           const tokenizer = await fromStream(Readable.from([payload], { objectMode: false }), { fileInfo: { size } });
           const readBuffer = tokenizer.readBuffer.bind(tokenizer);
           tokenizer.readBuffer = async (buffer, options) => {
-            assert.isAtMost(buffer.length, 64 * 1024, 'must not allocate the declared value size');
+            expect(buffer.length, 'must not allocate the declared value size').toBeLessThanOrEqual(64 * 1024);
             return readBuffer(buffer, options);
           };
           try {
@@ -252,7 +250,7 @@ describe('APEv2 tags', () => {
               TagFooter.get(tagHeader(32 + payload.length, 2), 0)
             );
             const tags = metadata.toCommonMetadata().native.APEv2;
-            assert.deepEqual(tags[0], {
+            expect(tags[0]).toStrictEqual({
               id: 'Title',
               value:
                 type === 0
@@ -262,8 +260,8 @@ describe('APEv2 tags', () => {
                       data: new Uint8Array(value.subarray(1))
                     }
             });
-            assert.deepEqual(tags[1], { id: 'Artist', value: '' });
-            assert.strictEqual(tokenizer.position, payload.length);
+            expect(tags[1]).toStrictEqual({ id: 'Artist', value: '' });
+            expect(tokenizer.position).toBe(payload.length);
           } finally {
             await tokenizer.close();
           }

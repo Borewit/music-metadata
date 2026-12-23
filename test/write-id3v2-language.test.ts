@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
 import { parseBuffer, updateBuffer } from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 

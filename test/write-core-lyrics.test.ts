@@ -1,35 +1,32 @@
-import { assert } from 'vitest';
 import { InvalidPatchError } from '../lib/write/core/errors.js';
 import { combinedLrc, lyricsText, normalizeLyrics, storedLrc, vorbisLrc } from '../lib/write/core/lyrics.js';
-
-const t = assert;
 
 describe('write/core/lyrics', () => {
   describe('normalizeLyrics', () => {
     it('returns undefined for undefined', () => {
-      t.strictEqual(normalizeLyrics(undefined), undefined);
+      expect(normalizeLyrics(undefined)).toBe(undefined);
     });
 
     it('returns null for null', () => {
-      t.strictEqual(normalizeLyrics(null), null);
+      expect(normalizeLyrics(null)).toBe(null);
     });
 
     it('returns null for empty string', () => {
-      t.strictEqual(normalizeLyrics(''), null);
+      expect(normalizeLyrics('')).toBe(null);
     });
 
     it('returns entry for non-empty string', () => {
       const result = normalizeLyrics('Hello world');
-      t.deepEqual(result, [{ text: 'Hello world', syncText: [] }]);
+      expect(result).toStrictEqual([{ text: 'Hello world', syncText: [] }]);
     });
 
     it('returns null for empty array', () => {
-      t.strictEqual(normalizeLyrics([]), null);
+      expect(normalizeLyrics([])).toBe(null);
     });
 
     it('normalizes array of strings', () => {
       const result = normalizeLyrics(['line1', 'line2']);
-      t.deepEqual(result, [
+      expect(result).toStrictEqual([
         { text: 'line1', syncText: [] },
         { text: 'line2', syncText: [] }
       ]);
@@ -37,7 +34,7 @@ describe('write/core/lyrics', () => {
 
     it('normalizes single entry object', () => {
       const result = normalizeLyrics({ text: 'Hello', language: 'eng' });
-      t.deepEqual(result, [
+      expect(result).toStrictEqual([
         {
           text: 'Hello',
           language: 'eng',
@@ -54,7 +51,7 @@ describe('write/core/lyrics', () => {
         { text: 'line1', language: 'eng' },
         { text: 'line2', language: 'fra' }
       ]);
-      t.deepEqual(result, [
+      expect(result).toStrictEqual([
         {
           text: 'line1',
           language: 'eng',
@@ -82,7 +79,7 @@ describe('write/core/lyrics', () => {
           { text: 'line2', timestamp: 2000 }
         ]
       });
-      t.deepEqual(result, [
+      expect(result).toStrictEqual([
         {
           text: 'full text',
           language: undefined,
@@ -98,16 +95,16 @@ describe('write/core/lyrics', () => {
     });
 
     it('throws for invalid type', () => {
-      t.throws(() => normalizeLyrics(123 as never), InvalidPatchError);
+      expect(() => normalizeLyrics(123 as never)).toThrow(InvalidPatchError);
     });
 
     it('throws for invalid entry', () => {
-      t.throws(() => normalizeLyrics([123 as never]), InvalidPatchError);
+      expect(() => normalizeLyrics([123 as never])).toThrow(InvalidPatchError);
     });
 
     it('allows empty entry object (results in entry with no text)', () => {
       const result = normalizeLyrics([{}]);
-      t.deepEqual(result, [
+      expect(result).toStrictEqual([
         {
           text: undefined,
           language: undefined,
@@ -120,41 +117,41 @@ describe('write/core/lyrics', () => {
     });
 
     it('throws for non-integer contentType', () => {
-      t.throws(() => normalizeLyrics([{ contentType: 1.5 }]), InvalidPatchError);
+      expect(() => normalizeLyrics([{ contentType: 1.5 }])).toThrow(InvalidPatchError);
     });
 
     it('throws for non-integer timeStampFormat', () => {
-      t.throws(() => normalizeLyrics([{ timeStampFormat: 1.5 }]), InvalidPatchError);
+      expect(() => normalizeLyrics([{ timeStampFormat: 1.5 }])).toThrow(InvalidPatchError);
     });
 
     it('throws for invalid syncText', () => {
-      t.throws(() => normalizeLyrics([{ syncText: 'not an array' } as never]), InvalidPatchError);
+      expect(() => normalizeLyrics([{ syncText: 'not an array' } as never])).toThrow(InvalidPatchError);
     });
 
     it('throws for syncText line without text', () => {
-      t.throws(() => normalizeLyrics([{ syncText: [{ timestamp: 1000 }] } as never]), InvalidPatchError);
+      expect(() => normalizeLyrics([{ syncText: [{ timestamp: 1000 }] } as never])).toThrow(InvalidPatchError);
     });
 
     it('throws for negative timestamp', () => {
-      t.throws(() => normalizeLyrics([{ syncText: [{ text: 'line', timestamp: -1 }] }]), InvalidPatchError);
+      expect(() => normalizeLyrics([{ syncText: [{ text: 'line', timestamp: -1 }] }])).toThrow(InvalidPatchError);
     });
 
     it('throws for non-integer timestamp', () => {
-      t.throws(() => normalizeLyrics([{ syncText: [{ text: 'line', timestamp: 1.5 }] }]), InvalidPatchError);
+      expect(() => normalizeLyrics([{ syncText: [{ text: 'line', timestamp: 1.5 }] }])).toThrow(InvalidPatchError);
     });
   });
 
   describe('lyricsText', () => {
     it('returns text when present', () => {
-      t.strictEqual(lyricsText({ text: 'Hello', syncText: [] }), 'Hello');
+      expect(lyricsText({ text: 'Hello', syncText: [] })).toBe('Hello');
     });
 
     it('joins syncText when text is absent', () => {
-      t.strictEqual(lyricsText({ syncText: [{ text: 'line1' }, { text: 'line2' }] }), 'line1\nline2');
+      expect(lyricsText({ syncText: [{ text: 'line1' }, { text: 'line2' }] })).toBe('line1\nline2');
     });
 
     it('returns empty string for empty syncText', () => {
-      t.strictEqual(lyricsText({ syncText: [] }), '');
+      expect(lyricsText({ syncText: [] })).toBe('');
     });
   });
 
@@ -213,27 +210,25 @@ describe('write/core/lyrics', () => {
         ]
       };
       const result = vorbisLrc(entry);
-      t.strictEqual(result, '[01:01.234]First line\n[02:03.456]Second line');
+      expect(result).toBe('[01:01.234]First line\n[02:03.456]Second line');
     });
 
     it('throws for non-millisecond format', () => {
-      t.throws(() => vorbisLrc({ timeStampFormat: 1, syncText: [] }), InvalidPatchError);
+      expect(() => vorbisLrc({ timeStampFormat: 1, syncText: [] })).toThrow(InvalidPatchError);
     });
 
     it('throws for missing timestamp', () => {
-      t.throws(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line' }] }), InvalidPatchError);
+      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line' }] })).toThrow(InvalidPatchError);
     });
 
     it('throws for CR in line text', () => {
-      t.throws(
-        () => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\r', timestamp: 1000 }] }),
+      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\r', timestamp: 1000 }] })).toThrow(
         InvalidPatchError
       );
     });
 
     it('throws for LF in line text', () => {
-      t.throws(
-        () => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\n', timestamp: 1000 }] }),
+      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\n', timestamp: 1000 }] })).toThrow(
         InvalidPatchError
       );
     });
@@ -252,12 +247,12 @@ describe('write/core/lyrics', () => {
     };
 
     it('finds the stored text which reads as the entry', () => {
-      t.strictEqual(storedLrc(entry, ['Other', source]), source);
+      expect(storedLrc(entry, ['Other', source])).toBe(source);
     });
 
     it('finds none for lines with another time', () => {
       const moved = { ...entry, syncText: [entry.syncText[0], { timestamp: 2600, text: 'Second' }] };
-      t.strictEqual(storedLrc(moved, [source]), undefined);
+      expect(storedLrc(moved, [source])).toBe(undefined);
     });
 
     it.each([
@@ -269,12 +264,12 @@ describe('write/core/lyrics', () => {
       ['an entry with seconds as time', { ...entry, timeStampFormat: 1 }],
       ['an entry of other content', { ...entry, contentType: 2 }]
     ])('finds none for %s', (_case, value) => {
-      t.strictEqual(storedLrc(value, [source]), undefined);
+      expect(storedLrc(value, [source])).toBe(undefined);
     });
 
     it('skips a stored text which the parser rejects, as it has more lines than the entry limit', () => {
       const lines = Array.from({ length: 100_001 }, () => '').join('\n');
-      t.strictEqual(storedLrc(entry, [lines, source]), source);
+      expect(storedLrc(entry, [lines, source])).toBe(source);
     });
   });
 });

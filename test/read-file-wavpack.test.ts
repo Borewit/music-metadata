@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
-import { assert } from 'vitest';
 import type { ICommonTagsResult, IFormat } from '../lib/index.js';
 import * as mm from '../lib/index.js';
 import { WavPackContentError } from '../lib/wavpack/WavPackParser.js';
@@ -21,8 +20,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       file.writeUInt32LE((file.readUInt32LE(24) | (15 << 23)) >>> 0, 24);
       const data = Buffer.concat([file.subarray(0, 32), rate, file.subarray(32)]);
       const { format } = await mm.parseBuffer(data, 'audio/x-wavpack');
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.duration, 2);
+      expect(format.sampleRate).toBe(44100);
+      expect(format.duration).toBe(2);
     });
     it('rejects a stream with a missing odd-size metadata padding byte', async () => {
       const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
@@ -35,7 +34,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       } catch (error) {
         rejection = error;
       }
-      assert.instanceOf(rejection, EndOfStreamError);
+      expect(rejection).toBeInstanceOf(EndOfStreamError);
     });
     it('finishes a stream without a trailing APE tag', async () => {
       const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
@@ -45,18 +44,18 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
         Readable.from([file.subarray(0, end)], { objectMode: false }),
         'audio/x-wavpack'
       );
-      assert.strictEqual(format.duration, 2);
+      expect(format.duration).toBe(2);
     });
     it('preserves caller-owned input and tokenizer lifetime', async () => {
       const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-sentinel.wv'));
       const original = Buffer.from(file);
       const tokenizer = fromBuffer(file);
       const close = tokenizer.close.bind(tokenizer);
-      tokenizer.close = async () => assert.fail('must not close caller-owned input');
+      tokenizer.close = async () => expect.fail('must not close caller-owned input');
       try {
         const result = await mm.parseFromTokenizer(tokenizer);
-        assert.strictEqual(result.format.duration, 2);
-        assert.deepEqual(file, original);
+        expect(result.format.duration).toBe(2);
+        expect(file).toStrictEqual(original);
       } finally {
         await close();
       }
@@ -69,8 +68,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       for (const parser of Parsers) {
         it(`derives a complete extent for ${filename} (${parser.description})`, async () => {
           const { format } = await parser.parse(path.join(wavpackSamplePath, filename), 'audio/x-wavpack');
-          assert.strictEqual(format.numberOfSamples, samples);
-          assert.strictEqual(format.duration, samples / 44100);
+          expect(format.numberOfSamples).toBe(samples);
+          expect(format.duration).toBe(samples / 44100);
         });
       }
     }
@@ -98,9 +97,9 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
             } catch {
               rejected = true;
             }
-            assert.isTrue(rejected);
+            expect(rejected).toBe(true);
           } else {
-            assert.isUndefined((await parse).format.duration);
+            expect((await parse).format.duration).toBeUndefined();
           }
         });
       }
@@ -120,8 +119,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       } catch (error) {
         rejection = error;
       }
-      assert.instanceOf(rejection, WavPackContentError);
-      assert.strictEqual((rejection as Error).message, 'Truncated WavPack DSD metadata');
+      expect(rejection).toBeInstanceOf(WavPackContentError);
+      expect((rejection as Error).message).toBe('Truncated WavPack DSD metadata');
     });
 
     it('rejects a truncated sample-rate metadata sub-block', async () => {
@@ -133,8 +132,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       } catch (error) {
         rejection = error;
       }
-      assert.instanceOf(rejection, WavPackContentError);
-      assert.strictEqual((rejection as Error).message, 'Truncated WavPack sample rate');
+      expect(rejection).toBeInstanceOf(WavPackContentError);
+      expect((rejection as Error).message).toBe('Truncated WavPack sample rate');
     });
 
     it('rejects a stream when skipping a non-initial block ends early', async () => {
@@ -152,7 +151,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       } finally {
         await close();
       }
-      assert.instanceOf(rejection, EndOfStreamError);
+      expect(rejection).toBeInstanceOf(EndOfStreamError);
     });
 
     for (const filename of ['DSD128.wv', 'DSD128 high compression.wv']) {
@@ -163,8 +162,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
           offset += data.readUInt32LE(offset + 4) + 8;
         }
         const { format } = await mm.parseBuffer(data, 'audio/x-wavpack');
-        assert.strictEqual(format.numberOfSamples, 564480);
-        assert.strictEqual(format.duration, 0.1);
+        expect(format.numberOfSamples).toBe(564480);
+        expect(format.duration).toBe(0.1);
       });
     }
     it('reads 40-bit counts/indexes without shifts truncating the high byte', () => {
@@ -175,76 +174,76 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       data.writeUInt32LE(123, 12);
       data.writeUInt32LE(456, 16);
       const header = BlockHeaderToken.get(data, 0);
-      assert.strictEqual(header.totalSamples, 2 * 0xffffffff + 123);
-      assert.strictEqual(header.blockIndex, 0x100000000 + 456);
+      expect(header.totalSamples).toBe(2 * 0xffffffff + 123);
+      expect(header.blockIndex).toBe(0x100000000 + 456);
       data.writeUInt32LE(0xffffffff, 12);
-      assert.strictEqual(BlockHeaderToken.get(data, 0).totalSamples, -1);
+      expect(BlockHeaderToken.get(data, 0).totalSamples).toBe(-1);
     });
   });
   describe('codec: WavPack', () => {
     function checkFormat(format: IFormat) {
-      assert.strictEqual(format.container, 'WavPack', 'format.container');
-      assert.deepEqual(format.tagTypes, ['APEv2'], 'format.tagTypes');
-      assert.approximately(format.duration!, 2.123, 1 / 1000, 'format.duration');
-      assert.strictEqual(format.codec, 'PCM', 'format.codecProfile');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('WavPack');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['APEv2']);
+      expect(format.duration!, 'format.duration').closeTo(2.123, 1 / 1000);
+      expect(format.codec, 'format.codecProfile').toBe('PCM');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     }
 
     function checkCommon(common: ICommonTagsResult) {
-      assert.strictEqual(common.title, "Sinner's Prayer", 'common.title');
-      assert.deepEqual(common.artists, ['Beth Hart', 'Joe Bonamassa'], 'common.artist');
+      expect(common.title, 'common.title').toBe("Sinner's Prayer");
+      expect(common.artists, 'common.artist').toStrictEqual(['Beth Hart', 'Joe Bonamassa']);
     }
 
     const wv1 = path.join(wavpackSamplePath, "MusicBrainz - Beth Hart - Sinner's Prayer.wv");
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format, common } = await parser.parse(wv1, 'audio/x-wavpack');
         checkFormat(format);
         checkCommon(common);
       });
-    });
+    }
   });
 
   describe('codec: DSD128', () => {
     function checkFormat(format: IFormat) {
-      assert.strictEqual(format.container, 'WavPack', 'format.container');
-      assert.strictEqual(format.codec, 'DSD', 'format.codecProfile');
-      assert.deepEqual(format.numberOfSamples, 564480, 'format.numberOfSamples');
-      assert.strictEqual(format.sampleRate, 5644800, 'format.sampleRate');
-      assert.strictEqual(format.duration, 0.1, 'format.duration');
-      assert.deepEqual(format.tagTypes, [], 'format.tagTypes');
+      expect(format.container, 'format.container').toBe('WavPack');
+      expect(format.codec, 'format.codecProfile').toBe('DSD');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toStrictEqual(564480);
+      expect(format.sampleRate, 'format.sampleRate').toBe(5644800);
+      expect(format.duration, 'format.duration').toBe(0.1);
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
     }
 
     const wv1 = path.join(wavpackSamplePath, 'DSD128.wv');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(wv1, 'audio/x-wavpack');
         checkFormat(format);
       });
-    });
+    }
   });
 
   describe('codec: DSD128 compressed', () => {
     function checkFormat(format: IFormat) {
-      assert.strictEqual(format.container, 'WavPack', 'format.container');
-      assert.strictEqual(format.codec, 'DSD', 'format.codecProfile');
-      assert.deepEqual(format.numberOfSamples, 564480, 'format.numberOfSamples');
-      assert.strictEqual(format.sampleRate, 5644800, 'format.sampleRate');
-      assert.strictEqual(format.duration, 0.1, 'format.duration');
-      assert.deepEqual(format.tagTypes, [], 'format.tagTypes');
-      assert.approximately(format.bitrate!, 4810400, 1);
+      expect(format.container, 'format.container').toBe('WavPack');
+      expect(format.codec, 'format.codecProfile').toBe('DSD');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toStrictEqual(564480);
+      expect(format.sampleRate, 'format.sampleRate').toBe(5644800);
+      expect(format.duration, 'format.duration').toBe(0.1);
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
+      expect(format.bitrate!).closeTo(4810400, 1);
     }
 
     const wv1 = path.join(wavpackSamplePath, 'DSD128 high compression.wv');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(wv1, 'audio/x-wavpack');
         checkFormat(format);
       });
-    });
+    }
   });
 });

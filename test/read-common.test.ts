@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, expect, expectTypeOf } from 'vitest';
 import { CaseInsensitiveTagMap } from '../lib/common/CaseInsensitiveTagMap.js';
 import { CombinedTagMapper } from '../lib/common/CombinedTagMapper.js';
 import { CommonTagMapper } from '../lib/common/GenericTagMapper.js';
@@ -21,34 +20,37 @@ describe('GenericTagMap', () => {
       await readFile(new URL('../doc/mapping/descriptions.json', import.meta.url), 'utf8')
     );
     for (const key of commonTagsKeys) {
-      assert.isString(descriptions[key]?.description, `Missing documentation for ${key}`);
-      assert.isNotEmpty(descriptions[key].description.trim(), `Empty documentation for ${key}`);
+      expect(descriptions[key]?.description, `Missing documentation for ${key}`).toBeTypeOf('string');
+      expect(descriptions[key].description.trim(), `Empty documentation for ${key}`).not.toHaveLength(0);
     }
   });
 
   describe('optional native tag lookups', () => {
-    const warnings = { addWarning: () => assert.fail('Tag lookup should not emit warnings') };
+    const warnings = { addWarning: () => expect.fail('Tag lookup should not emit warnings') };
     for (const Mapper of [CommonTagMapper, CaseInsensitiveTagMap]) {
       describe(Mapper.name, () => {
         for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf', 'unknown']) {
           it(`does not map the unconfigured key ${id}`, () => {
             const mapper = new Mapper(['CAF'], { title: 'title' });
-            assert.isNull(mapper.mapGenericTag({ id, value: 'Value' }, warnings));
+            expect(mapper.mapGenericTag({ id, value: 'Value' }, warnings)).toBeNull();
           });
         }
 
         for (const id of ['constructor', 'toString', '__proto__']) {
           it(`honors an explicitly configured own key ${id}`, () => {
             const mapper = new Mapper(['CAF'], { [id]: 'title' });
-            assert.deepEqual(mapper.mapGenericTag({ id, value: 'Title' }, warnings), { id: 'title', value: 'Title' });
+            expect(mapper.mapGenericTag({ id, value: 'Title' }, warnings)).toStrictEqual({
+              id: 'title',
+              value: 'Title'
+            });
           });
         }
 
         it('ignores aliases inherited from the mapping object prototype', () => {
           const map = Object.assign(Object.create({ inherited: 'album' }), { title: 'title' });
           const mapper = new Mapper(['CAF'], map);
-          assert.isNull(mapper.mapGenericTag({ id: 'inherited', value: 'Ignored' }, warnings));
-          assert.deepEqual(mapper.mapGenericTag({ id: 'title', value: 'Title' }, warnings), {
+          expect(mapper.mapGenericTag({ id: 'inherited', value: 'Ignored' }, warnings)).toBeNull();
+          expect(mapper.mapGenericTag({ id: 'title', value: 'Title' }, warnings)).toStrictEqual({
             id: 'title',
             value: 'Title'
           });
@@ -58,7 +60,7 @@ describe('GenericTagMap', () => {
 
     it('retains case-insensitive matching', () => {
       const mapper = new CaseInsensitiveTagMap(['CAF'], { title: 'title' });
-      assert.deepEqual(mapper.mapGenericTag({ id: 'TiTlE', value: 'Title' }, warnings), {
+      expect(mapper.mapGenericTag({ id: 'TiTlE', value: 'Title' }, warnings)).toStrictEqual({
         id: 'title',
         value: 'Title'
       });
@@ -71,38 +73,34 @@ describe('GenericTagMap', () => {
       const tagMapper = combinedTagMapper.tagMappers[nativeType];
       for (const nativeTag in tagMapper.tagMap) {
         const commonType = tagMapper.tagMap[nativeTag];
-        assert.isTrue(
+        expect(
           commonTagsKeys.includes(commonType),
           `Unknown common tagTypes in mapping ${nativeType}.${nativeTag} => ${commonType}`
-        );
+        ).toBe(true);
       }
     }
   });
 
   it('should be able to distinct singletons', () => {
     // common tags, singleton
-    assert.ok(isSingleton('title'), 'common tag "title" is a singleton');
-    assert.ok(isSingleton('artist'), 'common tag "artist" is a singleton');
-    assert.ok(!isSingleton('artists'), 'common tag "artists" is not a singleton');
+    expect(isSingleton('title'), 'common tag "title" is a singleton').toBeTruthy();
+    expect(isSingleton('artist'), 'common tag "artist" is a singleton').toBeTruthy();
+    expect(!isSingleton('artists'), 'common tag "artists" is not a singleton').toBeTruthy();
   });
 
   describe('common.artist / common.artists mapping', () => {
     it('should be able to join artists', () => {
-      assert.equal(joinArtists(['David Bowie']), 'David Bowie');
-      assert.equal(joinArtists(['David Bowie', 'Stevie Ray Vaughan']), 'David Bowie & Stevie Ray Vaughan');
-      assert.equal(joinArtists(['David Bowie', 'Queen', 'Mick Ronson']), 'David Bowie, Queen & Mick Ronson');
+      expect(joinArtists(['David Bowie'])).toBe('David Bowie');
+      expect(joinArtists(['David Bowie', 'Stevie Ray Vaughan'])).toBe('David Bowie & Stevie Ray Vaughan');
+      expect(joinArtists(['David Bowie', 'Queen', 'Mick Ronson'])).toBe('David Bowie, Queen & Mick Ronson');
     });
 
     it('reads two artists from an AIFF file', async () => {
       const filePath = path.join(samplePath, 'aiff/issue-89 no-artist.aiff');
 
       const metadata = await mm.parseFile(filePath, { duration: true });
-      assert.deepEqual(metadata.common.artists, ['Beth Hart', 'Joe Bonamassa'], 'common.artists');
-      assert.strictEqual(
-        metadata.common.artist,
-        'Beth Hart & Joe Bonamassa',
-        'common.artist derived from common.artists'
-      );
+      expect(metadata.common.artists, 'common.artists').toStrictEqual(['Beth Hart', 'Joe Bonamassa']);
+      expect(metadata.common.artist, 'common.artist derived from common.artists').toBe('Beth Hart & Joe Bonamassa');
     });
   });
 });
@@ -126,12 +124,12 @@ describe('typed native formats from playable fixtures', () => {
   for (const { file, format, id, value } of fixtures) {
     it(`preserves ${format} values from ${file}`, async () => {
       const metadata = await mm.parseFile(path.join(samplePath, file));
-      assert.isDefined(metadata.native[format]);
+      expect(metadata.native[format]).toBeDefined();
       const ordered = metadata.nativeTyped[format];
-      assert.isDefined(ordered);
-      assert.deepEqual(ordered, mm.orderTags(metadata.native[format]));
-      assert.isDefined(ordered[id]);
-      assert.deepEqual(ordered[id][0], value);
+      expect(ordered).toBeDefined();
+      expect(ordered).toStrictEqual(mm.orderTags(metadata.native[format]));
+      expect(ordered[id]).toBeDefined();
+      expect(ordered[id][0]).toStrictEqual(value);
     });
   }
 });
@@ -144,11 +142,11 @@ describe('nativeTyped dictionary view', () => {
     expectTypeOf(metadata.nativeTyped.vorbis).toEqualTypeOf<
       mm.ITypedNativeTagDict<mm.IVorbisNativeTagMap> | undefined
     >();
-    assert.isFunction(Object.getOwnPropertyDescriptor(metadata, 'nativeTyped')?.get);
-    assert.deepEqual(Object.keys(metadata.nativeTyped), []);
-    assert.isUndefined(metadata.nativeTyped.vorbis);
-    assert.isUndefined(metadata.nativeTyped.Custom);
-    assert.deepEqual(Object.keys(collector.nativeTyped), []);
+    expect(Object.getOwnPropertyDescriptor(metadata, 'nativeTyped')?.get).toBeTypeOf('function');
+    expect(Object.keys(metadata.nativeTyped)).toStrictEqual([]);
+    expect(metadata.nativeTyped.vorbis).toBeUndefined();
+    expect(metadata.nativeTyped.Custom).toBeUndefined();
+    expect(Object.keys(collector.nativeTyped)).toStrictEqual([]);
   });
 
   it('preserves unrestricted raw lists, custom keys, duplicate order and value ownership', async () => {
@@ -163,18 +161,18 @@ describe('nativeTyped dictionary view', () => {
     expectTypeOf(rawCustom).toEqualTypeOf<mm.ITag | undefined>();
     expectTypeOf(metadata.native.vorbis[0].id).toEqualTypeOf<string>();
     expectTypeOf(metadata.native.vorbis[0].value).toEqualTypeOf<unknown>();
-    assert.strictEqual(rawCustom?.value, 'Custom');
+    expect(rawCustom?.value).toBe('Custom');
     const view = metadata.nativeTyped;
     expectTypeOf(view.vorbis?.TITLE).toEqualTypeOf<string[] | undefined>();
     expectTypeOf(view.vorbis?.MY_CUSTOM_TAG).toEqualTypeOf<unknown[] | undefined>();
     expectTypeOf(view['ID3v2.4']?.APIC).toEqualTypeOf<mm.IPicture[] | undefined>();
     expectTypeOf(view['ID3v2.4']?.['TXXX:custom']).toEqualTypeOf<string[] | undefined>();
-    assert.deepEqual(view.vorbis?.TITLE, ['First', 'Second']);
-    assert.deepEqual(view.vorbis?.MY_CUSTOM_TAG, ['Custom']);
-    assert.isUndefined(view.vorbis?.MISSING);
-    assert.strictEqual(view['ID3v2.4']?.APIC?.[0], picture);
-    assert.strictEqual(view['ID3v2.4']?.APIC?.[0].data, picture.data);
-    assert.strictEqual(metadata.native.vorbis, collector.native.vorbis);
+    expect(view.vorbis?.TITLE).toStrictEqual(['First', 'Second']);
+    expect(view.vorbis?.MY_CUSTOM_TAG).toStrictEqual(['Custom']);
+    expect(view.vorbis?.MISSING).toBeUndefined();
+    expect(view['ID3v2.4']?.APIC?.[0]).toBe(picture);
+    expect(view['ID3v2.4']?.APIC?.[0].data).toBe(picture.data);
+    expect(metadata.native.vorbis).toBe(collector.native.vorbis);
   });
 
   it('builds fresh snapshots after additions, edits and replacement of raw lists', async () => {
@@ -183,15 +181,15 @@ describe('nativeTyped dictionary view', () => {
     await collector.addTag('vorbis', 'TITLE', 'First');
     const first = metadata.nativeTyped;
     await collector.addTag('vorbis', 'TITLE', 'Second');
-    assert.deepEqual(first.vorbis?.TITLE, ['First']);
-    assert.deepEqual(metadata.nativeTyped.vorbis?.TITLE, ['First', 'Second']);
+    expect(first.vorbis?.TITLE).toStrictEqual(['First']);
+    expect(metadata.nativeTyped.vorbis?.TITLE).toStrictEqual(['First', 'Second']);
     metadata.native.vorbis[0].value = 'Edited';
-    assert.deepEqual(metadata.nativeTyped.vorbis?.TITLE, ['Edited', 'Second']);
+    expect(metadata.nativeTyped.vorbis?.TITLE).toStrictEqual(['Edited', 'Second']);
     first.vorbis!.TITLE!.push('View only');
-    assert.lengthOf(metadata.native.vorbis, 2);
+    expect(metadata.native.vorbis).toHaveLength(2);
     metadata.native = { vorbis: [{ id: 'TITLE', value: 'Replacement' }] };
-    assert.deepEqual(metadata.nativeTyped.vorbis?.TITLE, ['Replacement']);
-    assert.notStrictEqual(metadata.nativeTyped, metadata.nativeTyped);
+    expect(metadata.nativeTyped.vorbis?.TITLE).toStrictEqual(['Replacement']);
+    expect(metadata.nativeTyped).not.toBe(metadata.nativeTyped);
   });
 
   it('exposes the current typed view to observers without caching partial results', async () => {
@@ -204,10 +202,10 @@ describe('nativeTyped dictionary view', () => {
     collector.setFormat('container', 'Ogg');
     await collector.addTag('vorbis', 'ARTIST', 'First');
     await collector.addTag('vorbis', 'ARTIST', 'Second');
-    assert.isUndefined(seen[0]);
-    assert.deepEqual(seen[1], ['First']);
-    assert.deepEqual(seen.at(-1), ['First', 'Second']);
-    assert.deepEqual(collector.toCommonMetadata().nativeTyped.vorbis?.ARTIST, ['First', 'Second']);
+    expect(seen[0]).toBeUndefined();
+    expect(seen[1]).toStrictEqual(['First']);
+    expect(seen.at(-1)).toStrictEqual(['First', 'Second']);
+    expect(collector.toCommonMetadata().nativeTyped.vorbis?.ARTIST).toStrictEqual(['First', 'Second']);
   });
 
   it('uses null-prototype dictionaries for arbitrary format and identifier names', () => {
@@ -223,11 +221,11 @@ describe('nativeTyped dictionary view', () => {
       });
     }
     const view = collector.toCommonMetadata().nativeTyped;
-    assert.isNull(Object.getPrototypeOf(view));
+    expect(Object.getPrototypeOf(view)).toBeNull();
     for (const format of Object.keys(collector.native)) {
-      assert.isNull(Object.getPrototypeOf(view[format]));
+      expect(Object.getPrototypeOf(view[format])).toBeNull();
       for (const id of ids) {
-        assert.deepEqual(view[format]?.[id], ['First', 'Second']);
+        expect(view[format]?.[id]).toStrictEqual(['First', 'Second']);
       }
     }
   });
@@ -242,8 +240,8 @@ describe('nativeTyped dictionary view', () => {
       await mm.parseFromTokenizer(fromBuffer(data))
     ];
     for (const metadata of results) {
-      assert.deepEqual(metadata.nativeTyped.vorbis?.TITLE, ['Brian Eno']);
-      assert.deepEqual(metadata.nativeTyped.vorbis, mm.orderTags(metadata.native.vorbis));
+      expect(metadata.nativeTyped.vorbis?.TITLE).toStrictEqual(['Brian Eno']);
+      expect(metadata.nativeTyped.vorbis).toStrictEqual(mm.orderTags(metadata.native.vorbis));
     }
   });
 });
@@ -263,21 +261,21 @@ describe('function orderTags()', () => {
     expectTypeOf(tags.APIC).toEqualTypeOf<mm.IPicture[] | undefined>();
     expectTypeOf(tags['TXXX:custom']).toEqualTypeOf<string[] | undefined>();
     expectTypeOf<{ id: 'TIT2'; value: number }>().not.toMatchTypeOf<mm.INativeTag<mm.IID3v24NativeTagMap>>();
-    assert.deepEqual(tags.TIT2, ['Example']);
-    assert.deepEqual(tags.APIC, [picture]);
-    assert.deepEqual(tags.TXXX, ['No descriptor']);
-    assert.deepEqual(tags['TXXX:custom'], ['Custom value']);
+    expect(tags.TIT2).toStrictEqual(['Example']);
+    expect(tags.APIC).toStrictEqual([picture]);
+    expect(tags.TXXX).toStrictEqual(['No descriptor']);
+    expect(tags['TXXX:custom']).toStrictEqual(['Custom value']);
 
     for (const tag of native) {
       if (tag.id === 'TIT2') {
         expectTypeOf(tag.value).toEqualTypeOf<string>();
-        assert.strictEqual(tag.value.toUpperCase(), 'EXAMPLE');
+        expect(tag.value.toUpperCase()).toBe('EXAMPLE');
       } else if (tag.id === 'APIC') {
         expectTypeOf(tag.value).toEqualTypeOf<mm.IPicture>();
-        assert.strictEqual(tag.value, picture);
+        expect(tag.value).toBe(picture);
       } else if (tag.id === 'POPM') {
         expectTypeOf(tag.value.counter).toEqualTypeOf<number | undefined>();
-        assert.isUndefined(tag.value.counter);
+        expect(tag.value.counter).toBeUndefined();
       }
     }
   });
@@ -330,16 +328,18 @@ describe('function orderTags()', () => {
     expectTypeOf<{ id: 'TITLE'; value: number }>().not.toMatchTypeOf<mm.INativeTag<mm.IVorbisNativeTagMap>>();
     expectTypeOf(vorbis.CUSTOM).toEqualTypeOf<unknown[] | undefined>();
     expectTypeOf(iTunes['mdta:custom']).toEqualTypeOf<unknown[] | undefined>();
-    assert.deepEqual(vorbis.TITLE, ['Example']);
-    assert.deepEqual(ape['Cover Art (Front)'], [apePicture]);
-    assert.deepEqual(asf['WM/IsCompilation'], [true]);
-    assert.deepEqual(iTunes.covr, [picture]);
-    assert.deepEqual(riff.COMM, ['RIFF comment']);
-    assert.deepEqual(riff['bext.version'], [2]);
-    assert.deepEqual(matroska['track:TITLE'], [new Uint8Array([2])]);
-    assert.deepEqual(aiff.NAME, ['Example']);
-    assert.isDefined(caf.channelLayoutDescriptions);
-    assert.deepEqual(caf.channelLayoutDescriptions[0], [{ channelLabel: 1, channelFlags: 0, coordinates: [0, 0, 0] }]);
+    expect(vorbis.TITLE).toStrictEqual(['Example']);
+    expect(ape['Cover Art (Front)']).toStrictEqual([apePicture]);
+    expect(asf['WM/IsCompilation']).toStrictEqual([true]);
+    expect(iTunes.covr).toStrictEqual([picture]);
+    expect(riff.COMM).toStrictEqual(['RIFF comment']);
+    expect(riff['bext.version']).toStrictEqual([2]);
+    expect(matroska['track:TITLE']).toStrictEqual([new Uint8Array([2])]);
+    expect(aiff.NAME).toStrictEqual(['Example']);
+    expect(caf.channelLayoutDescriptions).toBeDefined();
+    expect(caf.channelLayoutDescriptions[0]).toStrictEqual([
+      { channelLabel: 1, channelFlags: 0, coordinates: [0, 0, 0] }
+    ]);
   });
 
   it('does not infer ID3 types from an untyped or different-format list', () => {
@@ -347,7 +347,7 @@ describe('function orderTags()', () => {
     const tags = mm.orderTags(native);
     expectTypeOf(tags.TIT2).toEqualTypeOf<unknown[]>();
     expectTypeOf<mm.INativeTagDict['TIT2']>().toEqualTypeOf<unknown[]>();
-    assert.deepEqual(tags.TIT2, [42]);
+    expect(tags.TIT2).toStrictEqual([42]);
   });
 
   it('supports custom tag maps without requiring the built-in formats', () => {
@@ -364,8 +364,8 @@ describe('function orderTags()', () => {
     expectTypeOf<mm.IAudioMetadata<CustomTypes>['nativeTyped']>().toEqualTypeOf<mm.ITypedNativeTags<CustomTypes>>();
     expectTypeOf(typed.Custom?.CUSTOM).toEqualTypeOf<{ count: number }[] | undefined>();
     expectTypeOf(typed.Unmapped?.unknown).toEqualTypeOf<unknown[] | undefined>();
-    assert.deepEqual(typed.Custom?.CUSTOM, [{ count: 7 }]);
-    assert.deepEqual(typed.Unmapped?.unknown, [true]);
+    expect(typed.Custom?.CUSTOM).toStrictEqual([{ count: 7 }]);
+    expect(typed.Unmapped?.unknown).toStrictEqual([true]);
   });
 
   for (const id of ['constructor', 'toString', '__proto__']) {
@@ -375,27 +375,27 @@ describe('function orderTags()', () => {
         { id: 'TITLE', value: 'Example' },
         { id, value: 'second' }
       ]);
-      assert.deepEqual(tags[id], ['first', 'second']);
-      assert.deepEqual(tags.TITLE, ['Example']);
-      assert.isDefined(Object.getOwnPropertyDescriptor(tags, id));
-      assert.sameMembers(Object.keys(tags), [id, 'TITLE']);
+      expect(tags[id]).toStrictEqual(['first', 'second']);
+      expect(tags.TITLE).toStrictEqual(['Example']);
+      expect(Object.getOwnPropertyDescriptor(tags, id)).toBeDefined();
+      expect(Object.keys(tags)).to.have.members([id, 'TITLE']);
     });
   }
 
   it('should return an empty dictionary for no tags', () => {
-    assert.deepEqual(Object.keys(mm.orderTags([])), []);
+    expect(Object.keys(mm.orderTags([]))).toStrictEqual([]);
   });
 });
 
 describe('Convert rating', () => {
   it('should convert rating to stars', () => {
-    assert.equal(mm.ratingToStars(undefined), 0);
-    assert.equal(mm.ratingToStars(0), 1);
-    assert.equal(mm.ratingToStars(0.1), 1);
-    assert.equal(mm.ratingToStars(0.2), 2);
-    assert.equal(mm.ratingToStars(0.5), 3);
-    assert.equal(mm.ratingToStars(0.75), 4);
-    assert.equal(mm.ratingToStars(1), 5);
+    expect(mm.ratingToStars(undefined)).toBe(0);
+    expect(mm.ratingToStars(0)).toBe(1);
+    expect(mm.ratingToStars(0.1)).toBe(1);
+    expect(mm.ratingToStars(0.2)).toBe(2);
+    expect(mm.ratingToStars(0.5)).toBe(3);
+    expect(mm.ratingToStars(0.75)).toBe(4);
+    expect(mm.ratingToStars(1)).toBe(5);
   });
 });
 
@@ -405,19 +405,19 @@ describe('function selectCover()', () => {
   for (const type of ['front', 'cover', 'Cover (Front)']) {
     it(`should prefer picture type ${type} over an earlier back cover`, () => {
       const front: mm.IPicture = { type, format: 'image/jpeg', data: new Uint8Array([2]) };
-      assert.strictEqual(mm.selectCover([back, front]), front);
+      expect(mm.selectCover([back, front])).toBe(front);
     });
   }
 
   it('should return null when no pictures are available', () => {
-    assert.isNull(mm.selectCover());
-    assert.isNull(mm.selectCover([]));
+    expect(mm.selectCover()).toBeNull();
+    expect(mm.selectCover([])).toBeNull();
   });
 
   it('should fall back to the first picture when no front cover is identified', () => {
     const other: mm.IPicture = { format: 'image/jpeg', data: new Uint8Array([2]), name: '0' };
-    assert.strictEqual(mm.selectCover([back, other]), back);
-    assert.strictEqual(mm.selectCover([other]), other);
+    expect(mm.selectCover([back, other])).toBe(back);
+    expect(mm.selectCover([other])).toBe(other);
   });
 
   const multiCoverFiles = [
@@ -440,12 +440,12 @@ describe('function selectCover()', () => {
       const { common } = await mm.parseFile(filePath);
       expect(common.picture).to.have.lengthOf.above(1, multiCoverFile);
       const cover = mm.selectCover(common.picture);
-      assert.isDefined(cover, 'Cover');
+      expect(cover, 'Cover').toBeDefined();
       if (cover) {
         if (cover.type) {
-          assert.equal(cover.type, 'Cover (front)', 'cover.type');
+          expect(cover.type, 'cover.type').toBe('Cover (front)');
         } else {
-          assert.equal(cover.data, common.picture![0].data, 'First picture if no type is defined');
+          expect(cover.data, 'First picture if no type is defined').toBe(common.picture![0].data);
         }
       }
     }
@@ -455,36 +455,36 @@ describe('function selectCover()', () => {
 describe('MimeType', () => {
   it('should be able to decode basic MIME-types', () => {
     const mime = parseHttpContentType('audio/mpeg');
-    assert.equal(mime.type, 'audio');
-    assert.equal(mime.subtype, 'mpeg');
+    expect(mime.type).toBe('audio');
+    expect(mime.subtype).toBe('mpeg');
   });
 
   it('should be able to decode MIME-type parameters', () => {
     {
       const mime = parseHttpContentType('message/external-body; access-type=URL');
-      assert.equal(mime.type, 'message');
-      assert.equal(mime.subtype, 'external-body');
-      assert.deepEqual({ ...mime.parameters }, { 'access-type': 'URL' });
+      expect(mime.type).toBe('message');
+      expect(mime.subtype).toBe('external-body');
+      expect({ ...mime.parameters }).toStrictEqual({ 'access-type': 'URL' });
     }
 
     {
       const mime = parseHttpContentType('Text/HTML;Charset="utf-8"');
-      assert.equal(mime.type, 'text');
-      assert.equal(mime.subtype, 'html');
-      assert.deepEqual({ ...mime.parameters }, { charset: 'utf-8' });
+      expect(mime.type).toBe('text');
+      expect(mime.subtype).toBe('html');
+      expect({ ...mime.parameters }).toStrictEqual({ charset: 'utf-8' });
     }
   });
 
   it('decodes quoted parameter values, and parameters separated by white space', () => {
     const mime = parseHttpContentType('audio/ogg ; Codecs="opus, \\"x\\"" ;\trate=48000 ');
-    assert.equal(mime.type, 'audio');
-    assert.equal(mime.subtype, 'ogg');
-    assert.deepEqual({ ...mime.parameters }, { codecs: 'opus, "x"', rate: '48000' });
+    expect(mime.type).toBe('audio');
+    expect(mime.subtype).toBe('ogg');
+    expect({ ...mime.parameters }).toStrictEqual({ codecs: 'opus, "x"', rate: '48000' });
   });
 
   it('skips empty parameters', () => {
-    assert.deepEqual({ ...parseHttpContentType('audio/mpeg;').parameters }, {});
-    assert.deepEqual({ ...parseHttpContentType('audio/mpeg;; rate=48000 ;').parameters }, { rate: '48000' });
+    expect({ ...parseHttpContentType('audio/mpeg;').parameters }).toStrictEqual({});
+    expect({ ...parseHttpContentType('audio/mpeg;; rate=48000 ;').parameters }).toStrictEqual({ rate: '48000' });
   });
 
   it.each([
@@ -496,14 +496,14 @@ describe('MimeType', () => {
     'audio/ogg; codecs="op\u0000us"',
     'audio/ogg; codecs="op\\\u0001us"'
   ])('rejects the invalid Content-Type %s', contentType => {
-    assert.throws(() => parseHttpContentType(contentType), TypeError);
+    expect(() => parseHttpContentType(contentType)).toThrow(TypeError);
   });
 
   it('should be able to decode MIME-type suffix', () => {
     const mime = parseHttpContentType('application/xhtml+xml');
-    assert.equal(mime.type, 'application');
-    assert.equal(mime.subtype, 'xhtml');
-    assert.equal(mime.suffix, 'xml');
+    expect(mime.type).toBe('application');
+    expect(mime.subtype).toBe('xhtml');
+    expect(mime.suffix).toBe('xml');
   });
 });
 
@@ -515,8 +515,8 @@ describe('Renamed common normalization', () => {
   ] as const)('normalizes ID3 %s number and total', async (id, number, total) => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v2.4', id, '3/12');
-    assert.strictEqual(collector.common[number], 3);
-    assert.strictEqual(collector.common[total], 12);
+    expect(collector.common[number]).toBe(3);
+    expect(collector.common[total]).toBe(12);
   });
 
   for (const [number, total] of [
@@ -533,32 +533,32 @@ describe('Renamed common normalization', () => {
       for (const tag of reversed ? tags.reverse() : tags) {
         await collector.postMap(tag.type, { id: number, value: tag.value });
       }
-      assert.strictEqual(collector.common[number], 3);
-      assert.strictEqual(collector.common[total], 12);
+      expect(collector.common[number]).toBe(3);
+      expect(collector.common[total]).toBe(12);
     });
 
     it(`omits absent ${number}/${total} values`, async () => {
       const collector = new MetadataCollector();
       await collector.postMap('ID3v2.4', { id: number, value: '0/0' });
-      assert.notProperty(collector.common, number);
-      assert.notProperty(collector.common, total);
+      expect(collector.common).not.toHaveProperty(number);
+      expect(collector.common).not.toHaveProperty(total);
     });
   }
 
   it('normalizes ID3v1 string and ID3v2 structured comments', async () => {
     const v1 = new MetadataCollector();
     await v1.addTag('ID3v1', 'comment', 'note');
-    assert.deepEqual(v1.common.comments, [{ text: 'note' }]);
+    expect(v1.common.comments).toStrictEqual([{ text: 'note' }]);
     const v2 = new MetadataCollector();
     const comment = { text: 'note', language: 'eng', descriptor: 'description' };
     await v2.addTag('ID3v2.4', 'COMM', comment);
-    assert.deepEqual(v2.common.comments, [comment]);
+    expect(v2.common.comments).toStrictEqual([comment]);
   });
 
   it('types the singular CAF native information identifiers', () => {
     for (const id of ['composer', 'lyricist', 'genre'] as const) {
       const tag: mm.INativeTag<mm.ICafNativeTagMap> = { id, value: 'First,Second' };
-      assert.strictEqual(tag.value, 'First,Second');
+      expect(tag.value).toBe('First,Second');
     }
   });
 });
@@ -568,66 +568,66 @@ describe('common.year derived from common.date', () => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
     await collector.addTag('ID3v1', 'year', '1999');
-    assert.strictEqual(collector.common.date, '2010-05-06');
-    assert.strictEqual(collector.common.year, 2010);
+    expect(collector.common.date).toBe('2010-05-06');
+    expect(collector.common.year).toBe(2010);
   });
 
   it('keeps the year of a higher priority date when a lower priority date follows', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
     await collector.addTag('exif', 'ICRD', '1999-01-01');
-    assert.strictEqual(collector.common.date, '2010-05-06');
-    assert.strictEqual(collector.common.year, 2010);
+    expect(collector.common.date).toBe('2010-05-06');
+    expect(collector.common.year).toBe(2010);
   });
 
   it('takes the year from a higher priority date that follows', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v1', 'year', '1999');
     await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
-    assert.strictEqual(collector.common.date, '2010-05-06');
-    assert.strictEqual(collector.common.year, 2010);
+    expect(collector.common.date).toBe('2010-05-06');
+    expect(collector.common.year).toBe(2010);
   });
 
   it('takes the year from the selected date over a higher priority standalone year that came first', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v2.2', 'TYE', '1999');
     await collector.addTag('exif', 'ICRD', '2010-05-06');
-    assert.strictEqual(collector.common.date, '2010-05-06');
-    assert.strictEqual(collector.common.year, 2010);
+    expect(collector.common.date).toBe('2010-05-06');
+    expect(collector.common.year).toBe(2010);
   });
 
   it('takes the year from the selected date over a higher priority standalone year that follows', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('exif', 'ICRD', '2010-05-06');
     await collector.addTag('ID3v2.2', 'TYE', '1999');
-    assert.strictEqual(collector.common.date, '2010-05-06');
-    assert.strictEqual(collector.common.year, 2010);
+    expect(collector.common.date).toBe('2010-05-06');
+    expect(collector.common.year).toBe(2010);
   });
 
   it('keeps a standalone year when there is no date', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v2.2', 'TYE', '1999');
     await collector.addTag('ID3v1', 'year', '2003');
-    assert.isUndefined(collector.common.date);
-    assert.strictEqual(collector.common.year, 1999);
+    expect(collector.common.date).toBeUndefined();
+    expect(collector.common.year).toBe(1999);
   });
 
   it('keeps a standalone year when the selected date does not start with a year', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('ID3v2.4', 'TDRC', 'unknown');
     await collector.addTag('ID3v1', 'year', '1999');
-    assert.strictEqual(collector.common.date, 'unknown');
-    assert.strictEqual(collector.common.year, 1999);
+    expect(collector.common.date).toBe('unknown');
+    expect(collector.common.year).toBe(1999);
   });
 
   it('drops the year of a date which is replaced by a date without a year', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('exif', 'ICRD', '2010-05-06');
     await collector.addTag('ID3v2.4', 'TDRC', 'unknown');
-    assert.strictEqual(collector.common.date, 'unknown');
-    assert.isUndefined(collector.common.year);
+    expect(collector.common.date).toBe('unknown');
+    expect(collector.common.year).toBeUndefined();
     await collector.addTag('ID3v1', 'year', '1999');
-    assert.strictEqual(collector.common.year, 1999);
+    expect(collector.common.year).toBe(1999);
   });
 
   it('falls back to a standalone year when the selected date loses its year', async () => {
@@ -635,10 +635,10 @@ describe('common.year derived from common.date', () => {
     const collector = new MetadataCollector({ observer: update => seen.push([update.tag.id, update.tag.value]) });
     await collector.addTag('ID3v2.4', 'TDRC', '2010-05-06');
     await collector.addTag('ID3v2.4', 'TYER', '1999');
-    assert.strictEqual(collector.common.year, 2010);
+    expect(collector.common.year).toBe(2010);
     await collector.addTag('ID3v2.4', 'TDRC', 'unknown');
-    assert.strictEqual(collector.common.year, 1999);
-    assert.deepEqual(seen.at(-1), ['year', 1999]);
+    expect(collector.common.year).toBe(1999);
+    expect(seen.at(-1)).toStrictEqual(['year', 1999]);
   });
 
   it('gives the same date and year in whichever order the tags arrive', async () => {
@@ -656,7 +656,7 @@ describe('common.year derived from common.date', () => {
         await collector.addTag(tagType, id, value);
       }
       // The selected date holds no year, so the year tag of the highest priority applies
-      assert.deepEqual([collector.common.date, collector.common.year], ['unknown', 1999], JSON.stringify(order));
+      expect([collector.common.date, collector.common.year], JSON.stringify(order)).toStrictEqual(['unknown', 1999]);
     }
   });
 
@@ -665,14 +665,11 @@ describe('common.year derived from common.date', () => {
     const collector = new MetadataCollector({ observer: update => seen.push([update.tag.id, update.tag.value]) });
     await collector.addTag('ID3v2.2', 'TYE', '1999');
     await collector.addTag('exif', 'ICRD', '2010-05-06');
-    assert.deepEqual(
-      seen.filter(([id]) => id === 'year' || id === 'date'),
-      [
-        ['year', 1999],
-        ['date', '2010-05-06'],
-        ['year', 2010]
-      ]
-    );
+    expect(seen.filter(([id]) => id === 'year' || id === 'date')).toStrictEqual([
+      ['year', 1999],
+      ['date', '2010-05-06'],
+      ['year', 2010]
+    ]);
   });
 
   it('prefers the ID3v2.4 recording year over a trailing ID3v1 year in an MP3 file', async () => {
@@ -694,8 +691,8 @@ describe('common.year derived from common.date', () => {
     const file = Buffer.concat([id3v2, frameHeader, text, mpegFrame, mpegFrame, id3v1]);
 
     const { common, native } = await mm.parseBuffer(file, 'audio/mpeg');
-    assert.deepEqual(Object.keys(native), ['ID3v2.4', 'ID3v1']);
-    assert.strictEqual(common.date, '2010-05-06');
-    assert.strictEqual(common.year, 2010);
+    expect(Object.keys(native)).toStrictEqual(['ID3v2.4', 'ID3v1']);
+    expect(common.date).toBe('2010-05-06');
+    expect(common.year).toBe(2010);
   });
 });

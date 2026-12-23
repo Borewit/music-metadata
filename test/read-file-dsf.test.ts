@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { assert } from 'vitest';
 
 import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
@@ -13,21 +12,21 @@ describe('Parse Sony DSF (DSD Stream File)', () => {
     const { format, common } = await mm.parseFile(dsfFilePath, { duration: false });
 
     // format chunk information
-    assert.strictEqual(format.container, 'DSF');
-    assert.strictEqual(format.lossless, true);
-    assert.strictEqual(format.numberOfChannels, 2);
-    assert.strictEqual(format.bitsPerSample, 1);
-    assert.strictEqual(format.sampleRate, 5644800);
-    assert.strictEqual(format.numberOfSamples, 564480);
-    assert.strictEqual(format.duration, 0.1);
-    assert.strictEqual(format.bitrate, 11289600);
-    assert.deepStrictEqual(format.tagTypes, ['ID3v2.3']);
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.container).toBe('DSF');
+    expect(format.lossless).toBe(true);
+    expect(format.numberOfChannels).toBe(2);
+    expect(format.bitsPerSample).toBe(1);
+    expect(format.sampleRate).toBe(5644800);
+    expect(format.numberOfSamples).toBe(564480);
+    expect(format.duration).toBe(0.1);
+    expect(format.bitrate).toBe(11289600);
+    expect(format.tagTypes).toStrictEqual(['ID3v2.3']);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
     // ID3v2 chunk information
-    assert.strictEqual(common.title, 'Kyrie');
-    assert.strictEqual(common.artist, 'CANTUS (Tove Ramlo-Ystad) & Frode Fjellheim');
-    assert.deepStrictEqual(common.trackNumber, 4);
+    expect(common.title).toBe('Kyrie');
+    expect(common.artist).toBe('CANTUS (Tove Ramlo-Ystad) & Frode Fjellheim');
+    expect(common.trackNumber).toStrictEqual(4);
   });
 });

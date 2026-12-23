@@ -1,11 +1,9 @@
-import { rejects } from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
 import * as Token from 'token-types';
-import { assert, expect, expectTypeOf } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import * as mm from '../lib/index.js';
 import { Atom } from '../lib/mp4/Atom.js';
@@ -44,21 +42,21 @@ describe('Parse MPEG-4', () => {
     for (const parser of Parsers) {
       it(`identifies the playable ALS sample with ${parser.description}`, async () => {
         const { format, quality } = await parser.parse(path.join(mp4Samples, 'luckynight-als.mp4'), 'audio/mp4');
-        assert.equal(format.codec, 'MPEG-4/ALS');
-        assert.isTrue(format.lossless);
-        assert.equal(format.sampleRate, 44100);
-        assert.equal(format.numberOfChannels, 2);
-        assert.equal(format.bitsPerSample, 16);
-        assert.approximately(format.duration, 60.48, 1e-6);
-        assert.lengthOf(format.trackInfo, 1);
-        assert.include(format.trackInfo[0], {
+        expect(format.codec).toBe('MPEG-4/ALS');
+        expect(format.lossless).toBe(true);
+        expect(format.sampleRate).toBe(44100);
+        expect(format.numberOfChannels).toBe(2);
+        expect(format.bitsPerSample).toBe(16);
+        expect(format.duration).closeTo(60.48, 1e-6);
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.trackInfo[0]).toMatchObject({
           codecId: 'mp4a',
           codecName: 'MPEG-4/ALS',
           lossless: true,
           type: mm.TrackType.audio
         });
-        assert.deepEqual(format.trackInfo[0].audio, { samplingFrequency: 44100, channels: 2, bitDepth: 16 });
-        assert.isEmpty(quality.warnings);
+        expect(format.trackInfo[0].audio).toStrictEqual({ samplingFrequency: 44100, channels: 2, bitDepth: 16 });
+        expect(quality.warnings).toHaveLength(0);
       });
     }
   });
@@ -67,22 +65,22 @@ describe('Parse MPEG-4', () => {
     for (const parser of Parsers) {
       it(`reads a playable FFmpeg metadata sample with ${parser.description}`, async () => {
         const metadata = await parser.parse(path.join(mp4Samples, 'mdta-tags.m4b'), 'audio/mp4');
-        assert.equal(metadata.common.title, 'Indexed metadata sample');
-        assert.equal(metadata.common.album, 'Metadata Audiobook');
-        assert.equal(metadata.common.albumArtist, 'Sample Author');
-        assert.equal(metadata.common.artist, 'Sample Narrator');
-        assert.deepEqual(metadata.common.composers, ['Sample Narrator']);
-        assert.equal(metadata.common.date, '2024-02-03');
-        assert.deepEqual(metadata.common.labels, ['Sample Publisher']);
-        assert.deepEqual(metadata.common.subtitles, ['A playable regression sample']);
-        assert.equal(metadata.common.asin, 'B000TEST');
-        assert.approximately(metadata.format.duration, 1.25, 0.03);
+        expect(metadata.common.title).toBe('Indexed metadata sample');
+        expect(metadata.common.album).toBe('Metadata Audiobook');
+        expect(metadata.common.albumArtist).toBe('Sample Author');
+        expect(metadata.common.artist).toBe('Sample Narrator');
+        expect(metadata.common.composers).toStrictEqual(['Sample Narrator']);
+        expect(metadata.common.date).toBe('2024-02-03');
+        expect(metadata.common.labels).toStrictEqual(['Sample Publisher']);
+        expect(metadata.common.subtitles).toStrictEqual(['A playable regression sample']);
+        expect(metadata.common.asin).toBe('B000TEST');
+        expect(metadata.format.duration).closeTo(1.25, 0.03);
         const native = mm.orderTags(metadata.native.iTunes);
-        assert.deepEqual(native['mdta:title'], ['Indexed metadata sample']);
-        assert.deepEqual(native['mdta:series'], ['Sample Series']);
-        assert.deepEqual(native['mdta:series-part'], ['4.5']);
-        assert.deepEqual(native['mdta:librofm_isbn'], ['9780000000000']);
-        assert.isEmpty(metadata.quality.warnings);
+        expect(native['mdta:title']).toStrictEqual(['Indexed metadata sample']);
+        expect(native['mdta:series']).toStrictEqual(['Sample Series']);
+        expect(native['mdta:series-part']).toStrictEqual(['4.5']);
+        expect(native['mdta:librofm_isbn']).toStrictEqual(['9780000000000']);
+        expect(metadata.quality.warnings).toHaveLength(0);
       });
     }
 
@@ -121,8 +119,8 @@ describe('Parse MPEG-4', () => {
           meta(box('ilst', Buffer.concat([item(1, 'First'), item('©nam', 'Second')])), keys(['title']))
         );
         const metadata = await parse(input);
-        assert.equal(metadata.common.title, 'Second');
-        assert.deepEqual(metadata.native.iTunes, [
+        expect(metadata.common.title).toBe('Second');
+        expect(metadata.native.iTunes).toStrictEqual([
           { id: 'mdta:title', value: 'First' },
           { id: '©nam', value: 'Second' }
         ]);
@@ -133,8 +131,8 @@ describe('Parse MPEG-4', () => {
         const value = box('data', Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from('Actual title')]));
         const input = box('moov', meta(keys(['title']), box('ilst', box('\0\0\0\x01', Buffer.concat([name, value])))));
         const metadata = await parse(input);
-        assert.equal(metadata.common.title, 'Actual title');
-        assert.deepEqual(metadata.native.iTunes, [{ id: 'mdta:title', value: 'Actual title' }]);
+        expect(metadata.common.title).toBe('Actual title');
+        expect(metadata.native.iTunes).toStrictEqual([{ id: 'mdta:title', value: 'Actual title' }]);
       });
 
       it(`keeps tables local to their metadata boxes (stream=${streamed})`, async () => {
@@ -156,22 +154,18 @@ describe('Parse MPEG-4', () => {
           ])
         );
         const metadata = await parse(input);
-        assert.equal(metadata.common.title, 'Title');
-        assert.isUndefined(metadata.common.artist, 'the tag of the track is not a tag of the file');
-        assert.deepEqual(
-          metadata.format.trackInfo[0].tags,
-          [
-            { id: 'mdta:artist', value: 'Artist' },
-            { id: 'edts', value: 'Edit' }
-          ],
-          'tags of the track, with the key of its own table'
-        );
-        assert.deepEqual<mm.ITag[]>(metadata.native.iTunes, [
+        expect(metadata.common.title).toBe('Title');
+        expect(metadata.common.artist, 'the tag of the track is not a tag of the file').toBeUndefined();
+        expect(metadata.format.trackInfo[0].tags, 'tags of the track, with the key of its own table').toStrictEqual([
+          { id: 'mdta:artist', value: 'Artist' },
+          { id: 'edts', value: 'Edit' }
+        ]);
+        expect(metadata.native.iTunes).toStrictEqual<mm.ITag[]>([
           { id: 'mdta:title', value: 'Title' },
           { id: '\0\0\0\x01', value: 'Unresolved' },
           { id: 'test:title', value: 'Private' }
         ]);
-        assert.match(metadata.quality.warnings[0].message, /Unresolved MP4 metadata key index 1/);
+        expect(metadata.quality.warnings[0].message).toMatch(/Unresolved MP4 metadata key index 1/);
       });
 
       it(`preserves duplicate key names and ignores a duplicate table (stream=${streamed})`, async () => {
@@ -184,15 +178,14 @@ describe('Parse MPEG-4', () => {
           )
         );
         const metadata = await parse(input);
-        assert.equal(metadata.common.title, 'Second');
-        assert.deepEqual(mm.orderTags(metadata.native.iTunes)['mdta:title'], ['First', 'Second']);
-        assert.isUndefined(metadata.common.artist);
-        assert.lengthOf(
+        expect(metadata.common.title).toBe('Second');
+        expect(mm.orderTags(metadata.native.iTunes)['mdta:title']).toStrictEqual(['First', 'Second']);
+        expect(metadata.common.artist).toBeUndefined();
+        expect(
           metadata.quality.warnings.filter(warning =>
             /Duplicate MP4 metadata|Unresolved MP4 metadata/.test(warning.message)
-          ),
-          3
-        );
+          )
+        ).toHaveLength(3);
       });
 
       it(`maps explicit QuickTime names and preserves unknown keys (stream=${streamed})`, async () => {
@@ -204,8 +197,8 @@ describe('Parse MPEG-4', () => {
           )
         );
         const metadata = await parse(input);
-        assert.equal(metadata.common.title, 'QuickTime title');
-        assert.deepEqual(mm.orderTags(metadata.native.iTunes)['mdta:com.android.version'], ['10']);
+        expect(metadata.common.title).toBe('QuickTime title');
+        expect(mm.orderTags(metadata.native.iTunes)['mdta:com.android.version']).toStrictEqual(['10']);
       });
 
       it(`does not reuse keys from a preceding root box (stream=${streamed})`, async () => {
@@ -214,8 +207,8 @@ describe('Parse MPEG-4', () => {
           box('moov', meta(box('ilst', item(1, 'Unknown'))))
         ]);
         const metadata = await parse(input);
-        assert.equal(metadata.common.title, 'Title');
-        assert.deepEqual<mm.ITag | undefined>(metadata.native.iTunes.at(-1), { id: '\0\0\0\x01', value: 'Unknown' });
+        expect(metadata.common.title).toBe('Title');
+        expect(metadata.native.iTunes.at(-1)).toStrictEqual({ id: '\0\0\0\x01', value: 'Unknown' });
       });
 
       it(`decodes non-ASCII indexes, UTF-8 keys and integer values (stream=${streamed})`, async () => {
@@ -233,7 +226,7 @@ describe('Parse MPEG-4', () => {
           meta(keys(names), box('ilst', box(id, Buffer.concat([box('data', integer), box('data', unsigned)]))))
         );
         const metadata = await parse(input);
-        assert.deepEqual<mm.ITag[]>(metadata.native.iTunes, [
+        expect(metadata.native.iTunes).toStrictEqual([
           { id: 'mdta:custom.著者', value: -42 },
           { id: 'mdta:custom.著者', value: 42 }
         ]);
@@ -252,19 +245,17 @@ describe('Parse MPEG-4', () => {
         ['trailing bytes', Buffer.alloc(9)]
       ] as const) {
         it(`rejects ${name} (stream=${streamed})`, async () => {
-          await rejects(parse(box('moov', meta(box('keys', payload)))), Mp4ContentError);
+          await expect(parse(box('moov', meta(box('keys', payload))))).rejects.toThrow(Mp4ContentError);
         });
       }
 
       it(`enforces allocation and entry limits (stream=${streamed})`, async () => {
-        await rejects(
-          parse(box('moov', meta(keys(['x'.repeat(100)]))), { maxMemoryAllocation: 64 }),
+        await expect(parse(box('moov', meta(keys(['x'.repeat(100)]))), { maxMemoryAllocation: 64 })).rejects.toThrow(
           /allocation limit/
         );
-        await rejects(
-          parse(box('moov', meta(keys(new Array(20).fill('title')))), { maxMetadataEntries: 10 }),
-          /entry limit/
-        );
+        await expect(
+          parse(box('moov', meta(keys(new Array(20).fill('title')))), { maxMetadataEntries: 10 })
+        ).rejects.toThrow(/entry limit/);
       });
     }
   });
@@ -289,7 +280,7 @@ describe('Parse MPEG-4', () => {
             const result = streamed
               ? await mm.parseStream(Readable.from([input], { objectMode: false }), 'audio/mp4')
               : await mm.parseBuffer(input, 'audio/mp4');
-            assert.deepEqual<mm.ITag[]>(result.native.iTunes, [
+            expect(result.native.iTunes).toStrictEqual([
               { id: 'test', value },
               { id: 'date', value: '2026' }
             ]);
@@ -314,9 +305,9 @@ describe('Parse MPEG-4', () => {
           const data = box('data', Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, ...value]));
           const meta = box('meta', Buffer.concat([Buffer.alloc(4), box('ilst', box(id, data))]));
           const result = await mm.parseBuffer(box('moov', box('udta', meta)), 'audio/mp4');
-          assert.deepEqual(result.native.iTunes ?? [], native === undefined ? [] : [{ id, value: native }]);
-          assert.equal(result.common[`${field}Number`], no);
-          assert.equal(result.common[`${field}Total`], of);
+          expect(result.native.iTunes ?? []).toStrictEqual(native === undefined ? [] : [{ id, value: native }]);
+          expect(result.common[`${field}Number`]).toBe(no);
+          expect(result.common[`${field}Total`]).toBe(of);
         });
       }
     }
@@ -351,18 +342,20 @@ describe('Parse MPEG-4', () => {
           tokenizer.fileInfo.mimeType = 'audio/mp4';
           const read = tokenizer.readToken.bind(tokenizer);
           tokenizer.readToken = (token, position) => {
-            assert.isAtMost(token.len, 64, 'no artwork body token');
+            expect(token.len, 'no artwork body token').toBeLessThanOrEqual(64);
             return read(token, position);
           };
           try {
             const result = await mm.parseFromTokenizer(tokenizer, { skipCovers: true, maxMemoryAllocation: 64 });
-            assert.isUndefined(result.common.picture);
-            assert.equal(result.common.title, 'Following title');
-            assert.equal(tokenizer.position, data.length);
+            expect(result.common.picture).toBeUndefined();
+            expect(result.common.title).toBe('Following title');
+            expect(tokenizer.position).toBe(data.length);
           } finally {
             await tokenizer.close();
           }
-          await rejects(mm.parseBuffer(data, 'audio/mp4', { maxMemoryAllocation: 64 }), /allocation limit/);
+          await expect(mm.parseBuffer(data, 'audio/mp4', { maxMemoryAllocation: 64 })).rejects.toThrow(
+            /allocation limit/
+          );
         });
       }
       it(`extracts the accepted artwork bytes (type=${imageType})`, async () => {
@@ -370,18 +363,16 @@ describe('Parse MPEG-4', () => {
         const header = Buffer.alloc(8);
         header.writeUInt32BE(imageType);
         const { native, common } = await mm.parseBuffer(metadata(Buffer.concat([header, image])), 'audio/mp4');
-        assert.deepEqual(
-          (native.iTunes.find(tag => tag.id === 'covr')?.value as mm.IPicture | undefined)?.data,
+        expect((native.iTunes.find(tag => tag.id === 'covr')?.value as mm.IPicture | undefined)?.data).toStrictEqual(
           Uint8Array.from(image)
         );
-        assert.equal(common.title, 'Following title');
+        expect(common.title).toBe('Following title');
       });
     }
     for (const skipCovers of [false, true]) {
       for (const length of [0, 1, 7]) {
         it(`rejects a short value header (length=${length}, skip=${skipCovers})`, async () => {
-          await rejects(
-            mm.parseBuffer(metadata(Buffer.alloc(length)), 'audio/mp4', { skipCovers }),
+          await expect(mm.parseBuffer(metadata(Buffer.alloc(length)), 'audio/mp4', { skipCovers })).rejects.toThrow(
             /Truncated data atom header/
           );
         });
@@ -390,24 +381,25 @@ describe('Parse MPEG-4', () => {
         const header = Buffer.alloc(8);
         header[0] = 1;
         header[3] = 13;
-        await rejects(mm.parseBuffer(metadata(header), 'audio/mp4', { skipCovers }), /Unsupported type-set != 0: 1/);
+        await expect(mm.parseBuffer(metadata(header), 'audio/mp4', { skipCovers })).rejects.toThrow(
+          /Unsupported type-set != 0: 1/
+        );
       });
     }
     it('bounds the shared header decoder even when used directly', () => {
-      assert.throws(() => DataAtomHeader.get(new Uint8Array(7), 0), Mp4ContentError, 'Truncated data atom header');
-      assert.throws(() => DataAtomHeader.get(new Uint8Array(8), -1), Mp4ContentError, 'Truncated data atom header');
+      expect(() => DataAtomHeader.get(new Uint8Array(7), 0)).to.throw(Mp4ContentError, 'Truncated data atom header');
+      expect(() => DataAtomHeader.get(new Uint8Array(8), -1)).to.throw(Mp4ContentError, 'Truncated data atom header');
     });
     it('rejects physically truncated skipped artwork on an unknown-size stream', async () => {
       const header = Buffer.alloc(8);
       header[3] = 14;
       const data = metadata(Buffer.concat([header, Buffer.alloc(100)]));
       const end = data.indexOf('data') + 4 + 8 + 50;
-      await rejects(
+      await expect(
         mm.parseStream(Readable.from([data.subarray(0, end)], { objectMode: false }), 'audio/mp4', {
           skipCovers: true
-        }),
-        EndOfStreamError
-      );
+        })
+      ).rejects.toThrow(EndOfStreamError);
     });
   });
 
@@ -420,8 +412,8 @@ describe('Parse MPEG-4', () => {
           data.writeUInt32BE(locale, offset + 4);
           data.write('abc', offset + 8);
           const decoded = DataAtomHeader.get(data, offset);
-          assert.equal(decoded.locale, locale);
-          assert.deepEqual(decoded.type, { set: 0, type: 1 });
+          expect(decoded.locale).toBe(locale);
+          expect(decoded.type).toStrictEqual({ set: 0, type: 1 });
         });
       }
     }
@@ -435,44 +427,38 @@ describe('Parse MPEG-4', () => {
     }
     it('rounds chapter timestamps at exact half-sample boundaries', () => {
       const find = lookup(44100);
-      assert.deepEqual(
-        [0, 125, 3000, 7000].map(start => find(start, 1000)),
-        [0, 5513, 132300, 308700]
-      );
-      assert.equal(lookup(25)(29, 50), 15);
+      expect([0, 125, 3000, 7000].map(start => find(start, 1000))).toStrictEqual([0, 5513, 132300, 308700]);
+      expect(lookup(25)(29, 50)).toBe(15);
       // A fractional start, as the end of a clipped edit can be
-      assert.equal(lookup(44100)(0.5, 1), 22050);
+      expect(lookup(44100)(0.5, 1)).toBe(22050);
     });
     it('rounds exact half-sample boundaries at a fractional sample rate', () => {
       // 29 / 25 * 48012.5 is exactly 55694.5, which a division first rounds down to 55694.49999999999
-      assert.equal(lookup(48012.5)(29, 25), 55695);
-      assert.equal(lookup(44100.5)(1, 1), 44101);
-      assert.equal(lookup(44100.25)(1, 1), 44100);
-      assert.equal(lookup(48012.5)(0, 25), 0);
-      assert.isUndefined(lookup(48012.5)(Number.MAX_SAFE_INTEGER, 1));
+      expect(lookup(48012.5)(29, 25)).toBe(55695);
+      expect(lookup(44100.5)(1, 1)).toBe(44101);
+      expect(lookup(44100.25)(1, 1)).toBe(44100);
+      expect(lookup(48012.5)(0, 25)).toBe(0);
+      expect(lookup(48012.5)(Number.MAX_SAFE_INTEGER, 1)).toBeUndefined();
     });
     it('decodes a fractional sample rate as 16.16 fixed point, for the format and the chapter offsets', async () => {
       const buffer = await fs.promises.readFile(path.join(mp4Samples, 'quicktime-chapters.m4b'));
       const description = buffer.indexOf(Buffer.from('mp4a'));
-      assert.isAtLeast(description, 0);
-      assert.deepEqual([buffer.readUInt16BE(description + 28), buffer.readUInt16BE(description + 30)], [22050, 0]);
+      expect(description).toBeGreaterThanOrEqual(0);
+      expect([buffer.readUInt16BE(description + 28), buffer.readUInt16BE(description + 30)]).toStrictEqual([22050, 0]);
       // The low word holds the fraction: 0x8000 / 65536 is half a hertz
       buffer.writeUInt16BE(0x8000, description + 30);
       const { format } = await mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true });
-      assert.strictEqual(format.sampleRate, 22050.5);
+      expect(format.sampleRate).toBe(22050.5);
       // Chapters at 0, 3 and 7 seconds: 3 * 22050.5 = 66151.5 and 7 * 22050.5 = 154353.5 round half up
-      assert.deepEqual(
-        format.chapters?.map(chapter => chapter.sampleOffset),
-        [0, 66152, 154354]
-      );
+      expect(format.chapters?.map(chapter => chapter.sampleOffset)).toStrictEqual([0, 66152, 154354]);
     });
     it('omits offsets when the sample rate is unknown or the result is unsafe', () => {
       for (const rate of [undefined, 0, Number.NaN, Number.POSITIVE_INFINITY]) {
-        assert.isUndefined(lookup(rate)(1000, 1000));
+        expect(lookup(rate)(1000, 1000)).toBeUndefined();
       }
       const find = lookup(48000);
-      assert.isUndefined(find(Number.MAX_SAFE_INTEGER, 1));
-      assert.isUndefined(find(-1, 1));
+      expect(find(Number.MAX_SAFE_INTEGER, 1)).toBeUndefined();
+      expect(find(-1, 1)).toBeUndefined();
     });
   });
 
@@ -502,7 +488,7 @@ describe('Parse MPEG-4', () => {
           body.writeUInt32BE(i + 1, tail + 52 + i * 4);
         }
         const movie = new MvhdAtom(wide ? 112 : 100).get(body, off);
-        assert.deepInclude(movie, {
+        expect(movie).toMatchObject({
           version,
           flags: 0x123456,
           timeScale: 1000,
@@ -517,15 +503,15 @@ describe('Parse MPEG-4', () => {
           currentTime: 6,
           nextTrackID: 7
         });
-        assert.equal(movie.creationTime.getTime(), 1000);
-        assert.equal(movie.modificationTime.getTime(), 2000);
+        expect(movie.creationTime.getTime()).toBe(1000);
+        expect(movie.modificationTime.getTime()).toBe(2000);
         body.writeUInt16BE(123, tail);
         body.writeUInt16BE(456, tail + 2);
         const media = new MdhdAtom(wide ? 36 : 24);
         if (version === 2) {
-          assert.throws(() => media.get(body, off), 'Invalid mdhd version header');
+          expect(() => media.get(body, off)).toThrow('Invalid mdhd version header');
         } else {
-          assert.deepEqual(media.get(body, off), {
+          expect(media.get(body, off)).toStrictEqual({
             version,
             flags: 0x123456,
             timeScale: 1000,
@@ -554,7 +540,7 @@ describe('Parse MPEG-4', () => {
       it(`maps a ${label} movement name`, async () => {
         const metadata = new MetadataCollector();
         await metadata.addTag('iTunes', name, 'Allegro');
-        assert.strictEqual(metadata.common.movement, 'Allegro');
+        expect(metadata.common.movement).toBe('Allegro');
       });
 
       for (const [id, value, expected] of [
@@ -564,7 +550,7 @@ describe('Parse MPEG-4', () => {
         it(`maps standalone ${id}`, async () => {
           const metadata = new MetadataCollector();
           await metadata.addTag('iTunes', id, value);
-          assert.strictEqual(metadata.common[number === id ? 'movementNumber' : 'movementTotal'], expected);
+          expect(metadata.common[number === id ? 'movementNumber' : 'movementTotal']).toBe(expected);
         });
       }
 
@@ -581,8 +567,8 @@ describe('Parse MPEG-4', () => {
           for (const tag of tags) {
             await metadata.addTag('iTunes', tag.id, tag.value);
           }
-          assert.deepEqual(metadata.common.movementNumber, 2);
-          assert.deepEqual(metadata.common.movementTotal, 4);
+          expect(metadata.common.movementNumber).toStrictEqual(2);
+          expect(metadata.common.movementTotal).toStrictEqual(4);
         });
       }
     }
@@ -592,9 +578,9 @@ describe('Parse MPEG-4', () => {
       await metadata.addTag('iTunes', '----:com.apple.iTunes:MOVEMENT NAME', 'Allegro');
       await metadata.addTag('iTunes', '----:com.apple.iTunes:movement', '2/4');
       await metadata.addTag('iTunes', '----:com.apple.iTunes:movement total', '5');
-      assert.strictEqual(metadata.common.movement, 'Allegro');
-      assert.deepEqual(metadata.common.movementNumber, 2);
-      assert.deepEqual(metadata.common.movementTotal, 5);
+      expect(metadata.common.movement).toBe('Allegro');
+      expect(metadata.common.movementNumber).toStrictEqual(2);
+      expect(metadata.common.movementTotal).toStrictEqual(5);
     });
   });
 
@@ -609,94 +595,92 @@ describe('Parse MPEG-4', () => {
         const original = await mm.parseBuffer(input, 'audio/mp4');
         const edited = Buffer.from(input);
         const at = edited.indexOf(Buffer.from(sourceId, 'latin1'));
-        assert.isAtLeast(at, 4);
-        assert.strictEqual(edited.toString('latin1', at + 8, at + 12), 'data');
+        expect(at).toBeGreaterThanOrEqual(4);
+        expect(edited.toString('latin1', at + 8, at + 12)).toBe('data');
         // Rename only the ilst item, retaining its data type, payload, audio and chunk offsets.
         edited.write('date', at, 'latin1');
 
         const metadata = await mm.parseBuffer(edited, 'audio/mp4');
         const dates = metadata.nativeTyped.iTunes?.date;
         expectTypeOf(dates).toEqualTypeOf<(string | number | mm.IPicture)[] | undefined>();
-        assert.isDefined(dates);
-        assert.isNotEmpty(dates);
-        assert.deepEqual(dates, original.nativeTyped.iTunes?.[sourceId]);
-        assert.deepEqual(dates, mm.orderTags(metadata.native.iTunes).date);
-        assert.strictEqual(metadata.format.codec, original.format.codec);
-        assert.strictEqual(metadata.format.duration, original.format.duration);
+        expect(dates).toBeDefined();
+        expect(dates).not.toHaveLength(0);
+        expect(dates).toStrictEqual(original.nativeTyped.iTunes?.[sourceId]);
+        expect(dates).toStrictEqual(mm.orderTags(metadata.native.iTunes).date);
+        expect(metadata.format.codec).toBe(original.format.codec);
+        expect(metadata.format.duration).toBe(original.format.duration);
       });
     }
 
     function checkFormat(format: mm.IFormat) {
-      assert.deepEqual(format.lossless, false);
-      assert.deepEqual(format.container, 'M4A/isom/iso2', 'container');
-      assert.deepEqual(format.codec, 'MPEG-4/AAC', 'codec');
-      assert.deepEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-      assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.deepEqual(format.tagTypes, ['iTunes'], 'format.tagTypes');
-      assert.approximately(format.duration!, 2.206, 1 / 500, 'format.duration');
-      assert.deepEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-      assert.approximately(format.bitrate!, 148000, 500, 'Calculate bit-rate');
-      assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-      assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+      expect(format.lossless).toStrictEqual(false);
+      expect(format.container, 'container').toStrictEqual('M4A/isom/iso2');
+      expect(format.codec, 'codec').toStrictEqual('MPEG-4/AAC');
+      expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
+      expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['iTunes']);
+      expect(format.duration!, 'format.duration').closeTo(2.206, 1 / 500);
+      expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
+      expect(format.bitrate!, 'Calculate bit-rate').closeTo(148000, 500);
+      expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+      expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
     }
 
     function checkCommon(common: mm.ICommonTagsResult) {
-      assert.strictEqual(common.title, 'Voodoo People (Pendulum Remix)', 'title');
-      assert.strictEqual(common.artist, 'The Prodigy', 'artist');
-      assert.strictEqual(common.albumArtist, 'Pendulum', 'albumArtist');
-      assert.strictEqual(common.album, 'Voodoo People', 'album');
-      assert.strictEqual(common.year, 2005, 'year');
-      assert.strictEqual(common.trackNumber, 1, 'track no');
-      assert.strictEqual(common.trackTotal, 12, 'track of');
-      assert.strictEqual(common.discNumber, 1, 'disk no');
-      assert.strictEqual(common.discTotal, 1, 'disk of');
-      assert.strictEqual(common.genres![0], 'Electronic', 'genres');
-      assert.strictEqual(common.picture![0].format, 'image/jpeg', 'picture 0 format');
-      assert.strictEqual(common.picture![0].data.length, 196450, 'picture 0 length');
-      assert.strictEqual(common.picture![1].format, 'image/jpeg', 'picture 1 format');
-      assert.strictEqual(common.picture![1].data.length, 196450, 'picture 1 length');
+      expect(common.title, 'title').toBe('Voodoo People (Pendulum Remix)');
+      expect(common.artist, 'artist').toBe('The Prodigy');
+      expect(common.albumArtist, 'albumArtist').toBe('Pendulum');
+      expect(common.album, 'album').toBe('Voodoo People');
+      expect(common.year, 'year').toBe(2005);
+      expect(common.trackNumber, 'track no').toBe(1);
+      expect(common.trackTotal, 'track of').toBe(12);
+      expect(common.discNumber, 'disk no').toBe(1);
+      expect(common.discTotal, 'disk of').toBe(1);
+      expect(common.genres![0], 'genres').toBe('Electronic');
+      expect(common.picture![0].format, 'picture 0 format').toBe('image/jpeg');
+      expect(common.picture![0].data.length, 'picture 0 length').toBe(196450);
+      expect(common.picture![1].format, 'picture 1 format').toBe('image/jpeg');
+      expect(common.picture![1].data.length, 'picture 1 length').toBe(196450);
     }
 
     function checkNativeTags(native: mm.INativeTagDict) {
-      assert.ok(native, 'Native m4a tags should be present');
+      expect(native, 'Native m4a tags should be present').toBeTruthy();
 
-      assert.deepEqual(native.trkn, ['1/12'], 'm4a.trkn');
-      assert.deepEqual(native.disk, ['1/1'], 'm4a.disk');
-      assert.deepEqual(native.tmpo, [0], 'm4a.tmpo');
-      assert.deepEqual(native.gnre, ['Electronic'], 'm4a.gnre');
-      assert.deepEqual(native.stik, [1], 'm4a.stik');
-      assert.deepEqual(native['©alb'], ['Voodoo People'], 'm4a.©alb');
-      assert.deepEqual(native.aART, ['Pendulum'], 'm4a.aART');
-      assert.deepEqual(native['©ART'], ['The Prodigy'], 'm4a.©ART');
-      assert.deepEqual(native['©cmt'], ['(Pendulum Remix)'], 'm4a.©cmt');
-      assert.deepEqual(native['©wrt'], ['Liam Howlett'], 'm4a.©wrt');
-      assert.deepEqual(
-        native['----:com.apple.iTunes:iTunNORM'],
-        [' 0000120A 00001299 00007365 0000712F 0002D88B 0002D88B 00007F2B 00007F2C 0003C770 0001F5C7'],
-        'm4a.----:com.apple.iTunes:iTunNORM'
-      );
-      assert.deepEqual(native['©nam'], ['Voodoo People (Pendulum Remix)'], 'm4a.©nam');
-      assert.deepEqual(native['©too'], ['Lavf52.36.0'], 'm4a.©too');
-      assert.deepEqual(native['©day'], ['2005'], 'm4a.@day');
+      expect(native.trkn, 'm4a.trkn').toStrictEqual(['1/12']);
+      expect(native.disk, 'm4a.disk').toStrictEqual(['1/1']);
+      expect(native.tmpo, 'm4a.tmpo').toStrictEqual([0]);
+      expect(native.gnre, 'm4a.gnre').toStrictEqual(['Electronic']);
+      expect(native.stik, 'm4a.stik').toStrictEqual([1]);
+      expect(native['©alb'], 'm4a.©alb').toStrictEqual(['Voodoo People']);
+      expect(native.aART, 'm4a.aART').toStrictEqual(['Pendulum']);
+      expect(native['©ART'], 'm4a.©ART').toStrictEqual(['The Prodigy']);
+      expect(native['©cmt'], 'm4a.©cmt').toStrictEqual(['(Pendulum Remix)']);
+      expect(native['©wrt'], 'm4a.©wrt').toStrictEqual(['Liam Howlett']);
+      expect(native['----:com.apple.iTunes:iTunNORM'], 'm4a.----:com.apple.iTunes:iTunNORM').toStrictEqual([
+        ' 0000120A 00001299 00007365 0000712F 0002D88B 0002D88B 00007F2B 00007F2C 0003C770 0001F5C7'
+      ]);
+      expect(native['©nam'], 'm4a.©nam').toStrictEqual(['Voodoo People (Pendulum Remix)']);
+      expect(native['©too'], 'm4a.©too').toStrictEqual(['Lavf52.36.0']);
+      expect(native['©day'], 'm4a.@day').toStrictEqual(['2005']);
 
       // Check album art
-      assert.isDefined(native.covr);
-      assert.strictEqual((native.covr[0] as mm.IPicture).format, 'image/jpeg', 'm4a.covr.format');
-      assert.strictEqual((native.covr[0] as mm.IPicture).data.length, 196450, 'm4a.covr.data.length');
+      expect(native.covr).toBeDefined();
+      expect((native.covr[0] as mm.IPicture).format, 'm4a.covr.format').toBe('image/jpeg');
+      expect((native.covr[0] as mm.IPicture).data.length, 'm4a.covr.data.length').toBe(196450);
     }
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'id4.m4a');
 
         const { native, format, common } = await parser.parse(filePath, 'audio/mp4');
-        assert.ok(native, 'Native m4a tags should be present');
+        expect(native, 'Native m4a tags should be present').toBeTruthy();
 
         checkFormat(format);
         checkCommon(common);
         checkNativeTags(mm.orderTags(native.iTunes));
       });
-    });
+    }
 
     // Known-size Web Streams are covered by Parsers above. Omitting size models
     // an HTTP response without Content-Length, without relying on a remote host.
@@ -722,61 +706,61 @@ describe('Parse MPEG-4', () => {
    * Ref: https://github.com/Borewit/music-metadata/issues/74
    */
   describe('should decode 8-byte unsigned integer', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-74.m4a');
 
         const { format, common, native } = await parser.parse(filePath, 'audio/mp4');
 
-        assert.deepEqual(format.container, 'isom/iso2/mp41', 'format.container');
-        assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-        assert.deepEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-        assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.deepEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-        assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-        assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+        expect(format.container, 'format.container').toStrictEqual('isom/iso2/mp41');
+        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
+        expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
+        expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
+        expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+        expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-        assert.isDefined(native.iTunes, 'Native m4a tags should be present');
-        assert.isAtLeast(native.iTunes.length, 1);
+        expect(native.iTunes, 'Native m4a tags should be present').toBeDefined();
+        expect(native.iTunes.length).toBeGreaterThanOrEqual(1);
 
-        assert.deepEqual(common.album, "Live at Tom's Bullpen in Dover, DE (2016-04-30)");
-        assert.deepEqual(common.albumArtist, "They Say We're Sinking");
-        assert.deepEqual(common.comments, [
+        expect(common.album).toStrictEqual("Live at Tom's Bullpen in Dover, DE (2016-04-30)");
+        expect(common.albumArtist).toStrictEqual("They Say We're Sinking");
+        expect(common.comments).toStrictEqual([
           { text: 'youtube rip\r\nSource: https://www.youtube.com/playlist?list=PLZ4QPxwBgg9TfsFVAArOBfuve_0e7zQaV' }
         ]);
       });
-    });
+    }
   });
 
   /**
    * Ref: https://github.com/Borewit/music-metadata/issues/79
    */
   describe('should be able to extract the composer and artist', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-79.m4a');
 
         const { common, format } = await parser.parse(filePath, 'audio/mp4');
 
-        assert.deepEqual(format.container, 'M4A/mp42/isom', 'format.container');
-        assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-        assert.deepEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-        assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.deepEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-        assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-        assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+        expect(format.container, 'format.container').toStrictEqual('M4A/mp42/isom');
+        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
+        expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
+        expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
+        expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+        expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-        assert.strictEqual(common.title, 'Uprising');
-        assert.deepEqual(common.composers, ['Muse']);
-        assert.strictEqual(common.artist, 'Muse');
-        assert.isUndefined(common.artists, 'a display credit is not an artist list');
-        assert.deepEqual(common.genres, ['Rock']);
-        assert.strictEqual(common.date, '2009');
-        assert.strictEqual(common.encodedBy, 'iTunes 8.2.0.23, QuickTime 7.6.2');
-        assert.deepEqual(common.discNumber, 1);
-        assert.deepEqual(common.trackNumber, 1);
+        expect(common.title).toBe('Uprising');
+        expect(common.composers).toStrictEqual(['Muse']);
+        expect(common.artist).toBe('Muse');
+        expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+        expect(common.genres).toStrictEqual(['Rock']);
+        expect(common.date).toBe('2009');
+        expect(common.encodedBy).toBe('iTunes 8.2.0.23, QuickTime 7.6.2');
+        expect(common.discNumber).toStrictEqual(1);
+        expect(common.trackNumber).toStrictEqual(1);
       });
-    });
+    }
   });
 
   describe('Sample-size aggregation', () => {
@@ -791,41 +775,41 @@ describe('Parse MPEG-4', () => {
 
     it('rejects a truncated sample-size header before reading its fields', () => {
       const payload = Buffer.alloc(11);
-      assert.throws(() => new StszAtom(payload.length).get(payload, 0), Mp4ContentError, 'Invalid stsz payload length');
+      expect(() => new StszAtom(payload.length).get(payload, 0)).to.throw(
+        Mp4ContentError,
+        'Invalid stsz payload length'
+      );
     });
 
     it('sums a large table without retaining individual sample sizes', () => {
       const payload = variableTable(300_000);
       const table = new StszAtom(payload.length).get(payload, 0);
-      assert.strictEqual(table.totalSize, 300_000);
-      assert.strictEqual(table.numberOfEntries, 300_000);
-      assert.isEmpty(table.entries);
+      expect(table.totalSize).toBe(300_000);
+      expect(table.numberOfEntries).toBe(300_000);
+      expect(table.entries).toHaveLength(0);
     });
 
     it('keeps only the chapter prefix while summing the entire table at a nonzero offset', () => {
       const payload = variableTable(300_000);
       const table = new StszAtom(payload.length, 1000).get(Buffer.concat([Buffer.alloc(7), payload]), 7);
-      assert.strictEqual(table.totalSize, 300_000);
-      assert.deepEqual(
-        table.entries,
-        Array.from({ length: 1000 }, (_, index) => index % 3)
-      );
+      expect(table.totalSize).toBe(300_000);
+      expect(table.entries).toStrictEqual(Array.from({ length: 1000 }, (_, index) => index % 3));
     });
 
     it('retains exactly the requested prefix while summing the entire table', () => {
       const payload = variableTable(3);
       const table = new StszAtom(payload.length, 2).get(payload, 0);
-      assert.deepEqual(table.entries, [0, 1]);
-      assert.strictEqual(table.totalSize, 3);
+      expect(table.entries).toStrictEqual([0, 1]);
+      expect(table.totalSize).toBe(3);
     });
 
     it('leaves the total unknown when variable sample sizes are omitted', () => {
       const payload = Buffer.alloc(12);
       payload.writeUInt32BE(25, 8);
       const table = new StszAtom(payload.length).get(payload, 0);
-      assert.isUndefined(table.totalSize);
-      assert.strictEqual(table.numberOfEntries, 25);
-      assert.isEmpty(table.entries);
+      expect(table.totalSize).toBeUndefined();
+      expect(table.numberOfEntries).toBe(25);
+      expect(table.entries).toHaveLength(0);
     });
 
     it('calculates a constant-size total without expanding the sample count', () => {
@@ -833,16 +817,15 @@ describe('Parse MPEG-4', () => {
       payload.writeUInt32BE(500, 4);
       payload.writeUInt32BE(0xffffffff, 8);
       const table = new StszAtom(payload.length).get(payload, 0);
-      assert.strictEqual(table.totalSize, 500 * 0xffffffff);
-      assert.isEmpty(table.entries);
+      expect(table.totalSize).toBe(500 * 0xffffffff);
+      expect(table.entries).toHaveLength(0);
     });
 
     for (const delta of [-4, 4]) {
       it(`rejects a declared size table with ${delta} extra bytes in summary mode`, () => {
         const payload = variableTable(3);
         const malformed = Buffer.concat([payload, Buffer.alloc(4)]).subarray(0, payload.length + delta);
-        assert.throws(
-          () => new StszAtom(malformed.length).get(malformed, 0),
+        expect(() => new StszAtom(malformed.length).get(malformed, 0)).to.throw(
           Mp4ContentError,
           'mismatch number-of-entries with remaining atom-length'
         );
@@ -852,131 +835,133 @@ describe('Parse MPEG-4', () => {
 
   describe('Parse MPEG-4 Audio Book files (.m4b)', () => {
     describe('Audiobook metadata (issue #127)', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const filePath = path.join(mp4Samples, 'issue-127.m4b');
 
           const { common, format, native } = await parser.parse(filePath, 'audio/mp4');
 
-          assert.deepEqual(format.container, 'M4A/3gp5/isom', 'format.container');
-          assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-          assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-          assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
-          assert.approximately(format.bitrate, 62953.9117244667, 0.000001);
-          assert.approximately(format.duration, 15726.689523809524, 0.000001);
+          expect(format.container, 'format.container').toStrictEqual('M4A/3gp5/isom');
+          expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+          expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+          expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
+          expect(format.bitrate).closeTo(62953.9117244667, 0.000001);
+          expect(format.duration).closeTo(15726.689523809524, 0.000001);
 
-          assert.strictEqual(common.title, 'GloriesIreland00-12_librivox');
-          assert.strictEqual(common.artist, 'Joseph Dunn');
-          assert.isUndefined(common.artists, 'a display credit is not an artist list');
-          assert.deepEqual(common.genres, ['Audiobook']);
-          assert.strictEqual(common.encodedBy, 'Chapter and Verse V 1.5');
-          assert.deepEqual(common.discNumber, undefined);
-          assert.deepEqual(common.trackNumber, 1);
-          assert.deepEqual(common.comments, [{ text: 'https://archive.org/details/glories_of_ireland_1801_librivox' }]);
+          expect(common.title).toBe('GloriesIreland00-12_librivox');
+          expect(common.artist).toBe('Joseph Dunn');
+          expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+          expect(common.genres).toStrictEqual(['Audiobook']);
+          expect(common.encodedBy).toBe('Chapter and Verse V 1.5');
+          expect(common.discNumber).toStrictEqual(undefined);
+          expect(common.trackNumber).toStrictEqual(1);
+          expect(common.comments).toStrictEqual([
+            { text: 'https://archive.org/details/glories_of_ireland_1801_librivox' }
+          ]);
 
           const iTunes = mm.orderTags(native.iTunes);
-          assert.deepEqual(iTunes.stik, [2], 'iTunes.stik = 2 = Audiobook'); // Ref: http://www.zoyinc.com/?p=1004
+          expect(iTunes.stik, 'iTunes.stik = 2 = Audiobook').toStrictEqual([2]); // Ref: http://www.zoyinc.com/?p=1004
         });
-      });
+      }
     });
   });
 
   describe('Parse MPEG-4 Video (.mp4)', () => {
     describe('Parse TV episode', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const filePath = path.join(mp4Samples, 'Mr. Pickles S02E07 My Dear Boy.mp4');
 
           const { common, format, native } = await parser.parse(filePath, 'video/mp4');
 
-          assert.deepEqual(format.container, 'mp42/isom', 'format.container');
-          assert.deepEqual(format.codec, 'MPEG-4/AAC+AC-3+CEA-608', 'format.codec');
-          assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-          assert.deepEqual(format.hasVideo, true, 'format.hasVideo');
+          expect(format.container, 'format.container').toStrictEqual('mp42/isom');
+          expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC+AC-3+CEA-608');
+          expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+          expect(format.hasVideo, 'format.hasVideo').toStrictEqual(true);
 
-          assert.deepEqual(common.title, 'My Dear Boy');
-          assert.deepEqual(common.tvEpisode, 7);
-          assert.deepEqual(common.tvEpisodeId, '017');
-          assert.deepEqual(common.tvSeason, 2);
-          assert.deepEqual(common.tvShow, 'Mr. Pickles');
+          expect(common.title).toStrictEqual('My Dear Boy');
+          expect(common.tvEpisode).toStrictEqual(7);
+          expect(common.tvEpisodeId).toStrictEqual('017');
+          expect(common.tvSeason).toStrictEqual(2);
+          expect(common.tvShow).toStrictEqual('Mr. Pickles');
 
-          assert.strictEqual(common.artist, 'Mr. Pickles');
-          assert.isUndefined(common.artists, 'a display credit is not an artist list');
-          assert.deepEqual(common.albumArtist, 'Mr. Pickles');
-          assert.deepEqual(common.copyright, '© & TM - Cartoon Network - 2016');
+          expect(common.artist).toBe('Mr. Pickles');
+          expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+          expect(common.albumArtist).toStrictEqual('Mr. Pickles');
+          expect(common.copyright).toStrictEqual('© & TM - Cartoon Network - 2016');
 
           const iTunes = mm.orderTags(native.iTunes);
-          assert.deepEqual(iTunes.stik, [10], 'iTunes.stik = 10 = TV Show'); // Ref: http://www.zoyinc.com/?p=1004
+          expect(iTunes.stik, 'iTunes.stik = 10 = TV Show').toStrictEqual([10]); // Ref: http://www.zoyinc.com/?p=1004
         });
-      });
+      }
     });
   });
 
   describe('Parse Apple’s QuickTime File Format', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'sample_640x360.mov');
         const { format } = await parser.parse(filePath, 'video/quicktime');
-        assert.strictEqual(format.container, 'qt');
+        expect(format.container).toBe('qt');
       });
-    });
+    }
   });
 
   describe('should support extended atom header', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-133.m4a');
 
         const { format } = await parser.parse(filePath, 'video/mp4');
-        assert.deepEqual(format.container, 'M4A/mp42/isom', 'format.container');
-        assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-        assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-        assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+        expect(format.container, 'format.container').toStrictEqual('M4A/mp42/isom');
+        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+        expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
       });
-    });
+    }
   });
 
   describe("Handle dashed atom-ID's", () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-151.m4a');
 
         const { format, common } = await parser.parse(filePath, 'video/mp4');
-        assert.deepEqual(format.container, 'mp42/isom', 'format.container');
-        assert.deepEqual(format.codec, 'MPEG-4/AAC+MP4S', 'format.codec');
-        assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-        assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+        expect(format.container, 'format.container').toStrictEqual('mp42/isom');
+        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC+MP4S');
+        expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+        expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-        assert.deepEqual(common.album, 'We Don`t Need to Whisper');
-        assert.deepEqual(common.albumArtist, 'Angels and Airwaves');
-        assert.strictEqual(common.artist, 'Angels and Airwaves');
-        assert.isUndefined(common.artists, 'a display credit is not an artist list');
-        assert.strictEqual(common.bpm, 89);
-        assert.deepEqual(common.genres, ['Rock']);
-        assert.strictEqual(common.title, 'Distraction');
+        expect(common.album).toStrictEqual('We Don`t Need to Whisper');
+        expect(common.albumArtist).toStrictEqual('Angels and Airwaves');
+        expect(common.artist).toBe('Angels and Airwaves');
+        expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+        expect(common.bpm).toBe(89);
+        expect(common.genres).toStrictEqual(['Rock']);
+        expect(common.title).toBe('Distraction');
       });
-    });
+    }
   });
 
   describe('Parse Trumpsta (Djuro Remix)', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, '01. Trumpsta (Djuro Remix).m4a');
 
         const { format, common } = await parser.parse(filePath, 'audio/m4a');
 
-        assert.deepEqual(format.container, 'M4A/mp42/isom', 'format.container');
-        assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-        assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-        assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+        expect(format.container, 'format.container').toStrictEqual('M4A/mp42/isom');
+        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+        expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-        assert.deepEqual(common.album, 'Trumpsta (Remixes)');
-        assert.deepEqual(common.albumArtist, 'Contiez');
-        assert.strictEqual(common.artist, 'Contiez');
-        assert.isUndefined(common.artists, 'a display credit is not an artist list');
-        assert.strictEqual(common.title, 'Trumpsta (Djuro Remix)');
+        expect(common.album).toStrictEqual('Trumpsta (Remixes)');
+        expect(common.albumArtist).toStrictEqual('Contiez');
+        expect(common.artist).toBe('Contiez');
+        expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+        expect(common.title).toBe('Trumpsta (Djuro Remix)');
       });
-    });
+    }
   });
 
   /**
@@ -990,38 +975,36 @@ describe('Parse MPEG-4', () => {
 
     const metadata = await mm.parseFile(m4aFile);
     const { format, common, quality } = metadata;
-    assert.strictEqual(format.container, 'M4A/mp42/isom', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.deepEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-    assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
-    assert.deepEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-    assert.deepEqual(format.tagTypes, ['iTunes'], 'format.tagTypes');
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('M4A/mp42/isom');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
+    expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
+    expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['iTunes']);
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-    assert.strictEqual(common.artist, 'Tool', 'common.artist');
-    assert.strictEqual(common.title, 'Fear Inoculum', 'common.title');
+    expect(common.artist, 'common.artist').toBe('Tool');
+    expect(common.title, 'common.title').toBe('Fear Inoculum');
 
-    assert.includeDeepMembers(
-      quality.warnings,
-      [{ message: 'Error at offset=117501: box.id=0' }],
-      'check for warning regarding box.id=0'
+    expect(quality.warnings, 'check for warning regarding box.id=0').toEqual(
+      expect.arrayContaining([{ message: 'Error at offset=117501: box.id=0' }])
     );
   });
 
   // https://github.com/Borewit/music-metadata/issues/387
   it('Handle box.id = 0000', async () => {
     const { format, common } = await mm.parseFile(path.join(mp4Samples, 'issue-387.m4a'));
-    assert.strictEqual(format.container, 'M4A/mp42/isom', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.approximately(format.duration!, 224.00290249433107, 1 / 200, 'format.duration');
-    assert.approximately(format.sampleRate!, 44100, 1 / 200, 'format.sampleRate');
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('M4A/mp42/isom');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.duration!, 'format.duration').closeTo(224.00290249433107, 1 / 200);
+    expect(format.sampleRate!, 'format.sampleRate').closeTo(44100, 1 / 200);
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-    assert.strictEqual(common.artist, 'Chris Brown', 'common.artist');
-    assert.strictEqual(common.title, 'Look At Me Now', 'common.title');
-    assert.strictEqual(common.album, 'Look At Me Now (feat. Lil Wayne & Busta Rhymes) - Single', 'common.album');
+    expect(common.artist, 'common.artist').toBe('Chris Brown');
+    expect(common.title, 'common.title').toBe('Look At Me Now');
+    expect(common.album, 'common.album').toBe('Look At Me Now (feat. Lil Wayne & Busta Rhymes) - Single');
   });
 
   it('Extract creation and modified time', async () => {
@@ -1029,20 +1012,20 @@ describe('Parse MPEG-4', () => {
 
     const { format, native } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.numberOfChannels, 1, 'format.numberOfChannels');
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
 
-    assert.strictEqual(format.container, 'M4A/isom/mp42', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.approximately(format.duration!, 1.024, 1 / 2000, 'format.duration');
-    assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('M4A/isom/mp42');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.duration!, 'format.duration').closeTo(1.024, 1 / 2000);
+    expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-    assert.strictEqual(format.creationTime!.toISOString(), '2021-01-02T17:42:46.000Z', 'format.creationTime');
-    assert.strictEqual(format.modificationTime!.toISOString(), '2021-01-02T17:43:25.000Z', 'format.modificationTime');
+    expect(format.creationTime!.toISOString(), 'format.creationTime').toBe('2021-01-02T17:42:46.000Z');
+    expect(format.modificationTime!.toISOString(), 'format.modificationTime').toBe('2021-01-02T17:43:25.000Z');
 
     const iTunes = mm.orderTags(native.iTunes);
-    assert.strictEqual(iTunes.date[0], '2021-01-02T17:42:05Z', 'moov.udta.date');
+    expect(iTunes.date[0], 'moov.udta.date').toBe('2021-01-02T17:42:05Z');
   });
 
   // https://github.com/Borewit/music-metadata/issues/744
@@ -1051,14 +1034,14 @@ describe('Parse MPEG-4', () => {
 
     const { format } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'isom/iso2/mp41', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-    assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-    assert.strictEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-    assert.approximately(format.duration!, 360.8, 1 / 20, 'format.duration');
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, true, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('isom/iso2/mp41');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+    expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+    expect(format.bitsPerSample, 'format.bitsPerSample').toBe(16);
+    expect(format.duration!, 'format.duration').closeTo(360.8, 1 / 20);
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(true);
   });
 
   // https://github.com/Borewit/music-metadata/issues/749
@@ -1067,32 +1050,32 @@ describe('Parse MPEG-4', () => {
 
     // The stripped fixture is missing the last 16 bytes declared by moov/udta/meta.
     // Reject that truncation, then restore the tail to exercise its size-zero final box.
-    await rejects(mm.parseFile(filePath), /exceeds remaining bytes/);
+    await expect(mm.parseFile(filePath)).rejects.toThrow(/exceeds remaining bytes/);
     const buffer = Buffer.concat([fs.readFileSync(filePath), Buffer.alloc(16)]);
     const { format, common } = await mm.parseBuffer(buffer, 'audio/mp4');
 
-    assert.strictEqual(format.container, 'M4A/mp42/isom', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-    assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-    assert.strictEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-    assert.approximately(format.duration!, 1563.16, 1 / 200, 'format.duration');
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('M4A/mp42/isom');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+    expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+    expect(format.bitsPerSample, 'format.bitsPerSample').toBe(16);
+    expect(format.duration!, 'format.duration').closeTo(1563.16, 1 / 200);
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-    assert.strictEqual(common.title, 'S2E32 : Audio', 'common.title');
+    expect(common.title, 'common.title').toBe('S2E32 : Audio');
   });
 
   it('moov.udta.meta.ilst.rate mapping', async () => {
     const filePath = path.join(samplePath, 'mp4', 'rating', 'testcase.m4a');
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-    assert.isDefined(common.rating, 'Expect rating property to be present');
-    assert.equal(common.rating[0].rating, 0.8, 'rating score of 80%');
-    assert.equal(mm.ratingToStars(common.rating[0].rating), 4, 'rating conversion');
+    expect(common.rating, 'Expect rating property to be present').toBeDefined();
+    expect(common.rating[0].rating, 'rating score of 80%').toBe(0.8);
+    expect(mm.ratingToStars(common.rating[0].rating), 'rating conversion').toBe(4);
   });
 
   describe('edit list', () => {
@@ -1106,19 +1089,19 @@ describe('Parse MPEG-4', () => {
       const { format } = await mm.parseFile(path.join(mp4Samples, 'trimmed-start.mp4'));
       const [video, audio] = format.trackInfo;
 
-      assert.strictEqual(video.duration, 2, 'duration of the video track');
-      assert.strictEqual(audio.duration, 1, 'duration of the audio track');
-      assert.strictEqual(format.containerDuration, 2, 'format.containerDuration');
+      expect(video.duration, 'duration of the video track').toBe(2);
+      expect(audio.duration, 'duration of the audio track').toBe(1);
+      expect(format.containerDuration, 'format.containerDuration').toBe(2);
       // All samples are still in the file: frame rate and bitrate are those of the media
-      assert.strictEqual(video.video?.frameRate, 5, 'frame rate of the video track');
-      assert.approximately(video.bitrate ?? 0, 4771, 1, 'bitrate of the video track');
-      assert.approximately(audio.bitrate ?? 0, 17324, 1, 'bitrate of the audio track');
+      expect(video.video?.frameRate, 'frame rate of the video track').toBe(5);
+      expect(video.bitrate ?? 0, 'bitrate of the video track').closeTo(4771, 1);
+      expect(audio.bitrate ?? 0, 'bitrate of the audio track').closeTo(17324, 1);
     });
 
     it('leaves out the encoder delay of an AAC track', async () => {
       // As FFprobe reports; the media hold 10.046 and 0.168 seconds
-      assert.deepEqual((await durations('quicktime-chapters.m4b')).slice(0, 1), [10]);
-      assert.deepEqual((await durations('mp4-audio.mp4')).slice(0, 1), [0.04]);
+      expect((await durations('quicktime-chapters.m4b')).slice(0, 1)).toStrictEqual([10]);
+      expect((await durations('mp4-audio.mp4')).slice(0, 1)).toStrictEqual([0.04]);
     });
   });
 
@@ -1127,54 +1110,51 @@ describe('Parse MPEG-4', () => {
     const filePath = path.join(mp4Samples, 'chapter-track-comments.m4b');
     const { common, native, format } = await mm.parseFile(filePath, { includeChapters: true });
 
-    assert.deepEqual(
+    expect(
       format.trackInfo.map(track => track.tags),
-      [
-        undefined,
-        [
-          { id: '©cmt', value: 'Chapter 1' },
-          { id: '©cmt', value: 'Chapter 10' }
-        ]
-      ],
       'tags of the audio track and of the chapter track'
-    );
+    ).toStrictEqual([
+      undefined,
+      [
+        { id: '©cmt', value: 'Chapter 1' },
+        { id: '©cmt', value: 'Chapter 10' }
+      ]
+    ]);
 
-    assert.deepEqual(common.comments, [{ text: 'Blurb' }], 'common.comments');
-    assert.deepEqual(
+    expect(common.comments, 'common.comments').toStrictEqual([{ text: 'Blurb' }]);
+    expect(
       native.iTunes.filter(tag => tag.id === '©cmt'),
-      [{ id: '©cmt', value: 'Blurb' }],
       'native comments'
-    );
-    assert.deepEqual(
+    ).toStrictEqual([{ id: '©cmt', value: 'Blurb' }]);
+    expect(
       common.chapters?.map(chapter => chapter.title),
-      ['Chapter 1', 'Chapter 10'],
       'chapter titles'
-    );
+    ).toStrictEqual(['Chapter 1', 'Chapter 10']);
   });
 
   it("'stsd' atom: Handle empty sample entry description", async () => {
     const filePath = path.join(mp4Samples, 'frag_bunny.mp4');
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'mp42/avc1/iso5', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.deepEqual(format.hasVideo, true, 'format.hasVideo');
-    assert.approximately(format.duration!, 60.13968253968254, 1 / 1000000, 'format.duration');
+    expect(format.container, 'format.container').toBe('mp42/avc1/iso5');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+    expect(format.hasVideo, 'format.hasVideo').toStrictEqual(true);
+    expect(format.duration!, 'format.duration').closeTo(60.13968253968254, 1 / 1000000);
 
-    assert.strictEqual(common.title, undefined, 'common.title');
+    expect(common.title, 'common.title').toBe(undefined);
   });
 
   it('should be able handle fragmented duration', async () => {
     const filePath = path.join(mp4Samples, 'fragmented-duration.mp4');
     const { format } = await mm.parseFile(filePath, { duration: true });
 
-    assert.strictEqual(format.container, 'isom/iso6/iso2/avc1/mp41', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.approximately(format.duration!, 96.98331065759638, 1 / 1000000, 'format.duration');
-    assert.strictEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.strictEqual(format.hasVideo, true, 'format.hasVideo');
-    assert.approximately(format.bitrate!, 127947, 1 / 2, 'format.bitrate');
+    expect(format.container, 'format.container').toBe('isom/iso6/iso2/avc1/mp41');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.duration!, 'format.duration').closeTo(96.98331065759638, 1 / 1000000);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(true);
+    expect(format.bitrate!, 'format.bitrate').closeTo(127947, 1 / 2);
   });
 
   describe('fragment random access index (mfra)', () => {
@@ -1199,8 +1179,8 @@ describe('Parse MPEG-4', () => {
         it(parser.description, async () => {
           const expected = await mm.parseFile(filePath, { duration: true });
           const actual = await parser.parse(filePath, 'video/mp4');
-          assert.isNumber(actual.format.duration);
-          assert.deepEqual(durations(actual), durations(expected));
+          expect(actual.format.duration).toBeTypeOf('number');
+          expect(durations(actual)).toStrictEqual(durations(expected));
         });
       }
     });
@@ -1211,15 +1191,15 @@ describe('Parse MPEG-4', () => {
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
         if (parser.randomRead) {
           // The sizes and the number of samples of the skipped fragments are not known
-          assert.isUndefined(format.bitrate, 'format.bitrate');
-          assert.isUndefined(video?.bitrate, 'bitrate of the video track');
-          assert.isUndefined(video?.video?.frameRate, 'frame rate');
+          expect(format.bitrate, 'format.bitrate').toBeUndefined();
+          expect(video?.bitrate, 'bitrate of the video track').toBeUndefined();
+          expect(video?.video?.frameRate, 'frame rate').toBeUndefined();
         } else {
-          assert.approximately(format.bitrate as number, 127947, 1, 'format.bitrate');
-          assert.approximately(video?.bitrate as number, 1323242, 1, 'bitrate of the video track');
-          assert.strictEqual(video?.video?.frameRate, 25, 'frame rate');
+          expect(format.bitrate as number, 'format.bitrate').closeTo(127947, 1);
+          expect(video?.bitrate as number, 'bitrate of the video track').closeTo(1323242, 1);
+          expect(video?.video?.frameRate, 'frame rate').toBe(25);
         }
-        assert.approximately(format.overallBitrate as number, 1453278, 1, 'format.overallBitrate');
+        expect(format.overallBitrate as number, 'format.overallBitrate').closeTo(1453278, 1);
       });
     }
 
@@ -1239,16 +1219,16 @@ describe('Parse MPEG-4', () => {
         await mm.parseFromTokenizer(tokenizer, options);
         return fragments;
       };
-      assert.strictEqual(await countFragments({ duration: true }), 93, 'every fragment');
-      assert.isAtMost(await countFragments({}), 12, 'the first and the last fragments');
+      expect(await countFragments({ duration: true }), 'every fragment').toBe(93);
+      expect(await countFragments({}), 'the first and the last fragments').toBeLessThanOrEqual(12);
     });
 
     it('visits the skipped fragments when a track does not appear after them', async () => {
       // The audio track of this file is in the first fragment only
       const { format } = await mm.parseFile(path.join(mp4Samples, 'fragmented-moov-samples.mp4'));
-      assert.approximately(format.bitrate as number, 33730, 1, 'format.bitrate');
-      assert.approximately(format.duration as number, 1.04644, 1e-5, 'format.duration');
-      assert.approximately(format.containerDuration as number, 2.046484, 1e-5, 'format.containerDuration');
+      expect(format.bitrate as number, 'format.bitrate').closeTo(33730, 1);
+      expect(format.duration as number, 'format.duration').closeTo(1.04644, 1e-5);
+      expect(format.containerDuration as number, 'format.containerDuration').closeTo(2.046484, 1e-5);
     });
 
     describe('visits every fragment when a fragment after the skipped ones has no decode time', () => {
@@ -1263,9 +1243,9 @@ describe('Parse MPEG-4', () => {
         }
         const expected = await mm.parseBuffer(data, 'video/mp4', { duration: true });
         const actual = await mm.parseBuffer(data, 'video/mp4');
-        assert.isNumber(actual.format.duration);
-        assert.deepEqual(durations(actual), durations(expected));
-        assert.strictEqual(actual.format.bitrate, expected.format.bitrate, 'format.bitrate');
+        expect(actual.format.duration).toBeTypeOf('number');
+        expect(durations(actual)).toStrictEqual(durations(expected));
+        expect(actual.format.bitrate, 'format.bitrate').toBe(expected.format.bitrate);
       });
     });
 
@@ -1312,7 +1292,7 @@ describe('Parse MPEG-4', () => {
             const firstFragment = data.indexOf('moof') - 4;
             const mediaData = firstFragment + data.readUInt32BE(firstFragment);
             const secondFragment = mediaData + data.readUInt32BE(mediaData);
-            assert.strictEqual(data.toString('latin1', secondFragment + 4, secondFragment + 8), 'moof');
+            expect(data.toString('latin1', secondFragment + 4, secondFragment + 8)).toBe('moof');
             const target = secondFragment + data.readUInt32BE(secondFragment) + 16;
             data.writeUInt32BE(4, target);
             data.write('moof', target + 4, 'latin1');
@@ -1325,45 +1305,45 @@ describe('Parse MPEG-4', () => {
         const data = Buffer.from(original);
         change(data);
         const { format } = await mm.parseBuffer(data, 'video/mp4');
-        assert.approximately(format.bitrate as number, 127947, 1, 'format.bitrate');
-        assert.approximately(format.duration as number, 96.98331065759638, 1e-6, 'format.duration');
+        expect(format.bitrate as number, 'format.bitrate').closeTo(127947, 1);
+        expect(format.duration as number, 'format.duration').closeTo(96.98331065759638, 1e-6);
       });
     });
   });
 
   describe('returns video metadata and overall bitrate for fragmented-duration.mp4 (#2701)', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(path.join(mp4Samples, 'fragmented-duration.mp4'), 'video/mp4', {
           duration: true
         });
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
-        assert.approximately(video.duration, 96.88, 1e-6);
-        assert.approximately(video.bitrate, 1323242, 1);
-        assert.deepEqual(video.video, {
+        expect(video.duration).closeTo(96.88, 1e-6);
+        expect(video.bitrate).closeTo(1323242, 1);
+        expect(video.video).toStrictEqual({
           pixelWidth: 720,
           pixelHeight: 1280,
           displayWidth: 720,
           displayHeight: 1280,
           frameRate: 25
         });
-        assert.approximately(format.containerDuration, 96.98331065759638, 1e-6);
-        assert.approximately(format.overallBitrate, 1453278, 1);
-        assert.approximately(format.bitrate, 127947, 1, 'Audio summary bitrate');
+        expect(format.containerDuration).closeTo(96.98331065759638, 1e-6);
+        expect(format.overallBitrate).closeTo(1453278, 1);
+        expect(format.bitrate, 'Audio summary bitrate').closeTo(127947, 1);
       });
-    });
+    }
   });
 
   describe('container duration of a fragmented file includes the fragments', () => {
     // 2 s of video and 1 s of audio; the movie header covers only the samples in the movie box
     for (const fileName of ['fragmented-moov-samples.mp4', 'fragmented-empty-moov.mp4']) {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(`${fileName}: ${parser.description}`, async () => {
           const { format } = await parser.parse(path.join(mp4Samples, fileName), 'video/mp4');
-          assert.approximately(format.duration, 1.04644, 1e-5, 'format.duration');
-          assert.approximately(format.containerDuration, 2.046484, 1e-5, 'format.containerDuration');
+          expect(format.duration, 'format.duration').closeTo(1.04644, 1e-5);
+          expect(format.containerDuration, 'format.containerDuration').closeTo(2.046484, 1e-5);
         });
-      });
+      }
     }
   });
 
@@ -1371,11 +1351,11 @@ describe('Parse MPEG-4', () => {
     const filePath = path.join(mp4Samples, 'id4.m4a');
     const { format } = await mm.parseFile(filePath, { duration: true });
 
-    assert.strictEqual(format.container, 'M4A/isom/iso2', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.strictEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.strictEqual(format.hasVideo, false, 'format.hasVideo');
-    assert.approximately(format.bitrate!, 147916, 1, 'format.bitrate');
+    expect(format.container, 'format.container').toBe('M4A/isom/iso2');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
+    expect(format.bitrate!, 'format.bitrate').closeTo(147916, 1);
   });
 
   // https://github.com/Borewit/music-metadata/issues/2672
@@ -1386,14 +1366,14 @@ describe('Parse MPEG-4', () => {
     const filePath = path.join(mp4Samples, 'issue-2672.m4b');
     const { format } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'isom/iso2/mp41', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-    assert.strictEqual(format.codecProfile, 'xHE-AAC');
-    assert.strictEqual(format.numberOfChannels, 1, 'format.numberOfChannels');
-    assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-    assert.approximately(format.duration!, 4, 1 / 1000, 'format.duration');
-    assert.strictEqual(format.hasAudio, true, 'format.hasAudio');
-    assert.strictEqual(format.hasVideo, false, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('isom/iso2/mp41');
+    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codecProfile).toBe('xHE-AAC');
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
+    expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+    expect(format.duration!, 'format.duration').closeTo(4, 1 / 1000);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
   });
 
   // https://github.com/Borewit/music-metadata/pull/544
@@ -1466,12 +1446,11 @@ describe('Parse MPEG-4', () => {
 
         const { header, table } = new StsdAtom(buf.length).get(buf, 0);
 
-        assert.strictEqual(header.numberOfEntries, 1, 'numberOfEntries');
-        assert.deepEqual(
+        expect(header.numberOfEntries, 'numberOfEntries').toBe(1);
+        expect(
           table.map(entry => entry.dataFormat),
-          ['mp4a'],
           'dataFormat'
-        );
+        ).toStrictEqual(['mp4a']);
       });
 
       it('rejects GHSA-f94x-6692-553q without blocking the process', async () => {
@@ -1504,15 +1483,18 @@ describe('Parse MPEG-4', () => {
           const buf = sampleDescription(sampleEntry('mp4a', 16, 1));
           new DataView(buf.buffer).setUint32(8, size);
 
-          assert.throws(() => new StsdAtom(buf.length).get(buf, 0), Mp4ContentError, 'Invalid stsd sample entry size');
+          expect(() => new StsdAtom(buf.length).get(buf, 0)).to.throw(
+            Mp4ContentError,
+            'Invalid stsd sample entry size'
+          );
         });
       }
 
       it('accepts an empty table and a minimum-size sample entry', () => {
         const empty = sampleDescription();
-        assert.isEmpty(new StsdAtom(empty.length).get(empty, 0).table);
+        expect(new StsdAtom(empty.length).get(empty, 0).table).toHaveLength(0);
         const buf = sampleDescription(sampleEntry('mett', 16, 1));
-        assert.deepEqual(new StsdAtom(buf.length).get(buf, 0).table, [
+        expect(new StsdAtom(buf.length).get(buf, 0).table).toStrictEqual([
           {
             dataFormat: 'mett',
             dataReferenceIndex: 1,
@@ -1523,8 +1505,7 @@ describe('Parse MPEG-4', () => {
 
       it('rejects sample descriptions exceeding the table allocation limit', () => {
         const buf = sampleDescription(sampleEntry('mp4a', 16, 1), sampleEntry('mp4a', 16, 1));
-        assert.throws(
-          () => new StsdAtom(buf.length, 1).get(buf, 0),
+        expect(() => new StsdAtom(buf.length, 1).get(buf, 0)).to.throw(
           Mp4ContentError,
           'stsd entry count 2 exceeds entry limit 1'
         );
@@ -1541,17 +1522,15 @@ describe('Parse MPEG-4', () => {
       });
 
       it('rejects incomplete and over-budget chapter track references', () => {
-        assert.throws(
-          () => new ChapterTrackReferenceBox(5).get(new Uint8Array(5), 0),
+        expect(() => new ChapterTrackReferenceBox(5).get(new Uint8Array(5), 0)).to.throw(
           Mp4ContentError,
           'Invalid chapter track-reference length'
         );
         const payload = Buffer.alloc(8);
         payload.writeUInt32BE(1);
         payload.writeUInt32BE(2, 4);
-        assert.deepEqual(new ChapterTrackReferenceBox(8, 2).get(payload, 0), [1, 2]);
-        assert.throws(
-          () => new ChapterTrackReferenceBox(8, 1).get(payload, 0),
+        expect(new ChapterTrackReferenceBox(8, 2).get(payload, 0)).toStrictEqual([1, 2]);
+        expect(() => new ChapterTrackReferenceBox(8, 1).get(payload, 0)).to.throw(
           Mp4ContentError,
           'Chapter track-reference count 2 exceeds entry limit 1'
         );
@@ -1566,8 +1545,7 @@ describe('Parse MPEG-4', () => {
           const parse = stream
             ? mm.parseStream(Readable.from([atom], { objectMode: false }), 'video/mp4')
             : mm.parseBuffer(atom, 'video/mp4');
-          await rejects(
-            parse,
+          await expect(parse).rejects.toSatisfy(
             error =>
               error instanceof Mp4ContentError &&
               error.message.includes('ftyp entry count 5000001 exceeds entry limit 5000000')
@@ -1589,7 +1567,7 @@ describe('Parse MPEG-4', () => {
         const buf = sampleDescription(sampleEntry('mp4a', 16, 1));
         new DataView(buf.buffer).setUint32(4, 0xffffffff);
 
-        assert.throws(() => new StsdAtom(buf.length).get(buf, 0), Mp4ContentError, 'Truncated stsd sample entry');
+        expect(() => new StsdAtom(buf.length).get(buf, 0)).to.throw(Mp4ContentError, 'Truncated stsd sample entry');
       });
 
       it('checks the atom boundary at a nonzero offset, ignoring bytes after the atom', () => {
@@ -1597,21 +1575,20 @@ describe('Parse MPEG-4', () => {
         const buf = new Uint8Array(payload.length + 16);
         buf.set(payload, 8);
 
-        assert.lengthOf(new StsdAtom(payload.length).get(buf, 8).table, 1);
-        assert.throws(
-          () => new StsdAtom(payload.length - 1).get(buf, 8),
+        expect(new StsdAtom(payload.length).get(buf, 8).table).toHaveLength(1);
+        expect(() => new StsdAtom(payload.length - 1).get(buf, 8)).to.throw(
           Mp4ContentError,
           'Invalid stsd sample entry size'
         );
       });
 
       it('rejects a truncated stsd header', () => {
-        assert.throws(() => new StsdAtom(7).get(new Uint8Array(8), 0), Mp4ContentError, 'Truncated stsd header');
+        expect(() => new StsdAtom(7).get(new Uint8Array(8), 0)).to.throw(Mp4ContentError, 'Truncated stsd header');
       });
 
       it('rejects a truncated sample entry size field', () => {
         const buf = sampleDescription(new Uint8Array(3));
-        assert.throws(() => new StsdAtom(buf.length).get(buf, 0), Mp4ContentError, 'Truncated stsd sample entry');
+        expect(() => new StsdAtom(buf.length).get(buf, 0)).to.throw(Mp4ContentError, 'Truncated stsd sample entry');
       });
 
       // Each entry is located from the size of the one before it, so an error in that arithmetic
@@ -1625,17 +1602,15 @@ describe('Parse MPEG-4', () => {
 
         const { header, table } = new StsdAtom(buf.length).get(buf, 0);
 
-        assert.strictEqual(header.numberOfEntries, 3, 'numberOfEntries');
-        assert.deepEqual(
+        expect(header.numberOfEntries, 'numberOfEntries').toBe(3);
+        expect(
           table.map(entry => entry.dataFormat),
-          ['mp4a', 'ac-3', 'alac'],
           'dataFormat'
-        );
-        assert.deepEqual(
+        ).toStrictEqual(['mp4a', 'ac-3', 'alac']);
+        expect(
           table.map(entry => entry.dataReferenceIndex),
-          [1, 2, 3],
           'dataReferenceIndex'
-        );
+        ).toStrictEqual([1, 2, 3]);
       });
     });
 
@@ -1836,11 +1811,11 @@ describe('Parse MPEG-4', () => {
         const input = mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true });
         const { format } = await mm.parseBuffer(input, 'audio/mp4');
 
-        assert.equal(format.codec, codec);
-        assert.strictEqual(format.lossless, lossless);
-        assert.isTrue(format.hasAudio);
-        assert.lengthOf(format.trackInfo, 1);
-        assert.include(format.trackInfo[0], {
+        expect(format.codec).toBe(codec);
+        expect(format.lossless).toBe(lossless);
+        expect(format.hasAudio).toBe(true);
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.trackInfo[0]).toMatchObject({
           type: mm.TrackType.audio,
           codecId: dataFormat,
           codecName: codec,
@@ -1879,12 +1854,12 @@ describe('Parse MPEG-4', () => {
                   const expected = await parse(original);
                   const stray = nested ? box('moov', box('stbl', orphan)) : orphan;
                   const metadata = await parse(concat(original, stray, box('date', textEncoder.encode('2026'))));
-                  assert.deepEqual(metadata.format.trackInfo, expected.format.trackInfo);
-                  assert.strictEqual(metadata.format.codec, expected.format.codec);
-                  assert.strictEqual(metadata.format.bitrate, expected.format.bitrate);
-                  assert.deepEqual(metadata.native.iTunes, [{ id: 'date', value: '2026' }]);
+                  expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+                  expect(metadata.format.codec).toBe(expected.format.codec);
+                  expect(metadata.format.bitrate).toBe(expected.format.bitrate);
+                  expect(metadata.native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
                   const atomPath = nested ? `moov.stbl.${name}` : name;
-                  assert.deepInclude(metadata.quality.warnings, {
+                  expect(metadata.quality.warnings).toContainEqual({
                     message: `Ignoring track-specific atom ${atomPath} outside a track`
                   });
                 });
@@ -1894,9 +1869,9 @@ describe('Parse MPEG-4', () => {
             it(`ignores ${name} before any track and preserves the following track (${source})`, async () => {
               const expected = await parse(mp4(audioTrack));
               const metadata = await parse(concat(orphan, mp4(audioTrack)));
-              assert.deepEqual(metadata.format.trackInfo, expected.format.trackInfo);
-              assert.strictEqual(metadata.format.codec, expected.format.codec);
-              assert.deepInclude(metadata.quality.warnings, {
+              expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+              expect(metadata.format.codec).toBe(expected.format.codec);
+              expect(metadata.quality.warnings).toContainEqual({
                 message: `Ignoring track-specific atom ${name} outside a track`
               });
             });
@@ -1914,12 +1889,12 @@ describe('Parse MPEG-4', () => {
             for (const parser of Parsers) {
               it(parser.description, async () => {
                 const { format } = await parser.parse(path.join(mp4Samples, filename), 'video/mp4');
-                assert.strictEqual(format.hasAudio, hasAudio, 'format.hasAudio');
-                assert.strictEqual(format.hasVideo, hasVideo, 'format.hasVideo');
+                expect(format.hasAudio, 'format.hasAudio').toBe(hasAudio);
+                expect(format.hasVideo, 'format.hasVideo').toBe(hasVideo);
                 if (hasAudio) {
-                  assert.strictEqual(format.sampleRate, 8000);
-                  assert.strictEqual(format.numberOfChannels, 1);
-                  assert.isAbove(format.duration, 0, 'The fixture contains media');
+                  expect(format.sampleRate).toBe(8000);
+                  expect(format.numberOfChannels).toBe(1);
+                  expect(format.duration, 'The fixture contains media').toBeGreaterThan(0);
                 }
               });
             }
@@ -1931,20 +1906,20 @@ describe('Parse MPEG-4', () => {
             const data = fs.readFileSync(path.join(mp4Samples, 'mp4-audio.mp4'));
             const expected = await mm.parseBuffer(data, 'audio/mp4');
             const handlerOffset = data.indexOf('hdlr');
-            assert.isAbove(handlerOffset, 0);
-            assert.strictEqual(data.toString('ascii', handlerOffset + 12, handlerOffset + 16), 'soun');
+            expect(handlerOffset).toBeGreaterThan(0);
+            expect(data.toString('ascii', handlerOffset + 12, handlerOffset + 16)).toBe('soun');
             // Simulate the missing-handler edge case by replacing its box with equal-sized
             // padding. Preserve all sample data, box lengths and chunk offsets.
             data.write('free', handlerOffset, 'ascii');
             const { format } = streamInput
               ? await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mp4')
               : await mm.parseBuffer(data, 'audio/mp4');
-            assert.isTrue(format.hasAudio);
-            assert.isFalse(format.hasVideo);
-            assert.strictEqual(format.sampleRate, expected.format.sampleRate);
-            assert.strictEqual(format.numberOfChannels, expected.format.numberOfChannels);
-            assert.strictEqual(format.duration, expected.format.duration);
-            assert.deepEqual(format.trackInfo, expected.format.trackInfo);
+            expect(format.hasAudio).toBe(true);
+            expect(format.hasVideo).toBe(false);
+            expect(format.sampleRate).toBe(expected.format.sampleRate);
+            expect(format.numberOfChannels).toBe(expected.format.numberOfChannels);
+            expect(format.duration).toBe(expected.format.duration);
+            expect(format.trackInfo).toStrictEqual(expected.format.trackInfo);
           });
         }
 
@@ -1957,8 +1932,8 @@ describe('Parse MPEG-4', () => {
         ]) {
           it(`does not report audio for ${name}`, async () => {
             const { format } = await mm.parseBuffer(mp4(...tracks), 'video/mp4');
-            assert.isFalse(format.hasAudio);
-            assert.strictEqual(format.hasVideo, hasVideo);
+            expect(format.hasAudio).toBe(false);
+            expect(format.hasVideo).toBe(hasVideo);
           });
         }
       });
@@ -2051,11 +2026,11 @@ describe('Parse MPEG-4', () => {
             for (const parser of Parsers) {
               it(parser.description, async () => {
                 const { format } = await parser.parse(filePath, 'video/mp4');
-                assert.isTrue(format.hasVideo);
-                assert.isFalse(format.hasAudio);
-                assert.deepEqual(format.trackInfo, expected.trackInfo);
-                assert.strictEqual(format.trackInfo[0].type, mm.TrackType.video);
-                assert.deepEqual(format.trackInfo[0].video, { pixelWidth: 720, pixelHeight: 576, frameRate: 25 });
+                expect(format.hasVideo).toBe(true);
+                expect(format.hasAudio).toBe(false);
+                expect(format.trackInfo).toStrictEqual(expected.trackInfo);
+                expect(format.trackInfo[0].type).toBe(mm.TrackType.video);
+                expect(format.trackInfo[0].video).toStrictEqual({ pixelWidth: 720, pixelHeight: 576, frameRate: 25 });
               });
             }
           });
@@ -2076,12 +2051,12 @@ describe('Parse MPEG-4', () => {
           sampleDurations: [{ count: 50, duration: 40 }]
         });
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.isFalse(format.hasAudio);
-        assert.strictEqual(format.duration, 2);
-        assert.strictEqual(format.containerDuration, 2);
-        assert.strictEqual(format.overallBitrate, (buffer.length * 8) / 2);
-        assert.include(format.trackInfo[0], { type: mm.TrackType.video, duration: 2, bitrate: 20000 });
-        assert.deepEqual(format.trackInfo[0].video, {
+        expect(format.hasAudio).toBe(false);
+        expect(format.duration).toBe(2);
+        expect(format.containerDuration).toBe(2);
+        expect(format.overallBitrate).toBe((buffer.length * 8) / 2);
+        expect(format.trackInfo[0]).toMatchObject({ type: mm.TrackType.video, duration: 2, bitrate: 20000 });
+        expect(format.trackInfo[0].video).toStrictEqual({
           pixelWidth: 720,
           pixelHeight: 576,
           displayWidth: 1024,
@@ -2107,17 +2082,17 @@ describe('Parse MPEG-4', () => {
           const { format } = stream
             ? await mm.parseStream(Readable.from([buffer], { objectMode: false }), 'video/mp4')
             : await mm.parseBuffer(buffer, 'video/mp4');
-          assert.deepEqual(format.trackInfo[0].timeBase, { numerator: 1, denominator: 90000 });
-          assert.deepEqual(format.trackInfo[1].timeBase, { numerator: 1, denominator: 48000 });
-          assert.equal(format.trackInfo[1].audio?.samplingFrequency, 44100);
-          assert.equal(format.trackInfo[0].duration, 2);
-          assert.equal(format.trackInfo[1].duration, 1);
+          expect(format.trackInfo[0].timeBase).toStrictEqual({ numerator: 1, denominator: 90000 });
+          expect(format.trackInfo[1].timeBase).toStrictEqual({ numerator: 1, denominator: 48000 });
+          expect(format.trackInfo[1].audio?.samplingFrequency).toBe(44100);
+          expect(format.trackInfo[0].duration).toBe(2);
+          expect(format.trackInfo[1].duration).toBe(1);
         });
       }
 
       it('omits an invalid media time base without substituting the movie clock', async () => {
         const { format } = await mm.parseBuffer(mp4({ ...videoTrack, timeScale: 0, movieDuration: 3000 }), 'video/mp4');
-        assert.isUndefined(format.trackInfo[0].timeBase);
+        expect(format.trackInfo[0].timeBase).toBeUndefined();
       });
 
       it('uses the movie duration for overall bitrate while retaining the audio summary', async () => {
@@ -2126,10 +2101,10 @@ describe('Parse MPEG-4', () => {
           { handler: 'soun', dataFormat: 'mp4a', entrySize: 36, audioLike: true }
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.strictEqual(format.duration, 1);
-        assert.strictEqual(format.trackInfo[0].duration, 2);
-        assert.strictEqual(format.containerDuration, 3);
-        assert.strictEqual(format.overallBitrate, (buffer.length * 8) / 3);
+        expect(format.duration).toBe(1);
+        expect(format.trackInfo[0].duration).toBe(2);
+        expect(format.containerDuration).toBe(3);
+        expect(format.overallBitrate).toBe((buffer.length * 8) / 3);
       });
 
       it('does not use a shorter audio duration when the video duration is unknown', async () => {
@@ -2138,9 +2113,9 @@ describe('Parse MPEG-4', () => {
           { handler: 'soun', dataFormat: 'mp4a', entrySize: 36, audioLike: true }
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.strictEqual(format.duration, 1);
-        assert.isUndefined(format.containerDuration);
-        assert.isUndefined(format.overallBitrate);
+        expect(format.duration).toBe(1);
+        expect(format.containerDuration).toBeUndefined();
+        expect(format.overallBitrate).toBeUndefined();
       });
 
       it('omits overall bitrate when a stream has no known file size', async () => {
@@ -2148,8 +2123,8 @@ describe('Parse MPEG-4', () => {
         const { format } = await mm.parseStream(Readable.from([buffer], { objectMode: false }), {
           mimeType: 'video/mp4'
         });
-        assert.strictEqual(format.containerDuration, 1);
-        assert.isUndefined(format.overallBitrate);
+        expect(format.containerDuration).toBe(1);
+        expect(format.overallBitrate).toBeUndefined();
       });
 
       it('derives duration and variable frame rate from sample timing when mdhd duration is unknown', async () => {
@@ -2167,8 +2142,8 @@ describe('Parse MPEG-4', () => {
           }),
           { mimeType: 'video/mp4' }
         );
-        assert.include(format.trackInfo[0], { duration: 2, bitrate: 20000 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 25);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 20000 });
+        expect(format.trackInfo[0].video.frameRate).toBe(25);
       });
 
       it('uses tkhd presentation duration when media timing is absent', async () => {
@@ -2176,8 +2151,8 @@ describe('Parse MPEG-4', () => {
           mp4({ ...videoTrack, timeScale: 0, movieDuration: 3000, trackDuration: 2500 }),
           { mimeType: 'video/mp4' }
         );
-        assert.strictEqual(format.trackInfo[0].duration, 2.5);
-        assert.strictEqual(format.containerDuration, 3);
+        expect(format.trackInfo[0].duration).toBe(2.5);
+        expect(format.containerDuration).toBe(3);
       });
 
       for (const audioSampleRate of [0, timeScale]) {
@@ -2195,13 +2170,13 @@ describe('Parse MPEG-4', () => {
             { mimeType: 'audio/mp4' }
           );
           if (audioSampleRate > 0) {
-            assert.strictEqual(format.duration, 2);
-            assert.strictEqual(format.containerDuration, 2);
-            assert.strictEqual(format.trackInfo[0].duration, 2);
+            expect(format.duration).toBe(2);
+            expect(format.containerDuration).toBe(2);
+            expect(format.trackInfo[0].duration).toBe(2);
           } else {
-            assert.isUndefined(format.duration);
-            assert.isUndefined(format.containerDuration);
-            assert.isUndefined(format.trackInfo[0].duration);
+            expect(format.duration).toBeUndefined();
+            expect(format.containerDuration).toBeUndefined();
+            expect(format.trackInfo[0].duration).toBeUndefined();
           }
         });
       }
@@ -2221,9 +2196,9 @@ describe('Parse MPEG-4', () => {
             fragment({ decodeTime: 5100n, samples: [{ duration: 100, size: 250 }] })
           );
           const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          assert.include(format.trackInfo[0], { duration: 0.2, bitrate: 20000 });
-          assert.strictEqual(format.trackInfo[0].video.frameRate, 15);
-          assert.strictEqual(format.containerDuration, 5.2);
+          expect(format.trackInfo[0]).toMatchObject({ duration: 0.2, bitrate: 20000 });
+          expect(format.trackInfo[0].video.frameRate).toBe(15);
+          expect(format.containerDuration).toBe(5.2);
         });
       }
 
@@ -2241,10 +2216,10 @@ describe('Parse MPEG-4', () => {
               fragment({ omitDecodeTime, decodeTime: 1000n, samples: [{ duration: 1000, size: 200 }] })
             );
             const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-            assert.include(format.trackInfo[0], { duration: 2, bitrate: 1200 });
-            assert.strictEqual(format.trackInfo[0].video.frameRate, 1);
-            assert.strictEqual(format.containerDuration, 2);
-            assert.strictEqual(format.overallBitrate, (buffer.length * 8) / 2);
+            expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 1200 });
+            expect(format.trackInfo[0].video.frameRate).toBe(1);
+            expect(format.containerDuration).toBe(2);
+            expect(format.overallBitrate).toBe((buffer.length * 8) / 2);
           });
         }
       }
@@ -2261,9 +2236,9 @@ describe('Parse MPEG-4', () => {
           fragment({ decodeTime: 3000n, samples: [{ duration: 1000, size: 200 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 2, bitrate: 1200 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 1.5);
-        assert.strictEqual(format.containerDuration, 4);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 1200 });
+        expect(format.trackInfo[0].video.frameRate).toBe(1.5);
+        expect(format.containerDuration).toBe(4);
       });
 
       it('combines initial samples with default-only fragments', async () => {
@@ -2278,9 +2253,9 @@ describe('Parse MPEG-4', () => {
           fragment({ omitDecodeTime: true, count: 2, duration: 500, size: 100 })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 2, bitrate: 1200 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 1.5);
-        assert.strictEqual(format.containerDuration, 2);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 1200 });
+        expect(format.trackInfo[0].video.frameRate).toBe(1.5);
+        expect(format.containerDuration).toBe(2);
       });
 
       it('omits bitrate when fragment sizes are missing after initial samples', async () => {
@@ -2295,9 +2270,9 @@ describe('Parse MPEG-4', () => {
           fragment({ decodeTime: 1000n, samples: [{ duration: 1000 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.strictEqual(format.trackInfo[0].duration, 2);
-        assert.isUndefined(format.trackInfo[0].bitrate);
-        assert.strictEqual(format.containerDuration, 2);
+        expect(format.trackInfo[0].duration).toBe(2);
+        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(format.containerDuration).toBe(2);
       });
 
       for (const useTrex of [false, true]) {
@@ -2308,8 +2283,8 @@ describe('Parse MPEG-4', () => {
             fragment({ count: 50, ...(useTrex ? {} : defaults) })
           );
           const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          assert.include(format.trackInfo[0], { duration: 2, bitrate: 20000 });
-          assert.strictEqual(format.trackInfo[0].video.frameRate, 25);
+          expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 20000 });
+          expect(format.trackInfo[0].video.frameRate).toBe(25);
         });
       }
 
@@ -2327,8 +2302,8 @@ describe('Parse MPEG-4', () => {
           })
         );
         const { format } = await mm.parseBuffer(data, 'video/mp4');
-        assert.include(format.trackInfo[0], { duration: 400, bitrate: 20000 });
-        assert.equal(format.containerDuration, 405);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 400, bitrate: 20000 });
+        expect(format.containerDuration).toBe(405);
       });
 
       for (let fields = 0; fields < 16; ++fields) {
@@ -2350,7 +2325,7 @@ describe('Parse MPEG-4', () => {
             }
           }
           const run = new TrackRunBox(data.length).get(data, 0);
-          assert.include(run, {
+          expect(run).toMatchObject({
             sampleCount: count,
             duration: fields & 1 ? 3 : 0,
             size: fields & 2 ? 33 : 0,
@@ -2359,10 +2334,9 @@ describe('Parse MPEG-4', () => {
             dataOffset: 123,
             firstSampleFlags: 456
           });
-          assert.notProperty(run, 'samples');
+          expect(run).not.toHaveProperty('samples');
           if (width) {
-            assert.throws(
-              () => new TrackRunBox(data.length - 1).get(data, 0),
+            expect(() => new TrackRunBox(data.length - 1).get(data, 0)).to.throw(
               Mp4ContentError,
               'Invalid trun sample count'
             );
@@ -2376,7 +2350,7 @@ describe('Parse MPEG-4', () => {
           fragment({ count: 0xffffffff, duration: 1, size: 1 })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 0xffffffff / 1000, bitrate: 8000 });
+        expect(format.trackInfo[0]).toMatchObject({ duration: 0xffffffff / 1000, bitrate: 8000 });
       });
 
       it('rejects GHSA-6fmh-662p-w6f5 without exhausting the heap', async () => {
@@ -2451,7 +2425,7 @@ describe('Parse MPEG-4', () => {
             const { format } = stream
               ? await mm.parseStream(Readable.from([buffer], { objectMode: false }), 'video/mp4', options)
               : await mm.parseBuffer(buffer, 'video/mp4', options);
-            assert.approximately(format.trackInfo[0].duration, (count * 40 + 100_000) / 1000, 1e-9);
+            expect(format.trackInfo[0].duration).closeTo((count * 40 + 100_000) / 1000, 1e-9);
           }
         });
       }
@@ -2472,8 +2446,7 @@ describe('Parse MPEG-4', () => {
         const count = 5_000_001;
         const data = new Uint8Array(8 + count * 4);
         new DataView(data.buffer).setUint32(4, count);
-        assert.throws(
-          () => new StcoAtom(data.length).get(data, 0),
+        expect(() => new StcoAtom(data.length).get(data, 0)).to.throw(
           Mp4ContentError,
           'MP4 table entry count 5000001 exceeds entry limit 5000000'
         );
@@ -2481,9 +2454,11 @@ describe('Parse MPEG-4', () => {
 
       it('still limits user tag values independently of media structures', async () => {
         const data = box('moov', box('date', textEncoder.encode('2025')), box('date', textEncoder.encode('2026')));
-        await rejects(mm.parseBuffer(data, 'video/mp4', { maxMetadataEntries: 1 }), /MP4 metadata value count/);
+        await expect(mm.parseBuffer(data, 'video/mp4', { maxMetadataEntries: 1 })).rejects.toThrow(
+          /MP4 metadata value count/
+        );
         const metadata = await mm.parseBuffer(data, 'video/mp4', { maxMetadataEntries: 2 });
-        assert.lengthOf(metadata.native.iTunes, 2);
+        expect(metadata.native.iTunes).toHaveLength(2);
       });
 
       it('parses fragment sample tables independently of the user tag limit', async () => {
@@ -2529,12 +2504,12 @@ describe('Parse MPEG-4', () => {
           );
           const buffer = concat(mp4({ ...videoTrack, timeScale: 1000, duration: 0 }), ...fragments);
           const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' }, { maxMetadataEntries: 64 });
-          assert.include(format.trackInfo[0], { duration: 8, bitrate: 20000 });
-          assert.strictEqual(format.trackInfo[0].video.frameRate, 25);
+          expect(format.trackInfo[0]).toMatchObject({ duration: 8, bitrate: 20000 });
+          expect(format.trackInfo[0].video.frameRate).toBe(25);
         } finally {
           Array.prototype.push = originalPush;
         }
-        assert.strictEqual(retainedFragments, 0);
+        expect(retainedFragments).toBe(0);
       });
 
       it('does not charge retained tracks to the user tag limit', async () => {
@@ -2581,15 +2556,17 @@ describe('Parse MPEG-4', () => {
         for (let depth = 0; depth < 65; ++depth) {
           nested = box('moov', nested);
         }
-        await rejects(mm.parseBuffer(nested, { mimeType: 'video/mp4' }), /MP4 atom nesting exceeds limit 64/);
+        await expect(mm.parseBuffer(nested, { mimeType: 'video/mp4' })).rejects.toThrow(
+          /MP4 atom nesting exceeds limit 64/
+        );
       });
 
       it('leaves timing unknown when fragment defaults are missing', async () => {
         const buffer = concat(mp4({ ...videoTrack, timeScale: 1000, duration: 0 }), fragment({ count: 50 }));
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.isUndefined(format.trackInfo[0].duration);
-        assert.isUndefined(format.trackInfo[0].bitrate);
-        assert.isUndefined(format.overallBitrate);
+        expect(format.trackInfo[0].duration).toBeUndefined();
+        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(format.overallBitrate).toBeUndefined();
       });
 
       it('rejects fragment sample counts exceeding their payload', async () => {
@@ -2597,7 +2574,7 @@ describe('Parse MPEG-4', () => {
           mp4({ ...videoTrack, duration: 0 }),
           fragment({ count: 2, samples: [{ duration: 40, size: 100 }] })
         );
-        await rejects(mm.parseBuffer(buffer, { mimeType: 'video/mp4' }), /Invalid trun sample count/);
+        await expect(mm.parseBuffer(buffer, { mimeType: 'video/mp4' })).rejects.toThrow(/Invalid trun sample count/);
       });
 
       it('continues fragment timing when a later run omits tfdt', async () => {
@@ -2607,9 +2584,9 @@ describe('Parse MPEG-4', () => {
           fragment({ omitDecodeTime: true, samples: [{ duration: 100, size: 150 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 0.2, bitrate: 10000 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 10);
-        assert.strictEqual(format.containerDuration, 5.2);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 0.2, bitrate: 10000 });
+        expect(format.trackInfo[0].video.frameRate).toBe(10);
+        expect(format.containerDuration).toBe(5.2);
       });
 
       it('ignores an empty run before aggregating a valid run', async () => {
@@ -2619,8 +2596,8 @@ describe('Parse MPEG-4', () => {
           fragment({ omitDecodeTime: true, samples: [{ duration: 100, size: 250 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 0.1, bitrate: 20000 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 10);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 0.1, bitrate: 20000 });
+        expect(format.trackInfo[0].video.frameRate).toBe(10);
       });
 
       it('does not calculate a frame rate from an unsafe aggregate sample count', () => {
@@ -2643,7 +2620,7 @@ describe('Parse MPEG-4', () => {
         };
         const calculateTrackTiming = Reflect.get(parser, 'calculateTrackTiming') as (value: typeof track) => void;
         calculateTrackTiming.call(parser, track);
-        assert.isUndefined(Reflect.get(track, 'frameRate'));
+        expect(Reflect.get(track, 'frameRate')).toBeUndefined();
       });
 
       for (const useTrex of [false, true]) {
@@ -2654,9 +2631,9 @@ describe('Parse MPEG-4', () => {
             fragment({ samples: [{ flags: 0 }, { flags: 0 }], ...(useTrex ? {} : defaults) })
           );
           const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          assert.include(format.trackInfo[0], { duration: 0.08, bitrate: 20000 });
-          assert.strictEqual(format.trackInfo[0].video.frameRate, 25);
-          assert.strictEqual(format.containerDuration, 0.08);
+          expect(format.trackInfo[0]).toMatchObject({ duration: 0.08, bitrate: 20000 });
+          expect(format.trackInfo[0].video.frameRate).toBe(25);
+          expect(format.containerDuration).toBe(0.08);
         });
       }
 
@@ -2667,8 +2644,8 @@ describe('Parse MPEG-4', () => {
           fragment({ omitDecodeTime: true, duration: 50, size: 150, samples: [{ flags: 0 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 0.15, bitrate: (350 * 8) / 0.15 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 2 / 0.15);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 0.15, bitrate: (350 * 8) / 0.15 });
+        expect(format.trackInfo[0].video.frameRate).toBe(2 / 0.15);
       });
 
       it('keeps known media duration when fragment timing is shorter', async () => {
@@ -2677,8 +2654,8 @@ describe('Parse MPEG-4', () => {
           fragment({ samples: [{ duration: 100, size: 100 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 5, bitrate: 160 });
-        assert.strictEqual(format.containerDuration, 5);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 5, bitrate: 160 });
+        expect(format.containerDuration).toBe(5);
       });
 
       for (const duration of [undefined, 0]) {
@@ -2688,10 +2665,10 @@ describe('Parse MPEG-4', () => {
             fragment({ samples: [{ duration, size: 100 }] })
           );
           const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          assert.isUndefined(format.trackInfo[0].duration);
-          assert.isUndefined(format.trackInfo[0].video.frameRate);
-          assert.isUndefined(format.trackInfo[0].bitrate);
-          assert.isUndefined(format.containerDuration);
+          expect(format.trackInfo[0].duration).toBeUndefined();
+          expect(format.trackInfo[0].video.frameRate).toBeUndefined();
+          expect(format.trackInfo[0].bitrate).toBeUndefined();
+          expect(format.containerDuration).toBeUndefined();
         });
       }
 
@@ -2701,10 +2678,10 @@ describe('Parse MPEG-4', () => {
           fragment({ samples: [{ duration: 100 }] })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.strictEqual(format.trackInfo[0].duration, 0.1);
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 10);
-        assert.isUndefined(format.trackInfo[0].bitrate);
-        assert.strictEqual(format.containerDuration, 0.1);
+        expect(format.trackInfo[0].duration).toBe(0.1);
+        expect(format.trackInfo[0].video.frameRate).toBe(10);
+        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(format.containerDuration).toBe(0.1);
       });
 
       it('omits fragment statistics exceeding safe integer precision', async () => {
@@ -2713,10 +2690,10 @@ describe('Parse MPEG-4', () => {
           fragment({ count: 0xffffffff, duration: 0xffffffff, size: 0xffffffff })
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.isUndefined(format.trackInfo[0].duration);
-        assert.isUndefined(format.trackInfo[0].video.frameRate);
-        assert.isUndefined(format.trackInfo[0].bitrate);
-        assert.isUndefined(format.containerDuration);
+        expect(format.trackInfo[0].duration).toBeUndefined();
+        expect(format.trackInfo[0].video.frameRate).toBeUndefined();
+        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(format.containerDuration).toBeUndefined();
       });
 
       for (const [version, length] of [
@@ -2728,23 +2705,23 @@ describe('Parse MPEG-4', () => {
           const data = new Uint8Array(length);
           data[0] = version;
           const buffer = concat(mp4(videoTrack), box('moof', box('traf', box('tfdt', data))));
-          await rejects(mm.parseBuffer(buffer, { mimeType: 'video/mp4' }), /Truncated tfdt box/);
+          await expect(mm.parseBuffer(buffer, { mimeType: 'video/mp4' })).rejects.toThrow(/Truncated tfdt box/);
         });
       }
 
       it('rejects unsupported tfdt versions', async () => {
         const buffer = concat(mp4(videoTrack), box('moof', box('traf', box('tfdt', Uint8Array.from([2, 0, 0, 0])))));
-        await rejects(mm.parseBuffer(buffer, { mimeType: 'video/mp4' }), /Invalid tfdt version/);
+        await expect(mm.parseBuffer(buffer, { mimeType: 'video/mp4' })).rejects.toThrow(/Invalid tfdt version/);
       });
 
       it('rejects unsafe tfdt decode times', async () => {
         const buffer = concat(mp4(videoTrack), fragment({ decodeTime: 0x20000000000000n }));
-        await rejects(mm.parseBuffer(buffer, { mimeType: 'video/mp4' }), /Unsafe tfdt decode time/);
+        await expect(mm.parseBuffer(buffer, { mimeType: 'video/mp4' })).rejects.toThrow(/Unsafe tfdt decode time/);
       });
 
       it('rejects truncated trex defaults', async () => {
         const buffer = concat(mp4(videoTrack), box('moov', box('mvex', box('trex', new Uint8Array(23)))));
-        await rejects(mm.parseBuffer(buffer, { mimeType: 'video/mp4' }), /Truncated trex box/);
+        await expect(mm.parseBuffer(buffer, { mimeType: 'video/mp4' })).rejects.toThrow(/Truncated trex box/);
       });
 
       it('skips unknown track fragment boxes without losing sample timing', async () => {
@@ -2761,8 +2738,8 @@ describe('Parse MPEG-4', () => {
           box('moof', box('traf', box('tfhd', tfhd), box('free', new Uint8Array(3)), box('trun', trun)))
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        assert.include(format.trackInfo[0], { duration: 0.1, bitrate: 8000 });
-        assert.strictEqual(format.containerDuration, 0.1);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 0.1, bitrate: 8000 });
+        expect(format.containerDuration).toBe(0.1);
       });
 
       describe('MPEG-4 decoder configuration bounds', () => {
@@ -2790,10 +2767,10 @@ describe('Parse MPEG-4', () => {
             const specific =
               type < 32 ? Uint8Array.of(type << 3) : Uint8Array.of(0xf8 | ((type - 32) >> 3), (type - 32) << 5);
             const { format } = await parse(box('esds', config(specific)));
-            assert.equal(format.codec, 'MPEG-4/AAC');
-            assert.isUndefined(format.codecProfile);
-            assert.isFalse(format.lossless);
-            assert.include(format.trackInfo[0], { codecName: 'MPEG-4/AAC', lossless: false });
+            expect(format.codec).toBe('MPEG-4/AAC');
+            expect(format.codecProfile).toBeUndefined();
+            expect(format.lossless).toBe(false);
+            expect(format.trackInfo[0]).toMatchObject({ codecName: 'MPEG-4/AAC', lossless: false });
           });
         }
 
@@ -2805,9 +2782,9 @@ describe('Parse MPEG-4', () => {
             concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(indication, 0x15), new Uint8Array(11))))
           );
           const { format } = await parse(box('esds', data));
-          assert.equal(format.codec, codec);
-          assert.isFalse(format.lossless);
-          assert.include(format.trackInfo[0], { codecId: 'mp4a', codecName: codec, lossless: false });
+          expect(format.codec).toBe(codec);
+          expect(format.lossless).toBe(false);
+          expect(format.trackInfo[0]).toMatchObject({ codecId: 'mp4a', codecName: codec, lossless: false });
         });
 
         it.each([
@@ -2818,45 +2795,45 @@ describe('Parse MPEG-4', () => {
             mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
             'audio/mp4'
           );
-          assert.equal(format.codec, codec);
-          assert.isFalse(format.lossless);
-          assert.include(format.trackInfo[0], { codecId: dataFormat, codecName: codec, lossless: false });
+          expect(format.codec).toBe(codec);
+          expect(format.lossless).toBe(false);
+          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName: codec, lossless: false });
         });
 
         it('reads an MP4 file with MP3 audio', async () => {
           const { format } = await mm.parseFile(path.join(mp4Samples, 'mp3-in-mp4.m4a'));
-          assert.equal(format.codec, 'MPEG-1 layer 3');
-          assert.equal(format.sampleRate, 48000);
+          expect(format.codec).toBe('MPEG-1 layer 3');
+          expect(format.sampleRate).toBe(48000);
         });
 
         it('identifies USAC from escaped Audio Object Type 42', async () => {
           const { format } = await parse(box('esds', config(Uint8Array.of(0xf9, 0x48, 0x24, 0x21))));
-          assert.equal(format.codec, 'MPEG-4/AAC');
-          assert.equal(format.codecProfile, 'xHE-AAC');
-          assert.isFalse(format.lossless);
+          expect(format.codec).toBe('MPEG-4/AAC');
+          expect(format.codecProfile).toBe('xHE-AAC');
+          expect(format.lossless).toBe(false);
         });
 
         for (const reverse of [false, true]) {
           it(`keeps audio summary fields on the same track (reverse=${reverse})`, async () => {
             const { format } = await mm.parseFile(path.join(mp4Samples, reverse ? 'alac-usac.m4a' : 'usac-alac.m4a'));
-            assert.equal(format.codecProfile, reverse ? 'xHE-AAC' : undefined);
-            assert.equal(format.sampleRate, reverse ? 44100 : 48000);
-            assert.equal(format.lossless, !reverse);
-            assert.equal(format.numberOfChannels, 1);
-            assert.equal(format.bitsPerSample, 16);
+            expect(format.codecProfile).toBe(reverse ? 'xHE-AAC' : undefined);
+            expect(format.sampleRate).toBe(reverse ? 44100 : 48000);
+            expect(format.lossless).toBe(!reverse);
+            expect(format.numberOfChannels).toBe(1);
+            expect(format.bitsPerSample).toBe(16);
           });
         }
 
         it('clears summary values when a later audio track has no sound description or known codec', async () => {
           const { format } = await mm.parseFile(path.join(mp4Samples, 'usac-pcm-v2.mov'));
-          assert.lengthOf(format.trackInfo, 2);
-          assert.isUndefined(format.codecProfile);
-          assert.isUndefined(format.sampleRate);
-          assert.isUndefined(format.bitsPerSample);
-          assert.isUndefined(format.numberOfChannels);
-          assert.isUndefined(format.lossless);
-          assert.equal(format.trackInfo[0].audio?.samplingFrequency, 44100);
-          assert.isFalse(format.trackInfo[0].lossless);
+          expect(format.trackInfo).toHaveLength(2);
+          expect(format.codecProfile).toBeUndefined();
+          expect(format.sampleRate).toBeUndefined();
+          expect(format.bitsPerSample).toBeUndefined();
+          expect(format.numberOfChannels).toBeUndefined();
+          expect(format.lossless).toBeUndefined();
+          expect(format.trackInfo[0].audio?.samplingFrequency).toBe(44100);
+          expect(format.trackInfo[0].lossless).toBe(false);
         });
 
         it('preserves ALAC identification', async () => {
@@ -2864,9 +2841,9 @@ describe('Parse MPEG-4', () => {
             mp4({ handler: 'soun', dataFormat: 'alac', entrySize: 36, audioLike: true }),
             'audio/mp4'
           );
-          assert.equal(format.codec, 'ALAC');
-          assert.isTrue(format.lossless);
-          assert.include(format.trackInfo[0], { codecName: 'ALAC', lossless: true });
+          expect(format.codec).toBe('ALAC');
+          expect(format.lossless).toBe(true);
+          expect(format.trackInfo[0]).toMatchObject({ codecName: 'ALAC', lossless: true });
         });
 
         it('skips unrelated child boxes and handles QuickTime sound entry version 1', async () => {
@@ -2881,7 +2858,7 @@ describe('Parse MPEG-4', () => {
             }),
             'audio/mp4'
           );
-          assert.equal(format.codec, 'MPEG-4/ALS');
+          expect(format.codec).toBe('MPEG-4/ALS');
         });
 
         for (const extended of [false, true]) {
@@ -2895,14 +2872,14 @@ describe('Parse MPEG-4', () => {
               view.setBigUint64(8, BigInt(header.length + data.length));
             }
             const { format } = await parse(concat(header, data));
-            assert.equal(format.codec, 'MPEG-4/ALS');
+            expect(format.codec).toBe('MPEG-4/ALS');
           });
         }
 
         it('honors dependency, URL and OCR fields before nested descriptors', async () => {
           const optional = Uint8Array.from([0, 1, 0xe0, 0, 2, 3, 97, 98, 99, 0, 3]);
           const { format } = await parse(box('esds', es(concat(optional, decoder(descriptor(5, als))))));
-          assert.equal(format.codec, 'MPEG-4/ALS');
+          expect(format.codec).toBe('MPEG-4/ALS');
         });
 
         it('accepts a four-byte descriptor length and skips unrelated descriptors', async () => {
@@ -2917,7 +2894,7 @@ describe('Parse MPEG-4', () => {
             Uint8Array.of(3, 0x80, 0x80, 0x80, body.length),
             body
           );
-          assert.equal((await parse(box('esds', data))).format.codec, 'MPEG-4/ALS');
+          expect((await parse(box('esds', data))).format.codec).toBe('MPEG-4/ALS');
         });
 
         for (const [name, data] of [
@@ -2944,7 +2921,7 @@ describe('Parse MPEG-4', () => {
           ]
         ] as const) {
           it(`preserves the fallback with ${name}`, async () => {
-            assert.equal((await parse(box('esds', data))).format.codec, 'MPEG-4/AAC');
+            expect((await parse(box('esds', data))).format.codec).toBe('MPEG-4/AAC');
           });
         }
 
@@ -2963,7 +2940,7 @@ describe('Parse MPEG-4', () => {
           ['truncated escaped object type', config(Uint8Array.of(0xf8))]
         ] as const) {
           it(`rejects a truncated or malformed ${name}`, async () => {
-            await rejects(parse(box('esds', data)), Mp4ContentError);
+            await expect(parse(box('esds', data))).rejects.toThrow(Mp4ContentError);
           });
         }
 
@@ -2975,18 +2952,17 @@ describe('Parse MPEG-4', () => {
           ['oversized extended box', Uint8Array.of(0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0)]
         ] as const) {
           it(`rejects a ${name} inside the sample entry`, async () => {
-            await rejects(parse(data), Mp4ContentError);
+            await expect(parse(data)).rejects.toThrow(Mp4ContentError);
           });
         }
 
         it('rejects a truncated version-1 sample entry', async () => {
-          await rejects(
+          await expect(
             mm.parseBuffer(
               mp4({ handler: 'soun', dataFormat: 'mp4a', entrySize: 36, audioLike: true, audioVersion: 1 }),
               'audio/mp4'
-            ),
-            Mp4ContentError
-          );
+            )
+          ).rejects.toThrow(Mp4ContentError);
         });
 
         it('does not charge codec descriptors to the user tag limit', async () => {
@@ -3006,17 +2982,17 @@ describe('Parse MPEG-4', () => {
           }),
           { mimeType: 'audio/mp4' }
         );
-        assert.lengthOf(format.trackInfo, 1);
-        assert.include(format.trackInfo[0], { id: 1, type: mm.TrackType.audio, codecId: 'mp4a' });
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.trackInfo[0]).toMatchObject({ id: 1, type: mm.TrackType.audio, codecId: 'mp4a' });
       });
 
       it('reports tracks without sample descriptions', async () => {
         const { format } = await mm.parseBuffer(mp4({ ...videoTrack, noDescription: true }), { mimeType: 'video/mp4' });
-        assert.lengthOf(format.trackInfo, 1);
-        assert.include(format.trackInfo[0], { id: 1, type: mm.TrackType.video, duration: 1 });
-        assert.isUndefined(format.trackInfo[0].codecName);
-        assert.isFalse(format.hasAudio);
-        assert.isTrue(format.hasVideo);
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.trackInfo[0]).toMatchObject({ id: 1, type: mm.TrackType.video, duration: 1 });
+        expect(format.trackInfo[0].codecName).toBeUndefined();
+        expect(format.hasAudio).toBe(false);
+        expect(format.hasVideo).toBe(true);
       });
 
       for (const [handler, type] of [
@@ -3034,8 +3010,8 @@ describe('Parse MPEG-4', () => {
           const { format } = await mm.parseBuffer(mp4({ handler, dataFormat: 'test', entrySize: 16 }), {
             mimeType: 'video/mp4'
           });
-          assert.strictEqual(format.trackInfo[0].type, type);
-          assert.isUndefined(format.trackInfo[0].audio);
+          expect(format.trackInfo[0].type).toBe(type);
+          expect(format.trackInfo[0].audio).toBeUndefined();
         });
       }
 
@@ -3044,15 +3020,15 @@ describe('Parse MPEG-4', () => {
           mp4({ handler: 'zzzz', dataFormat: 'test', entrySize: 36, audioLike: true }),
           { mimeType: 'video/mp4' }
         );
-        assert.isUndefined(format.trackInfo[0].type);
-        assert.isUndefined(format.trackInfo[0].audio);
-        assert.isFalse(format.hasAudio);
+        expect(format.trackInfo[0].type).toBeUndefined();
+        expect(format.trackInfo[0].audio).toBeUndefined();
+        expect(format.hasAudio).toBe(false);
       });
 
       it('decodes packed ISO language codes', async () => {
         const language = (5 << 10) | (14 << 5) | 7; // eng
         const { format } = await mm.parseBuffer(mp4({ ...videoTrack, language }), { mimeType: 'video/mp4' });
-        assert.strictEqual(format.trackInfo[0].language, 'eng');
+        expect(format.trackInfo[0].language).toBe('eng');
       });
 
       for (const spec of [
@@ -3061,16 +3037,16 @@ describe('Parse MPEG-4', () => {
       ]) {
         it(`omits unknown duration (scale=${spec.timeScale ?? timeScale}, duration=${spec.duration ?? timeScale})`, async () => {
           const { format } = await mm.parseBuffer(mp4(spec), { mimeType: 'video/mp4' });
-          assert.isUndefined(format.trackInfo[0].duration);
-          assert.isUndefined(format.trackInfo[0].bitrate);
+          expect(format.trackInfo[0].duration).toBeUndefined();
+          expect(format.trackInfo[0].bitrate).toBeUndefined();
         });
       }
 
       for (const sizes of [{ fixedSampleSize: 100, sampleCount: 3 }, { sampleSizes: [50, 150, 100] }]) {
         it(`calculates a track bitrate from ${sizes.sampleSizes ? 'variable' : 'fixed'} sample sizes`, async () => {
           const { format } = await mm.parseBuffer(mp4({ ...videoTrack, ...sizes }), { mimeType: 'video/mp4' });
-          assert.strictEqual(format.trackInfo[0].duration, 1);
-          assert.strictEqual(format.trackInfo[0].bitrate, 2400);
+          expect(format.trackInfo[0].duration).toBe(1);
+          expect(format.trackInfo[0].bitrate).toBe(2400);
         });
       }
 
@@ -3081,8 +3057,8 @@ describe('Parse MPEG-4', () => {
 
           const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-          assert.strictEqual(format.hasVideo, true, 'format.hasVideo');
-          assert.isUndefined(format.numberOfChannels, 'format.numberOfChannels');
+          expect(format.hasVideo, 'format.hasVideo').toBe(true);
+          expect(format.numberOfChannels, 'format.numberOfChannels').toBeUndefined();
         });
       }
 
@@ -3091,10 +3067,10 @@ describe('Parse MPEG-4', () => {
 
         const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        assert.isUndefined(format.numberOfChannels, 'format.numberOfChannels');
-        assert.isUndefined(format.sampleRate, 'format.sampleRate');
-        assert.isUndefined(format.bitsPerSample, 'format.bitsPerSample');
-        assert.isUndefined(format.trackInfo[1].audio, 'metadata track is not described as audio');
+        expect(format.numberOfChannels, 'format.numberOfChannels').toBeUndefined();
+        expect(format.sampleRate, 'format.sampleRate').toBeUndefined();
+        expect(format.bitsPerSample, 'format.bitsPerSample').toBeUndefined();
+        expect(format.trackInfo[1].audio, 'metadata track is not described as audio').toBeUndefined();
       });
 
       it('derives audio properties from a sound track', async () => {
@@ -3102,9 +3078,9 @@ describe('Parse MPEG-4', () => {
 
         const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-        assert.strictEqual(format.sampleRate, timeScale, 'format.sampleRate');
-        assert.strictEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
+        expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+        expect(format.sampleRate, 'format.sampleRate').toBe(timeScale);
+        expect(format.bitsPerSample, 'format.bitsPerSample').toBe(16);
       });
 
       it('reports the data format of a non-audio track', async () => {
@@ -3112,8 +3088,8 @@ describe('Parse MPEG-4', () => {
 
         const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        assert.strictEqual(format.trackInfo[0].codecName, '<avc1>', 'video track codec name');
-        assert.strictEqual(format.trackInfo[1].codecName, '<djmd>', 'metadata track codec name');
+        expect(format.trackInfo[0].codecName, 'video track codec name').toBe('<avc1>');
+        expect(format.trackInfo[1].codecName, 'metadata track codec name').toBe('<djmd>');
       });
 
       it('handles the handler box declared after the media information box', async () => {
@@ -3127,8 +3103,8 @@ describe('Parse MPEG-4', () => {
 
         const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-        assert.strictEqual(format.sampleRate, timeScale, 'format.sampleRate');
+        expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+        expect(format.sampleRate, 'format.sampleRate').toBe(timeScale);
       });
     });
   });
@@ -3173,24 +3149,24 @@ describe('Parse MPEG-4', () => {
         view.setUint32(matrixOffset + 36, 640 * 65536);
         view.setUint32(matrixOffset + 40, 360 * 65536);
         const header = new TrackHeaderAtom(buf.length).get(buf, 0);
-        assert.strictEqual(header.rotation, rotation);
-        assert.strictEqual(header.displayWidth, 640);
-        assert.strictEqual(header.displayHeight, 360);
+        expect(header.rotation).toBe(rotation);
+        expect(header.displayWidth).toBe(640);
+        expect(header.displayHeight).toBe(360);
       });
 
       it('in the video track of a file', async () => {
         const data = fs.readFileSync(path.join(mp4Samples, 'mp4-video.mp4'));
         const plain = (await mm.parseBuffer(data)).format.trackInfo.find(track => track.video);
-        assert.isUndefined(plain?.video?.rotation, 'rotation of the sample as it is');
+        expect(plain?.video?.rotation, 'rotation of the sample as it is').toBeUndefined();
         const tkhd = data.indexOf('tkhd') + 4;
-        assert.strictEqual(data[tkhd], 0, 'version of the track header');
+        expect(data[tkhd], 'version of the track header').toBe(0);
         writeMatrix(new DataView(data.buffer, data.byteOffset), tkhd + 40, abcd, uvw);
         const video = (await mm.parseBuffer(data)).format.trackInfo.find(track => track.video)?.video;
         // No rotation is not reported
-        assert.strictEqual(video?.rotation, rotation || undefined);
+        expect(video?.rotation).toBe(rotation || undefined);
         // The sizes are those of the picture as stored
-        assert.strictEqual(video?.displayWidth, plain?.video?.displayWidth);
-        assert.strictEqual(video?.displayHeight, plain?.video?.displayHeight);
+        expect(video?.displayWidth).toBe(plain?.video?.displayWidth);
+        expect(video?.displayHeight).toBe(plain?.video?.displayHeight);
       });
     });
 
@@ -3204,7 +3180,7 @@ describe('Parse MPEG-4', () => {
           if (length > 0) {
             buf[0] = version;
           }
-          assert.throws(() => new TrackHeaderAtom(length).get(buf, 0), Mp4ContentError, 'Truncated tkhd header');
+          expect(() => new TrackHeaderAtom(length).get(buf, 0)).to.throw(Mp4ContentError, 'Truncated tkhd header');
         }
       });
 
@@ -3214,14 +3190,12 @@ describe('Parse MPEG-4', () => {
         buf[off] = version;
         new DataView(buf.buffer).setUint16(off + minimumLength - 2, 256);
 
-        assert.strictEqual(new TrackHeaderAtom(minimumLength).get(buf, off).volume, 256);
-        assert.throws(
-          () => new TrackHeaderAtom(minimumLength - 1).get(buf, off),
+        expect(new TrackHeaderAtom(minimumLength).get(buf, off).volume).toBe(256);
+        expect(() => new TrackHeaderAtom(minimumLength - 1).get(buf, off)).to.throw(
           Mp4ContentError,
           'Truncated tkhd header'
         );
-        assert.throws(
-          () => new TrackHeaderAtom(minimumLength).get(buf.subarray(0, off + minimumLength - 1), off),
+        expect(() => new TrackHeaderAtom(minimumLength).get(buf.subarray(0, off + minimumLength - 1), off)).to.throw(
           Mp4ContentError,
           'Truncated tkhd header'
         );
@@ -3238,8 +3212,7 @@ describe('Parse MPEG-4', () => {
             box('moov', box('trak', box('tkhd', body)))
           ]);
 
-          await rejects(
-            mm.parseBuffer(buf, { mimeType: 'audio/mp4' }),
+          await expect(mm.parseBuffer(buf, { mimeType: 'audio/mp4' })).rejects.toSatisfy(
             error => error instanceof mm.UnexpectedFileContentError && /Truncated tkhd header/.test(error.message)
           );
         }
@@ -3258,11 +3231,11 @@ describe('Parse MPEG-4', () => {
 
       const header = new TrackHeaderAtom(buf.length).get(buf, 0);
 
-      assert.strictEqual(header.version, 1, 'version');
-      assert.strictEqual(header.trackId, 7, 'trackId');
-      assert.strictEqual(header.duration, 5_000_000_000, 'duration');
-      assert.strictEqual(header.creationTime.getTime(), 1_500_000_000 * 1000, 'creationTime');
-      assert.strictEqual(header.modificationTime.getTime(), 1_600_000_000 * 1000, 'modificationTime');
+      expect(header.version, 'version').toBe(1);
+      expect(header.trackId, 'trackId').toBe(7);
+      expect(header.duration, 'duration').toBe(5_000_000_000);
+      expect(header.creationTime.getTime(), 'creationTime').toBe(1_500_000_000 * 1000);
+      expect(header.modificationTime.getTime(), 'modificationTime').toBe(1_600_000_000 * 1000);
     });
 
     it('reads version 0 (32-bit) track ID and duration', () => {
@@ -3277,18 +3250,18 @@ describe('Parse MPEG-4', () => {
 
       const header = new TrackHeaderAtom(buf.length).get(buf, 0);
 
-      assert.strictEqual(header.version, 0, 'version');
-      assert.strictEqual(header.trackId, 3, 'trackId');
-      assert.strictEqual(header.duration, 12345, 'duration');
-      assert.strictEqual(header.creationTime.getTime(), 1000 * 1000, 'creationTime');
-      assert.strictEqual(header.modificationTime.getTime(), 2000 * 1000, 'modificationTime');
+      expect(header.version, 'version').toBe(0);
+      expect(header.trackId, 'trackId').toBe(3);
+      expect(header.duration, 'duration').toBe(12345);
+      expect(header.creationTime.getTime(), 'creationTime').toBe(1000 * 1000);
+      expect(header.modificationTime.getTime(), 'modificationTime').toBe(2000 * 1000);
     });
 
     it('throws on an unsupported version', () => {
       const buf = new Uint8Array(64);
       buf[0] = 2; // version
 
-      assert.throws(() => new TrackHeaderAtom(buf.length).get(buf, 0), /Invalid tkhd version header/);
+      expect(() => new TrackHeaderAtom(buf.length).get(buf, 0)).toThrow(/Invalid tkhd version header/);
     });
   });
 
@@ -3298,8 +3271,7 @@ describe('Parse MPEG-4', () => {
       // Audio and top-level padding were removed; the malformed metadata is unchanged.
       const filePath = path.join(mp4Samples, 'issue-2552.m4a');
 
-      await rejects(
-        mm.parseFile(filePath),
+      await expect(mm.parseFile(filePath)).rejects.toSatisfy(
         error => error instanceof Mp4ContentError && /exceeds remaining bytes/.test(error.message)
       );
     });
@@ -3324,12 +3296,11 @@ describe('Parse MPEG-4', () => {
           const readToken = tokenizer.readToken.bind(tokenizer);
           tokenizer.readToken = (token, position) => {
             // Fail safely if a regression attempts to allocate an attacker-sized buffer.
-            assert.ok(token.len <= 1024, `Unvalidated allocation: ${token.len}`);
+            expect(token.len <= 1024, `Unvalidated allocation: ${token.len}`).toBeTruthy();
             return readToken(token, position);
           };
           try {
-            await rejects(
-              mm.parseFromTokenizer(tokenizer),
+            await expect(mm.parseFromTokenizer(tokenizer)).rejects.toSatisfy(
               error => error instanceof Mp4ContentError && message.test(error.message)
             );
           } finally {
@@ -3403,15 +3374,15 @@ describe('Parse MPEG-4', () => {
         async atom => {
           visited.push(atom.atomPath);
           if (parent) {
-            assert.strictEqual(atom.parent, parent);
+            expect(atom.parent).toBe(parent);
           }
           parent = atom.parent;
         },
         null,
         data.length
       );
-      assert.deepEqual(visited, ['moov.udta.free', 'moov.udta.skip']);
-      assert.strictEqual(parent?.parent, root);
+      expect(visited).toStrictEqual(['moov.udta.free', 'moov.udta.skip']);
+      expect(parent?.parent).toBe(root);
     });
 
     describe('QuickTime user data list ending with a 32-bit zero', () => {
@@ -3424,7 +3395,7 @@ describe('Parse MPEG-4', () => {
           Buffer.concat([box('udta', Buffer.concat([date, terminator])), box('udta', box('date', Buffer.from('2027')))])
         );
         const { native } = await mm.parseBuffer(data, 'video/quicktime');
-        assert.deepEqual(native.iTunes, [
+        expect(native.iTunes).toStrictEqual([
           { id: 'date', value: '2026' },
           { id: 'date', value: '2027' }
         ]);
@@ -3436,18 +3407,18 @@ describe('Parse MPEG-4', () => {
 
       it('rejects 4 other bytes at the end of the user data', async () => {
         const data = box('moov', box('udta', Buffer.concat([date, Buffer.from([0, 0, 0, 1])])));
-        await rejects(mm.parseBuffer(data, 'video/quicktime'), /Truncated atom header/);
+        await expect(mm.parseBuffer(data, 'video/quicktime')).rejects.toThrow(/Truncated atom header/);
       });
 
       it('rejects a 32-bit zero at the end of another container', async () => {
         const data = box('moov', Buffer.concat([box('udta', date), terminator]));
-        await rejects(mm.parseBuffer(data, 'video/quicktime'), /Truncated atom header/);
+        await expect(mm.parseBuffer(data, 'video/quicktime')).rejects.toThrow(/Truncated atom header/);
       });
     });
 
     it('deduplicates normalized brands in first-seen order', async () => {
       const { format } = await mm.parseBuffer(box('ftyp', Buffer.from('M4A isomM4A mp42isom', 'latin1')), 'audio/mp4');
-      assert.equal(format.container, 'M4A/isom/mp42');
+      expect(format.container).toBe('M4A/isom/mp42');
     });
 
     describe('open-ended containers', () => {
@@ -3462,8 +3433,8 @@ describe('Parse MPEG-4', () => {
 
       it('accepts clean EOF after finite children', async () => {
         const { native, format } = await parseStream(Buffer.concat([box('date', Buffer.from('2026')), box('free')]));
-        assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
-        assert.isFalse(format.hasAudio, 'No audio tracks are present');
+        expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
+        expect(format.hasAudio, 'No audio tracks are present').toBe(false);
       });
 
       it('accepts an empty container', async () => {
@@ -3472,34 +3443,36 @@ describe('Parse MPEG-4', () => {
 
       it('accepts nested open-ended containers', async () => {
         const { native } = await parseStream(box('udta', box('date', Buffer.from('2026')), 0n));
-        assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
+        expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
       });
 
       it('accepts a 32-bit zero at the end of an open-ended user data list', async () => {
         const { native } = await parseStream(
           box('udta', Buffer.concat([box('date', Buffer.from('2026')), Buffer.alloc(4)]), 0n)
         );
-        assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
+        expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
       });
 
       for (const length of [1, 2, 3, 5, 6, 7]) {
         it(`rejects ${length} zero bytes at the end of an open-ended user data list`, async () => {
-          await rejects(parseStream(box('udta', Buffer.alloc(length), 0n)), /Truncated atom header/);
+          await expect(parseStream(box('udta', Buffer.alloc(length), 0n))).rejects.toThrow(/Truncated atom header/);
         });
       }
 
       for (const length of [1, 2, 3, 4, 5, 6, 7]) {
         it(`rejects a partial child header of ${length} bytes`, async () => {
-          await rejects(parseStream(box('free').subarray(0, length)), /Truncated atom header/);
+          await expect(parseStream(box('free').subarray(0, length))).rejects.toThrow(/Truncated atom header/);
         });
       }
 
       it('does not swallow EOF in an extended child header', async () => {
-        await rejects(parseStream(box('date', Buffer.alloc(0), 16n, true).subarray(0, 12)), EndOfStreamError);
+        await expect(parseStream(box('date', Buffer.alloc(0), 16n, true).subarray(0, 12))).rejects.toThrow(
+          EndOfStreamError
+        );
       });
 
       it('does not swallow EOF in a child payload', async () => {
-        await rejects(parseStream(box('date', Buffer.from('abc'), 16n)), EndOfStreamError);
+        await expect(parseStream(box('date', Buffer.from('abc'), 16n))).rejects.toThrow(EndOfStreamError);
       });
     });
 
@@ -3509,8 +3482,8 @@ describe('Parse MPEG-4', () => {
           Buffer.concat([box('ftyp', Buffer.alloc(length)), box('date', Buffer.from('2026'))]),
           { fileInfo: { mimeType: 'audio/mp4' } }
         );
-        await rejects(mm.parseFromTokenizer(tokenizer), /Invalid ftyp payload length/);
-        assert.strictEqual(tokenizer.position, 8, 'Only the atom header was consumed');
+        await expect(mm.parseFromTokenizer(tokenizer)).rejects.toThrow(/Invalid ftyp payload length/);
+        expect(tokenizer.position, 'Only the atom header was consumed').toBe(8);
       });
     }
 
@@ -3521,11 +3494,10 @@ describe('Parse MPEG-4', () => {
         );
         tokenizer.fileInfo.mimeType = 'audio/mp4';
         try {
-          await rejects(
-            mm.parseFromTokenizer(tokenizer),
+          await expect(mm.parseFromTokenizer(tokenizer)).rejects.toSatisfy(
             error => error instanceof Mp4ContentError && /buffering limit/.test(error.message)
           );
-          assert.strictEqual(tokenizer.position, 8, 'Only the atom header was consumed');
+          expect(tokenizer.position, 'Only the atom header was consumed').toBe(8);
         } finally {
           await tokenizer.close();
         }
@@ -3540,8 +3512,8 @@ describe('Parse MPEG-4', () => {
         ]),
         'audio/mp4'
       );
-      assert.strictEqual(format.container, 'M4A');
-      assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
+      expect(format.container).toBe('M4A');
+      expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
     });
 
     it('dispatches large media payloads without applying the metadata limit', async () => {
@@ -3557,7 +3529,7 @@ describe('Parse MPEG-4', () => {
       };
       try {
         await mm.parseFromTokenizer(tokenizer);
-        assert.strictEqual(skipped, Number(size) - 16);
+        expect(skipped).toBe(Number(size) - 16);
       } finally {
         await tokenizer.close();
       }
@@ -3566,15 +3538,14 @@ describe('Parse MPEG-4', () => {
     it('checks the remaining file bytes at a nonzero offset', async () => {
       const tokenizer = fromBuffer(Buffer.concat([box('free'), box('date', Buffer.alloc(0), 16n)]));
       await tokenizer.ignore(8);
-      await rejects(
-        Atom.readAtom(tokenizer, async () => assert.fail('Must not dispatch'), null, 100),
+      await expect(Atom.readAtom(tokenizer, async () => expect.fail('Must not dispatch'), null, 100)).rejects.toThrow(
         /exceeds remaining bytes/
       );
     });
 
     it('accepts a size-zero container and child ending exactly at the boundary', async () => {
       const { native } = await mm.parseBuffer(box('moov', box('date', Buffer.from('2026'), 0n), 0n), 'audio/mp4');
-      assert.deepEqual(native.iTunes, [{ id: 'date', value: '2026' }]);
+      expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
     });
 
     it('accepts an extended metadata data atom and preserves the following sibling', async () => {
@@ -3585,11 +3556,8 @@ describe('Parse MPEG-4', () => {
         box('moov', Buffer.concat([box('ilst', title), box('date', Buffer.from('2026'))])),
         'audio/mp4'
       );
-      assert.strictEqual(common.title, 'Title');
-      assert.deepEqual(
-        native.iTunes.find(tag => tag.id === 'date'),
-        { id: 'date', value: '2026' }
-      );
+      expect(common.title).toBe('Title');
+      expect(native.iTunes.find(tag => tag.id === 'date')).toStrictEqual({ id: 'date', value: '2026' });
     });
 
     it('does not apply the metadata buffering limit to media data', async () => {
@@ -3601,8 +3569,8 @@ describe('Parse MPEG-4', () => {
         await Atom.readAtom(
           tokenizer,
           async (atom, length) => {
-            assert.strictEqual(atom.header.name, 'mdat');
-            assert.strictEqual(length, Number(size) - 16);
+            expect(atom.header.name).toBe('mdat');
+            expect(length).toBe(Number(size) - 16);
           },
           null,
           Number.POSITIVE_INFINITY
@@ -3622,26 +3590,26 @@ describe('Parse MPEG-4', () => {
         function checkMetadata(metadata: mm.IAudioMetadata) {
           const { common, format } = metadata;
 
-          assert.deepEqual(format.container, 'M4A/3gp5/isom', 'format.container');
-          assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
-          assert.approximately(format.duration!, 991.213, 1 / 500, 'format.duration');
-          assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
-          assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
+          expect(format.container, 'format.container').toStrictEqual('M4A/3gp5/isom');
+          expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+          expect(format.duration!, 'format.duration').closeTo(991.213, 1 / 500);
+          expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
+          expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
-          assert.strictEqual(common.title, 'Babys Songbook', 'common.title');
-          assert.strictEqual(common.artist, 'Walter Crane', 'common.artists');
-          assert.isUndefined(common.artists, 'a display credit is not an artist list');
-          assert.deepEqual(common.genres, ['Audiobook']);
-          assert.strictEqual(common.encodedBy, 'Chapter and Verse V 1.5');
-          assert.deepEqual(common.discNumber, undefined, 'common.discNumber');
-          assert.deepEqual(common.trackNumber, undefined, 'common.trackNumber');
-          assert.isUndefined(common.comments, 'common.comment');
-          assert.strictEqual(common.chapters, format.chapters, 'legacy chapter alias');
+          expect(common.title, 'common.title').toBe('Babys Songbook');
+          expect(common.artist, 'common.artists').toBe('Walter Crane');
+          expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+          expect(common.genres).toStrictEqual(['Audiobook']);
+          expect(common.encodedBy).toBe('Chapter and Verse V 1.5');
+          expect(common.discNumber, 'common.discNumber').toStrictEqual(undefined);
+          expect(common.trackNumber, 'common.trackNumber').toStrictEqual(undefined);
+          expect(common.comments, 'common.comment').toBeUndefined();
+          expect(common.chapters, 'legacy chapter alias').toBe(format.chapters);
 
           const iTunes = mm.orderTags(metadata.native.iTunes);
-          assert.deepEqual(iTunes.stik, [2], 'iTunes.stik = 2 = Audiobook'); // Ref: http://www.zoyinc.com/?p=1004
+          expect(iTunes.stik, 'iTunes.stik = 2 = Audiobook').toStrictEqual([2]); // Ref: http://www.zoyinc.com/?p=1004
 
-          assert.deepEqual(format.chapters, [
+          expect(format.chapters).toStrictEqual([
             {
               sampleOffset: 0,
               timeScale: 44100,
@@ -3772,19 +3740,14 @@ describe('Parse MPEG-4', () => {
         expected = await mm.parseFile(path.join(fixtureDirectory, 'leading-normal-single.m4b'), {
           includeChapters: true
         });
-        assert.lengthOf(expected.format.chapters, 3);
-        assert.deepEqual(
-          expected.format.chapters.map(chapter => chapter.title),
-          ['Opening Credits', 'Chapter 1', 'Chapter 2']
-        );
-        assert.deepEqual(
-          expected.format.chapters.map(chapter => chapter.start),
-          [0, 3000, 7000]
-        );
-        assert.deepEqual(
-          expected.format.chapters.map(chapter => chapter.end),
-          [3000, 7000, 10000]
-        );
+        expect(expected.format.chapters).toHaveLength(3);
+        expect(expected.format.chapters.map(chapter => chapter.title)).toStrictEqual([
+          'Opening Credits',
+          'Chapter 1',
+          'Chapter 2'
+        ]);
+        expect(expected.format.chapters.map(chapter => chapter.start)).toStrictEqual([0, 3000, 7000]);
+        expect(expected.format.chapters.map(chapter => chapter.end)).toStrictEqual([3000, 7000, 10000]);
       });
 
       function chunkTables(buffer: Buffer, offset = 0, end = buffer.length): number[] {
@@ -3839,8 +3802,8 @@ describe('Parse MPEG-4', () => {
                 delete tokenizer.fileInfo.size;
                 try {
                   const { format } = await mm.parseFromTokenizer(tokenizer, { includeChapters: true });
-                  assert.deepEqual(format.chapters, expected.format.chapters);
-                  assert.strictEqual(tokenizer.position, buffer.length);
+                  expect(format.chapters).toStrictEqual(expected.format.chapters);
+                  expect(tokenizer.position).toBe(buffer.length);
                 } finally {
                   await tokenizer.close();
                 }
@@ -3858,11 +3821,11 @@ describe('Parse MPEG-4', () => {
                   } else {
                     metadata = await mm.parseBuffer(buffer, 'audio/mp4', options);
                   }
-                  assert.deepEqual(metadata.format, {
+                  expect(metadata.format).toStrictEqual({
                     ...expected.format,
                     overallBitrate: (buffer.length * 8) / (expected.format.containerDuration ?? Number.NaN)
                   });
-                  assert.deepEqual(metadata.common, expected.common);
+                  expect(metadata.common).toStrictEqual(expected.common);
                 });
               }
             });
@@ -3884,18 +3847,18 @@ describe('Parse MPEG-4', () => {
           return bytesRead;
         };
         const { format } = await mm.parseFromTokenizer(tokenizer, { includeChapters: true });
-        assert.deepEqual(format.chapters, expected.format.chapters);
-        assert.strictEqual(tokenizer.position, buffer.length);
-        assert.isAbove(mediaBytesRead, 0);
-        assert.isBelow(mediaBytesRead, 2048, 'Only the small chapter samples should be read');
+        expect(format.chapters).toStrictEqual(expected.format.chapters);
+        expect(tokenizer.position).toBe(buffer.length);
+        expect(mediaBytesRead).toBeGreaterThan(0);
+        expect(mediaBytesRead, 'Only the small chapter samples should be read').toBeLessThan(2048);
       });
 
       for (const includeChapters of [undefined, false]) {
         it(`leaves chapters disabled with includeChapters=${includeChapters}`, async () => {
           const { common, format } = await mm.parseBuffer(fixture().buffer, 'audio/mp4', { includeChapters });
-          assert.isUndefined(common.chapters);
-          assert.isUndefined(format.chapters);
-          assert.strictEqual(format.duration, expected.format.duration);
+          expect(common.chapters).toBeUndefined();
+          expect(format.chapters).toBeUndefined();
+          expect(format.duration).toBe(expected.format.duration);
         });
       }
 
@@ -3905,8 +3868,8 @@ describe('Parse MPEG-4', () => {
             it(`${trailingMoov ? 'skips unavailable' : 'preserves'} chapters in a forward-only stream (extended=${extended}, split=${split})`, async () => {
               const stream = Readable.from([fixture(trailingMoov, extended, split).buffer], { objectMode: false });
               const { format } = await mm.parseStream(stream, 'audio/mp4', { includeChapters: true });
-              assert.deepEqual(format.chapters, trailingMoov ? undefined : expected.format.chapters);
-              assert.strictEqual(format.duration, expected.format.duration);
+              expect(format.chapters).toStrictEqual(trailingMoov ? undefined : expected.format.chapters);
+              expect(format.duration).toBe(expected.format.duration);
             });
           }
         }
@@ -3927,8 +3890,7 @@ describe('Parse MPEG-4', () => {
           const entry = location === 'gap between payloads' || location === 'past final payload' ? 1 : 0;
           buffer.writeUInt32BE(offset, chapterTable + entry * 4);
           const stream = Readable.from([buffer], { objectMode: false });
-          await rejects(
-            mm.parseStream(stream, 'audio/mp4', { includeChapters: true }),
+          await expect(mm.parseStream(stream, 'audio/mp4', { includeChapters: true })).rejects.toSatisfy(
             error => error instanceof Mp4ContentError && /Chapter chunk exceeding media data bounds/.test(error.message)
           );
         });
@@ -3941,11 +3903,10 @@ describe('Parse MPEG-4', () => {
             location === 'header' ? payloadOffset - 1 : location === 'moov' ? moovOffset + 8 : payloadEnd - 1;
           buffer.writeUInt32BE(offset, chapterTable);
           const tokenizer = fromBuffer(buffer, { fileInfo: { mimeType: 'audio/mp4' } });
-          await rejects(
-            mm.parseFromTokenizer(tokenizer, { includeChapters: true }),
+          await expect(mm.parseFromTokenizer(tokenizer, { includeChapters: true })).rejects.toSatisfy(
             error => error instanceof Mp4ContentError && /Chapter chunk exceeding media data bounds/.test(error.message)
           );
-          assert.strictEqual(tokenizer.position, buffer.length);
+          expect(tokenizer.position).toBe(buffer.length);
         });
       }
     });
@@ -4156,7 +4117,7 @@ describe('Parse MPEG-4', () => {
       }
 
       const chapterList = (metadata: mm.IAudioMetadata) => {
-        assert.strictEqual(metadata.common.chapters, metadata.format.chapters, 'legacy chapter alias');
+        expect(metadata.common.chapters, 'legacy chapter alias').toBe(metadata.format.chapters);
         return metadata.common.chapters?.map(({ title, start, end, timeScale }) => ({ title, start, end, timeScale }));
       };
       const expected = [
@@ -4177,8 +4138,8 @@ describe('Parse MPEG-4', () => {
                 includeChapters: true
               })
             : await mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), expected);
-          assert.deepInclude(metadata.quality.warnings, {
+          expect(chapterList(metadata)).toStrictEqual(expected);
+          expect(metadata.quality.warnings).toContainEqual({
             message: 'Ignoring track-specific atom moov.tref.chap outside a track'
           });
         });
@@ -4191,21 +4152,20 @@ describe('Parse MPEG-4', () => {
               const metadata = await parser.parse(path.join(samplePath, 'mp4', filename), 'audio/mp4', {
                 includeChapters: true
               });
-              assert.approximately(metadata.format.duration, 10, 0.02);
-              assert.strictEqual(metadata.format.codec, 'MPEG-4/AAC');
-              assert.deepEqual(
+              expect(metadata.format.duration).closeTo(10, 0.02);
+              expect(metadata.format.codec).toBe('MPEG-4/AAC');
+              expect(
                 metadata.format.chapters?.map(({ title, start, end, timeScale }) => ({
                   title,
                   start: start / timeScale,
                   end: end / timeScale
-                })),
-                [
-                  { title: 'Opening Credits', start: 0, end: 3 },
-                  { title: 'Chapter 1', start: 3, end: 7 },
-                  { title: 'Chapter 2', start: 7, end: filename === 'chapters-leading.m4b' ? 10 : 10.008 }
-                ]
-              );
-              assert.isAbove(metadata.format.containerDuration, 10);
+                }))
+              ).toStrictEqual([
+                { title: 'Opening Credits', start: 0, end: 3 },
+                { title: 'Chapter 1', start: 3, end: 7 },
+                { title: 'Chapter 2', start: 7, end: filename === 'chapters-leading.m4b' ? 10 : 10.008 }
+              ]);
+              expect(metadata.format.containerDuration).toBeGreaterThan(10);
             });
           }
         }
@@ -4226,11 +4186,11 @@ describe('Parse MPEG-4', () => {
             const buffer = await fs.promises.readFile(path.join(mp4Samples, 'BabysSongbook_librivox.m4b'));
             const baseline = await parse(buffer);
             const timing = buffer.indexOf(Buffer.from('stts'));
-            assert.isAtLeast(timing, 0);
+            expect(timing).toBeGreaterThanOrEqual(0);
             buffer.writeUInt32BE(0, timing + 12);
             const metadata = await parse(buffer);
-            assert.isNotEmpty(baseline.format.chapters!);
-            assert.deepEqual(metadata.format.chapters, baseline.format.chapters);
+            expect(baseline.format.chapters!).not.toHaveLength(0);
+            expect(metadata.format.chapters).toStrictEqual(baseline.format.chapters);
           });
 
           const malformed = [
@@ -4261,11 +4221,8 @@ describe('Parse MPEG-4', () => {
             for (const neroVersion of [undefined, 1]) {
               it(`retains chapters despite ${name} in unrelated audio tables (Nero=${neroVersion}, stream=${stream})`, async () => {
                 const metadata = await parse(audiobook({ audioTables, neroVersion }));
-                assert.deepEqual(chapterList(metadata), expected);
-                assert.deepEqual(
-                  metadata.format.chapters?.map(chapter => chapter.sampleOffset),
-                  [0, 5000, 35000]
-                );
+                expect(chapterList(metadata)).toStrictEqual(expected);
+                expect(metadata.format.chapters?.map(chapter => chapter.sampleOffset)).toStrictEqual([0, 5000, 35000]);
               });
             }
           }
@@ -4302,11 +4259,8 @@ describe('Parse MPEG-4', () => {
           ]) {
             it(`retains offsets for ${name} (${stream ? 'stream' : 'buffer'})`, async () => {
               const metadata = await parse(audiobook({ audioTables: { timing, chunks, offsets } }));
-              assert.deepEqual(chapterList(metadata), expected);
-              assert.deepEqual(
-                metadata.format.chapters?.map(chapter => chapter.sampleOffset),
-                [0, 5000, 35000]
-              );
+              expect(chapterList(metadata)).toStrictEqual(expected);
+              expect(metadata.format.chapters?.map(chapter => chapter.sampleOffset)).toStrictEqual([0, 5000, 35000]);
             });
           }
 
@@ -4322,36 +4276,27 @@ describe('Parse MPEG-4', () => {
                 }
               }
             );
-            assert.deepEqual(
-              metadata.format.chapters?.map(chapter => chapter.sampleOffset),
-              [0, 5000, 35000]
-            );
+            expect(metadata.format.chapters?.map(chapter => chapter.sampleOffset)).toStrictEqual([0, 5000, 35000]);
             // A copy made during the single event holds the offsets
-            assert.deepEqual(observed, [metadata.format.chapters]);
+            expect(observed).toStrictEqual([metadata.format.chapters]);
           });
 
           it(`derives sample offsets when audio timing is absent (${stream ? 'stream' : 'buffer'})`, async () => {
             const metadata = await parse(audiobook({ audioTables: { timing: [], chunks: [[1, 1, 1]] } }));
-            assert.deepEqual(chapterList(metadata), expected);
-            assert.deepEqual(
-              metadata.format.chapters?.map(chapter => chapter.sampleOffset),
-              [0, 5000, 35000]
-            );
+            expect(chapterList(metadata)).toStrictEqual(expected);
+            expect(metadata.format.chapters?.map(chapter => chapter.sampleOffset)).toStrictEqual([0, 5000, 35000]);
           });
           it(`derives sample offsets when audio chunk mappings are absent (${stream ? 'stream' : 'buffer'})`, async () => {
             const metadata = await parse(audiobook({ audioTables: { timing: [[2, 50]], chunks: [] } }));
-            assert.deepEqual(chapterList(metadata), expected);
-            assert.deepEqual(
-              metadata.format.chapters?.map(chapter => chapter.sampleOffset),
-              [0, 5000, 35000]
-            );
+            expect(chapterList(metadata)).toStrictEqual(expected);
+            expect(metadata.format.chapters?.map(chapter => chapter.sampleOffset)).toStrictEqual([0, 5000, 35000]);
           });
           it(`omits optional offsets when the audio sample rate is unknown (${stream ? 'stream' : 'buffer'})`, async () => {
             const buffer = audiobook();
             buffer.writeUInt32BE(0, buffer.indexOf('mp4a') + 28);
             const metadata = await parse(buffer);
-            assert.deepEqual(chapterList(metadata), expected);
-            assert.isTrue(metadata.format.chapters?.every(chapter => chapter.sampleOffset === undefined));
+            expect(chapterList(metadata)).toStrictEqual(expected);
+            expect(metadata.format.chapters?.every(chapter => chapter.sampleOffset === undefined)).toBe(true);
           });
         }
       });
@@ -4369,9 +4314,9 @@ describe('Parse MPEG-4', () => {
 
           it(`preserves a QuickTime sample end before the audio ends (${stream ? 'stream' : 'buffer'})`, async () => {
             const metadata = await parse(audiobook({ neroVersion: 1, movieDuration: 90_000 }));
-            assert.deepEqual(chapterList(metadata), expected);
-            assert.strictEqual(metadata.format.chapters.at(-1).end, 65_000);
-            assert.strictEqual(metadata.format.duration, 90);
+            expect(chapterList(metadata)).toStrictEqual(expected);
+            expect(metadata.format.chapters.at(-1).end).toBe(65_000);
+            expect(metadata.format.duration).toBe(90);
           });
 
           it(`preserves zero-duration QuickTime samples (${stream ? 'stream' : 'buffer'})`, async () => {
@@ -4383,14 +4328,11 @@ describe('Parse MPEG-4', () => {
                 ]
               })
             );
-            assert.deepEqual(
-              metadata.format.chapters.map(({ start, end }) => ({ start, end })),
-              [
-                { start: 0, end: 0 },
-                { start: 0, end: 30_000 },
-                { start: 30_000, end: 60_000 }
-              ]
-            );
+            expect(metadata.format.chapters.map(({ start, end }) => ({ start, end }))).toStrictEqual([
+              { start: 0, end: 0 },
+              { start: 0, end: 30_000 },
+              { start: 30_000, end: 60_000 }
+            ]);
           });
 
           it(`derives Nero's final end from the movie rather than audio duration (${stream ? 'stream' : 'buffer'})`, async () => {
@@ -4398,24 +4340,21 @@ describe('Parse MPEG-4', () => {
             const metadata = await parse(audiobook({ refs: [], neroVersion: 1, movieDuration: 100_001 }), {
               observer(event) {
                 if (event.tag.type === 'format' && event.tag.id === 'chapters') {
-                  assert.strictEqual(event.tag.value, event.metadata.format.chapters);
+                  expect(event.tag.value).toBe(event.metadata.format.chapters);
                   observed.push(event.metadata.format.chapters.map(chapter => ({ ...chapter })));
                 }
               }
             });
-            assert.strictEqual(metadata.format.duration, 90);
-            assert.strictEqual(metadata.format.chapters.at(-1).end, 1_000_010_000);
-            assert.deepEqual(observed, [metadata.format.chapters]);
+            expect(metadata.format.duration).toBe(90);
+            expect(metadata.format.chapters.at(-1).end).toBe(1_000_010_000);
+            expect(observed).toStrictEqual([metadata.format.chapters]);
           });
 
           for (const mediaDuration of [0, 0xffffffff]) {
             it(`omits Nero's final end when duration=${mediaDuration} is unknown (${stream ? 'stream' : 'buffer'})`, async () => {
               const metadata = await parse(audiobook({ refs: [], neroVersion: 1, mediaDuration }));
-              assert.isUndefined(metadata.format.duration);
-              assert.deepEqual(
-                metadata.format.chapters.map(chapter => chapter.end),
-                [125_000_000, undefined]
-              );
+              expect(metadata.format.duration).toBeUndefined();
+              expect(metadata.format.chapters.map(chapter => chapter.end)).toStrictEqual([125_000_000, undefined]);
             });
           }
 
@@ -4423,11 +4362,8 @@ describe('Parse MPEG-4', () => {
             const metadata = await parse(
               audiobook({ refs: [], neroVersion: 1, version: 1, mediaDuration: 2_000_000_000_000 })
             );
-            assert.isDefined(metadata.format.duration);
-            assert.deepEqual(
-              metadata.format.chapters.map(chapter => chapter.end),
-              [125_000_000, undefined]
-            );
+            expect(metadata.format.duration).toBeDefined();
+            expect(metadata.format.chapters.map(chapter => chapter.end)).toStrictEqual([125_000_000, undefined]);
           });
 
           for (const neroVersion of [0, 1]) {
@@ -4437,23 +4373,24 @@ describe('Parse MPEG-4', () => {
                 audiobook({ refs: [], neroVersion, neroStarts: [0, Number.MAX_SAFE_INTEGER + 1] }),
                 { maxChapterCount: 1 }
               );
-              assert.deepEqual(chapterList(metadata), [
+              expect(chapterList(metadata)).toStrictEqual([
                 { title: 'Prelude', start: 0, end: undefined, timeScale: 10_000_000 }
               ]);
               // A known file duration must not replace an unavailable look-ahead boundary.
-              assert.strictEqual(metadata.format.duration, 90);
+              expect(metadata.format.duration).toBe(90);
               // Unknown-size streams may also report an EOF warning for this synthetic fixture.
-              assert.deepEqual(metadata.quality.warnings, baseline.quality.warnings);
-              assert.includeDeepMembers(metadata.quality.warnings, [
-                { message: 'Chapter count exceeds the 1 chapter limit' }
-              ]);
+              expect(metadata.quality.warnings).toStrictEqual(baseline.quality.warnings);
+              expect(metadata.quality.warnings).toEqual(
+                expect.arrayContaining([{ message: 'Chapter count exceeds the 1 chapter limit' }])
+              );
             });
 
             it(`rejects an unsafe retained Nero v${neroVersion} timestamp (${stream ? 'stream' : 'buffer'})`, async () => {
-              await rejects(
+              await expect(
                 parse(audiobook({ refs: [], neroVersion, neroStarts: [0, Number.MAX_SAFE_INTEGER + 1] }), {
                   maxChapterCount: 2
-                }),
+                })
+              ).rejects.toSatisfy(
                 error =>
                   error instanceof Mp4ContentError &&
                   /Chapter start exceeds Number.MAX_SAFE_INTEGER/.test(error.message)
@@ -4468,14 +4405,11 @@ describe('Parse MPEG-4', () => {
           ]) {
             it(`does not sort or fabricate Nero ends for starts=${starts} (${stream ? 'stream' : 'buffer'})`, async () => {
               const metadata = await parse(audiobook({ refs: [], neroVersion: 1, neroStarts: starts }));
-              assert.deepEqual(
-                metadata.format.chapters.map(chapter => chapter.start),
-                starts
-              );
-              assert.deepEqual(
-                metadata.format.chapters.map(chapter => chapter.end),
-                [starts[1] > starts[0] ? starts[1] : undefined, starts[1] < 900_000_000 ? 900_000_000 : undefined]
-              );
+              expect(metadata.format.chapters.map(chapter => chapter.start)).toStrictEqual(starts);
+              expect(metadata.format.chapters.map(chapter => chapter.end)).toStrictEqual([
+                starts[1] > starts[0] ? starts[1] : undefined,
+                starts[1] < 900_000_000 ? 900_000_000 : undefined
+              ]);
             });
           }
 
@@ -4484,10 +4418,7 @@ describe('Parse MPEG-4', () => {
             // Declare a third entry without adding its bytes, retaining valid media offsets.
             buffer[buffer.indexOf('chpl') + 12] = 3;
             const metadata = await parse(buffer);
-            assert.deepEqual(
-              metadata.format.chapters.map(chapter => chapter.end),
-              [125_000_000, undefined]
-            );
+            expect(metadata.format.chapters.map(chapter => chapter.end)).toStrictEqual([125_000_000, undefined]);
           });
         }
 
@@ -4497,8 +4428,8 @@ describe('Parse MPEG-4', () => {
               const metadata = await mm.parseBuffer(audiobook({ trailing, offset64 }), 'audio/mp4', {
                 includeChapters: true
               });
-              assert.deepEqual(chapterList(metadata), expected);
-              assert.strictEqual(metadata.format.duration, 90);
+              expect(chapterList(metadata)).toStrictEqual(expected);
+              expect(metadata.format.duration).toBe(90);
             });
           }
         }
@@ -4508,30 +4439,30 @@ describe('Parse MPEG-4', () => {
           buffer.writeUInt32BE(buffer.length + 16, table + 4);
           const stream = Readable.from([buffer], { objectMode: false });
           const metadata = await mm.parseStream(stream, 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), expectedNero);
-          assert.isTrue(
-            metadata.quality.warnings.some(warning => warning.message.includes('Cannot read chapter track'))
+          expect(chapterList(metadata)).toStrictEqual(expectedNero);
+          expect(metadata.quality.warnings.some(warning => warning.message.includes('Cannot read chapter track'))).toBe(
+            true
           );
         });
 
         it('expands repeated time-to-sample entries with one sample per chunk', async () => {
           const metadata = await mm.parseBuffer(audiobook({ grouped: false }), 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), expected);
+          expect(chapterList(metadata)).toStrictEqual(expected);
         });
         it('uses fixed sample sizes and the declared sample count', async () => {
           const metadata = await mm.parseBuffer(audiobook({ fixed: true }), 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), [
+          expect(chapterList(metadata)).toStrictEqual([
             { title: 'Chapter 1', start: 0, end: 10_000, timeScale: 1_000 },
             { title: 'Chapter 2', start: 10_000, end: 20_000, timeScale: 1_000 }
           ]);
         });
         it('reads version 1 track and media headers', async () => {
           const metadata = await mm.parseBuffer(audiobook({ version: 1 }), 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), expected);
+          expect(chapterList(metadata)).toStrictEqual(expected);
         });
         it('accepts a chapter track without a handler', async () => {
           const metadata = await mm.parseBuffer(audiobook({ handler: null }), 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), expected);
+          expect(chapterList(metadata)).toStrictEqual(expected);
         });
         it('reads grouped chapter samples from a forward-only faststart stream', async () => {
           const metadata = await mm.parseStream(
@@ -4541,25 +4472,25 @@ describe('Parse MPEG-4', () => {
               includeChapters: true
             }
           );
-          assert.deepEqual(chapterList(metadata), expected);
+          expect(chapterList(metadata)).toStrictEqual(expected);
         });
         for (const neroVersion of [0, 1]) {
           it(`falls back to Nero chpl version ${neroVersion} for a self-reference`, async () => {
             const metadata = await mm.parseBuffer(audiobook({ refs: [1], neroVersion }), 'audio/mp4', {
               includeChapters: true
             });
-            assert.deepEqual(chapterList(metadata), expectedNero);
+            expect(chapterList(metadata)).toStrictEqual(expectedNero);
           });
         }
         it('prefers a usable chapter track to a Nero list', async () => {
           const metadata = await mm.parseBuffer(audiobook({ neroVersion: 1 }), 'audio/mp4', { includeChapters: true });
-          assert.deepEqual(chapterList(metadata), expected);
+          expect(chapterList(metadata)).toStrictEqual(expected);
         });
         it('falls back to Nero when a chapter track has no titles', async () => {
           const metadata = await mm.parseBuffer(audiobook({ emptyTitles: true, neroVersion: 1 }), 'audio/mp4', {
             includeChapters: true
           });
-          assert.deepEqual(chapterList(metadata), expectedNero);
+          expect(chapterList(metadata)).toStrictEqual(expectedNero);
         });
         for (const invalidRuns of [
           [[1, 0, 1]],
@@ -4581,7 +4512,7 @@ describe('Parse MPEG-4', () => {
             const metadata = await mm.parseBuffer(audiobook({ invalidRuns, neroVersion: 1 }), 'audio/mp4', {
               includeChapters: true
             });
-            assert.deepEqual(chapterList(metadata), expectedNero);
+            expect(chapterList(metadata)).toStrictEqual(expectedNero);
           });
         }
         for (const source of ['buffer', 'stream'] as const) {
@@ -4597,11 +4528,10 @@ describe('Parse MPEG-4', () => {
                 source === 'buffer'
                   ? await mm.parseBuffer(data, 'audio/mp4', options)
                   : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mp4', options);
-              assert.lengthOf(metadata.format.chapters, Math.min(count, limit));
-              assert.strictEqual(metadata.format.chapters.at(-1)?.start, (Math.min(count, limit) - 1) * 1000);
-              assert.strictEqual(metadata.format.chapters.at(-1)?.end, Math.min(count, limit) * 1000);
-              assert.strictEqual(
-                metadata.quality.warnings.some(warning => warning.message.includes('chapter limit')),
+              expect(metadata.format.chapters).toHaveLength(Math.min(count, limit));
+              expect(metadata.format.chapters.at(-1)?.start).toBe((Math.min(count, limit) - 1) * 1000);
+              expect(metadata.format.chapters.at(-1)?.end).toBe(Math.min(count, limit) * 1000);
+              expect(metadata.quality.warnings.some(warning => warning.message.includes('chapter limit'))).toBe(
                 count > limit
               );
             });
@@ -4614,9 +4544,8 @@ describe('Parse MPEG-4', () => {
                 includeChapters: true,
                 maxChapterCount: limit
               });
-              assert.deepEqual(chapterList(metadata), expectedNero.slice(0, limit));
-              assert.strictEqual(
-                metadata.quality.warnings.some(warning => warning.message.includes('chapter limit')),
+              expect(chapterList(metadata)).toStrictEqual(expectedNero.slice(0, limit));
+              expect(metadata.quality.warnings.some(warning => warning.message.includes('chapter limit'))).toBe(
                 limit < 2
               );
             });
@@ -4627,74 +4556,69 @@ describe('Parse MPEG-4', () => {
           const metadata = await mm.parseBuffer(audiobook({ chapterCount: 1_020 }), 'audio/mp4', {
             includeChapters: true
           });
-          assert.lengthOf(metadata.format.chapters, 1_000);
-          assert.strictEqual(metadata.format.chapters[999].start, 999_000);
-          assert.match(metadata.quality.warnings[0].message, /chapter limit/);
+          expect(metadata.format.chapters).toHaveLength(1_000);
+          expect(metadata.format.chapters[999].start).toBe(999_000);
+          expect(metadata.quality.warnings[0].message).toMatch(/chapter limit/);
         });
         it('retains a timestamp when a title sample is empty', async () => {
           const metadata = await mm.parseBuffer(audiobook({ emptyTitles: true }), 'audio/mp4', {
             includeChapters: true
           });
-          assert.deepEqual(
-            chapterList(metadata),
-            expected.map(chapter => ({ ...chapter, title: '' }))
-          );
+          expect(chapterList(metadata)).toStrictEqual(expected.map(chapter => ({ ...chapter, title: '' })));
         });
         it('does not use an audio track as a chapter track', async () => {
           const metadata = await mm.parseBuffer(audiobook({ handler: 'soun', neroVersion: 1 }), 'audio/mp4', {
             includeChapters: true
           });
-          assert.deepEqual(chapterList(metadata), expectedNero);
+          expect(chapterList(metadata)).toStrictEqual(expectedNero);
         });
         it('does not read Nero chapters unless requested', async () => {
           const metadata = await mm.parseBuffer(audiobook({ refs: [], neroVersion: 1 }), 'audio/mp4');
-          assert.isUndefined(metadata.format.chapters);
+          expect(metadata.format.chapters).toBeUndefined();
         });
         it('decodes unsigned 32-bit chunk offsets above 2 GiB', () => {
           const payload = Buffer.concat([u32(0), u32(1), u32(0x80000000)]);
-          assert.deepEqual(new StcoAtom(payload.length).get(payload, 0).entries, [0x80000000]);
+          expect(new StcoAtom(payload.length).get(payload, 0).entries).toStrictEqual([0x80000000]);
         });
 
         it('rejects fixed-width tables exceeding the allocation limit', () => {
           const payload = new Uint8Array(16);
           const view = new DataView(payload.buffer);
           view.setUint32(4, 2);
-          assert.throws(
-            () => new StcoAtom(payload.length, 1).get(payload, 0),
+          expect(() => new StcoAtom(payload.length, 1).get(payload, 0)).to.throw(
             Mp4ContentError,
             'MP4 table entry count 2 exceeds entry limit 1'
           );
         });
         it('bounds title text to its own sample and decodes UTF-16', () => {
           const sample = text('Chapter 2', true);
-          assert.strictEqual(new ChapterText(sample.length).get(sample, 0), 'Chapter 2');
+          expect(new ChapterText(sample.length).get(sample, 0)).toBe('Chapter 2');
           const truncated = Buffer.from([0xff, 0xff, 0x41]);
-          assert.strictEqual(new ChapterText(truncated.length).get(truncated, 0), 'A');
+          expect(new ChapterText(truncated.length).get(truncated, 0)).toBe('A');
         });
         it('preserves UTF-16LE chapter titles with accented characters and surrogate pairs', () => {
           const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Café 🌍', 'utf16le')]);
           const sample = Buffer.alloc(bytes.length + 2);
           sample.writeUInt16BE(bytes.length);
           sample.set(bytes, 2);
-          assert.strictEqual(new ChapterText(sample.length).get(sample, 0), 'Café 🌍');
+          expect(new ChapterText(sample.length).get(sample, 0)).toBe('Café 🌍');
         });
         for (const length of [0, 1]) {
           it(`returns an empty title when the ${length}-byte sample has no length field`, () => {
-            assert.strictEqual(new ChapterText(length).get(Buffer.alloc(length), 0), '');
+            expect(new ChapterText(length).get(Buffer.alloc(length), 0)).toBe('');
           });
         }
         it('does not decode bytes beyond a chapter sample embedded in a larger buffer', () => {
           const sample = Buffer.from([0xff, 0xff, 0x41]);
           const buffer = Buffer.concat([Buffer.from('prefix'), sample, Buffer.from('unrelated bytes')]);
-          assert.strictEqual(new ChapterText(sample.length).get(buffer, 6), 'A');
+          expect(new ChapterText(sample.length).get(buffer, 6)).toBe('A');
         });
         it('accepts the largest exact 64-bit chunk offset and rejects an inexact one', () => {
           const exact = BigInt(Number.MAX_SAFE_INTEGER);
           const payload = Buffer.concat([u32(0), u32(1), u64(exact)]);
-          assert.deepEqual(new Co64Atom(payload.length).get(payload, 0).entries, [Number.MAX_SAFE_INTEGER]);
+          expect(new Co64Atom(payload.length).get(payload, 0).entries).toStrictEqual([Number.MAX_SAFE_INTEGER]);
           payload.writeBigUInt64BE(exact + 1n, 8);
-          assert.throws(
-            () => new Co64Atom(payload.length).get(payload, 0),
+          expect(() => new Co64Atom(payload.length).get(payload, 0)).toThrow(
             /Chunk offset exceeds Number.MAX_SAFE_INTEGER/
           );
         });
@@ -4704,12 +4628,12 @@ describe('Parse MPEG-4', () => {
           ['incomplete chapter timestamp', Buffer.concat([u32(0), Buffer.from([1]), Buffer.alloc(8)])]
         ] as const) {
           it(`returns no Nero chapters for a ${description}`, () => {
-            assert.deepEqual(new ChapterListAtom(bytes.length).get(bytes, 0), []);
+            expect(new ChapterListAtom(bytes.length).get(bytes, 0)).toStrictEqual([]);
           });
         }
         it('rejects an unsupported Nero chapter-list version', () => {
           const payload = Buffer.from([2, 0, 0, 0, 0]);
-          assert.throws(() => new ChapterListAtom(payload.length).get(payload, 0), /Unsupported chpl version: 2/);
+          expect(() => new ChapterListAtom(payload.length).get(payload, 0)).toThrow(/Unsupported chpl version: 2/);
         });
         it('preserves complete Nero chapters when a later title is truncated at the atom boundary', () => {
           const payload = Buffer.concat([
@@ -4724,18 +4648,17 @@ describe('Parse MPEG-4', () => {
           ]);
           const buffer = Buffer.concat([Buffer.from('prefix'), payload, Buffer.from('pter 1')]);
           const token = new ChapterListAtom(payload.length);
-          assert.deepEqual(token.get(buffer, 6), [{ title: 'Prelude', start: 0, timeScale: 10_000_000 }]);
-          assert.isFalse(token.isComplete);
+          expect(token.get(buffer, 6)).toStrictEqual([{ title: 'Prelude', start: 0, timeScale: 10_000_000 }]);
+          expect(token.isComplete).toBe(false);
         });
         it('accepts the largest exact Nero timestamp and rejects an inexact one', () => {
           const exact = BigInt(Number.MAX_SAFE_INTEGER);
           const payload = Buffer.concat([u32(0), Buffer.from([1]), u64(exact), Buffer.from([0])]);
-          assert.deepEqual(new ChapterListAtom(payload.length).get(payload, 0), [
+          expect(new ChapterListAtom(payload.length).get(payload, 0)).toStrictEqual([
             { title: '', start: Number.MAX_SAFE_INTEGER, timeScale: 10_000_000 }
           ]);
           payload.writeBigUInt64BE(exact + 1n, 5);
-          assert.throws(
-            () => new ChapterListAtom(payload.length).get(payload, 0),
+          expect(() => new ChapterListAtom(payload.length).get(payload, 0)).toThrow(
             /Chapter start exceeds Number.MAX_SAFE_INTEGER/
           );
         });
@@ -4755,8 +4678,7 @@ describe('Parse MPEG-4', () => {
               ]);
               let warnings = 0;
               const token = new ChapterListAtom(payload.length, maxChapterCount, () => ++warnings);
-              assert.deepEqual(
-                token.get(payload, 0),
+              expect(token.get(payload, 0)).toStrictEqual(
                 Array.from({ length: maxChapterCount }, (_, index) => ({
                   title: '',
                   start: index,
@@ -4764,10 +4686,9 @@ describe('Parse MPEG-4', () => {
                   ...(index + 1 < maxChapterCount ? { end: index + 1 } : {})
                 }))
               );
-              assert.isFalse(token.isComplete);
-              assert.strictEqual(warnings, 1);
-              assert.throws(
-                () => new ChapterListAtom(payload.length, maxChapterCount + 1).get(payload, 0),
+              expect(token.isComplete).toBe(false);
+              expect(warnings).toBe(1);
+              expect(() => new ChapterListAtom(payload.length, maxChapterCount + 1).get(payload, 0)).toThrow(
                 /Chapter start exceeds Number.MAX_SAFE_INTEGER/
               );
             });
@@ -4790,15 +4711,14 @@ describe('Parse MPEG-4', () => {
                 includeChapters: true
               });
               if (neroVersion === undefined) {
-                await rejects(
-                  parse,
+                await expect(parse).rejects.toSatisfy(
                   error => error instanceof Mp4ContentError && /Missing chapter sample/.test(error.message)
                 );
               } else {
                 const metadata = await parse;
-                assert.deepEqual(chapterList(metadata), expectedNero);
-                assert.isTrue(
-                  metadata.quality.warnings.some(warning => /Missing chapter sample/.test(warning.message))
+                expect(chapterList(metadata)).toStrictEqual(expectedNero);
+                expect(metadata.quality.warnings.some(warning => /Missing chapter sample/.test(warning.message))).toBe(
+                  true
                 );
               }
             });
@@ -4808,8 +4728,9 @@ describe('Parse MPEG-4', () => {
           const buffer = audiobook({ grouped: false });
           const at = buffer.indexOf('stco', buffer.indexOf('stco') + 4) + 12;
           buffer.writeUInt32BE(buffer.readUInt32BE(at), at + 4);
-          await rejects(
-            mm.parseStream(Readable.from([buffer], { objectMode: false }), 'audio/mp4', { includeChapters: true }),
+          await expect(
+            mm.parseStream(Readable.from([buffer], { objectMode: false }), 'audio/mp4', { includeChapters: true })
+          ).rejects.toSatisfy(
             error => error instanceof Mp4ContentError && /Chapter chunk exceeding media data bounds/.test(error.message)
           );
         });
@@ -4832,8 +4753,8 @@ describe('Parse MPEG-4', () => {
             buffer.writeUInt32BE(size, at);
             const { tokenizer, lengths } = titleReads(buffer);
             const metadata = await mm.parseFromTokenizer(tokenizer, { includeChapters: true });
-            assert.deepEqual(chapterList(metadata), [{ title: '', start: 0, end: 1_000, timeScale: 1_000 }]);
-            assert.deepEqual(lengths, []);
+            expect(chapterList(metadata)).toStrictEqual([{ title: '', start: 0, end: 1_000, timeScale: 1_000 }]);
+            expect(lengths).toStrictEqual([]);
           });
         }
         it('reads only the title of an oversized chapter title sample', async () => {
@@ -4848,8 +4769,8 @@ describe('Parse MPEG-4', () => {
           const at = buffer.indexOf('stsz', buffer.indexOf('stsz') + 4) + 16;
           buffer.writeUInt32BE(size, at);
           const metadata = await mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true });
-          assert.notStrictEqual(expected?.[0].title, '');
-          assert.deepEqual(chapterList(metadata), expected);
+          expect(expected?.[0].title).not.toBe('');
+          expect(chapterList(metadata)).toStrictEqual(expected);
         });
         for (const header of ['missing', 'zero timescale']) {
           for (const version of [0, 1]) {
@@ -4869,17 +4790,18 @@ describe('Parse MPEG-4', () => {
                     ? mm.parseStream(Readable.from([buffer], { objectMode: false }), 'audio/mp4', options)
                     : mm.parseBuffer(buffer, 'audio/mp4', options);
                   if (neroVersion === undefined) {
-                    await rejects(
-                      parse,
+                    await expect(parse).rejects.toSatisfy(
                       error => error instanceof Mp4ContentError && /Invalid chapter track timescale/.test(error.message)
                     );
                   } else {
                     const metadata = await parse;
-                    assert.strictEqual(metadata.format.duration, 90);
-                    assert.deepEqual(chapterList(metadata), expectedNero);
-                    assert.includeDeepMembers(metadata.quality.warnings, [
-                      { message: 'Cannot read chapter track: Invalid chapter track timescale' }
-                    ]);
+                    expect(metadata.format.duration).toBe(90);
+                    expect(chapterList(metadata)).toStrictEqual(expectedNero);
+                    expect(metadata.quality.warnings).toEqual(
+                      expect.arrayContaining([
+                        { message: 'Cannot read chapter track: Invalid chapter track timescale' }
+                      ])
+                    );
                   }
                 });
               }
@@ -4890,7 +4812,7 @@ describe('Parse MPEG-4', () => {
           const buffer = audiobook();
           const at = buffer.indexOf('stco', buffer.indexOf('stco') + 4) + 12;
           buffer.writeUInt32BE(buffer.length, at);
-          await rejects(mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true }), Mp4ContentError);
+          await expect(mm.parseBuffer(buffer, 'audio/mp4', { includeChapters: true })).rejects.toThrow(Mp4ContentError);
         });
       });
     });
@@ -4908,8 +4830,7 @@ describe('Parse MP4 with an atom that runs past the end of the file', () => {
     truncated.write('isom', 8);
     truncated.writeUInt32BE(32, 16);
     truncated.write('mdat', 20);
-    await rejects(
-      mm.parseBuffer(truncated, 'video/mp4'),
+    await expect(mm.parseBuffer(truncated, 'video/mp4')).rejects.toSatisfy(
       error =>
         error instanceof Mp4ContentError &&
         error.message === "Atom 'mdat' at offset 16 exceeds remaining bytes: 32 > 12"

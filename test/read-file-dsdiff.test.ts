@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { DsdiffContentParseError } from '../lib/dsdiff/DsdiffParser.js';
 import * as mm from '../lib/index.js';
 import { UnexpectedFileContentError } from '../lib/index.js';
@@ -19,30 +18,30 @@ describe('Parse Philips DSDIFF', () => {
     const { format, common } = await mm.parseFile(filePath, { duration: false });
 
     // format chunk information
-    assert.strictEqual(format.container, 'DSDIFF/DSD');
-    assert.deepEqual(format.lossless, true);
-    assert.deepEqual(format.tagTypes, ['ID3v2.3']);
-    assert.deepEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-    assert.deepEqual(format.bitsPerSample, 1, 'format.bitsPerSample');
-    assert.deepEqual(format.sampleRate, 2822400, 'format.sampleRate [Hz]');
-    assert.deepEqual(format.numberOfSamples, 300800, 'format.numberOfSamples');
-    assert.deepEqual(format.duration, 300800 / 2822400, 'format.duration');
-    assert.deepEqual(format.bitrate, 5644800, 'format.bitrate');
-    assert.deepEqual(format.tagTypes, ['ID3v2.3'], 'TAG headers');
+    expect(format.container).toBe('DSDIFF/DSD');
+    expect(format.lossless).toStrictEqual(true);
+    expect(format.tagTypes).toStrictEqual(['ID3v2.3']);
+    expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
+    expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(1);
+    expect(format.sampleRate, 'format.sampleRate [Hz]').toStrictEqual(2822400);
+    expect(format.numberOfSamples, 'format.numberOfSamples').toStrictEqual(300800);
+    expect(format.duration, 'format.duration').toStrictEqual(300800 / 2822400);
+    expect(format.bitrate, 'format.bitrate').toStrictEqual(5644800);
+    expect(format.tagTypes, 'TAG headers').toStrictEqual(['ID3v2.3']);
 
     // ID3v2 chunk information
-    assert.strictEqual(common.artist, 'CANTUS (Tove Ramlo-Ystad) & Frode Fjellheim', 'common.artist');
-    assert.strictEqual(common.title, 'Kyrie', 'common.title');
-    assert.strictEqual(common.album, 'SPES', 'common.album');
-    assert.deepEqual(common.genres, ['Choral'], 'common.genre');
-    assert.deepEqual(common.trackNumber, 4, 'common.track');
+    expect(common.artist, 'common.artist').toBe('CANTUS (Tove Ramlo-Ystad) & Frode Fjellheim');
+    expect(common.title, 'common.title').toBe('Kyrie');
+    expect(common.album, 'common.album').toBe('SPES');
+    expect(common.genres, 'common.genre').toStrictEqual(['Choral']);
+    expect(common.trackNumber, 'common.track').toStrictEqual(4);
   });
 
   describe('DSDIFF chunk lengths (GHSA-5pwx-m48f-hw27)', () => {
     const poc = dff(dffChunk('ID3 ', 0x7fffffffffffffffn), 256n);
 
     it('rejects the exact 28-byte advisory PoC through all public input APIs', async () => {
-      assert.lengthOf(poc, 28);
+      expect(poc).toHaveLength(28);
       const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-dsdiff-'));
       const filePath = path.join(directory, 'poc.dff');
       try {
@@ -84,12 +83,14 @@ describe('Parse Philips DSDIFF', () => {
         });
         const originalReadToken = tokenizer.readToken.bind(tokenizer);
         tokenizer.readToken = (token, position) => {
-          assert.isAtMost(token.len, 64 * 1024, 'reject attacker-sized tokens before the tokenizer allocates');
+          expect(token.len, 'reject attacker-sized tokens before the tokenizer allocates').toBeLessThanOrEqual(
+            64 * 1024
+          );
           return originalReadToken(token, position);
         };
         const originalReadBuffer = tokenizer.readBuffer.bind(tokenizer);
         tokenizer.readBuffer = (buffer, options) => {
-          assert.isAtMost(buffer.length, 64 * 1024);
+          expect(buffer.length).toBeLessThanOrEqual(64 * 1024);
           return originalReadBuffer(buffer, options);
         };
         try {
@@ -165,13 +166,13 @@ describe('Parse Philips DSDIFF', () => {
         ])
       );
       const metadata = await mm.parseBuffer(sample, 'audio/dsd');
-      assert.strictEqual(metadata.format.sampleRate, 2822400);
-      assert.strictEqual(metadata.format.numberOfChannels, 1);
-      assert.strictEqual(metadata.format.bitsPerSample, 1);
-      assert.strictEqual(metadata.format.codec, 'DSD (raw)');
-      assert.strictEqual(metadata.format.numberOfSamples, 128);
-      assert.strictEqual(metadata.format.duration, 128 / 2822400);
-      assert.strictEqual(metadata.format.bitrate, 2822400);
+      expect(metadata.format.sampleRate).toBe(2822400);
+      expect(metadata.format.numberOfChannels).toBe(1);
+      expect(metadata.format.bitsPerSample).toBe(1);
+      expect(metadata.format.codec).toBe('DSD (raw)');
+      expect(metadata.format.numberOfSamples).toBe(128);
+      expect(metadata.format.duration).toBe(128 / 2822400);
+      expect(metadata.format.bitrate).toBe(2822400);
     });
 
     it('rejects an incomplete sound-property header', async () => {
@@ -213,7 +214,7 @@ describe('Parse Philips DSDIFF', () => {
     it('does not apply the metadata cap to skipped audio payloads', async () => {
       const sample = dff(dffChunk('DSD ', 128n, Buffer.alloc(128)));
       const metadata = await mm.parseBuffer(sample, 'audio/dsd', { maxMemoryAllocation: 64 });
-      assert.strictEqual(metadata.format.container, 'DSDIFF/DSD');
+      expect(metadata.format.container).toBe('DSDIFF/DSD');
     });
 
     for (const streamed of [false, true]) {
@@ -231,11 +232,11 @@ describe('Parse Philips DSDIFF', () => {
         };
         try {
           await mm.parseFromTokenizer(tokenizer);
-          assert.isFalse(closed);
-          assert.equal(tokenizer.position, sample.length);
+          expect(closed).toBe(false);
+          expect(tokenizer.position).toBe(sample.length);
           const following = new Uint8Array(1);
           await tokenizer.readBuffer(following);
-          assert.equal(following[0], 99);
+          expect(following[0]).toBe(99);
         } finally {
           await tokenizer.close();
         }
@@ -252,7 +253,7 @@ describe('Parse Philips DSDIFF', () => {
         Buffer.concat([dffChunk('JUNK', 1n, Buffer.from([1, 0])), dffChunk('FVER', 4n, Buffer.alloc(4))])
       );
       const metadata = await mm.parseBuffer(sample, 'audio/dsd');
-      assert.strictEqual(metadata.format.container, 'DSDIFF/DSD');
+      expect(metadata.format.container).toBe('DSDIFF/DSD');
     });
   });
 });

@@ -1,7 +1,5 @@
-import { rejects } from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { fromBuffer } from 'strtok3';
-import { assert, vi } from 'vitest';
 import { decodeBase64 } from '../lib/common/Base64.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { FlacParser } from '../lib/flac/FlacParser.js';
@@ -99,17 +97,17 @@ describe('Shared Vorbis comment decoding', () => {
     const metadata = new MetadataCollector({});
     const parser = new VorbisStream(metadata, {});
     const error = runInNewContext("Object.assign(new Error('Invalid base64'), { name: 'InvalidCharacterError' })");
-    assert.notInstanceOf(error, Error);
+    expect(error).not.toBeInstanceOf(Error);
     vi.spyOn(VorbisPictureToken, 'fromBase64').mockImplementation(() => {
       throw error;
     });
 
     await parser.addTag('METADATA_BLOCK_PICTURE', '!');
 
-    assert.deepEqual(metadata.quality.warnings, [
+    expect(metadata.quality.warnings).toStrictEqual([
       { message: 'Invalid base64 in METADATA_BLOCK_PICTURE; picture skipped' }
     ]);
-    assert.isUndefined(metadata.native.vorbis);
+    expect(metadata.native.vorbis).toBeUndefined();
   });
 
   for (const error of [null, 'decoder failed', { name: 'TypeError' }]) {
@@ -120,8 +118,8 @@ describe('Shared Vorbis comment decoding', () => {
         throw error;
       });
 
-      await rejects(parser.addTag('METADATA_BLOCK_PICTURE', '!'), caught => caught === error);
-      assert.isEmpty(metadata.quality.warnings);
+      await expect(parser.addTag('METADATA_BLOCK_PICTURE', '!')).rejects.toSatisfy(caught => caught === error);
+      expect(metadata.quality.warnings).toHaveLength(0);
     });
   }
 
@@ -131,28 +129,27 @@ describe('Shared Vorbis comment decoding', () => {
     const error = new DOMException('metadata collection failed', 'InvalidCharacterError');
     vi.spyOn(metadata, 'addTag').mockRejectedValueOnce(error);
 
-    await rejects(
-      parser.addTag('METADATA_BLOCK_PICTURE', pictureComment().slice('METADATA_BLOCK_PICTURE='.length)),
-      caught => caught === error
-    );
-    assert.isEmpty(metadata.quality.warnings);
+    await expect(
+      parser.addTag('METADATA_BLOCK_PICTURE', pictureComment().slice('METADATA_BLOCK_PICTURE='.length))
+    ).rejects.toSatisfy(caught => caught === error);
+    expect(metadata.quality.warnings).toHaveLength(0);
   });
 
   it('yields comments without consuming format-specific trailing bytes', () => {
     const packet = commentList('Vendor', ['title=Héllo=world', 'ARTIST=Artist']);
     const decoder = new VorbisDecoder(Buffer.concat([Buffer.from([0xaa]), packet, Buffer.from([1, 0xff])]), 1);
     const { vendor, comments } = decoder.parseCommentList();
-    assert.strictEqual(vendor, 'Vendor');
-    assert.deepEqual(comments.next(), {
+    expect(vendor).toBe('Vendor');
+    expect(comments.next()).toStrictEqual({
       value: { key: 'TITLE', value: 'Héllo=world', len: text('title=Héllo=world').length },
       done: false
     });
-    assert.deepEqual(comments.next(), {
+    expect(comments.next()).toStrictEqual({
       value: { key: 'ARTIST', value: 'Artist', len: text('ARTIST=Artist').length },
       done: false
     });
-    assert.isTrue(comments.next().done);
-    assert.strictEqual(decoder.remaining, 2);
+    expect(comments.next().done).toBe(true);
+    expect(decoder.remaining).toBe(2);
   });
 
   for (const reader of readers) {
@@ -180,15 +177,12 @@ describe('Shared Vorbis comment decoding', () => {
       it('preserves comment order, UTF-8, embedded equals signs and tool policy', async () => {
         const { metadata, parser, parse } = setup();
         await parse(commentList('Vendor', ['title=Héllo=world', 'ARTIST=First', 'ARTIST=Second', 'ENCODER=Encoder']));
-        assert.strictEqual(metadata.common.title, 'Héllo=world');
-        assert.deepEqual(metadata.common.artists, ['First', 'Second']);
-        assert.deepEqual(
-          metadata.native.vorbis.map(tag => tag.id),
-          ['TITLE', 'ARTIST', 'ARTIST', 'ENCODER']
-        );
-        assert.strictEqual(metadata.format.tool, reader.name === 'FLAC' ? 'Encoder' : undefined);
+        expect(metadata.common.title).toBe('Héllo=world');
+        expect(metadata.common.artists).toStrictEqual(['First', 'Second']);
+        expect(metadata.native.vorbis.map(tag => tag.id)).toStrictEqual(['TITLE', 'ARTIST', 'ARTIST', 'ENCODER']);
+        expect(metadata.format.tool).toBe(reader.name === 'FLAC' ? 'Encoder' : undefined);
         if (parser instanceof VorbisStream) {
-          assert.isTrue(parser.isMetadataComplete);
+          expect(parser.isMetadataComplete).toBe(true);
         }
       });
 
@@ -197,8 +191,8 @@ describe('Shared Vorbis comment decoding', () => {
         it(`maps the AcoustID fingerprint field ${key}`, async () => {
           const { metadata, parse } = setup();
           await parse(commentList('Vendor', [`${key}=AQAAAA`, 'ACOUSTID_ID=keep-id']));
-          assert.strictEqual(metadata.common.acoustIdFingerprint, 'AQAAAA');
-          assert.strictEqual(metadata.common.acoustId, 'keep-id');
+          expect(metadata.common.acoustIdFingerprint).toBe('AQAAAA');
+          expect(metadata.common.acoustId).toBe('keep-id');
         });
       }
 
@@ -207,8 +201,8 @@ describe('Shared Vorbis comment decoding', () => {
           const { metadata, parse } = setup();
           metadata.setFormat('tool', 'Existing tool');
           await parse(commentList(vendor, []));
-          assert.strictEqual(metadata.format.tool, reader.name === 'FLAC' && vendor ? vendor : 'Existing tool');
-          assert.isUndefined(metadata.native.vorbis);
+          expect(metadata.format.tool).toBe(reader.name === 'FLAC' && vendor ? vendor : 'Existing tool');
+          expect(metadata.native.vorbis).toBeUndefined();
         });
       }
 
@@ -216,23 +210,20 @@ describe('Shared Vorbis comment decoding', () => {
         const { metadata, parse } = setup();
         await parse(commentList('Vendor', [pictureComment()]));
         const picture = metadata.common.picture[0];
-        assert.strictEqual(picture.format, 'image/jpeg');
-        assert.strictEqual(picture.type, 'Cover (front)');
-        assert.deepEqual(picture.data, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+        expect(picture.format).toBe('image/jpeg');
+        expect(picture.type).toBe('Cover (front)');
+        expect(picture.data).toStrictEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
       });
 
       it('skips covers before decoding Base64', async () => {
         const { metadata, parse } = setup({ skipCovers: true });
         const decoder = useBrowserDecoder();
         await parse(commentList('Vendor', ['METADATA_BLOCK_PICTURE=!invalid Base64', 'TITLE=Kept']));
-        assert.lengthOf(decoder.mock.calls, 0);
-        assert.isUndefined(metadata.common.picture);
-        assert.deepEqual(
-          metadata.native.vorbis.map(tag => tag.id),
-          ['TITLE']
-        );
-        assert.strictEqual(metadata.common.title, 'Kept');
-        assert.isEmpty(metadata.quality.warnings);
+        expect(decoder.mock.calls).toHaveLength(0);
+        expect(metadata.common.picture).toBeUndefined();
+        expect(metadata.native.vorbis.map(tag => tag.id)).toStrictEqual(['TITLE']);
+        expect(metadata.common.title).toBe('Kept');
+        expect(metadata.quality.warnings).toHaveLength(0);
       });
 
       for (const invalid of ['SGVs!bG8=', 'AA=']) {
@@ -249,20 +240,22 @@ describe('Shared Vorbis comment decoding', () => {
 
           await parse(data);
 
-          assert.strictEqual(metadata.common.title, 'Before');
-          assert.strictEqual(metadata.common.artist, 'After');
-          assert.strictEqual(metadata.common.album, 'Last');
-          assert.lengthOf(metadata.common.picture, 1);
-          assert.deepEqual(metadata.common.picture[0].data, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
-          assert.deepEqual(
-            metadata.native.vorbis.map(tag => tag.id),
-            ['TITLE', 'ARTIST', 'METADATA_BLOCK_PICTURE', 'ALBUM']
-          );
-          assert.deepEqual(metadata.quality.warnings, [
+          expect(metadata.common.title).toBe('Before');
+          expect(metadata.common.artist).toBe('After');
+          expect(metadata.common.album).toBe('Last');
+          expect(metadata.common.picture).toHaveLength(1);
+          expect(metadata.common.picture[0].data).toStrictEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+          expect(metadata.native.vorbis.map(tag => tag.id)).toStrictEqual([
+            'TITLE',
+            'ARTIST',
+            'METADATA_BLOCK_PICTURE',
+            'ALBUM'
+          ]);
+          expect(metadata.quality.warnings).toStrictEqual([
             { message: 'Invalid base64 in METADATA_BLOCK_PICTURE; picture skipped' }
           ]);
           if (parser instanceof VorbisStream) {
-            assert.isTrue(parser.isMetadataComplete);
+            expect(parser.isMetadataComplete).toBe(true);
           }
         });
       }
@@ -276,8 +269,8 @@ describe('Shared Vorbis comment decoding', () => {
           throw error;
         });
 
-        await rejects(parse(data), caught => caught === error);
-        assert.isEmpty(metadata.quality.warnings);
+        await expect(parse(data)).rejects.toSatisfy(caught => caught === error);
+        expect(metadata.quality.warnings).toHaveLength(0);
       });
 
       for (const [decoder, value] of [
@@ -296,11 +289,11 @@ describe('Shared Vorbis comment decoding', () => {
             commentList('Vendor', ['TITLE=Before', `METADATA_BLOCK_PICTURE=${value}`, pictureComment(), 'ALBUM=After'])
           );
 
-          assert.strictEqual(metadata.common.title, 'Before');
-          assert.strictEqual(metadata.common.album, 'After');
-          assert.lengthOf(metadata.common.picture, 1);
-          assert.lengthOf(metadata.quality.warnings, 1);
-          assert.match(metadata.quality.warnings[0].message, /^Malformed METADATA_BLOCK_PICTURE; picture skipped: /);
+          expect(metadata.common.title).toBe('Before');
+          expect(metadata.common.album).toBe('After');
+          expect(metadata.common.picture).toHaveLength(1);
+          expect(metadata.quality.warnings).toHaveLength(1);
+          expect(metadata.quality.warnings[0].message).toMatch(/^Malformed METADATA_BLOCK_PICTURE; picture skipped: /);
         });
       }
 
@@ -329,14 +322,14 @@ describe('Shared Vorbis comment decoding', () => {
       ] as const) {
         it(`rejects malformed ${name} with a structured error`, async () => {
           const { parser, parse } = setup();
-          await rejects(parse(payload), error => {
-            assert.instanceOf(error, UnexpectedFileContentError);
-            assert.strictEqual(error.message, message);
-            assert.strictEqual(error.fileType, reader.name === 'FLAC' && countError ? 'FLAC' : 'Vorbis');
+          await expect(parse(payload)).rejects.toSatisfy(error => {
+            expect(error).toBeInstanceOf(UnexpectedFileContentError);
+            expect(error.message).toBe(message);
+            expect(error.fileType).toBe(reader.name === 'FLAC' && countError ? 'FLAC' : 'Vorbis');
             return true;
           });
           if (parser instanceof VorbisStream) {
-            assert.isFalse(parser.isMetadataComplete);
+            expect(parser.isMetadataComplete).toBe(false);
           }
         });
       }
@@ -348,29 +341,28 @@ describe('Public structural Vorbis decoder', () => {
   it('rejects invalid comment limits before consuming input in every public entry point', () => {
     const data = commentList('Vendor', ['TITLE=One']);
     for (const maxComments of [Number.NaN, -1, 0.5, Number.NEGATIVE_INFINITY, 2 ** 53]) {
-      assert.throws(() => new StructuralVorbisDecoder(data, 0, { maxComments }), RangeError, 'maxComments');
-      assert.throws(() => parseVorbisComment(data, { maxComments }), RangeError, 'maxComments');
+      expect(() => new StructuralVorbisDecoder(data, 0, { maxComments })).to.throw(RangeError, 'maxComments');
+      expect(() => parseVorbisComment(data, { maxComments })).to.throw(RangeError, 'maxComments');
       const decoder = new StructuralVorbisDecoder(data);
-      assert.throws(() => decoder.parseCommentList(undefined, maxComments), RangeError, 'maxComments');
-      assert.equal(decoder.remaining, data.length);
-      assert.equal(Array.from(decoder.parseCommentList().comments)[0].value, 'One');
+      expect(() => decoder.parseCommentList(undefined, maxComments)).to.throw(RangeError, 'maxComments');
+      expect(decoder.remaining).toBe(data.length);
+      expect(Array.from(decoder.parseCommentList().comments)[0].value).toBe('One');
     }
   });
 
   it('accepts zero, safe-integer and unlimited comment limits without bypassing physical bounds', () => {
-    assert.deepEqual(parseVorbisComment(commentList('', []), { maxComments: 0 }), { vendor: '', comments: [] });
+    expect(parseVorbisComment(commentList('', []), { maxComments: 0 })).toStrictEqual({ vendor: '', comments: [] });
     const data = commentList('Vendor', ['TITLE=One']);
-    assert.throws(() => parseVorbisComment(data, { maxComments: 0 }), VorbisCommentError, 'entry limit 0');
+    expect(() => parseVorbisComment(data, { maxComments: 0 })).to.throw(VorbisCommentError, 'entry limit 0');
     for (const maxComments of [1, Number.MAX_SAFE_INTEGER, Number.POSITIVE_INFINITY]) {
-      assert.equal(parseVorbisComment(data, { maxComments }).comments[0].value, 'One');
+      expect(parseVorbisComment(data, { maxComments }).comments[0].value).toBe('One');
       const decoder = new StructuralVorbisDecoder(data, 0, { maxComments });
-      assert.equal(Array.from(decoder.parseCommentList().comments)[0].value, 'One');
+      expect(Array.from(decoder.parseCommentList().comments)[0].value).toBe('One');
       const override = new StructuralVorbisDecoder(data, 0, { maxComments: 0 });
-      assert.equal(Array.from(override.parseCommentList(undefined, maxComments).comments)[0].value, 'One');
+      expect(Array.from(override.parseCommentList(undefined, maxComments).comments)[0].value).toBe('One');
     }
     const forged = Buffer.concat([text(''), uint32(1)]);
-    assert.throws(
-      () => parseVorbisComment(forged, { maxComments: Number.POSITIVE_INFINITY }),
+    expect(() => parseVorbisComment(forged, { maxComments: Number.POSITIVE_INFINITY })).to.throw(
       VorbisCommentError,
       'count 1 exceeds remaining data'
     );
@@ -379,56 +371,54 @@ describe('Public structural Vorbis decoder', () => {
   it('validates offsets and accepts an empty decoder positioned exactly at the end', () => {
     const data = commentList('Vendor', []);
     for (const offset of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, data.length + 1]) {
-      assert.throws(() => new StructuralVorbisDecoder(data, offset), RangeError, 'Invalid Vorbis Comment offset');
+      expect(() => new StructuralVorbisDecoder(data, offset)).to.throw(RangeError, 'Invalid Vorbis Comment offset');
     }
     const empty = new StructuralVorbisDecoder(data, data.length);
-    assert.equal(empty.remaining, 0);
-    assert.throws(() => empty.readInt32(), VorbisCommentError, 'Truncated Vorbis comment length');
+    expect(empty.remaining).toBe(0);
+    expect(() => empty.readInt32()).to.throw(VorbisCommentError, 'Truncated Vorbis comment length');
     const decoder = new StructuralVorbisDecoder(Buffer.concat([Buffer.from([0xaa]), data]), 1);
-    assert.equal(decoder.parseCommentList().vendor, 'Vendor');
-    assert.equal(decoder.remaining, 0);
+    expect(decoder.parseCommentList().vendor).toBe('Vendor');
+    expect(decoder.remaining).toBe(0);
   });
 
   it('rejects missing and empty field names by default while allowing explicit permissive decoding', () => {
     for (const field of ['NO_SEPARATOR', '=value', '']) {
       const data = commentList('Vendor', [field]);
-      assert.throws(() => parseVorbisComment(data), VorbisCommentError, 'index 0: missing field separator');
-      assert.throws(
-        () => parseVorbisComment(data, { createError: message => new SyntaxError(message) }),
+      expect(() => parseVorbisComment(data)).to.throw(VorbisCommentError, 'index 0: missing field separator');
+      expect(() => parseVorbisComment(data, { createError: message => new SyntaxError(message) })).to.throw(
         SyntaxError,
         'index 0: missing field separator'
       );
-      assert.deepEqual(parseVorbisComment(data, { requireFieldSeparator: false }), {
+      expect(parseVorbisComment(data, { requireFieldSeparator: false })).toStrictEqual({
         vendor: 'Vendor',
         comments: [{ key: '', value: field.startsWith('=') ? field.slice(1) : field }]
       });
     }
-    assert.deepEqual(parseVorbisComment(commentList('', [])), { vendor: '', comments: [] });
+    expect(parseVorbisComment(commentList('', []))).toStrictEqual({ vendor: '', comments: [] });
   });
 
   it('enforces exact comment-count limits and preserves the selected error factory', () => {
     const data = commentList('Vendor', ['TITLE=One', 'ARTIST=Two']);
-    assert.equal(parseVorbisComment(data, { maxComments: 2 }).comments.length, 2);
-    assert.throws(
-      () => parseVorbisComment(data, { maxComments: 1, createError: message => new SyntaxError(message) }),
+    expect(parseVorbisComment(data, { maxComments: 2 }).comments.length).toBe(2);
+    expect(() =>
+      parseVorbisComment(data, { maxComments: 1, createError: message => new SyntaxError(message) })
+    ).to.throw(SyntaxError, 'entry limit 1');
+    const decoder = new StructuralVorbisDecoder(data);
+    expect(() => decoder.parseCommentList(message => new SyntaxError(message), 1)).to.throw(
       SyntaxError,
       'entry limit 1'
     );
-    const decoder = new StructuralVorbisDecoder(data);
-    assert.throws(() => decoder.parseCommentList(message => new SyntaxError(message), 1), SyntaxError, 'entry limit 1');
     const excessive = Buffer.concat([
       text(''),
       uint32(DEFAULT_MAX_COMMENT_COUNT + 1),
       Buffer.alloc((DEFAULT_MAX_COMMENT_COUNT + 1) * 4)
     ]);
-    assert.throws(
-      () => new StructuralVorbisDecoder(excessive).parseCommentList(),
+    expect(() => new StructuralVorbisDecoder(excessive).parseCommentList()).to.throw(
       VorbisCommentError,
       `entry limit ${DEFAULT_MAX_COMMENT_COUNT}`
     );
     const forged = Buffer.concat([text(''), uint32(1)]);
-    assert.throws(
-      () => new StructuralVorbisDecoder(forged).parseCommentList(),
+    expect(() => new StructuralVorbisDecoder(forged).parseCommentList()).to.throw(
       VorbisCommentError,
       'count 1 exceeds remaining data'
     );
@@ -437,7 +427,7 @@ describe('Public structural Vorbis decoder', () => {
   it('preserves key spelling and duplicates while the reader normalizes keys', () => {
     const data = commentList('Vendor', ['artist=One', 'artist=Two', 'ARTIST=Three', 'empty=', 'Text=a=b']);
     const parsed = parseVorbisComment(data);
-    assert.deepEqual(parsed, {
+    expect(parsed).toStrictEqual({
       vendor: 'Vendor',
       comments: [
         { key: 'artist', value: 'One' },
@@ -448,18 +438,24 @@ describe('Public structural Vorbis decoder', () => {
       ]
     });
     const decoder = new StructuralVorbisDecoder(data);
-    assert.deepEqual(
-      Array.from(decoder.parseCommentList().comments).map(comments => comments.key),
-      ['artist', 'artist', 'ARTIST', 'empty', 'Text']
-    );
-    assert.equal(decoder.remaining, 0);
+    expect(Array.from(decoder.parseCommentList().comments).map(comments => comments.key)).toStrictEqual([
+      'artist',
+      'artist',
+      'ARTIST',
+      'empty',
+      'Text'
+    ]);
+    expect(decoder.remaining).toBe(0);
     const reader = new VorbisDecoder(data);
-    assert.deepEqual(
-      Array.from(reader.parseCommentList().comments).map(comments => comments.key),
-      ['ARTIST', 'ARTIST', 'ARTIST', 'EMPTY', 'TEXT']
-    );
-    assert.throws(() => parseVorbisComment(data, { maxComments: 3 }), /entry limit/);
-    assert.throws(() => parseVorbisComment(data.subarray(0, -1)), /remaining data/);
-    assert.throws(() => parseVorbisComment(Buffer.concat([data, Buffer.alloc(1)])), /trailing/);
+    expect(Array.from(reader.parseCommentList().comments).map(comments => comments.key)).toStrictEqual([
+      'ARTIST',
+      'ARTIST',
+      'ARTIST',
+      'EMPTY',
+      'TEXT'
+    ]);
+    expect(() => parseVorbisComment(data, { maxComments: 3 })).toThrow(/entry limit/);
+    expect(() => parseVorbisComment(data.subarray(0, -1))).toThrow(/remaining data/);
+    expect(() => parseVorbisComment(Buffer.concat([data, Buffer.alloc(1)]))).toThrow(/trailing/);
   });
 });

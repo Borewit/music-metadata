@@ -1,9 +1,7 @@
-import { rejects } from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
 import { PageHeader } from '../lib/ogg/OggToken.js';
@@ -28,7 +26,7 @@ describe('Truncated Ogg metadata', () => {
     it(`rejects a ${length}-byte metadata header with a content error`, async () => {
       const parser = new PacketReader(new MetadataCollector({}), {});
       const data = Buffer.alloc(length, 3);
-      await rejects(parser.packet(data), UnexpectedFileContentError);
+      await expect(parser.packet(data)).rejects.toThrow(UnexpectedFileContentError);
     });
   }
 
@@ -44,7 +42,7 @@ describe('Truncated Ogg metadata', () => {
       header.headerType.firstPage = true;
       const data = Buffer.alloc(length);
       Buffer.from('\x01vorbis').copy(data);
-      await rejects(parser.parsePage(header, data), {
+      await expect(parser.parsePage(header, data)).rejects.toMatchObject({
         name: 'UnexpectedFileContentError',
         fileType: 'Vorbis',
         message: length < 7 ? 'Truncated Vorbis packet header' : 'Truncated Vorbis identification header'
@@ -62,8 +60,8 @@ describe('Truncated Ogg metadata', () => {
     data[11] = 2;
     data.writeUInt32LE(44100, 12);
     await parser.parsePage(header, data);
-    assert.equal(metadata.format.numberOfChannels, 2);
-    assert.equal(metadata.format.sampleRate, 44100);
+    expect(metadata.format.numberOfChannels).toBe(2);
+    expect(metadata.format.sampleRate).toBe(44100);
   });
 
   for (const [codec, length] of [
@@ -77,8 +75,7 @@ describe('Truncated Ogg metadata', () => {
         codec === 'Speex' ? new SpeexStream(metadata, {}, tokenizer) : new TheoraStream(metadata, {}, tokenizer);
       const header = PageHeader.get(Buffer.alloc(PageHeader.len), 0);
       header.headerType.firstPage = true;
-      await rejects(
-        parser.parsePage(header, Buffer.alloc(length)),
+      await expect(parser.parsePage(header, Buffer.alloc(length))).rejects.toSatisfy(
         error => error instanceof UnexpectedFileContentError && error.fileType === codec
       );
     });
@@ -90,7 +87,7 @@ describe('Truncated Ogg metadata', () => {
     await parser.parsePage(header, Buffer.from([3]));
     header.headerType.continued = true;
     header.headerType.lastPage = true;
-    await rejects(parser.parsePage(header, Buffer.from('vor')), UnexpectedFileContentError);
+    await expect(parser.parsePage(header, Buffer.from('vor'))).rejects.toThrow(UnexpectedFileContentError);
   });
 
   for (const length of [64, 1024]) {
@@ -100,8 +97,8 @@ describe('Truncated Ogg metadata', () => {
         await parseBuffer(input, { path: 'x.ogg' }, { duration: true }),
         await parseStream(Readable.from([input], { objectMode: false }), { path: 'x.ogg' }, { duration: true })
       ]) {
-        assert.equal(metadata.format.codec, 'Vorbis I');
-        assert.equal(metadata.format.sampleRate, 44100);
+        expect(metadata.format.codec).toBe('Vorbis I');
+        expect(metadata.format.sampleRate).toBe(44100);
       }
     });
   }

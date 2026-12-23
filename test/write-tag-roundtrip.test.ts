@@ -1,7 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
 import { apev2TagMap } from '../lib/apev2/APEv2TagMapper.js';
 import { asfTagMap } from '../lib/asf/AsfTagMapper.js';
 import type { ICommonTagsResult, TagPatch } from '../lib/index.js';

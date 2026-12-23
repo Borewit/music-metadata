@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { assert, describe, expect, it } from 'vitest';
 import * as mm from '../lib/index.js';
 import { ParserFactory } from '../lib/ParserFactory.js';
 import { samplePath } from './helpers/util.js';
@@ -12,7 +11,7 @@ const aviSamples = path.join(samplePath, 'avi');
 /** Offset of the data of the first chunk with the given ID */
 function findChunk(file: Uint8Array, id: string): number {
   const offset = Buffer.from(file).indexOf(id, 0, 'latin1');
-  assert.isAtLeast(offset, 0, `chunk ${id}`);
+  expect(offset, `chunk ${id}`).toBeGreaterThanOrEqual(0);
   return offset + 8;
 }
 
@@ -20,10 +19,10 @@ describe('Parse RIFF/AVI format', () => {
   it('reads the video and audio stream of an AVI file', async () => {
     const { format, common } = await mm.parseFile(path.join(aviSamples, 'video-audio.avi'));
 
-    assert.strictEqual(format.container, 'AVI');
-    assert.isTrue(format.hasVideo);
-    assert.isTrue(format.hasAudio);
-    assert.deepEqual(format.trackInfo, [
+    expect(format.container).toBe('AVI');
+    expect(format.hasVideo).toBe(true);
+    expect(format.hasAudio).toBe(true);
+    expect(format.trackInfo).toStrictEqual([
       {
         id: 0,
         type: TrackType.video,
@@ -43,41 +42,41 @@ describe('Parse RIFF/AVI format', () => {
         audio: { samplingFrequency: 22050, channels: 1 }
       }
     ]);
-    assert.strictEqual(format.containerDuration, 2.1);
+    expect(format.containerDuration).toBe(2.1);
     // The format describes the audio stream
-    assert.strictEqual(format.codec, 'MPEGLAYER3');
-    assert.strictEqual(format.sampleRate, 22050);
-    assert.strictEqual(format.numberOfChannels, 1);
-    assert.strictEqual(format.bitrate, 32000);
-    assert.approximately(format.duration as number, 2.0637, 0.0001);
+    expect(format.codec).toBe('MPEGLAYER3');
+    expect(format.sampleRate).toBe(22050);
+    expect(format.numberOfChannels).toBe(1);
+    expect(format.bitrate).toBe(32000);
+    expect(format.duration as number).closeTo(2.0637, 0.0001);
 
-    assert.deepEqual(format.tagTypes, ['exif']);
-    assert.strictEqual(common.title, 'AVI title');
-    assert.strictEqual(common.artist, 'AVI artist');
+    expect(format.tagTypes).toStrictEqual(['exif']);
+    expect(common.title).toBe('AVI title');
+    expect(common.artist).toBe('AVI artist');
   });
 
   it('reads a video-only AVI file', async () => {
     const { format } = await mm.parseFile(path.join(aviSamples, 'video-only.avi'));
 
-    assert.isTrue(format.hasVideo);
-    assert.isFalse(format.hasAudio);
-    assert.strictEqual(format.trackInfo.length, 1);
-    assert.strictEqual(format.trackInfo[0].codecId, 'MJPG');
-    assert.strictEqual(format.trackInfo[0].video?.frameRate, 25);
-    assert.strictEqual(format.duration, 1.2);
-    assert.strictEqual(format.containerDuration, 1.2);
+    expect(format.hasVideo).toBe(true);
+    expect(format.hasAudio).toBe(false);
+    expect(format.trackInfo.length).toBe(1);
+    expect(format.trackInfo[0].codecId).toBe('MJPG');
+    expect(format.trackInfo[0].video?.frameRate).toBe(25);
+    expect(format.duration).toBe(1.2);
+    expect(format.containerDuration).toBe(1.2);
   });
 
   it('reads an audio-only AVI file', async () => {
     const { format } = await mm.parseFile(path.join(aviSamples, 'audio-only.avi'));
 
-    assert.isFalse(format.hasVideo);
-    assert.isTrue(format.hasAudio);
-    assert.strictEqual(format.codec, 'PCM');
-    assert.isTrue(format.lossless);
-    assert.strictEqual(format.bitsPerSample, 16);
-    assert.strictEqual(format.sampleRate, 8000);
-    assert.strictEqual(format.duration, 1.5);
+    expect(format.hasVideo).toBe(false);
+    expect(format.hasAudio).toBe(true);
+    expect(format.codec).toBe('PCM');
+    expect(format.lossless).toBe(true);
+    expect(format.bitsPerSample).toBe(16);
+    expect(format.sampleRate).toBe(8000);
+    expect(format.duration).toBe(1.5);
   });
 
   it('detects AVI by its signature, MIME type and extension', async () => {
@@ -85,20 +84,20 @@ describe('Parse RIFF/AVI format', () => {
 
     for (const mimeType of [undefined, 'video/vnd.avi', 'video/x-msvideo', 'video/avi']) {
       const { format } = await mm.parseBuffer(file, mimeType);
-      assert.strictEqual(format.container, 'AVI', `MIME type ${mimeType}`);
+      expect(format.container, `MIME type ${mimeType}`).toBe('AVI');
     }
     const { format } = await mm.parseStream(Readable.from([file], { objectMode: false }), { path: 'video.avi' });
-    assert.strictEqual(format.container, 'AVI');
-    assert.strictEqual(format.duration, 1.2);
+    expect(format.container).toBe('AVI');
+    expect(format.duration).toBe(1.2);
   });
 
   it('selects the RIFF parser by the AVI extension and MIME types', () => {
     const factory = new ParserFactory();
-    assert.strictEqual(factory.findLoaderForExtension('video.AVI')?.parserType, 'riff');
+    expect(factory.findLoaderForExtension('video.AVI')?.parserType).toBe('riff');
     for (const mimeType of ['video/vnd.avi', 'video/avi', 'video/x-avi', 'video/msvideo', 'video/x-msvideo']) {
-      assert.strictEqual(factory.findLoaderForContentType(mimeType)?.parserType, 'riff', mimeType);
+      expect(factory.findLoaderForContentType(mimeType)?.parserType, mimeType).toBe('riff');
     }
-    assert.isUndefined(factory.findLoaderForContentType('video/mpeg'));
+    expect(factory.findLoaderForContentType('video/mpeg')).toBeUndefined();
   });
 
   it('reads the name of a stream', async () => {
@@ -109,7 +108,7 @@ describe('Parse RIFF/AVI format', () => {
     file.write('Main video\0', padding + 8, 'latin1');
 
     const { format } = await mm.parseBuffer(file);
-    assert.strictEqual(format.trackInfo[0].name, 'Main video');
+    expect(format.trackInfo[0].name).toBe('Main video');
   });
 
   it('ignores a stream with a truncated stream header', async () => {
@@ -121,10 +120,7 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(24, streamHeader + 28);
 
     const { format } = await mm.parseBuffer(file);
-    assert.deepEqual(
-      format.trackInfo.map(track => [track.id, track.type]),
-      [[1, TrackType.audio]]
-    );
+    expect(format.trackInfo.map(track => [track.id, track.type])).toStrictEqual([[1, TrackType.audio]]);
   });
 
   it('omits a video codec which is not a FourCC', async () => {
@@ -133,8 +129,8 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(0, findChunk(file, 'strf') + 16);
 
     const { format } = await mm.parseBuffer(file);
-    assert.notProperty(format.trackInfo[0], 'codecId');
-    assert.strictEqual(format.trackInfo[0].video?.pixelWidth, 32);
+    expect(format.trackInfo[0]).not.toHaveProperty('codecId');
+    expect(format.trackInfo[0].video?.pixelWidth).toBe(32);
   });
 
   it('rejects a truncated CSET chunk', async () => {
@@ -165,9 +161,9 @@ describe('Parse RIFF/AVI format', () => {
     const openDml = Buffer.concat([file.subarray(0, headerEnd), extended, file.subarray(headerEnd)]);
 
     const { format } = await mm.parseBuffer(openDml);
-    assert.strictEqual(format.trackInfo[0].duration, 0.4);
-    assert.strictEqual(format.containerDuration, 2);
-    assert.strictEqual(format.duration, 2);
+    expect(format.trackInfo[0].duration).toBe(0.4);
+    expect(format.containerDuration).toBe(2);
+    expect(format.duration).toBe(2);
   });
 
   it('omits the duration when the header does not give the stream length', async () => {
@@ -176,10 +172,10 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(0, findChunk(file, 'strh') + 32);
 
     const { format } = await mm.parseBuffer(file);
-    assert.strictEqual(format.trackInfo.length, 1);
-    assert.notProperty(format.trackInfo[0], 'duration');
-    assert.isUndefined(format.duration);
-    assert.isUndefined(format.containerDuration);
+    expect(format.trackInfo.length).toBe(1);
+    expect(format.trackInfo[0]).not.toHaveProperty('duration');
+    expect(format.duration).toBeUndefined();
+    expect(format.containerDuration).toBeUndefined();
   });
 
   it('ignores a stream header exceeding its list', async () => {
@@ -187,8 +183,8 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(0xffffffff, findChunk(file, 'strh') - 4);
 
     const { format } = await mm.parseBuffer(file);
-    assert.deepEqual(format.trackInfo, []);
-    assert.strictEqual(format.containerDuration, 1.2);
+    expect(format.trackInfo).toStrictEqual([]);
+    expect(format.containerDuration).toBe(1.2);
   });
 
   it('adds the start of a delayed stream to the presentation duration', async () => {
@@ -197,8 +193,8 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(50, findChunk(file, 'strh') + 28);
 
     const { format } = await mm.parseBuffer(file);
-    assert.strictEqual(format.trackInfo[0].duration, 1.2);
-    assert.strictEqual(format.containerDuration, 3.2);
+    expect(format.trackInfo[0].duration).toBe(1.2);
+    expect(format.containerDuration).toBe(3.2);
   });
 
   it('numbers the streams including those which are not reported', async () => {
@@ -206,10 +202,7 @@ describe('Parse RIFF/AVI format', () => {
     file.write('txts', findChunk(file, 'strh'), 'latin1');
 
     const { format } = await mm.parseBuffer(file);
-    assert.deepEqual(
-      format.trackInfo.map(track => [track.id, track.type]),
-      [[1, TrackType.audio]]
-    );
+    expect(format.trackInfo.map(track => [track.id, track.type])).toStrictEqual([[1, TrackType.audio]]);
   });
 
   it('decodes the INFO tags with the code page declared by CSET', async () => {
@@ -226,7 +219,7 @@ describe('Parse RIFF/AVI format', () => {
     file[title] = 0x80;
 
     const { common } = await mm.parseBuffer(file);
-    assert.strictEqual(common.title, '€VI title');
+    expect(common.title).toBe('€VI title');
   });
 
   it('applies the allocation limit to the header list', async () => {

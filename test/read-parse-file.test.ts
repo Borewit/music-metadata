@@ -1,10 +1,8 @@
-import { rejects } from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { NotRegularFileError } from 'strtok3';
-import { assert } from 'vitest';
 
 import { parseFile } from '../lib/index.js';
 import { runIsolatedRegression } from './helpers/isolated-regression.js';
@@ -23,15 +21,15 @@ describe('parseFile filesystem objects', () => {
 
   it('parses regular files', async () => {
     const metadata = await parseFile(path.join(samplePath, 'flac/flac.flac'));
-    assert.equal(metadata.format.container, 'FLAC');
+    expect(metadata.format.container).toBe('FLAC');
   });
 
   it('rejects directories with NotRegularFileError', async () => {
-    await rejects(parseFile(directory), NotRegularFileError);
+    await expect(parseFile(directory)).rejects.toThrow(NotRegularFileError);
   });
 
   it('preserves file-opening errors', async () => {
-    await rejects(parseFile(path.join(directory, 'missing.flac')), { code: 'ENOENT' });
+    await expect(parseFile(path.join(directory, 'missing.flac'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('parses symlinks to regular files', async context => {
@@ -41,7 +39,7 @@ describe('parseFile filesystem objects', () => {
     const linkPath = path.join(directory, 'link.flac');
     await fs.symlink(path.join(samplePath, 'flac/flac.flac'), linkPath);
     const metadata = await parseFile(linkPath);
-    assert.equal(metadata.format.container, 'FLAC');
+    expect(metadata.format.container).toBe('FLAC');
   });
 
   for (const replaceBeforeOpen of [false, true]) {
@@ -51,7 +49,7 @@ describe('parseFile filesystem objects', () => {
       }
       const fifoPath = path.join(directory, 'audio.fifo');
       const result = spawnSync('mkfifo', [fifoPath], { encoding: 'utf8' });
-      assert.equal(result.status, 0, result.stderr);
+      expect(result.status, result.stderr).toBe(0);
 
       await runIsolatedRegression(
         async (

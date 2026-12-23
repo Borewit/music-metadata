@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { assert, describe, it } from 'vitest';
 import { parseBuffer, parseFile, updateBuffer } from '../lib/index.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
 import { samplePath } from './helpers/util.js';
@@ -51,16 +50,13 @@ describe('Successive ID3v2 tags', () => {
           tag(major, text('TCON', 'Pop'))
         )
       );
-      assert.strictEqual(common.artist, 'Other');
-      assert.isUndefined(common.artists, 'the artists are not merged');
-      assert.strictEqual(common.album, 'Album');
-      assert.strictEqual(common.title, 'Title');
-      assert.deepEqual(common.genres, ['Pop']);
-      assert.deepEqual(
-        native[`ID3v2.${major}`].map(({ id }) => id),
-        ['TALB', 'TPE1', 'TIT2', 'TCON']
-      );
-      assert.deepEqual(format.tagTypes, [`ID3v2.${major}`]);
+      expect(common.artist).toBe('Other');
+      expect(common.artists, 'the artists are not merged').toBeUndefined();
+      expect(common.album).toBe('Album');
+      expect(common.title).toBe('Title');
+      expect(common.genres).toStrictEqual(['Pop']);
+      expect(native[`ID3v2.${major}`].map(({ id }) => id)).toStrictEqual(['TALB', 'TPE1', 'TIT2', 'TCON']);
+      expect(format.tagTypes).toStrictEqual([`ID3v2.${major}`]);
     });
   }
 
@@ -74,22 +70,16 @@ describe('Successive ID3v2 tags', () => {
   ];
   const later: Frame[] = [user('MOOD', 'Wild'), comment('eng', '', 'New'), picture(3, 3)];
   const expected = (common: Awaited<ReturnType<typeof parse>>['common']) => {
-    assert.strictEqual(common.mood, 'Wild');
-    assert.deepEqual(common.customTags, [{ name: 'Other', value: 'Kept' }]);
-    assert.deepEqual(
-      common.comments?.map(({ language, text }) => [language, text]),
-      [
-        ['dut', 'Dutch'],
-        ['eng', 'New']
-      ]
-    );
-    assert.deepEqual(
-      common.picture?.map(({ type, data }) => [type, data[3]]),
-      [
-        ['Cover (back)', 2],
-        ['Cover (front)', 3]
-      ]
-    );
+    expect(common.mood).toBe('Wild');
+    expect(common.customTags).toStrictEqual([{ name: 'Other', value: 'Kept' }]);
+    expect(common.comments?.map(({ language, text }) => [language, text])).toStrictEqual([
+      ['dut', 'Dutch'],
+      ['eng', 'New']
+    ]);
+    expect(common.picture?.map(({ type, data }) => [type, data[3]])).toStrictEqual([
+      ['Cover (back)', 2],
+      ['Cover (front)', 3]
+    ]);
   };
 
   it('tells frames with the same ID apart by their description, language or type', async () => {
@@ -108,29 +98,25 @@ describe('Successive ID3v2 tags', () => {
     ]) {
       const written = await parse(output);
       expected(written.common);
-      assert.strictEqual(written.common.title, 'New');
-      assert.strictEqual(written.common.artist, 'Other');
-      assert.deepEqual(
-        written.native['ID3v2.4'].filter(({ id }) => id === 'TLEN').map(({ value }) => value),
-        ['2']
-      );
+      expect(written.common.title).toBe('New');
+      expect(written.common.artist).toBe('Other');
+      expect(written.native['ID3v2.4'].filter(({ id }) => id === 'TLEN').map(({ value }) => value)).toStrictEqual([
+        '2'
+      ]);
     }
   });
 
   it('keeps pictures of the same type with another description', async () => {
     const page = (description: string): Frame => ['APIC', latin(`\0image/jpeg\0\x05${description}\0\xff\xd8\xff`)];
     const { common } = await parse(mp3(tag(4, page('Page 1'), page('Page 2')), tag(4, page('Page 2'))));
-    assert.deepEqual(
-      common.picture?.map(({ description }) => description),
-      ['Page 1', 'Page 2']
-    );
+    expect(common.picture?.map(({ description }) => description)).toStrictEqual(['Page 1', 'Page 2']);
   });
 
   it('writes the last of the frames which the reader does not read', async () => {
     const source = mp3(tag(4, ['RBUF', Buffer.of(1, 1, 1)]), tag(4, ['RBUF', Buffer.of(2, 2, 2)]));
     const output = Buffer.from(await updateBuffer(source, { title: 'New' }));
-    assert.isTrue(output.includes(Buffer.of(2, 2, 2)));
-    assert.isFalse(output.includes(Buffer.of(1, 1, 1)));
+    expect(output.includes(Buffer.of(2, 2, 2))).toBe(true);
+    expect(output.includes(Buffer.of(1, 1, 1))).toBe(false);
   });
 
   it.each<[string, Frame, Frame]>([
@@ -141,17 +127,17 @@ describe('Successive ID3v2 tags', () => {
     const fields = ({ common }: Awaited<ReturnType<typeof parse>>) =>
       JSON.stringify([common['performer:instrument'], common.lyrics, common.grouping]);
     const expected = fields(await parse(mp3(tag(4, filled))));
-    assert.notStrictEqual(expected, '[null,null,null]');
+    expect(expected).not.toBe('[null,null,null]');
     const source = mp3(tag(4, filled), tag(4, unusable));
-    assert.strictEqual(fields(await parse(source)), expected);
-    assert.strictEqual(fields(await parse(await updateBuffer(source, { album: 'New' }))), expected);
+    expect(fields(await parse(source))).toBe(expected);
+    expect(fields(await parse(await updateBuffer(source, { album: 'New' })))).toBe(expected);
   });
 
   it('writes all volume adjustments, which have an identification', async () => {
     const volume = (name: string): Frame => ['RVA2', latin(`${name}\0\x01\0\x01\0`)];
     const source = mp3(tag(4, volume('album')), tag(4, volume('track')));
     const output = Buffer.from(await updateBuffer(source, { title: 'New' }));
-    assert.isTrue(output.includes('RVA2') && output.includes('album') && output.includes('track'));
+    expect(output.includes('RVA2') && output.includes('album') && output.includes('track')).toBe(true);
   });
 
   describe('frames with format flags', () => {
@@ -173,10 +159,10 @@ describe('Successive ID3v2 tags', () => {
     ] as const) {
       it(`gives the same title before and after an update with ${name} frame`, async () => {
         const source = mp3(readable, later);
-        assert.strictEqual((await parse(source)).common.title, title);
+        expect((await parse(source)).common.title).toBe(title);
         const { common } = await parse(await updateBuffer(source, { album: 'New' }));
-        assert.strictEqual(common.title, title);
-        assert.strictEqual(common.album, 'New');
+        expect(common.title).toBe(title);
+        expect(common.album).toBe('New');
       });
     }
   });
@@ -190,73 +176,69 @@ describe('Successive ID3v2 tags', () => {
     const titles = async (...tags: Buffer[]) => (await parse(mp3(...tags))).format.chapters?.map(({ title }) => title);
 
     it('replaces a chapter with the same element ID, which is case-sensitive', async () => {
-      assert.deepEqual(
-        await titles(tag(4, chapter('Intro', 'One'), chapter('intro', 'Two')), tag(4, chapter('intro', 'New'))),
-        ['One', 'New']
-      );
+      expect(
+        await titles(tag(4, chapter('Intro', 'One'), chapter('intro', 'Two')), tag(4, chapter('intro', 'New')))
+      ).toStrictEqual(['One', 'New']);
     });
 
     it('uses the chapters of the last tag which has them, among different versions', async () => {
       const middle = tag(4, chapter('a', 'Middle'));
       middle[3] = 3; // The sizes are the same in ID3v2.3
-      assert.deepEqual(await titles(tag(4, chapter('a', 'First')), middle, tag(4, chapter('a', 'Last'))), ['Last']);
-      assert.deepEqual(await titles(tag(4, chapter('a', 'First')), middle, tag(4, text('TIT2', 'Title'))), ['Middle']);
+      expect(await titles(tag(4, chapter('a', 'First')), middle, tag(4, chapter('a', 'Last')))).toStrictEqual(['Last']);
+      expect(await titles(tag(4, chapter('a', 'First')), middle, tag(4, text('TIT2', 'Title')))).toStrictEqual([
+        'Middle'
+      ]);
     });
 
     it('keeps the chapters when a tag of another version has none', async () => {
-      assert.deepEqual(
-        await titles(tag(4, chapter('a', 'One')), tag(3, text('TALB', 'Album')), tag(4, text('TIT2', 'Title'))),
-        ['One']
-      );
+      expect(
+        await titles(tag(4, chapter('a', 'One')), tag(3, text('TALB', 'Album')), tag(4, text('TIT2', 'Title')))
+      ).toStrictEqual(['One']);
     });
   });
 
   it('keeps a frame when the later one is empty', async () => {
     const { common, native } = await parse(mp3(tag(4, text('TPE1', 'Muse')), tag(4, text('TPE1', ''))));
-    assert.strictEqual(common.artist, 'Muse');
-    assert.lengthOf(native['ID3v2.4'], 1);
+    expect(common.artist).toBe('Muse');
+    expect(native['ID3v2.4']).toHaveLength(1);
   });
 
   it('keeps a user URL when the later one is empty', async () => {
     const url = (value: string): Frame => ['WXXX', latin(`\0Shop\0${value}`)];
     const { native } = await parse(mp3(tag(4, url('https://example.com/')), tag(4, url(''))));
-    assert.deepEqual(
-      native['ID3v2.4'].map(({ value }) => value),
-      [{ description: 'Shop', url: 'https://example.com/' }]
-    );
+    expect(native['ID3v2.4'].map(({ value }) => value)).toStrictEqual([
+      { description: 'Shop', url: 'https://example.com/' }
+    ]);
   });
 
   it('does not combine the year of a tag with the day of an earlier one', async () => {
     const { common } = await parse(
       mp3(tag(3, text('TYER', '2019'), text('TDAT', '0305')), tag(3, text('TYER', '2020')))
     );
-    assert.strictEqual(common.date, '2020');
+    expect(common.date).toBe('2020');
   });
 
   it('keeps all values within a tag, and tags of different versions apart', async () => {
     const { common, native } = await parse(
       mp3(tag(4, text('TPE1', 'A', 'B'), text('TALB', 'Album 4')), tag(3, text('TPE1', 'C'), text('TALB', 'Album 3')))
     );
-    assert.deepEqual(common.artists, ['A', 'B']);
-    assert.strictEqual(common.album, 'Album 4');
-    assert.lengthOf(native['ID3v2.4'], 3);
-    assert.lengthOf(native['ID3v2.3'], 2);
+    expect(common.artists).toStrictEqual(['A', 'B']);
+    expect(common.album).toBe('Album 4');
+    expect(native['ID3v2.4']).toHaveLength(3);
+    expect(native['ID3v2.3']).toHaveLength(2);
   });
 
   it('keeps the earlier tag when a later one is cut off', async () => {
     const cutOff = tag(4, text('TPE1', 'Other')).subarray(0, 5);
     const { common } = await parse(Buffer.concat([tag(4, text('TPE1', 'Muse')), cutOff]));
-    assert.strictEqual(common.artist, 'Muse');
+    expect(common.artist).toBe('Muse');
   });
 
   it('reads a file with two ID3v2.4 tags', async () => {
     const { common, native } = await parseFile(path.join(samplePath, 'mp3/id3-multi-01.mp3'));
-    assert.strictEqual(common.artist, 'CooL');
-    assert.deepEqual(common.genres, ['dance']);
+    expect(common.artist).toBe('CooL');
+    expect(common.genres).toStrictEqual(['dance']);
     // The tags hold '1/13' and '1'
-    assert.deepEqual(
-      native['ID3v2.4'].filter(({ id }) => id === 'TRCK').map(({ value }) => value),
-      ['1']
-    );
+    expect(native['ID3v2.4'].filter(({ id }) => id === 'TRCK').map(({ value }) => value)).toStrictEqual(['1']);
   });
 });

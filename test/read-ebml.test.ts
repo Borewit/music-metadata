@@ -4,7 +4,6 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { ReadableStream } from 'node:stream/web';
 import { EndOfStreamError, fromBuffer, fromStream, type ITokenizer } from 'strtok3';
-import { assert, expect } from 'vitest';
 
 import { EbmlContentError, EbmlIterator, ParseAction } from '../lib/ebml/EbmlIterator.js';
 import { DataType, type IElementType } from '../lib/ebml/types.js';
@@ -38,9 +37,9 @@ describe('EBML random-access header reads', () => {
       ...listener,
       startNext: element => (element.name === 'cluster' ? ParseAction.IgnoreElement : ParseAction.ReadNext)
     });
-    assert.strictEqual(tree.leaf, 42);
-    assert.deepEqual(positions, [0, 8, 16, 18]);
-    assert.strictEqual(tokenizer.position, sample.length);
+    expect(tree.leaf).toBe(42);
+    expect(positions).toStrictEqual([0, 8, 16, 18]);
+    expect(tokenizer.position).toBe(sample.length);
   });
 
   it('reads a four-byte ID and eight-byte size together', async () => {
@@ -48,8 +47,8 @@ describe('EBML random-access header reads', () => {
     const tokenizer = fromBuffer(sample);
     const dtd: IElementType = { name: 'root', container: { 0x1f43b675: { name: 'leaf', value: DataType.uint } } };
     const tree = await new EbmlIterator(tokenizer).iterate(dtd, sample.length, listener);
-    assert.strictEqual(tree.leaf, 42);
-    assert.strictEqual(tokenizer.position, sample.length);
+    expect(tree.leaf).toBe(42);
+    expect(tokenizer.position).toBe(sample.length);
   });
 
   it('supports allocation limits smaller than a complete header lookahead', async () => {
@@ -60,7 +59,7 @@ describe('EBML random-access header reads', () => {
       sample.length,
       listener
     );
-    assert.strictEqual(tree.leaf, 42);
+    expect(tree.leaf).toBe(42);
   });
 
   it('bounds the number of retained EBML values independently of their byte length', async () => {
@@ -83,8 +82,8 @@ describe('EBML random-access header reads', () => {
     const sample = new Uint8Array([0x81, 0x81, 42, 0x81, 0x40]);
     const tokenizer = fromBuffer(sample);
     const tree = await new EbmlIterator(tokenizer).iterate(leafDtd(DataType.uint), sample.length, listener);
-    assert.strictEqual(tree.leaf, 42);
-    assert.strictEqual(tokenizer.position, 3);
+    expect(tree.leaf).toBe(42);
+    expect(tokenizer.position).toBe(3);
   });
 
   it('accepts collected payloads whose total exceeds the per-buffer byte limit', async () => {
@@ -95,8 +94,8 @@ describe('EBML random-access header reads', () => {
       sample.length,
       listener
     );
-    assert.deepEqual(tree.leaf, new Uint8Array([5, 6, 7, 8]));
-    assert.strictEqual(tokenizer.position, sample.length);
+    expect(tree.leaf).toStrictEqual(new Uint8Array([5, 6, 7, 8]));
+    expect(tokenizer.position).toBe(sample.length);
   });
 });
 
@@ -125,7 +124,7 @@ describe('EBML element widths', () => {
     it(`reads a four-byte ID and an eight-byte size (${name})`, async () => {
       // An unknown element with a four-byte ID and an eight-byte size of 0, followed by the leaf
       const tree = await parse('1f43b6750100000000000000' + '81812a', DataType.uint);
-      assert.strictEqual(tree.leaf, 42);
+      expect(tree.leaf).toBe(42);
     });
 
     it(`rejects a five-byte ID (${name})`, async () => {
@@ -141,8 +140,8 @@ describe('EBML element widths', () => {
     });
 
     it(`reads a float of 4 and of 8 bytes (${name})`, async () => {
-      assert.strictEqual((await parse('81843fc00000', DataType.float)).leaf, 1.5);
-      assert.strictEqual((await parse('81883ff8000000000000', DataType.float)).leaf, 1.5);
+      expect((await parse('81843fc00000', DataType.float)).leaf).toBe(1.5);
+      expect((await parse('81883ff8000000000000', DataType.float)).leaf).toBe(1.5);
     });
 
     it(`rejects a float of 10 bytes (${name})`, async () => {
@@ -173,7 +172,7 @@ describe('EBML physical EOF while skipping', () => {
     };
     try {
       const tree = await new EbmlIterator(tokenizer).iterate(dtd, Number.MAX_SAFE_INTEGER, listener);
-      assert.deepEqual(tree, { leaf: 42 });
+      expect(tree).toStrictEqual({ leaf: 42 });
     } finally {
       await tokenizer.close();
     }
@@ -190,7 +189,7 @@ describe('EBML physical EOF while skipping', () => {
         ...listener,
         startNext: element => (element.id === 0x82 ? ParseAction.SkipSiblings : ParseAction.ReadNext)
       });
-      assert.deepEqual(tree, { leaf: 42 });
+      expect(tree).toStrictEqual({ leaf: 42 });
     } finally {
       await tokenizer.close();
     }
@@ -200,7 +199,7 @@ describe('EBML physical EOF while skipping', () => {
     const tokenizer = await truncatedStream([0xec, 0x85]);
     try {
       const tree = await new EbmlIterator(tokenizer).iterate(leafValueDtd, 64, listener);
-      assert.deepEqual(tree, { leaf: 42 });
+      expect(tree).toStrictEqual({ leaf: 42 });
     } finally {
       await tokenizer.close();
     }
@@ -210,7 +209,7 @@ describe('EBML physical EOF while skipping', () => {
     const tokenizer = await truncatedStream([0x9a, 0x85]);
     try {
       const tree = await new EbmlIterator(tokenizer).iterate(leafValueDtd, 64, listener);
-      assert.deepEqual(tree, { leaf: 42 });
+      expect(tree).toStrictEqual({ leaf: 42 });
     } finally {
       await tokenizer.close();
     }
@@ -233,8 +232,8 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
       try {
         const iterator = new EbmlIterator(tokenizer);
         const tree = await iterator.iterate(dtd, Number.MAX_SAFE_INTEGER, listener);
-        assert.deepEqual(tree, { master: { leaf: 42 } });
-        assert.isTrue(iterator.hasTruncatedPayload);
+        expect(tree).toStrictEqual({ master: { leaf: 42 } });
+        expect(iterator.hasTruncatedPayload).toBe(true);
       } finally {
         await tokenizer.close();
       }
@@ -252,8 +251,8 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
       try {
         const iterator = new EbmlIterator(tokenizer);
         const tree = await iterator.iterate(dtd, Number.MAX_SAFE_INTEGER, listener);
-        assert.deepEqual(tree, { master: { leaf: 42 } });
-        assert.isFalse(iterator.hasTruncatedPayload);
+        expect(tree).toStrictEqual({ master: { leaf: 42 } });
+        expect(iterator.hasTruncatedPayload).toBe(false);
       } finally {
         await tokenizer.close();
       }
@@ -274,14 +273,14 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
     };
     const iterator = new EbmlIterator(fromBuffer(data));
     const tree = await iterator.iterate(dtd, data.length, listener);
-    assert.deepEqual(tree, { outer: { inner: { leaf: 42 } }, leaf: 43 });
-    assert.isTrue(iterator.hasTruncatedPayload);
+    expect(tree).toStrictEqual({ outer: { inner: { leaf: 42 } }, leaf: 43 });
+    expect(iterator.hasTruncatedPayload).toBe(true);
   });
 
   it('preserves full binary decoding without a prefix callback', async () => {
     const data = Uint8Array.from([0x81, 0x84, 1, 2, 3, 4]);
     const tree = await new EbmlIterator(fromBuffer(data)).iterate(leafDtd(DataType.binary), data.length, listener);
-    assert.deepEqual(tree.leaf, Uint8Array.from([1, 2, 3, 4]));
+    expect(tree.leaf).toStrictEqual(Uint8Array.from([1, 2, 3, 4]));
   });
 
   for (const prefix of [0, 2, 10]) {
@@ -293,13 +292,13 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
         ...listener,
         binaryPrefixLength: () => prefix,
         elementValue: async (_, value) => {
-          assert.strictEqual(tokenizer.position, data.length);
+          expect(tokenizer.position).toBe(data.length);
           values.push(value);
         }
       });
       const expected = data.subarray(2, 2 + Math.min(prefix, 4));
-      assert.deepEqual(tree.leaf, expected);
-      assert.deepEqual(values, [expected]);
+      expect(tree.leaf).toStrictEqual(expected);
+      expect(values).toStrictEqual([expected]);
     });
   }
 
@@ -312,7 +311,7 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
           binaryPrefixLength: () => prefix
         })
       ).rejects.toThrow('Invalid binary prefix length');
-      assert.strictEqual(tokenizer.position, 2);
+      expect(tokenizer.position).toBe(2);
     });
   }
 
@@ -355,11 +354,11 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
         const tree = await iterator.iterate(dtd, Number.MAX_SAFE_INTEGER, {
           ...listener,
           binaryPrefixLength: () => 4,
-          elementValue: async element => assert.strictEqual(element.id, 0x81, 'only complete leaves must be emitted')
+          elementValue: async element => expect(element.id, 'only complete leaves must be emitted').toBe(0x81)
         });
-        assert.deepEqual(tree, leafInside ? { master: { leaf: 42 } } : { leaf: 42, master: {} });
-        assert.isTrue(iterator.hasTruncatedPayload);
-        assert.strictEqual(tokenizer.position, 7, 'must not interpret the incomplete prefix as sibling headers');
+        expect(tree).toStrictEqual(leafInside ? { master: { leaf: 42 } } : { leaf: 42, master: {} });
+        expect(iterator.hasTruncatedPayload).toBe(true);
+        expect(tokenizer.position, 'must not interpret the incomplete prefix as sibling headers').toBe(7);
       } finally {
         await tokenizer.close();
       }
@@ -373,10 +372,10 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
       const tree = await iterator.iterate(leafDtd(DataType.binary), Number.MAX_SAFE_INTEGER, {
         ...listener,
         binaryPrefixLength: () => 1,
-        elementValue: async () => assert.fail('truncated payload must not emit a value')
+        elementValue: async () => expect.fail('truncated payload must not emit a value')
       });
-      assert.deepEqual(tree, {});
-      assert.isTrue(iterator.hasTruncatedPayload);
+      expect(tree).toStrictEqual({});
+      expect(iterator.hasTruncatedPayload).toBe(true);
     } finally {
       await tokenizer.close();
     }
@@ -395,7 +394,7 @@ describe('EBML binary prefix reads and unknown-size masters', () => {
       };
       try {
         const tree = await new EbmlIterator(tokenizer).iterate(dtd, data.length, listener);
-        assert.deepEqual(tree, { master: { leaf: 42 }, final: '' });
+        expect(tree).toStrictEqual({ master: { leaf: 42 }, final: '' });
       } finally {
         await tokenizer.close();
       }
@@ -411,15 +410,15 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
       const tokenizer = fromBuffer(sample);
       const ignore = tokenizer.ignore.bind(tokenizer);
       tokenizer.ignore = length => {
-        assert.strictEqual(length, 3);
+        expect(length).toBe(3);
         return ignore(length);
       };
       const tree = await new EbmlIterator(tokenizer).iterate(leafDtd(DataType.binary), Number.MAX_SAFE_INTEGER, {
         startNext: () => action,
         elementValue: async () => undefined
       });
-      assert.deepEqual(tree, {});
-      assert.strictEqual(tokenizer.position, sample.length);
+      expect(tree).toStrictEqual({});
+      expect(tokenizer.position).toBe(sample.length);
     });
 
     for (const [name, sample, boundary] of [
@@ -432,7 +431,7 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
     ] as const) {
       it(`rejects a skipped ${name} before calling the tokenizer (action ${action})`, async () => {
         const tokenizer = await fromStream(Readable.from([Uint8Array.from(sample)], { objectMode: false }));
-        tokenizer.ignore = async () => assert.fail('must reject before passing an invalid skip to the tokenizer');
+        tokenizer.ignore = async () => expect.fail('must reject before passing an invalid skip to the tokenizer');
         try {
           await expect(
             new EbmlIterator(tokenizer).iterate(leafDtd(DataType.binary), boundary, {
@@ -460,7 +459,7 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
           error instanceof EbmlContentError &&
           expect.stringContaining('Invalid element length: 4').asymmetricMatch(error.message)
       });
-      assert.strictEqual(tokenizer.position, 2, 'must reject before reading the leaf');
+      expect(tokenizer.position, 'must reject before reading the leaf').toBe(2);
     });
 
     it(`rejects a ${name} leaf extending past its container`, async () => {
@@ -471,14 +470,14 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
           error instanceof EbmlContentError &&
           expect.stringContaining('Invalid element length: 4').asymmetricMatch(error.message)
       });
-      assert.strictEqual(tokenizer.position, 2, 'must reject before reading the leaf');
+      expect(tokenizer.position, 'must reject before reading the leaf').toBe(2);
     });
   }
 
   it('checks the container boundary when the stream size is unknown', async () => {
     const tokenizer = await fromStream(Readable.from([new Uint8Array([0x81, 0x84, 1])], { objectMode: false }));
     try {
-      assert.isUndefined(tokenizer.fileInfo.size);
+      expect(tokenizer.fileInfo.size).toBeUndefined();
       await expect(new EbmlIterator(tokenizer).iterate(leafDtd(DataType.binary), 3, listener)).rejects.toThrowError({
         asymmetricMatch: (error: Error) =>
           error instanceof EbmlContentError &&
@@ -492,13 +491,13 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
   it('accepts a leaf ending exactly at the file and container boundary', async () => {
     const tokenizer = fromBuffer(new Uint8Array([0x81, 0x81, 42]));
     const tree = await new EbmlIterator(tokenizer).iterate(leafDtd(DataType.uint), 3, listener);
-    assert.strictEqual(tree.leaf, 42);
+    expect(tree.leaf).toBe(42);
   });
 
   it('accepts an empty leaf at the end of the file', async () => {
     const tokenizer = fromBuffer(new Uint8Array([0x81, 0x80]));
     const tree = await new EbmlIterator(tokenizer).iterate(leafDtd(DataType.string), 2, listener);
-    assert.strictEqual(tree.leaf, '');
+    expect(tree.leaf).toBe('');
   });
 
   it('preserves the ancestor boundary when a nested container claims a larger size', async () => {
@@ -522,7 +521,7 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
           error instanceof EbmlContentError &&
           expect.stringContaining('Invalid element length: 4').asymmetricMatch(error.message)
       });
-      assert.strictEqual(tokenizer.position, 6);
+      expect(tokenizer.position).toBe(6);
     } finally {
       await tokenizer.close();
     }
@@ -540,12 +539,12 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
         );
         const readBuffer = tokenizer.readBuffer.bind(tokenizer);
         tokenizer.readBuffer = async (buffer, options) => {
-          assert.isAtMost(buffer.length, 64 * 1024, 'stream reads must use bounded buffers');
+          expect(buffer.length, 'stream reads must use bounded buffers').toBeLessThanOrEqual(64 * 1024);
           return readBuffer(buffer, options);
         };
         try {
           const tree = await new EbmlIterator(tokenizer).iterate(leafDtd(type), Number.MAX_SAFE_INTEGER, listener);
-          assert.deepEqual(tree.leaf, type === DataType.string ? `${'a'.repeat(65535)}€a` : payload);
+          expect(tree.leaf).toStrictEqual(type === DataType.string ? `${'a'.repeat(65535)}€a` : payload);
         } finally {
           await tokenizer.close();
         }
@@ -690,6 +689,6 @@ describe('EBML leaf lengths (GHSA-5gfj-9q3v-qfp3)', () => {
 
     const tree = await new EbmlIterator(tokenizer).iterate(leafDtd(DataType.binary), Number.MAX_SAFE_INTEGER, listener);
 
-    assert.deepEqual(tree.leaf, payload);
+    expect(tree.leaf).toStrictEqual(payload);
   });
 });

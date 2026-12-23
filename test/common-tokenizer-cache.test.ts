@@ -1,7 +1,6 @@
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
 import { UINT32_BE, Uint8ArrayType } from 'token-types';
-import { describe, expect, it, vi } from 'vitest';
 import { TokenizerCache } from '../lib/common/TokenizerCache.js';
 
 describe('TokenizerCache', () => {

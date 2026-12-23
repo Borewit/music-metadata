@@ -1,5 +1,4 @@
 import { fromBuffer, type IRandomAccessTokenizer } from 'strtok3';
-import { describe, expect, it, vi } from 'vitest';
 import { FileReadAhead } from '../lib/common/FileReadAhead.js';
 
 const windowSize = 16 * 1024;

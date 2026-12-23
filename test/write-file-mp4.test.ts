@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import * as Token from 'token-types';
-import { describe, expect, it, vi } from 'vitest';
 import {
   type IChapter,
   type ICommonTagsResult,

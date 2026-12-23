@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
 import { type IChapter, MediaFile, parseBuffer, parseFile, updateBuffer } from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 

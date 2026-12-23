@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { assert } from 'vitest';
 
 import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
@@ -13,9 +12,9 @@ describe('Merge tag headers', () => {
    */
   it('should ignore empty tag headers', async () => {
     const metadata = await mm.parseFile(path.join(issueDir, 'mp3/issue_77_empty_tag.mp3'));
-    assert.strictEqual(metadata.common.title, 'Like Spinning Plates (Live)');
-    assert.strictEqual(metadata.common.album, 'I Might Be Wrong');
-    assert.strictEqual(metadata.common.artist, 'Radiohead');
+    expect(metadata.common.title).toBe('Like Spinning Plates (Live)');
+    expect(metadata.common.album).toBe('I Might Be Wrong');
+    expect(metadata.common.artist).toBe('Radiohead');
   });
 
   describe('mergeTagHeaders option', () => {
@@ -32,8 +31,8 @@ describe('Merge tag headers', () => {
       const id3v11 = metadata.native.ID3v1;
       const expectedAlbum = id3v11.filter(tag => tag.id === 'album').pop().value;
       const expectedArtist = id3v24.filter(tag => tag.id === 'TPE1').pop().value;
-      assert.strictEqual(metadata.common.album, expectedAlbum);
-      assert.strictEqual(metadata.common.artist, expectedArtist);
+      expect(metadata.common.album).toBe(expectedAlbum);
+      expect(metadata.common.artist).toBe(expectedArtist);
     });
   });
 });

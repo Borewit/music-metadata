@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { type Chapter, Id3v2ContentError } from '../lib/id3v2/FrameParser.js';
 import { ID3v2Parser } from '../lib/id3v2/ID3v2Parser.js';
@@ -68,16 +67,13 @@ describe('ID3v2 chapter boundaries', () => {
           const metadata = stream
             ? await parseStream(Readable.from([buffer], { objectMode: false }), 'audio/mpeg', { includeChapters: true })
             : await parseBuffer(buffer, 'audio/mpeg', { includeChapters: true });
-          assert.isAbove(metadata.format.duration, 1);
-          assert.isBelow(metadata.format.duration, 3);
-          assert.deepEqual(
-            metadata.format.chapters.map(({ start, end }) => ({ start, end })),
-            [
-              { start: 0, end: 0.2 },
-              { start: 0.25, end: 0.7 },
-              { start: 0.5, end: 3 }
-            ]
-          );
+          expect(metadata.format.duration).toBeGreaterThan(1);
+          expect(metadata.format.duration).toBeLessThan(3);
+          expect(metadata.format.chapters.map(({ start, end }) => ({ start, end }))).toStrictEqual([
+            { start: 0, end: 0.2 },
+            { start: 0.25, end: 0.7 },
+            { start: 0.5, end: 3 }
+          ]);
         });
       }
 
@@ -99,27 +95,25 @@ describe('ID3v2 chapter boundaries', () => {
                 'audio/mpeg',
                 { includeChapters: true, maxChapterCount }
               );
-              assert.deepEqual(
-                common.chapters?.map(({ id, title, start, end }) => ({ id, title, start, end })),
+              expect(common.chapters?.map(({ id, title, start, end }) => ({ id, title, start, end }))).toStrictEqual(
                 order.slice(0, maxChapterCount).map(id => expected[id])
               );
-              assert.strictEqual(common.chapters, format.chapters);
-              assert.equal(common.title, 'Untitled chapter sample');
-              assert.equal(format.codec, 'MPEG 1 Layer 3');
-              assert.isAbove(format.duration ?? 0, 1);
+              expect(common.chapters).toBe(format.chapters);
+              expect(common.title).toBe('Untitled chapter sample');
+              expect(format.codec).toBe('MPEG 1 Layer 3');
+              expect(format.duration ?? 0).toBeGreaterThan(1);
               const chapters = native[`ID3v2.${major}`]
                 .filter(tag => tag.id === 'CHAP')
                 .map(tag => tag.value as Chapter);
-              assert.lengthOf(chapters, 4);
-              assert.isFalse(chapters.find(chapter => chapter.label === 'bare')?.frames.has('TIT2'));
-              assert.equal(chapters.find(chapter => chapter.label === 'empty')?.frames.get('TIT2'), '');
+              expect(chapters).toHaveLength(4);
+              expect(chapters.find(chapter => chapter.label === 'bare')?.frames.has('TIT2')).toBe(false);
+              expect(chapters.find(chapter => chapter.label === 'empty')?.frames.get('TIT2')).toBe('');
               const url = { description: 'Chapter link', url: 'https://example.org/chapter' };
-              assert.deepEqual(chapters.find(chapter => chapter.label === 'url')?.frames.get('WXXX'), url);
+              expect(chapters.find(chapter => chapter.label === 'url')?.frames.get('WXXX')).toStrictEqual(url);
               if (maxChapterCount === 4) {
-                assert.deepEqual(format.chapters?.find(chapter => chapter.id === 'url')?.url, url);
+                expect(format.chapters?.find(chapter => chapter.id === 'url')?.url).toStrictEqual(url);
               }
-              assert.deepEqual(
-                quality.warnings,
+              expect(quality.warnings).toStrictEqual(
                 maxChapterCount === 1 ? [{ message: 'Chapter count exceeds the 1 chapter limit' }] : []
               );
             });
@@ -159,8 +153,8 @@ describe('ID3v2 chapter boundaries', () => {
 
       it('still warns and continues after an empty text frame', async () => {
         const metadata = await parse(frame('TIT2', new Uint8Array()), frame('TIT2', Buffer.from('\0Title')));
-        assert.strictEqual(metadata.common.title, 'Title');
-        assert.deepEqual(metadata.quality.warnings, [{ message: `id3v2.${major} header has empty tag type=TIT2` }]);
+        expect(metadata.common.title).toBe('Title');
+        expect(metadata.quality.warnings).toStrictEqual([{ message: `id3v2.${major} header has empty tag type=TIT2` }]);
       });
 
       for (const children of ['', 'first\0', 'first\0second']) {
@@ -186,16 +180,10 @@ describe('ID3v2 chapter boundaries', () => {
           toc,
           frame('TIT2', Buffer.from('\0Album title'))
         );
-        assert.deepEqual(
-          metadata.format.chapters?.map(chapter => chapter.id),
-          ['second']
-        );
-        assert.strictEqual(metadata.common.title, 'Album title');
-        assert.lengthOf(
-          metadata.native[`ID3v2.${major}`].filter(tag => tag.id === 'CHAP'),
-          2
-        );
-        assert.deepEqual(metadata.quality.warnings, [{ message: 'Chapter count exceeds the 1 chapter limit' }]);
+        expect(metadata.format.chapters?.map(chapter => chapter.id)).toStrictEqual(['second']);
+        expect(metadata.common.title).toBe('Album title');
+        expect(metadata.native[`ID3v2.${major}`].filter(tag => tag.id === 'CHAP')).toHaveLength(2);
+        expect(metadata.quality.warnings).toStrictEqual([{ message: 'Chapter count exceeds the 1 chapter limit' }]);
       });
 
       for (const limit of [2, 3]) {
@@ -206,11 +194,10 @@ describe('ID3v2 chapter boundaries', () => {
             chapterFrame('first', 0),
             chapterFrame('second', 1000)
           );
-          assert.deepEqual(
-            metadata.format.chapters?.map(chapter => chapter.id),
+          expect(metadata.format.chapters?.map(chapter => chapter.id)).toStrictEqual(
             ['first', 'second', 'third'].slice(0, limit)
           );
-          assert.lengthOf(metadata.quality.warnings, limit < 3 ? 1 : 0);
+          expect(metadata.quality.warnings).toHaveLength(limit < 3 ? 1 : 0);
         });
       }
 
@@ -218,8 +205,8 @@ describe('ID3v2 chapter boundaries', () => {
         it(`handles an ID3 chapter list above the default limit with maxChapterCount=${maxChapterCount}`, async () => {
           const frames = Array.from({ length: 1002 }, (_, index) => chapterFrame(`chapter-${index}`, index * 1000));
           const metadata = await parseWithOptions({ maxChapterCount }, ...frames);
-          assert.lengthOf(metadata.format.chapters, maxChapterCount === undefined ? 1000 : 1002);
-          assert.lengthOf(metadata.quality.warnings, maxChapterCount === undefined ? 1 : 0);
+          expect(metadata.format.chapters).toHaveLength(maxChapterCount === undefined ? 1000 : 1002);
+          expect(metadata.quality.warnings).toHaveLength(maxChapterCount === undefined ? 1 : 0);
         });
       }
 
@@ -240,9 +227,8 @@ describe('ID3v2 chapter boundaries', () => {
           toc,
           frame('TIT2', Buffer.from('\0Album title'))
         );
-        assert.strictEqual(metadata.common.title, 'Album title');
-        assert.deepEqual(
-          metadata.format.chapters?.map(({ id, title, start, end }) => ({ id, title, start, end })),
+        expect(metadata.common.title).toBe('Album title');
+        expect(metadata.format.chapters?.map(({ id, title, start, end }) => ({ id, title, start, end }))).toStrictEqual(
           [
             { id: 'second', title: 'second', start: 1, end: 2 },
             { id: 'first', title: 'first', start: 0, end: 1 }

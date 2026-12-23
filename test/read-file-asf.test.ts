@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import AsfGuid from '../lib/asf/AsfGuid.js';
 import {
   AsfContentParseError,
@@ -73,8 +72,8 @@ function createUnknownSizeStream(data: Uint8Array): Readable {
 
 describe('Parse ASF', () => {
   it('returns no decoder for unsupported ASF attribute types', () => {
-    assert.isUndefined(getParserForAttr(-1));
-    assert.isUndefined(getParserForAttr(0xffff));
+    expect(getParserForAttr(-1)).toBeUndefined();
+    expect(getParserForAttr(0xffff)).toBeUndefined();
   });
 
   describe('metadata object boundaries', () => {
@@ -119,18 +118,17 @@ describe('Parse ASF', () => {
         for (const viewOffset of [0, 7]) {
           for (const tokenOffset of [0, 5]) {
             it(`reads ordered Unicode fields at view ${viewOffset}, token ${tokenOffset}`, () => {
-              assert.deepEqual(decode(payload(), viewOffset, tokenOffset), tags);
+              expect(decode(payload(), viewOffset, tokenOffset)).toStrictEqual(tags);
             });
           }
         }
         for (const length of [0, 1]) {
           it(`rejects a ${length}-byte count header despite following bytes`, () => {
-            assert.throws(() => decode(new Uint8Array(length)), AsfContentParseError, /Truncated|exceeds/);
+            expect(() => decode(new Uint8Array(length))).to.throw(AsfContentParseError, /Truncated|exceeds/);
           });
         }
         it('rejects a partial record header', () => {
-          assert.throws(
-            () => decode(payload().subarray(0, extended ? 7 : 13)),
+          expect(() => decode(payload().subarray(0, extended ? 7 : 13))).to.throw(
             AsfContentParseError,
             /Truncated|exceeds/
           );
@@ -138,12 +136,12 @@ describe('Parse ASF', () => {
         it('rejects a missing later record header after a complete record', () => {
           const body = payload([{ id: 'Title', value: 'A complete record with enough bytes for the count check' }]);
           body.writeUInt16LE(2);
-          assert.throws(() => decode(body), AsfContentParseError, 'Truncated');
+          expect(() => decode(body)).to.throw(AsfContentParseError, 'Truncated');
         });
         it('rejects a name extending beyond the token', () => {
           const body = payload([{ id: 'Title', value: 'Example' }]);
           body.writeUInt16LE(0xffff, extended ? 2 : 6);
-          assert.throws(() => decode(body), AsfContentParseError, /Truncated|exceeds/);
+          expect(() => decode(body)).to.throw(AsfContentParseError, /Truncated|exceeds/);
         });
         it('rejects a value extending into following bytes', () => {
           const body = payload([{ id: 'Title', value: 'Example' }]);
@@ -152,35 +150,34 @@ describe('Parse ASF', () => {
           } else {
             body.writeUInt32LE(18, 10);
           }
-          assert.throws(() => decode(body), AsfContentParseError, /Truncated|exceeds/);
+          expect(() => decode(body)).to.throw(AsfContentParseError, /Truncated|exceeds/);
         });
         it('rejects an impossible record count', () => {
           const body = payload();
           body.writeUInt16LE(0xffff);
-          assert.throws(() => decode(body), AsfContentParseError, /Truncated|exceeds/);
+          expect(() => decode(body)).to.throw(AsfContentParseError, /Truncated|exceeds/);
         });
         it('rejects a token extending beyond the supplied view', () => {
           const body = Uint8Array.from(payload());
-          assert.throws(
-            () => token(body.length).get(body.subarray(0, body.length - 1), 0),
+          expect(() => token(body.length).get(body.subarray(0, body.length - 1), 0)).to.throw(
             AsfContentParseError,
             /Truncated|exceeds/
           );
         });
         it('rejects negative token offsets', () => {
           const body = payload();
-          assert.throws(() => token(body.length).get(body, -1), AsfContentParseError, 'Truncated');
+          expect(() => token(body.length).get(body, -1)).to.throw(AsfContentParseError, 'Truncated');
         });
         it('rejects negative declared payload sizes despite surrounding bytes', () => {
-          assert.throws(() => token(-1).get(Buffer.alloc(32), 0), AsfContentParseError, 'Truncated');
+          expect(() => token(-1).get(Buffer.alloc(32), 0)).to.throw(AsfContentParseError, 'Truncated');
         });
         it('accepts no records', () => {
-          assert.deepEqual(decode(Buffer.alloc(2)), []);
+          expect(decode(Buffer.alloc(2))).toStrictEqual([]);
         });
         it('retains rejection of unsupported value types', () => {
           const body = payload([{ id: 'Title', value: 'Example' }]);
           body.writeUInt16LE(0xffff, extended ? 4 + Buffer.byteLength('Title\0', 'utf16le') : 8);
-          assert.throws(() => decode(body), AsfContentParseError, 'unexpected value headerType');
+          expect(() => decode(body)).to.throw(AsfContentParseError, 'unexpected value headerType');
         });
         for (const [type, length, expected] of [
           [DataType.Bool, 2, true],
@@ -207,10 +204,10 @@ describe('Parse ASF', () => {
             return Buffer.concat([body.subarray(0, valueOffset), value]);
           }
           it(`rejects a truncated numeric value of type ${type} despite following bytes`, () => {
-            assert.throws(() => decode(numericBody(length - 1)), AsfContentParseError, 'Truncated ASF attribute');
+            expect(() => decode(numericBody(length - 1))).to.throw(AsfContentParseError, 'Truncated ASF attribute');
           });
           it(`preserves a complete numeric value of type ${type}`, () => {
-            assert.deepEqual(decode(numericBody(length)), [{ id: 'Count', value: expected }]);
+            expect(decode(numericBody(length))).toStrictEqual([{ id: 'Count', value: expected }]);
           });
         }
         for (const source of ['buffer', 'stream', 'blob'] as const) {
@@ -231,7 +228,7 @@ describe('Parse ASF', () => {
                 : mm.parseBlob(new Blob([Uint8Array.from(data)], { type: asfMimeType.mimeType }));
           }
           it(`preserves native fields through ${source}`, async () => {
-            assert.deepEqual<mm.ITag[]>((await parse(payload())).native.asf, tags);
+            expect((await parse(payload())).native.asf).toStrictEqual(tags);
           });
           it(`rejects a truncated string through ${source}`, async () => {
             await expect(parse(payload().subarray(0, -2))).rejects.toThrowError(AsfContentParseError);
@@ -250,14 +247,14 @@ describe('Parse ASF', () => {
             view.setUint16(offset + 16, 6, true);
             view.setUint32(offset + 18, 1234, true);
             const result = token.get(data.subarray(viewOffset), tokenOffset);
-            assert.strictEqual(result.reserved2, 6);
-            assert.strictEqual(result.extensionDataSize, 1234);
+            expect(result.reserved2).toBe(6);
+            expect(result.extensionDataSize).toBe(1234);
           });
         }
       }
       it('rejects a short header with an ASF content error', () => {
         const token = new HeaderExtensionObject();
-        assert.throws(() => token.get(new Uint8Array(token.len - 1), 0), AsfContentParseError);
+        expect(() => token.get(new Uint8Array(token.len - 1), 0)).toThrow(AsfContentParseError);
       });
     });
   });
@@ -292,15 +289,14 @@ describe('Parse ASF', () => {
           const backing = Buffer.alloc(viewOffset + tokenOffset + body.length + 20, 0xa5);
           backing.set(body, viewOffset + tokenOffset);
           const view = backing.subarray(viewOffset);
-          assert.deepEqual(token(body.length).get(view, tokenOffset), expected);
+          expect(token(body.length).get(view, tokenOffset)).toStrictEqual(expected);
         });
       }
     }
 
     for (const length of [-1, 0, 1, 9]) {
       it(`rejects a ${length}-byte fixed header without reading surrounding bytes`, () => {
-        assert.throws(
-          () => token(length).get(Buffer.alloc(32), 3),
+        expect(() => token(length).get(Buffer.alloc(32), 3)).to.throw(
           AsfContentParseError,
           'Truncated Content Description Object'
         );
@@ -309,8 +305,7 @@ describe('Parse ASF', () => {
 
     it('rejects a token extending beyond the supplied view', () => {
       const body = payload();
-      assert.throws(
-        () => token(body.length).get(body.subarray(0, body.length - 1), 0),
+      expect(() => token(body.length).get(body.subarray(0, body.length - 1), 0)).to.throw(
         AsfContentParseError,
         'Truncated Content Description Object'
       );
@@ -321,8 +316,7 @@ describe('Parse ASF', () => {
         const body = payload();
         body.writeUInt16LE(body.readUInt16LE(field * 2) + 2, field * 2);
         const data = Buffer.concat([body, Buffer.from([0x58, 0])]);
-        assert.throws(
-          () => token(body.length).get(data, 0),
+        expect(() => token(body.length).get(data, 0)).to.throw(
           AsfContentParseError,
           'exceeds Content Description payload'
         );
@@ -348,9 +342,9 @@ describe('Parse ASF', () => {
 
       it(`preserves native fields through the public ${source} parser`, async () => {
         const metadata = await parseBody(payload());
-        assert.deepEqual<mm.ITag[]>(metadata.native.asf, expected);
-        assert.strictEqual(metadata.common.title, values[0]);
-        assert.strictEqual(metadata.common.artist, values[1]);
+        expect(metadata.native.asf).toStrictEqual(expected);
+        expect(metadata.common.title).toBe(values[0]);
+        expect(metadata.common.artist).toBe(values[1]);
       });
 
       it(`rejects a short fixed header through the public ${source} parser`, async () => {
@@ -384,7 +378,7 @@ describe('Parse ASF', () => {
         const data = new Uint8Array(85);
         new DataView(data.buffer).setUint32(5 + 64, flags, true);
         const token = new FilePropertiesObject({ objectId: AsfGuid.FilePropertiesObject, objectSize: 104 });
-        assert.deepEqual(token.get(data, 5).flags, { broadcast, seekable });
+        expect(token.get(data, 5).flags).toStrictEqual({ broadcast, seekable });
       });
     }
   });
@@ -524,10 +518,10 @@ describe('Parse ASF', () => {
       view.setUint16(video + 25, 24, true);
       data.set(new TextEncoder().encode('MP43'), video + 27);
       const token = new StreamPropertiesObject({ objectId: AsfGuid.StreamPropertiesObject, objectSize: 129 });
-      assert.include(token.get(data, offset), { streamType: 'video', streamNumber: 2, codecId: 'MP43' });
-      assert.deepEqual(token.get(data, offset).video, { pixelWidth: 160, pixelHeight: 120 });
+      expect(token.get(data, offset)).toMatchObject({ streamType: 'video', streamNumber: 2, codecId: 'MP43' });
+      expect(token.get(data, offset).video).toStrictEqual({ pixelWidth: 160, pixelHeight: 120 });
       view.setUint16(video + 9, 41, true);
-      assert.throws(() => token.get(data, offset), AsfContentParseError, 'video format data exceeds stream data');
+      expect(() => token.get(data, offset)).to.throw(AsfContentParseError, 'video format data exceeds stream data');
     });
 
     it('reports the elephant video codec from Stream Properties', async () => {
@@ -537,20 +531,25 @@ describe('Parse ASF', () => {
           ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
           : await mm.parseBuffer(data, asfMimeType);
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
-        assert.isDefined(video);
-        assert.strictEqual(video.codecId, 'MP43');
-        assert.deepEqual(video.video, { pixelWidth: 160, pixelHeight: 120 });
+        expect(video).toBeDefined();
+        expect(video.codecId).toBe('MP43');
+        expect(video.video).toStrictEqual({ pixelWidth: 160, pixelHeight: 120 });
       }
     });
 
     it('reports audio properties without a codec list', async () => {
       const { format } = await mm.parseBuffer(asf(audioStream(7)), asfMimeType);
-      assert.lengthOf(format.trackInfo, 1);
-      assert.include(format.trackInfo[0], { id: 7, type: mm.TrackType.audio, codecId: '0x0161', bitrate: 128000 });
-      assert.deepEqual(format.trackInfo[0].audio, { channels: 2, samplingFrequency: 44100, bitDepth: 16 });
-      assert.isUndefined(format.trackInfo[0].codecName);
-      assert.isTrue(format.hasAudio);
-      assert.isFalse(format.hasVideo);
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0]).toMatchObject({
+        id: 7,
+        type: mm.TrackType.audio,
+        codecId: '0x0161',
+        bitrate: 128000
+      });
+      expect(format.trackInfo[0].audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, bitDepth: 16 });
+      expect(format.trackInfo[0].codecName).toBeUndefined();
+      expect(format.hasAudio).toBe(true);
+      expect(format.hasVideo).toBe(false);
     });
 
     for (const codecFirst of [true, false]) {
@@ -558,15 +557,12 @@ describe('Parse ASF', () => {
         const streams = [audioStream(1), audioStream(2)];
         const objects = codecFirst ? [codecList(), ...streams] : [...streams, codecList()];
         const { format } = await mm.parseBuffer(asf(...objects), asfMimeType);
-        assert.lengthOf(format.trackInfo, 2);
-        assert.deepEqual(
-          format.trackInfo.map(track => track.id),
-          [1, 2]
-        );
+        expect(format.trackInfo).toHaveLength(2);
+        expect(format.trackInfo.map(track => track.id)).toStrictEqual([1, 2]);
         for (const track of format.trackInfo) {
-          assert.include(track, { type: mm.TrackType.audio, codecName: 'WMA' });
+          expect(track).toMatchObject({ type: mm.TrackType.audio, codecName: 'WMA' });
         }
-        assert.isFalse(format.hasVideo, 'Unused codec does not imply a video track');
+        expect(format.hasVideo, 'Unused codec does not imply a video track').toBe(false);
       });
     }
 
@@ -579,8 +575,8 @@ describe('Parse ASF', () => {
         asf(audioStream(1), object(AsfGuid.StreamBitratePropertiesObject, payload)),
         asfMimeType
       );
-      assert.lengthOf(format.trackInfo, 1);
-      assert.notProperty(format.trackInfo[0], 'bitrate');
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0]).not.toHaveProperty('bitrate');
     });
 
     it('uses stream bitrate records without copying the aggregate bitrate', async () => {
@@ -595,10 +591,7 @@ describe('Parse ASF', () => {
         asf(object(AsfGuid.StreamBitratePropertiesObject, payload), audioStream(1), audioStream(2)),
         asfMimeType
       );
-      assert.deepEqual(
-        format.trackInfo.map(track => track.bitrate),
-        [64000, 96000]
-      );
+      expect(format.trackInfo.map(track => track.bitrate)).toStrictEqual([64000, 96000]);
     });
 
     for (const withCodecs of [false, true]) {
@@ -616,16 +609,13 @@ describe('Parse ASF', () => {
             const { format } = streamInput
               ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
               : await mm.parseBuffer(data, asfMimeType);
-            assert.lengthOf(format.trackInfo, 2);
-            assert.sameMembers(
-              format.trackInfo.map(track => track.id),
-              [1, 2]
-            );
+            expect(format.trackInfo).toHaveLength(2);
+            expect(format.trackInfo.map(track => track.id)).to.have.members([1, 2]);
             for (const track of format.trackInfo) {
-              assert.include(track, { type: mm.TrackType.audio, codecId: '0x0161', bitrate: 128000 });
-              assert.deepEqual(track.audio, { channels: 2, samplingFrequency: 44100, bitDepth: 16 });
+              expect(track).toMatchObject({ type: mm.TrackType.audio, codecId: '0x0161', bitrate: 128000 });
+              expect(track.audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, bitDepth: 16 });
             }
-            assert.isFalse(format.hasVideo, 'Unused video codec does not imply a video stream');
+            expect(format.hasVideo, 'Unused video codec does not imply a video stream').toBe(false);
           }
         });
       }
@@ -636,8 +626,8 @@ describe('Parse ASF', () => {
       const offset = HeaderObjectToken.len + new HeaderExtensionObject().len;
       const header = HeaderObjectToken.get(data, offset);
       const extended = new ExtendedStreamPropertiesObjectState(header).get(data, offset + HeaderObjectToken.len);
-      assert.strictEqual(extended.streamNumber, 2);
-      assert.strictEqual(extended.streamPropertiesObject.streamNumber, 2);
+      expect(extended.streamNumber).toBe(2);
+      expect(extended.streamPropertiesObject.streamNumber).toBe(2);
     });
 
     it('matches flagged nested streams to standalone properties and bitrate records', async () => {
@@ -656,25 +646,25 @@ describe('Parse ASF', () => {
         const { format } = streamInput
           ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
           : await mm.parseBuffer(data, asfMimeType);
-        assert.lengthOf(format.trackInfo, 1);
-        assert.include(format.trackInfo[0], { id: 2, codecName: 'WMA', bitrate: 96000 });
-        assert.isTrue(format.hasAudio);
-        assert.isFalse(format.hasVideo);
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.trackInfo[0]).toMatchObject({ id: 2, codecName: 'WMA', bitrate: 96000 });
+        expect(format.hasAudio).toBe(true);
+        expect(format.hasVideo).toBe(false);
       }
     });
 
     it('reports nested streams without relying on the codec list', async () => {
       const { format } = await mm.parseBuffer(asf(nestedStream(audioStream(2))), asfMimeType);
-      assert.lengthOf(format.trackInfo, 1);
-      assert.include(format.trackInfo[0], { id: 2, type: mm.TrackType.audio, codecId: '0x0161' });
-      assert.isTrue(format.hasAudio);
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0]).toMatchObject({ id: 2, type: mm.TrackType.audio, codecId: '0x0161' });
+      expect(format.hasAudio).toBe(true);
     });
 
     it('does not duplicate a stream present in standalone and extended properties', async () => {
       const stream = audioStream(2);
       const { format } = await mm.parseBuffer(asf(stream, nestedStream(stream)), asfMimeType);
-      assert.lengthOf(format.trackInfo, 1);
-      assert.strictEqual(format.trackInfo[0].id, 2);
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0].id).toBe(2);
     });
 
     it('rejects truncated extended stream metadata', async () => {
@@ -704,17 +694,17 @@ describe('Parse ASF', () => {
         const stream = videoStream(7);
         const data = asf(extension(extendedStream(7, embedded ? stream : undefined)), ...(embedded ? [] : [stream]));
         const { format } = await mm.parseBuffer(data, asfMimeType);
-        assert.lengthOf(format.trackInfo, 1);
-        assert.include(format.trackInfo[0], {
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.trackInfo[0]).toMatchObject({
           id: 7,
           type: mm.TrackType.video,
           duration: 2,
           bitrate: 2000000,
           name: 'Main video'
         });
-        assert.deepEqual(format.trackInfo[0].video, { pixelWidth: 1920, pixelHeight: 1080, frameRate: 25 });
-        assert.strictEqual(format.containerDuration, 2);
-        assert.strictEqual(format.overallBitrate, (data.length * 8) / 2);
+        expect(format.trackInfo[0].video).toStrictEqual({ pixelWidth: 1920, pixelHeight: 1080, frameRate: 25 });
+        expect(format.containerDuration).toBe(2);
+        expect(format.overallBitrate).toBe((data.length * 8) / 2);
       });
     }
 
@@ -728,20 +718,20 @@ describe('Parse ASF', () => {
         asf(videoStream(7), extension(extendedStream(7)), object(AsfGuid.StreamBitratePropertiesObject, payload)),
         asfMimeType
       );
-      assert.strictEqual(format.trackInfo[0].bitrate, 1800000);
+      expect(format.trackInfo[0].bitrate).toBe(1800000);
     });
 
     it('does not duplicate an embedded stream also present in the header', async () => {
       const stream = videoStream(7);
       const { format } = await mm.parseBuffer(asf(stream, extension(extendedStream(7, stream))), asfMimeType);
-      assert.lengthOf(format.trackInfo, 1);
+      expect(format.trackInfo).toHaveLength(1);
     });
 
     it('leaves video timing unset without extended metadata', async () => {
       const { format } = await mm.parseBuffer(asf(videoStream(7)), asfMimeType);
-      assert.isUndefined(format.trackInfo[0].duration);
-      assert.isUndefined(format.trackInfo[0].bitrate);
-      assert.isUndefined(format.overallBitrate);
+      expect(format.trackInfo[0].duration).toBeUndefined();
+      expect(format.trackInfo[0].bitrate).toBeUndefined();
+      expect(format.overallBitrate).toBeUndefined();
     });
 
     it('rejects truncated extended stream fields', async () => {
@@ -791,9 +781,9 @@ describe('Parse ASF', () => {
         asf(object(AsfGuid.FilePropertiesObject, payload), videoStream(7)),
         asfMimeType
       );
-      assert.isUndefined(format.duration);
-      assert.isUndefined(format.containerDuration);
-      assert.isUndefined(format.overallBitrate);
+      expect(format.duration).toBeUndefined();
+      expect(format.containerDuration).toBeUndefined();
+      expect(format.overallBitrate).toBeUndefined();
     });
 
     it('rejects stream data exceeding its enclosing object', async () => {
@@ -835,12 +825,12 @@ describe('Parse ASF', () => {
         0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, 0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c
       ]);
 
-      assert.deepEqual(AsfGuid.HeaderObject.toBin(), Header_GUID);
+      expect(AsfGuid.HeaderObject.toBin()).toStrictEqual(Header_GUID);
     });
 
     it('should construct GUID from byte array', () => {
       const guid_data = new Uint8Array([48, 38, 178, 117, 142, 102, 207, 17, 166, 217, 0, 170, 0, 98, 206, 108]);
-      assert.deepEqual(AsfGuid.fromBin(guid_data).str, '75B22630-668E-11CF-A6D9-00AA0062CE6C');
+      expect(AsfGuid.fromBin(guid_data).str).toStrictEqual('75B22630-668E-11CF-A6D9-00AA0062CE6C');
     });
   });
 
@@ -892,79 +882,79 @@ describe('Parse ASF', () => {
     tests.forEach(test => {
       const buf = Uint8Array.from(test.raw);
       const parser = getParserForAttr(DataType.QWord);
-      assert.isDefined(parser);
-      assert.strictEqual(Number(parser(buf)), test.expected, test.description);
+      expect(parser).toBeDefined();
+      expect(Number(parser(buf)), test.description).toBe(test.expected);
     });
   });
 
   describe('parse', () => {
     function checkFormat(format: mm.IFormat) {
-      assert.strictEqual(format.container, 'ASF/audio', 'format.container');
-      assert.strictEqual(format.codec, 'Windows Media Audio 9.1', 'format.codec');
-      assert.approximately(format.duration!, 243.306, 1 / 10000, 'format.duration');
-      assert.strictEqual(format.bitrate, 192639, 'format.bitrate');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('ASF/audio');
+      expect(format.codec, 'format.codec').toBe('Windows Media Audio 9.1');
+      expect(format.duration!, 'format.duration').closeTo(243.306, 1 / 10000);
+      expect(format.bitrate, 'format.bitrate').toBe(192639);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     }
 
     function checkCommon(common: mm.ICommonTagsResult) {
-      assert.strictEqual(common.title, "Don't Bring Me Down", 'common.title');
-      assert.deepEqual(common.artist, 'Electric Light Orchestra', 'common.artist');
-      assert.deepEqual(common.albumArtist, 'Electric Light Orchestra', 'common.albumartist');
-      assert.strictEqual(common.album, 'Discovery', 'common.album');
-      assert.strictEqual(common.year, 2001, 'common.year');
-      assert.deepEqual(common.trackNumber, 9, 'common.track 9/0');
-      assert.isUndefined(common.discNumber, 'common.disk 0/0');
-      assert.equal(common.replayGainTrackGain.dB, -4.7);
-      assert.approximately(common.replayGainTrackGain.ratio, 10 ** (-4.7 / 10), 1e-12);
-      assert.equal(common.replayGainAlbumGain.dB, -6);
-      assert.approximately(common.replayGainAlbumGain.ratio, 10 ** (-6 / 10), 1e-12);
-      assert.equal(common.replayGainTrackPeak.ratio, 0.9613);
-      assert.approximately(common.replayGainTrackPeak.dB, 10 * Math.log10(0.9613), 1e-12);
-      assert.deepEqual(common.replayGainAlbumPeak, { ratio: 1, dB: 0 });
-      assert.deepEqual(common.genres, ['Rock'], 'common.genre');
+      expect(common.title, 'common.title').toBe("Don't Bring Me Down");
+      expect(common.artist, 'common.artist').toStrictEqual('Electric Light Orchestra');
+      expect(common.albumArtist, 'common.albumartist').toStrictEqual('Electric Light Orchestra');
+      expect(common.album, 'common.album').toBe('Discovery');
+      expect(common.year, 'common.year').toBe(2001);
+      expect(common.trackNumber, 'common.track 9/0').toStrictEqual(9);
+      expect(common.discNumber, 'common.disk 0/0').toBeUndefined();
+      expect(common.replayGainTrackGain.dB).toBe(-4.7);
+      expect(common.replayGainTrackGain.ratio).closeTo(10 ** (-4.7 / 10), 1e-12);
+      expect(common.replayGainAlbumGain.dB).toBe(-6);
+      expect(common.replayGainAlbumGain.ratio).closeTo(10 ** (-6 / 10), 1e-12);
+      expect(common.replayGainTrackPeak.ratio).toBe(0.9613);
+      expect(common.replayGainTrackPeak.dB).closeTo(10 * Math.log10(0.9613), 1e-12);
+      expect(common.replayGainAlbumPeak).toStrictEqual({ ratio: 1, dB: 0 });
+      expect(common.genres, 'common.genre').toStrictEqual(['Rock']);
     }
 
     function checkNative(native: mm.INativeTagDict) {
-      assert.deepEqual(native['WM/AlbumTitle'], ['Discovery'], 'native: WM/AlbumTitle');
-      assert.deepEqual(native['WM/BeatsPerMinute'], [117], 'native: WM/BeatsPerMinute');
-      assert.deepEqual(native.REPLAYGAIN_TRACK_GAIN, ['-4.7 dB'], 'native: REPLAYGAIN_TRACK_GAIN');
+      expect(native['WM/AlbumTitle'], 'native: WM/AlbumTitle').toStrictEqual(['Discovery']);
+      expect(native['WM/BeatsPerMinute'], 'native: WM/BeatsPerMinute').toStrictEqual([117]);
+      expect(native.REPLAYGAIN_TRACK_GAIN, 'native: REPLAYGAIN_TRACK_GAIN').toStrictEqual(['-4.7 dB']);
     }
 
     describe('should decode an ASF audio file (.wma)', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format, common, native } = await parser.parse(path.join(asfFilePath, 'asf.wma'), 'audio/x-ms-wma');
           checkFormat(format);
           checkCommon(common);
-          assert.isDefined(native, 'metadata.native');
-          assert.isDefined(native.asf, 'should include native ASF tags');
+          expect(native, 'metadata.native').toBeDefined();
+          expect(native.asf, 'should include native ASF tags').toBeDefined();
           checkNative(mm.orderTags(native.asf));
         });
-      });
+      }
     });
 
     describe('should decode picture from', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const filePath = path.join(asfFilePath, 'issue_57.wma');
           const { native, common } = await parser.parse(filePath, 'audio/x-ms-wma');
           const asf = mm.orderTags(native.asf);
-          assert.equal(common.replayGainTrackGain.dB, -12.31);
-          assert.approximately(common.replayGainTrackGain.ratio, 10 ** (-12.31 / 10), 1e-12);
-          assert.deepEqual(common.replayGainTrackPeak, { ratio: 1, dB: 0 });
-          assert.deepEqual(common.trackNumber, 14);
-          assert.deepEqual(asf['WM/TrackNumber'], ['14']);
-          assert.deepEqual(asf['WM/Track'], ['13']);
-          assert.exists(asf['WM/Picture'][0], 'ASF WM/Picture should be set');
+          expect(common.replayGainTrackGain.dB).toBe(-12.31);
+          expect(common.replayGainTrackGain.ratio).closeTo(10 ** (-12.31 / 10), 1e-12);
+          expect(common.replayGainTrackPeak).toStrictEqual({ ratio: 1, dB: 0 });
+          expect(common.trackNumber).toStrictEqual(14);
+          expect(asf['WM/TrackNumber']).toStrictEqual(['14']);
+          expect(asf['WM/Track']).toStrictEqual(['13']);
+          expect(asf['WM/Picture'][0], 'ASF WM/Picture should be set').toEqual(expect.anything());
           for (const picture of [asf['WM/Picture'][0] as IPicture, common.picture![0]]) {
-            assert.strictEqual(picture.format, 'image/jpeg');
-            assert.strictEqual(picture.description, '');
-            assert.lengthOf(picture.data, 40774);
-            assert.deepEqual(Array.from(picture.data.subarray(0, 4)), [0xff, 0xd8, 0xff, 0xe0]);
+            expect(picture.format).toBe('image/jpeg');
+            expect(picture.description).toBe('');
+            expect(picture.data).toHaveLength(40774);
+            expect(Array.from(picture.data.subarray(0, 4))).toStrictEqual([0xff, 0xd8, 0xff, 0xe0]);
           }
         });
-      });
+      }
     });
 
     /**
@@ -975,12 +965,12 @@ describe('Parse ASF', () => {
 
       const { format } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'ASF/audio', 'format.container');
-      assert.strictEqual(format.codec, 'Windows Media Audio 9', 'format.codec');
-      assert.approximately(format.duration!, 14.466, 1 / 10000, 'format.duration');
-      assert.approximately(format.bitrate!, 128639, 1, 'format.bitrate');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('ASF/audio');
+      expect(format.codec, 'format.codec').toBe('Windows Media Audio 9');
+      expect(format.duration!, 'format.duration').closeTo(14.466, 1 / 10000);
+      expect(format.bitrate!, 'format.bitrate').closeTo(128639, 1);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
     /**
@@ -988,31 +978,31 @@ describe('Parse ASF', () => {
      */
     describe('WM/SharedUserRating decoding', () => {
       it('should normalize the from 0-99 scale to [0..1]', () => {
-        assert.deepEqual(AsfTagMapper.toRating(75), { rating: 75 / 99 }, '4 stars');
-        assert.deepEqual(AsfTagMapper.toRating(99), { rating: 1 }, '5 stars');
-        assert.deepEqual(AsfTagMapper.toRating(1), { rating: 1 / 99 }, '1 star');
+        expect(AsfTagMapper.toRating(75), '4 stars').toStrictEqual({ rating: 75 / 99 });
+        expect(AsfTagMapper.toRating(99), '5 stars').toStrictEqual({ rating: 1 });
+        expect(AsfTagMapper.toRating(1), '1 star').toStrictEqual({ rating: 1 / 99 });
       });
 
       it('should tolerate a string-typed rating', () => {
-        assert.deepEqual(AsfTagMapper.toRating('75'), { rating: 75 / 99 });
+        expect(AsfTagMapper.toRating('75')).toStrictEqual({ rating: 75 / 99 });
       });
 
       it('should omit the rating when unrated or invalid', () => {
-        assert.deepEqual(AsfTagMapper.toRating(0), { rating: undefined });
-        assert.deepEqual(AsfTagMapper.toRating('0'), { rating: undefined });
-        assert.deepEqual(AsfTagMapper.toRating(Number.NaN), { rating: undefined });
+        expect(AsfTagMapper.toRating(0)).toStrictEqual({ rating: undefined });
+        expect(AsfTagMapper.toRating('0')).toStrictEqual({ rating: undefined });
+        expect(AsfTagMapper.toRating(Number.NaN)).toStrictEqual({ rating: undefined });
       });
 
       it("from 'issue-2729.wma'", async () => {
         const filePath = path.join(asfFilePath, 'issue-2729.wma');
         const { native, common } = await mm.parseFile(filePath, { duration: false });
-        assert.deepEqual(mm.orderTags(native.asf)['WM/SharedUserRating'], [75], 'native: WM/SharedUserRating');
+        expect(mm.orderTags(native.asf)['WM/SharedUserRating'], 'native: WM/SharedUserRating').toStrictEqual([75]);
         const sharedRating = common.rating?.find(r => r.source === undefined);
         if (sharedRating === undefined) {
           throw new Error('WM/SharedUserRating should be mapped');
         }
-        assert.approximately(sharedRating.rating, 75 / 99, 1 / 1000, 'common rating normalized');
-        assert.strictEqual(mm.ratingToStars(sharedRating.rating), 4, 'ratingToStars');
+        expect(sharedRating.rating, 'common rating normalized').closeTo(75 / 99, 1 / 1000);
+        expect(mm.ratingToStars(sharedRating.rating), 'ratingToStars').toBe(4);
       });
     });
   });
@@ -1021,9 +1011,9 @@ describe('Parse ASF', () => {
     for (const parser of Parsers) {
       it(`maps TotalTracks after the track number with ${parser.description}`, async () => {
         const metadata = await parser.parse(path.join(asfFilePath, 'issue-2729.wma'), 'audio/x-ms-wma');
-        assert.deepEqual(metadata.common.trackNumber, 1);
-        assert.strictEqual(metadata.common.trackTotal, 13);
-        assert.deepEqual(mm.orderTags(metadata.native.asf).TotalTracks, ['13']);
+        expect(metadata.common.trackNumber).toStrictEqual(1);
+        expect(metadata.common.trackTotal).toBe(13);
+        expect(mm.orderTags(metadata.native.asf).TotalTracks).toStrictEqual(['13']);
       });
 
       it(`maps lowercase ReplayGain and totals before the track number with ${parser.description}`, async () => {
@@ -1031,26 +1021,26 @@ describe('Parse ASF', () => {
           path.join(asfFilePath, 'replaygain-lowercase-totals.wma'),
           'audio/x-ms-wma'
         );
-        assert.equal(metadata.format.codec, 'Windows Media Audio V8');
-        assert.equal(metadata.common.replayGainTrackGain.dB, -3);
-        assert.approximately(metadata.common.replayGainTrackGain.ratio, 10 ** (-3 / 10), 1e-12);
-        assert.equal(metadata.common.replayGainAlbumGain.dB, -2);
-        assert.approximately(metadata.common.replayGainAlbumGain.ratio, 10 ** (-2 / 10), 1e-12);
-        assert.deepEqual(metadata.common.replayGainTrackPeak, { ratio: 0, dB: Number.NEGATIVE_INFINITY });
-        assert.equal(metadata.common.replayGainAlbumPeak.ratio, 1.25);
-        assert.approximately(metadata.common.replayGainAlbumPeak.dB, 10 * Math.log10(1.25), 1e-12);
-        assert.deepEqual(metadata.common.trackNumber, 4);
-        assert.deepEqual(metadata.common.discNumber, 2);
+        expect(metadata.format.codec).toBe('Windows Media Audio V8');
+        expect(metadata.common.replayGainTrackGain.dB).toBe(-3);
+        expect(metadata.common.replayGainTrackGain.ratio).closeTo(10 ** (-3 / 10), 1e-12);
+        expect(metadata.common.replayGainAlbumGain.dB).toBe(-2);
+        expect(metadata.common.replayGainAlbumGain.ratio).closeTo(10 ** (-2 / 10), 1e-12);
+        expect(metadata.common.replayGainTrackPeak).toStrictEqual({ ratio: 0, dB: Number.NEGATIVE_INFINITY });
+        expect(metadata.common.replayGainAlbumPeak.ratio).toBe(1.25);
+        expect(metadata.common.replayGainAlbumPeak.dB).closeTo(10 * Math.log10(1.25), 1e-12);
+        expect(metadata.common.trackNumber).toStrictEqual(4);
+        expect(metadata.common.discNumber).toStrictEqual(2);
         const native = mm.orderTags(metadata.native.asf);
-        assert.deepEqual(native.replaygain_track_gain, ['-3dB']);
-        assert.deepEqual(native.replaygain_track_peak, ['0']);
-        assert.deepEqual(native.replaygain_album_gain, ['-2 dB']);
-        assert.deepEqual(native.replaygain_album_peak, ['1.25']);
-        assert.deepEqual(native.TotalTracks, ['13']);
-        assert.deepEqual(native['WM/Track'], ['0']);
-        assert.deepEqual(native['WM/WMADRCAverageReference'], ['8705']);
-        assert.deepEqual(native['WM/WMADRCPeakReference'], ['31771']);
-        assert.isEmpty(metadata.quality.warnings);
+        expect(native.replaygain_track_gain).toStrictEqual(['-3dB']);
+        expect(native.replaygain_track_peak).toStrictEqual(['0']);
+        expect(native.replaygain_album_gain).toStrictEqual(['-2 dB']);
+        expect(native.replaygain_album_peak).toStrictEqual(['1.25']);
+        expect(native.TotalTracks).toStrictEqual(['13']);
+        expect(native['WM/Track']).toStrictEqual(['0']);
+        expect(native['WM/WMADRCAverageReference']).toStrictEqual(['8705']);
+        expect(native['WM/WMADRCPeakReference']).toStrictEqual(['31771']);
+        expect(metadata.quality.warnings).toHaveLength(0);
       });
 
       it(`keeps invalid ReplayGain and DRC references native with ${parser.description}`, async () => {
@@ -1062,17 +1052,19 @@ describe('Parse ASF', () => {
           ['REPLAYGAIN_ALBUM_GAIN', '1e309 dB'],
           ['REPLAYGAIN_ALBUM_PEAK', '-1']
         ]) {
-          assert.deepEqual(native[id], [value]);
-          assert.notProperty(metadata.common, id.toLowerCase());
-          assert.includeDeepMembers(metadata.quality.warnings, [{ message: `Invalid ASF ReplayGain value for ${id}` }]);
+          expect(native[id]).toStrictEqual([value]);
+          expect(metadata.common).not.toHaveProperty(id.toLowerCase());
+          expect(metadata.quality.warnings).toEqual(
+            expect.arrayContaining([{ message: `Invalid ASF ReplayGain value for ${id}` }])
+          );
         }
         // A DWORD attribute is valid ASF, but ReplayGain metadata must be textual.
-        assert.deepEqual(native.replaygain_track_gain, [100]);
-        assert.includeDeepMembers(metadata.quality.warnings, [
-          { message: 'Invalid ASF ReplayGain value for replaygain_track_gain' }
-        ]);
-        assert.deepEqual(native['WM/WMADRCAverageReference'], ['8705']);
-        assert.deepEqual(native['WM/WMADRCPeakReference'], ['31771']);
+        expect(native.replaygain_track_gain).toStrictEqual([100]);
+        expect(metadata.quality.warnings).toEqual(
+          expect.arrayContaining([{ message: 'Invalid ASF ReplayGain value for replaygain_track_gain' }])
+        );
+        expect(native['WM/WMADRCAverageReference']).toStrictEqual(['8705']);
+        expect(native['WM/WMADRCPeakReference']).toStrictEqual(['31771']);
       });
     }
   });
@@ -1084,8 +1076,8 @@ describe('Parse ASF', () => {
       const { common, native } = await mm.parseFile(filePath);
       const asf = mm.orderTags(native.asf);
 
-      assert.deepEqual(asf['WM/IsCompilation'], [true], 'native: WM/IsCompilation');
-      assert.strictEqual(common.compilation, true, 'common.compilation');
+      expect(asf['WM/IsCompilation'], 'native: WM/IsCompilation').toStrictEqual([true]);
+      expect(common.compilation, 'common.compilation').toBe(true);
     });
   });
 
@@ -1098,36 +1090,35 @@ describe('Parse ASF', () => {
       const { common, native } = await mm.parseFile(filePath);
       const asf = mm.orderTags(native.asf);
 
-      assert.deepEqual(asf.POPULARIMETER, ['hobbes|128|0'], 'native: POPULARIMETER');
-      assert.deepEqual(asf['WM/SharedUserRating'], [75], 'native: WM/SharedUserRating');
+      expect(asf.POPULARIMETER, 'native: POPULARIMETER').toStrictEqual(['hobbes|128|0']);
+      expect(asf['WM/SharedUserRating'], 'native: WM/SharedUserRating').toStrictEqual([75]);
 
-      assert.isDefined(common.rating, 'common.rating should be defined');
-      assert.deepEqual(
+      expect(common.rating, 'common.rating should be defined').toBeDefined();
+      expect(
         common.rating?.find(r => r.source === 'hobbes'),
-        { source: 'hobbes', rating: 0.5 },
         'POPULARIMETER should be mapped to a popm-style rating'
-      );
-      assert.isTrue(
+      ).toStrictEqual({ source: 'hobbes', rating: 0.5 });
+      expect(
         common.rating?.some(r => r.rating === 75 / 99) ?? false,
         'WM/SharedUserRating rating should still be mapped'
-      );
+      ).toBe(true);
 
-      assert.strictEqual(mm.ratingToStars(common.rating?.[0].rating), 3, '128 -> 0.5 -> 3 stars');
+      expect(mm.ratingToStars(common.rating?.[0].rating), '128 -> 0.5 -> 3 stars').toBe(3);
     });
 
     it('maps POPULARIMETER to common.rating using the popm scale', () => {
       const tag = asfTagMapper.mapGenericTag({ id: 'POPULARIMETER', value: 'player@example.com|128|0' }, warnings);
-      assert.deepEqual(tag, { id: 'rating', value: { source: 'player@example.com', rating: (128 - 1) / 254 } });
+      expect(tag).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: (128 - 1) / 254 } });
     });
 
     it('maps a POPULARIMETER rating of 255 to 1.0', () => {
       const tag = asfTagMapper.mapGenericTag({ id: 'POPULARIMETER', value: 'player@example.com|255|7' }, warnings);
-      assert.deepEqual(tag, { id: 'rating', value: { source: 'player@example.com', rating: 1 } });
+      expect(tag).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: 1 } });
     });
 
     it('maps a POPULARIMETER rating of 1 to 0', () => {
       const tag = asfTagMapper.mapGenericTag({ id: 'POPULARIMETER', value: 'player@example.com|1|0' }, warnings);
-      assert.deepEqual(tag, { id: 'rating', value: { source: 'player@example.com', rating: 0 } });
+      expect(tag).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: 0 } });
     });
 
     for (const rating of ['-1', '256', '999', '', 'abc', '128abc', '1.5']) {
@@ -1139,8 +1130,8 @@ describe('Parse ASF', () => {
             addWarning: message => messages.push(message)
           }
         );
-        assert.deepEqual(tag, { id: 'rating', value: { source: 'player@example.com', rating: undefined } });
-        assert.deepEqual(messages, [`Invalid ASF POPULARIMETER rating: ${rating}`]);
+        expect(tag).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: undefined } });
+        expect(messages).toStrictEqual([`Invalid ASF POPULARIMETER rating: ${rating}`]);
       });
     }
 
@@ -1153,13 +1144,13 @@ describe('Parse ASF', () => {
             addWarning: message => messages.push(message)
           }
         );
-        assert.isEmpty(messages);
+        expect(messages).toHaveLength(0);
       });
     }
 
     it('tolerates a POPULARIMETER value without the play counter', () => {
       const tag = asfTagMapper.mapGenericTag({ id: 'POPULARIMETER', value: 'player@example.com|128' }, warnings);
-      assert.deepEqual(tag, { id: 'rating', value: { source: 'player@example.com', rating: (128 - 1) / 254 } });
+      expect(tag).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: (128 - 1) / 254 } });
     });
 
     it('guards against a non-numeric POPULARIMETER rating', () => {
@@ -1170,18 +1161,18 @@ describe('Parse ASF', () => {
           addWarning: message => messages.push(message)
         }
       );
-      assert.deepEqual(unrated, { id: 'rating', value: { source: 'player@example.com', rating: undefined } });
-      assert.deepEqual(messages, ['Invalid ASF POPULARIMETER rating: undefined']);
+      expect(unrated).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: undefined } });
+      expect(messages).toStrictEqual(['Invalid ASF POPULARIMETER rating: undefined']);
     });
 
     it('treats a POPULARIMETER rating of 0 as unrated', () => {
       const unrated = asfTagMapper.mapGenericTag({ id: 'POPULARIMETER', value: 'player@example.com|0|0' }, warnings);
-      assert.deepEqual(unrated, { id: 'rating', value: { source: 'player@example.com', rating: undefined } });
+      expect(unrated).toStrictEqual({ id: 'rating', value: { source: 'player@example.com', rating: undefined } });
     });
 
     it('keeps mapping WM/SharedUserRating to common.rating', () => {
       const tag = asfTagMapper.mapGenericTag({ id: 'WM/SharedUserRating', value: 75 }, warnings);
-      assert.deepEqual(tag, { id: 'rating', value: { rating: 75 / 99 } });
+      expect(tag).toStrictEqual({ id: 'rating', value: { rating: 75 / 99 } });
     });
   });
 
@@ -1196,13 +1187,13 @@ describe('Parse ASF', () => {
         for (const parser of Parsers) {
           it(parser.description, async () => {
             const { format } = await parser.parse(path.join(asfFilePath, filename), 'audio/x-ms-asf');
-            assert.strictEqual(format.hasAudio, hasAudio, 'format.hasAudio');
-            assert.strictEqual(format.hasVideo, hasVideo, 'format.hasVideo');
-            assert.lengthOf(format.trackInfo, Number(hasAudio) + Number(hasVideo), 'Tracks from Stream Properties');
+            expect(format.hasAudio, 'format.hasAudio').toBe(hasAudio);
+            expect(format.hasVideo, 'format.hasVideo').toBe(hasVideo);
+            expect(format.trackInfo, 'Tracks from Stream Properties').toHaveLength(Number(hasAudio) + Number(hasVideo));
             for (const track of format.trackInfo) {
-              assert.isUndefined(track.codecName, 'No Codec List entry supplies a codec name');
+              expect(track.codecName, 'No Codec List entry supplies a codec name').toBeUndefined();
             }
-            assert.isAbove(format.duration, 0, 'The fixture contains media');
+            expect(format.duration, 'The fixture contains media').toBeGreaterThan(0);
           });
         }
 
@@ -1216,13 +1207,13 @@ describe('Parse ASF', () => {
               if (tag.type === 'format' && (tag.id === 'hasAudio' || tag.id === 'hasVideo')) {
                 values[tag.id].push(tag.value);
                 if (tag.value === false) {
-                  assert.strictEqual(tokenizer.position, header.objectSize, 'Absence is known after the header scan');
+                  expect(tokenizer.position, 'Absence is known after the header scan').toBe(header.objectSize);
                 }
               }
             }
           });
-          assert.deepEqual(values.hasAudio, [hasAudio]);
-          assert.deepEqual(values.hasVideo, [hasVideo]);
+          expect(values.hasAudio).toStrictEqual([hasAudio]);
+          expect(values.hasVideo).toStrictEqual([hasVideo]);
         });
       });
     }
@@ -1251,7 +1242,7 @@ describe('Parse ASF', () => {
           extendedStreams.push(extended);
 
           const { streamType } = new StreamPropertiesObject(header).get(source, offset + HeaderObjectToken.len);
-          assert.include(['audio', 'video'], streamType);
+          expect(['audio', 'video']).toContain(streamType);
           const codecName = Buffer.from(
             streamType === 'audio' ? 'Windows Media Audio' : 'Windows Media Video',
             'utf16le'
@@ -1266,9 +1257,9 @@ describe('Parse ASF', () => {
         }
         offset += header.objectSize;
       }
-      assert.isNotEmpty(extendedStreams, 'fixture has stream properties to move');
+      expect(extendedStreams, 'fixture has stream properties to move').not.toHaveLength(0);
       const extensionIndex = objects.findIndex(object => AsfGuid.fromBin(object).equals(AsfGuid.HeaderExtensionObject));
-      assert.isAtLeast(extensionIndex, 0, 'fixture has a Header Extension');
+      expect(extensionIndex, 'fixture has a Header Extension').toBeGreaterThanOrEqual(0);
       const extension = objects[extensionIndex];
       const extensionData = Buffer.concat(extendedStreams);
       const nestedExtension = Buffer.concat([extension, extensionData]);
@@ -1285,7 +1276,7 @@ describe('Parse ASF', () => {
       const data = Buffer.concat([headerData, source.subarray(topLevel.objectSize)]);
       // Keep the original media payload and update the declared total file size.
       const filePropertiesOffset = TopLevelHeaderObjectToken.len;
-      assert.isTrue(AsfGuid.fromBin(data, filePropertiesOffset).equals(AsfGuid.FilePropertiesObject));
+      expect(AsfGuid.fromBin(data, filePropertiesOffset).equals(AsfGuid.FilePropertiesObject)).toBe(true);
       data.writeBigUInt64LE(BigInt(data.length), filePropertiesOffset + HeaderObjectToken.len + 16);
       return data;
     }
@@ -1320,15 +1311,14 @@ describe('Parse ASF', () => {
           const { format } = streamInput
             ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType, options)
             : await mm.parseBuffer(data, asfMimeType, options);
-          assert.deepEqual(
+          expect(
             format.trackInfo.map(track => track.type),
-            trackTypes,
             'Stream types'
-          );
-          assert.strictEqual(format.hasAudio, hasAudio);
-          assert.strictEqual(format.hasVideo, hasVideo);
-          assert.deepEqual(values.hasAudio, [hasAudio], 'no false-negative audio notification');
-          assert.deepEqual(values.hasVideo, [hasVideo], 'no false-negative video notification');
+          ).toStrictEqual(trackTypes);
+          expect(format.hasAudio).toBe(hasAudio);
+          expect(format.hasVideo).toBe(hasVideo);
+          expect(values.hasAudio, 'no false-negative audio notification').toStrictEqual([hasAudio]);
+          expect(values.hasVideo, 'no false-negative video notification').toStrictEqual([hasVideo]);
         });
       }
     }
@@ -1472,10 +1462,10 @@ describe('Parse ASF', () => {
           await close();
         };
         try {
-          assert.deepEqual(await readCodecEntries(tokenizer, 25), []);
-          assert.isFalse(closed);
-          assert.equal(tokenizer.position, 25);
-          assert.equal(await tokenizer.readToken({ len: 1, get: (buf, off) => buf[off] }), 42);
+          expect(await readCodecEntries(tokenizer, 25)).toStrictEqual([]);
+          expect(closed).toBe(false);
+          expect(tokenizer.position).toBe(25);
+          expect(await tokenizer.readToken({ len: 1, get: (buf, off) => buf[off] })).toBe(42);
         } finally {
           await tokenizer.close();
         }
@@ -1689,11 +1679,11 @@ describe('Parse ASF', () => {
               backing.set(payload, viewOffset + tokenOffset);
               const view = backing.subarray(viewOffset);
               const decoded = new WmPictureToken(payload.length).get(view, tokenOffset);
-              assert.strictEqual(decoded.format, 'image/gif');
-              assert.strictEqual(decoded.description, description);
-              assert.strictEqual(decoded.type, 'Cover (front)');
-              assert.strictEqual(decoded.size, image.length);
-              assert.deepEqual(decoded.data, new Uint8Array(image));
+              expect(decoded.format).toBe('image/gif');
+              expect(decoded.description).toBe(description);
+              expect(decoded.type).toBe('Cover (front)');
+              expect(decoded.size).toBe(image.length);
+              expect(decoded.data).toStrictEqual(new Uint8Array(image));
             });
           }
         }
@@ -1711,12 +1701,12 @@ describe('Parse ASF', () => {
                   : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/x-ms-wma');
             const native = metadata.native.asf.find(tag => tag.id === 'WM/Picture')!.value as mm.IPicture;
             for (const decoded of [native, metadata.common.picture![0]]) {
-              assert.strictEqual(decoded.format, 'image/gif');
-              assert.strictEqual(decoded.description, 'Album cover 🎵');
-              assert.strictEqual(decoded.type, 'Cover (front)');
-              assert.deepEqual(decoded.data, new Uint8Array(image));
+              expect(decoded.format).toBe('image/gif');
+              expect(decoded.description).toBe('Album cover 🎵');
+              expect(decoded.type).toBe('Cover (front)');
+              expect(decoded.data).toStrictEqual(new Uint8Array(image));
             }
-            assert.strictEqual(mm.selectCover(metadata.common.picture), metadata.common.picture![0]);
+            expect(mm.selectCover(metadata.common.picture)).toBe(metadata.common.picture![0]);
           });
         }
       }
@@ -1728,14 +1718,13 @@ describe('Parse ASF', () => {
         it(`does not find an unterminated ${field} outside the token`, () => {
           const backing = new Uint8Array(payload.length + 4);
           backing.set(payload);
-          assert.throws(() => new WmPictureToken(payload.length).get(backing, 0), AsfContentParseError, field);
+          expect(() => new WmPictureToken(payload.length).get(backing, 0)).to.throw(AsfContentParseError, field);
         });
       }
 
       for (const length of [0, 1, 2, 3, 4]) {
         it(`rejects a ${length}-byte picture header without reading the backing buffer`, () => {
-          assert.throws(
-            () => new WmPictureToken(length).get(new Uint8Array(16), 0),
+          expect(() => new WmPictureToken(length).get(new Uint8Array(16), 0)).to.throw(
             AsfContentParseError,
             'Truncated ASF picture header'
           );
@@ -1747,8 +1736,8 @@ describe('Parse ASF', () => {
           const payload = picture('image/gif', 'Cover');
           new DataView(payload.buffer).setUint32(1, size, true);
           const decoded = WmPictureToken.fromBuffer(payload);
-          assert.strictEqual(decoded.size, size);
-          assert.deepEqual(decoded.data, new Uint8Array(image));
+          expect(decoded.size).toBe(size);
+          expect(decoded.data).toStrictEqual(new Uint8Array(image));
         });
       }
     });
@@ -1766,16 +1755,10 @@ describe('Parse ASF', () => {
                   ? await mm.parseBlob(new Blob([Uint8Array.from(data)], { type: 'audio/x-ms-wma' }))
                   : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/x-ms-wma');
             const native = metadata.native.asf.map(tag => (tag.value as mm.IPicture).description);
-            assert.deepEqual(native, ['First', 'Second']);
-            assert.deepEqual(
-              metadata.common.picture!.map(value => value.description),
-              native
-            );
-            assert.strictEqual(mm.selectCover(metadata.common.picture)!.description, 'First');
-            assert.deepEqual(
-              metadata.common.picture!.map(value => value.format),
-              ['image/gif', 'image/gif']
-            );
+            expect(native).toStrictEqual(['First', 'Second']);
+            expect(metadata.common.picture!.map(value => value.description)).toStrictEqual(native);
+            expect(mm.selectCover(metadata.common.picture)!.description).toBe('First');
+            expect(metadata.common.picture!.map(value => value.format)).toStrictEqual(['image/gif', 'image/gif']);
           });
         }
       }

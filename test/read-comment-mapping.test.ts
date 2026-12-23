@@ -1,9 +1,6 @@
 import path from 'node:path';
-import { assert } from 'vitest';
 import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
-
-const t = assert;
 
 /**
  * Ensure the mapping of native comments field to the common comments field is done correctly
@@ -16,7 +13,7 @@ describe('Mapping of common comment tag', () => {
 
       // Parse flac/Vorbis file
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [{ text: 'Test 123' }]);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
     });
 
     it('should map ogg/Vorbis', async () => {
@@ -24,7 +21,7 @@ describe('Mapping of common comment tag', () => {
 
       // Parse ogg/Vorbis file
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [{ text: 'Test 123' }]);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
     });
   });
 
@@ -34,7 +31,7 @@ describe('Mapping of common comment tag', () => {
 
       // Run with default options
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [{ text: 'Test 123' }]);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
     });
 
     it('WavPack / APEv2', async () => {
@@ -42,7 +39,7 @@ describe('Mapping of common comment tag', () => {
 
       // Run with default options
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [{ text: 'Test 123' }]);
+      expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
     });
   });
 
@@ -52,7 +49,7 @@ describe('Mapping of common comment tag', () => {
 
       // Run with default options
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [
+      expect(metadata.common.comments).toStrictEqual([
         {
           descriptor: '',
           language: 'eng',
@@ -65,7 +62,7 @@ describe('Mapping of common comment tag', () => {
       const filePath = path.join(samplePath, "wav/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].wav");
 
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [
+      expect(metadata.common.comments).toStrictEqual([
         {
           descriptor: '',
           language: 'eng',
@@ -82,7 +79,7 @@ describe('Mapping of common comment tag', () => {
 
       // Run with default options
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [
+      expect(metadata.common.comments).toStrictEqual([
         {
           descriptor: '',
           language: 'eng',
@@ -96,7 +93,7 @@ describe('Mapping of common comment tag', () => {
 
       // Run with default options
       const metadata = await mm.parseFile(filePath);
-      t.deepEqual(metadata.common.comments, [
+      expect(metadata.common.comments).toStrictEqual([
         {
           descriptor: '',
           language: 'eng',
@@ -112,7 +109,10 @@ describe('Mapping of common comment tag', () => {
     // Run with default options
     const metadata = await mm.parseFile(filePath);
     // Aggregation of '----:com.apple.iTunes:NOTES' & '©cmt'
-    t.deepEqual(metadata.common.comments, [{ text: 'Medieval CUE Splitter (www.medieval.it)' }, { text: 'Test 123' }]);
+    expect(metadata.common.comments).toStrictEqual([
+      { text: 'Medieval CUE Splitter (www.medieval.it)' },
+      { text: 'Test 123' }
+    ]);
   });
 
   it('should map WMA/ASF header', async () => {
@@ -121,6 +121,6 @@ describe('Mapping of common comment tag', () => {
 
     // Parse wma/asf file
     const metadata = await mm.parseFile(filePath);
-    t.deepEqual(metadata.common.comments, [{ text: 'Test 123' }]);
+    expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
   });
 });

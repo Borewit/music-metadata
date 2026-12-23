@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { assert } from 'vitest';
 import type { TagType } from '../lib/common/GenericTagTypes.js';
 import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
@@ -192,33 +191,33 @@ const samples: IReplayGainSample[] = [
  * Samples provided by: https://github.com/kepstin/replaygain-test-vectors
  */
 describe('Test Replay-Gain', () => {
-  samples.forEach(sample => {
+  for (const sample of samples) {
     it(`Test ${sample.description}, mapping from tag header: ${sample.tagType}`, async () => {
       const filePath = path.join(samplePath, sample.filename);
 
       const metadata = await mm.parseFile(filePath);
       const { format, common } = metadata;
 
-      assert.strictEqual(format.container, sample.container, 'format.container');
-      assert.deepEqual(format.tagTypes, [sample.tagType], 'format.tagTypes');
+      expect(format.container, 'format.container').toBe(sample.container);
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual([sample.tagType]);
 
       const d = 1 / 1000;
 
       if (sample.track) {
-        assert.approximately(common.replayGainTrackGain.dB, sample.track.gain, d, 'replay-gain: track gain');
-        assert.approximately(common.replayGainTrackPeak.dB, sample.track.peak, d, 'replay-gain: track peak');
+        expect(common.replayGainTrackGain.dB, 'replay-gain: track gain').closeTo(sample.track.gain, d);
+        expect(common.replayGainTrackPeak.dB, 'replay-gain: track peak').closeTo(sample.track.peak, d);
       } else {
-        assert.isUndefined(common.replayGainTrackGain, 'replay-gain: track gain');
-        assert.isUndefined(common.replayGainTrackPeak, 'replay-gain: track peak');
+        expect(common.replayGainTrackGain, 'replay-gain: track gain').toBeUndefined();
+        expect(common.replayGainTrackPeak, 'replay-gain: track peak').toBeUndefined();
       }
 
       if (sample.album) {
-        assert.approximately(common.replayGainAlbumGain.dB, sample.album.gain, d, 'replay-gain: album gain');
-        assert.approximately(common.replayGainAlbumPeak.dB, sample.album.peak, d, 'replay-gain: album peak');
+        expect(common.replayGainAlbumGain.dB, 'replay-gain: album gain').closeTo(sample.album.gain, d);
+        expect(common.replayGainAlbumPeak.dB, 'replay-gain: album peak').closeTo(sample.album.peak, d);
       } else {
-        assert.isUndefined(common.replayGainAlbumGain, 'replay-gain: album gain');
-        assert.isUndefined(common.replayGainAlbumPeak, 'replay-gain: album peak');
+        expect(common.replayGainAlbumGain, 'replay-gain: album gain').toBeUndefined();
+        expect(common.replayGainAlbumPeak, 'replay-gain: album peak').toBeUndefined();
       }
     });
-  });
+  }
 });

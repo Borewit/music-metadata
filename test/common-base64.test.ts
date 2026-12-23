@@ -1,7 +1,4 @@
-import { assert, expect, vi } from 'vitest';
 import { decodeBase64, encodeBase64 } from '../lib/common/Base64.js';
-
-const t = assert;
 
 describe('Base64 encoding/decoding', () => {
   afterEach(() => {
@@ -12,39 +9,39 @@ describe('Base64 encoding/decoding', () => {
   it('encodes and decodes empty array', () => {
     const input = new Uint8Array([]);
     const encoded = encodeBase64(input);
-    t.strictEqual(encoded, '');
-    t.deepEqual(decodeBase64(encoded), input);
+    expect(encoded).toBe('');
+    expect(decodeBase64(encoded)).toStrictEqual(input);
   });
 
   it('encodes and decodes simple ASCII', () => {
     const input = new Uint8Array([72, 101, 108, 108, 111]); // "Hello"
     const encoded = encodeBase64(input);
-    t.strictEqual(encoded, 'SGVsbG8=');
-    t.deepEqual(decodeBase64(encoded), input);
+    expect(encoded).toBe('SGVsbG8=');
+    expect(decodeBase64(encoded)).toStrictEqual(input);
   });
 
   it('encodes and decodes binary data', () => {
     const input = new Uint8Array([0, 1, 2, 255, 254, 253]);
     const encoded = encodeBase64(input);
-    t.deepEqual(decodeBase64(encoded), input);
+    expect(decodeBase64(encoded)).toStrictEqual(input);
   });
 
   it('decodes base64 with whitespace', () => {
     const encoded = 'SGVs bG8='; // "Hello" with space
     const decoded = decodeBase64(encoded);
-    t.deepEqual(decoded, new Uint8Array([72, 101, 108, 108, 111]));
+    expect(decoded).toStrictEqual(new Uint8Array([72, 101, 108, 108, 111]));
   });
 
   it('decodes base64 with newlines', () => {
     const encoded = 'SGVs\nbG8=';
     const decoded = decodeBase64(encoded);
-    t.deepEqual(decoded, new Uint8Array([72, 101, 108, 108, 111]));
+    expect(decoded).toStrictEqual(new Uint8Array([72, 101, 108, 108, 111]));
   });
 
   it('decodes base64 with tabs', () => {
     const encoded = 'SGVs\tbG8=';
     const decoded = decodeBase64(encoded);
-    t.deepEqual(decoded, new Uint8Array([72, 101, 108, 108, 111]));
+    expect(decoded).toStrictEqual(new Uint8Array([72, 101, 108, 108, 111]));
   });
 
   it('round-trips random data', () => {
@@ -54,7 +51,7 @@ describe('Base64 encoding/decoding', () => {
     }
     const encoded = encodeBase64(input);
     const decoded = decodeBase64(encoded);
-    t.deepEqual(decoded, input);
+    expect(decoded).toStrictEqual(input);
   });
 
   it('decodes large artwork without using an intermediate binary string', () => {
@@ -62,15 +59,15 @@ describe('Base64 encoding/decoding', () => {
     const encoded = Buffer.from(input).toString('base64');
     const atob = vi.spyOn(globalThis, 'atob');
     const decoded = decodeBase64(encoded);
-    t.deepEqual(decoded, input);
-    t.strictEqual(Object.getPrototypeOf(decoded), Uint8Array.prototype);
-    t.lengthOf(atob.mock.calls, 0);
+    expect(decoded).toStrictEqual(input);
+    expect(Object.getPrototypeOf(decoded)).toBe(Uint8Array.prototype);
+    expect(atob.mock.calls).toHaveLength(0);
   });
 
   it('passes the original input directly to the Node decoder', () => {
     const encoded = 'SGVs \n\tbG8=';
     const from = vi.spyOn(Buffer, 'from');
-    t.deepEqual(decodeBase64(encoded), new Uint8Array([72, 101, 108, 108, 111]));
+    expect(decodeBase64(encoded)).toStrictEqual(new Uint8Array([72, 101, 108, 108, 111]));
     expect(from).toHaveBeenCalledWith(encoded, 'base64');
   });
 
@@ -80,11 +77,11 @@ describe('Base64 encoding/decoding', () => {
     decoded.set([1, 2, 3]);
     vi.spyOn(Buffer, 'from').mockReturnValueOnce(decoded);
     const result = decodeBase64('AQID');
-    t.strictEqual(Object.getPrototypeOf(result), Uint8Array.prototype);
-    t.strictEqual(result.buffer, decoded.buffer);
-    t.strictEqual(result.byteOffset, decoded.byteOffset);
-    t.strictEqual(result.byteLength, 3);
-    t.deepEqual(result, new Uint8Array([1, 2, 3]));
+    expect(Object.getPrototypeOf(result)).toBe(Uint8Array.prototype);
+    expect(result.buffer).toBe(decoded.buffer);
+    expect(result.byteOffset).toBe(decoded.byteOffset);
+    expect(result.byteLength).toBe(3);
+    expect(result).toStrictEqual(new Uint8Array([1, 2, 3]));
   });
 
   for (const encoded of [
@@ -105,7 +102,7 @@ describe('Base64 encoding/decoding', () => {
     it(`keeps Node and browser decoding equivalent for ${JSON.stringify(encoded)}`, () => {
       const nodeResult = decodeBase64(encoded);
       vi.stubGlobal('Buffer', undefined);
-      t.deepEqual(decodeBase64(encoded), nodeResult);
+      expect(decodeBase64(encoded)).toStrictEqual(nodeResult);
     });
   }
 
@@ -113,13 +110,13 @@ describe('Base64 encoding/decoding', () => {
     const input = Uint8Array.from({ length: 256 }, (_, index) => index);
     const encoded = Buffer.from(input).toString('base64');
     vi.stubGlobal('Buffer', undefined);
-    t.deepEqual(decodeBase64(encoded), input);
+    expect(decodeBase64(encoded)).toStrictEqual(input);
   });
 
   for (const encoded of ['SGVs!bG8=', '____', 'AA==AA', 'AA=AA', '=AAAA', 'AA=', 'AAA==', 'A', '\u0141A']) {
     it(`does not recover malformed browser input ${JSON.stringify(encoded)}`, () => {
       vi.stubGlobal('Buffer', undefined);
-      t.throws(() => decodeBase64(encoded));
+      expect(() => decodeBase64(encoded)).toThrow();
     });
   }
 
@@ -129,6 +126,6 @@ describe('Base64 encoding/decoding', () => {
     vi.spyOn(globalThis, 'atob').mockImplementation(() => {
       throw error;
     });
-    t.throws(() => decodeBase64('AQID'), error);
+    expect(() => decodeBase64('AQID')).toThrow(error);
   });
 });

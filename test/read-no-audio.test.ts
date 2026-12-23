@@ -1,5 +1,4 @@
 import { fromBuffer } from 'strtok3';
-import { assert, describe, expect, it } from 'vitest';
 import * as mm from '../lib/index.js';
 
 describe('Content which is not audio', () => {
@@ -10,10 +9,10 @@ describe('Content which is not audio', () => {
     ['', 'audio/wav', 'Not a RIFF file']
   ])('reports no audio for "%s" as %s', async (text, mimeType, message) => {
     const { format, quality } = await mm.parseBuffer(new TextEncoder().encode(text), mimeType);
-    assert.strictEqual(format.hasAudio, false);
-    assert.isUndefined(format.codec);
-    assert.deepEqual(format.trackInfo, []);
-    assert.deepEqual(quality.warnings, [{ message }]);
+    expect(format.hasAudio).toBe(false);
+    expect(format.codec).toBeUndefined();
+    expect(format.trackInfo).toStrictEqual([]);
+    expect(quality.warnings).toStrictEqual([{ message }]);
   });
 
   it('rejects when the header of a WAV file cannot be read', async () => {

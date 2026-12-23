@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { assert, expect } from 'vitest';
 
 import * as mm from '../lib/index.js';
 import { MusepackContentError } from '../lib/musepack/MusepackConentError.js';
@@ -42,30 +41,30 @@ describe('Parse Musepack (.mpc)', () => {
   describe('Parse Musepack, SV7 with APEv2 header', () => {
     const filePath = path.join(mpcSamplePath, 'apev2.sv7.mpc');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format, common } = await parser.parse(filePath, 'audio/musepac');
         // Check format
-        assert.deepEqual(format.container, 'Musepack, SV7');
-        assert.strictEqual(format.sampleRate, 44100);
-        assert.strictEqual(format.numberOfSamples, 11940);
-        assert.approximately(format.bitrate!, 269649, 1);
-        assert.strictEqual(format.codec, '1.15');
-        assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasVideo');
+        expect(format.container).toStrictEqual('Musepack, SV7');
+        expect(format.sampleRate).toBe(44100);
+        expect(format.numberOfSamples).toBe(11940);
+        expect(format.bitrate!).closeTo(269649, 1);
+        expect(format.codec).toBe('1.15');
+        expect(format.hasAudio, 'format.hasAudio').toBe(true);
+        expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
         // Check generic metadata
-        assert.strictEqual(common.title, 'God Inside');
-        assert.strictEqual(common.artist, 'Faze Action');
-        assert.strictEqual(common.album, 'Broad Souls');
-        assert.strictEqual(common.date, '2004-05-03');
-        assert.strictEqual(common.barcode, '802085273528');
-        assert.deepEqual(common.catalogNumber, ['LUNECD35']);
-        assert.strictEqual(common.media, 'CD');
-        assert.strictEqual(common.releaseCountry, 'GB');
-        assert.deepEqual(common.trackNumber, 9);
+        expect(common.title).toBe('God Inside');
+        expect(common.artist).toBe('Faze Action');
+        expect(common.album).toBe('Broad Souls');
+        expect(common.date).toBe('2004-05-03');
+        expect(common.barcode).toBe('802085273528');
+        expect(common.catalogNumber).toStrictEqual(['LUNECD35']);
+        expect(common.media).toBe('CD');
+        expect(common.releaseCountry).toBe('GB');
+        expect(common.trackNumber).toStrictEqual(9);
       });
-    });
+    }
   });
 
   describe('Handle APEv1 TAG header (no header, only footer)', () => {
@@ -74,50 +73,50 @@ describe('Parse Musepack (.mpc)', () => {
      */
     const filePath = path.join(mpcSamplePath, 'apev2-no-header.sv7.mpc');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format, common } = await parser.parse(filePath, 'audio/musepac');
         // Check format
-        assert.deepEqual(format.container, 'Musepack, SV7');
-        assert.strictEqual(format.sampleRate, 44100);
-        assert.strictEqual(format.numberOfSamples, 11940);
-        assert.approximately(format.bitrate!, 269649, 1);
-        assert.strictEqual(format.codec, '1.15');
+        expect(format.container).toStrictEqual('Musepack, SV7');
+        expect(format.sampleRate).toBe(44100);
+        expect(format.numberOfSamples).toBe(11940);
+        expect(format.bitrate!).closeTo(269649, 1);
+        expect(format.codec).toBe('1.15');
 
         // Check generic metadata
-        assert.strictEqual(common.title, 'God Inside');
-        assert.strictEqual(common.artist, 'Faze Action');
-        assert.strictEqual(common.album, 'Broad Souls');
-        assert.strictEqual(common.date, '2004');
-        assert.deepEqual(common.trackNumber, 9);
+        expect(common.title).toBe('God Inside');
+        expect(common.artist).toBe('Faze Action');
+        expect(common.album).toBe('Broad Souls');
+        expect(common.date).toBe('2004');
+        expect(common.trackNumber).toStrictEqual(9);
       });
-    });
+    }
   });
 
   describe('Parse Musepack, SV8 with APEv2 header', () => {
     const filePath = path.join(mpcSamplePath, 'bach-goldberg-variatians-05.sv8.mpc');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format, common } = await parser.parse(filePath, 'audio/musepac');
         // Check format
-        assert.deepEqual(format.container, 'Musepack, SV8');
-        assert.strictEqual(format.sampleRate, 48000);
-        assert.strictEqual(format.numberOfSamples, 24000);
-        assert.strictEqual(format.numberOfChannels, 2);
-        assert.approximately(format.duration!, 0.5, 1 / 2000);
-        assert.approximately(format.bitrate!, 32368, 1);
+        expect(format.container).toStrictEqual('Musepack, SV8');
+        expect(format.sampleRate).toBe(48000);
+        expect(format.numberOfSamples).toBe(24000);
+        expect(format.numberOfChannels).toBe(2);
+        expect(format.duration!).closeTo(0.5, 1 / 2000);
+        expect(format.bitrate!).closeTo(32368, 1);
 
         // Check generic metadata
-        assert.strictEqual(common.title, 'Goldberg Variations, BWV 988: Variatio 4 a 1 Clav.');
-        assert.strictEqual(common.artist, 'Johann Sebastian Bach');
-        assert.deepEqual(common.artists, ['Johann Sebastian Bach']);
-        assert.deepEqual(common.isrcs, ['QMNYZ1200005']);
-        assert.deepEqual(common.license, 'https://creativecommons.org/publicdomain/zero/1.0/');
-        assert.strictEqual(common.album, 'Open Goldberg Variations');
-        assert.strictEqual(common.date, '2012-05-28');
-        assert.deepEqual(common.trackNumber, 5);
+        expect(common.title).toBe('Goldberg Variations, BWV 988: Variatio 4 a 1 Clav.');
+        expect(common.artist).toBe('Johann Sebastian Bach');
+        expect(common.artists).toStrictEqual(['Johann Sebastian Bach']);
+        expect(common.isrcs).toStrictEqual(['QMNYZ1200005']);
+        expect(common.license).toStrictEqual('https://creativecommons.org/publicdomain/zero/1.0/');
+        expect(common.album).toBe('Open Goldberg Variations');
+        expect(common.date).toBe('2012-05-28');
+        expect(common.trackNumber).toStrictEqual(5);
       });
-    });
+    }
   });
 });

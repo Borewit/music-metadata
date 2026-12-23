@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromFile } from 'strtok3';
-import { assert } from 'vitest';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
@@ -71,35 +70,33 @@ describe('Parse MP3 files', () => {
             duration: true
           });
           const readsApe = 'randomRead' in parser && parser.randomRead === true;
-          assert.equal(metadata.common.title, 'ReplayGain fallback tone');
-          assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-          assert.equal(metadata.format.sampleRate, 44100);
-          assert.equal(metadata.format.numberOfChannels, 2);
-          assert.equal(metadata.format.numberOfSamples, 14976);
+          expect(metadata.common.title).toBe('ReplayGain fallback tone');
+          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.sampleRate).toBe(44100);
+          expect(metadata.format.numberOfChannels).toBe(2);
+          expect(metadata.format.numberOfSamples).toBe(14976);
           for (const [index, id] of ids.entries()) {
             const expected =
               kind === 'invalid-only' ? undefined : kind === 'valid' && readsApe ? apeRatios[index] : id3Ratios[index];
-            assert.deepEqual(metadata.common[commonIds[index]], expected, id);
+            expect(metadata.common[commonIds[index]], id).toStrictEqual(expected);
             const id3 = metadata.native['ID3v2.4'].find(tag => tag.id === `TXXX:${id.toUpperCase()}`);
             if (kind === 'invalid-only') {
-              assert.isUndefined(id3);
+              expect(id3).toBeUndefined();
             } else {
-              assert.equal(id3?.value, id3Values[index]);
+              expect(id3?.value).toBe(id3Values[index]);
             }
           }
           if (readsApe) {
-            assert.deepEqual(
-              metadata.native.APEv2,
+            expect(metadata.native.APEv2).toStrictEqual(
               ids.map((id, index) => ({
                 id: id.toUpperCase(),
                 value: (kind === 'valid' ? validApeValues : invalidApeValues)[index]
               }))
             );
           } else {
-            assert.isUndefined(metadata.native.APEv2);
+            expect(metadata.native.APEv2).toBeUndefined();
           }
-          assert.deepEqual(
-            metadata.quality.warnings,
+          expect(metadata.quality.warnings).toStrictEqual(
             readsApe && kind !== 'valid'
               ? ids.map((_id, index) => ({ message: `Invalid ReplayGain value for APEv2.${commonIds[index]}` }))
               : []
@@ -116,15 +113,15 @@ describe('Parse MP3 files', () => {
           const metadata = await parser.parse(path.join(mp3SamplePath, `leading-junk-${length}.mp3`), 'audio/mpeg', {
             duration: true
           });
-          assert.equal(metadata.common.title, 'TagLib parity tone');
-          assert.equal(metadata.format.container, 'MPEG');
-          assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-          assert.equal(metadata.format.sampleRate, 44100);
-          assert.equal(metadata.format.numberOfChannels, 2);
-          assert.equal(metadata.format.bitrate, 128000);
-          assert.equal(metadata.format.numberOfSamples, 14976);
-          assert.equal(metadata.format.duration, 14976 / 44100);
-          assert.isEmpty(metadata.quality.warnings);
+          expect(metadata.common.title).toBe('TagLib parity tone');
+          expect(metadata.format.container).toBe('MPEG');
+          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.sampleRate).toBe(44100);
+          expect(metadata.format.numberOfChannels).toBe(2);
+          expect(metadata.format.bitrate).toBe(128000);
+          expect(metadata.format.numberOfSamples).toBe(14976);
+          expect(metadata.format.duration).toBe(14976 / 44100);
+          expect(metadata.quality.warnings).toHaveLength(0);
         });
       }
     }
@@ -142,11 +139,11 @@ describe('Parse MP3 files', () => {
       );
       try {
         const metadata = await mm.parseStream(stream, 'audio/mpeg', { duration: true });
-        assert.equal(metadata.common.title, 'TagLib parity tone');
-        assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-        assert.equal(metadata.format.numberOfSamples, 14976);
-        assert.equal(metadata.format.duration, 14976 / 44100);
-        assert.isEmpty(metadata.quality.warnings);
+        expect(metadata.common.title).toBe('TagLib parity tone');
+        expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+        expect(metadata.format.numberOfSamples).toBe(14976);
+        expect(metadata.format.duration).toBe(14976 / 44100);
+        expect(metadata.quality.warnings).toHaveLength(0);
       } finally {
         stream.destroy();
       }
@@ -156,9 +153,9 @@ describe('Parse MP3 files', () => {
   it('should handle MP3 without any tags', async () => {
     const filePath = path.join(mp3SamplePath, 'notags.mp3');
     const { format, native } = await mm.parseFile(filePath, { includeChapters: true });
-    assert.strictEqual(format.container, 'MPEG');
-    assert.strictEqual(format.codec, 'MPEG 2 Layer 3');
-    assert.strictEqual(Object.keys(native).length, 0, 'Should be empty');
+    expect(format.container).toBe('MPEG');
+    expect(format.codec).toBe('MPEG 2 Layer 3');
+    expect(Object.keys(native).length, 'Should be empty').toBe(0);
   });
 
   describe('Test patterns for ISO/MPEG ', () => {
@@ -177,13 +174,13 @@ describe('Parse MP3 files', () => {
 
       for (const sample of samples) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer1', sample.filename), { duration: true });
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 1', `'${sample.filename}' format.codec`);
-        assert.strictEqual(format.bitrate, sample.bitRate * 1000, `'${sample.filename}' format.bitrate`);
-        assert.strictEqual(format.sampleRate, sample.sampleRate, `'${sample.filename}' format.sampleRate`);
-        assert.strictEqual(format.numberOfChannels, sample.channels, `'${sample.filename}' format.channels`);
-        assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasVideo');
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 1');
+        expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
+        expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
+        expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
+        expect(format.hasAudio, 'format.hasAudio').toBe(true);
+        expect(format.hasVideo, 'format.hasVideo').toBe(false);
       }
     });
 
@@ -201,11 +198,11 @@ describe('Parse MP3 files', () => {
 
       for (const sample of samples) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer2', sample.filename), { duration: true });
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 2', `'${sample.filename}' format.codec`);
-        assert.strictEqual(format.bitrate, sample.bitRate * 1000, `'${sample.filename}' format.bitrate`);
-        assert.strictEqual(format.sampleRate, sample.sampleRate, `'${sample.filename}' format.sampleRate`);
-        assert.strictEqual(format.numberOfChannels, sample.channels, `'${sample.filename}' format.channels`);
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 2');
+        expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
+        expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
+        expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
       }
     });
 
@@ -226,13 +223,13 @@ describe('Parse MP3 files', () => {
 
       for (const sample of samples) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer3', sample.filename), { duration: true });
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3', `'${sample.filename}' format.codec`);
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 3');
         if (sample.bitRate) {
-          assert.strictEqual(format.bitrate, sample.bitRate * 1000, `'${sample.filename}' format.bitrate`);
+          expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
         }
-        assert.strictEqual(format.sampleRate, sample.sampleRate, `'${sample.filename}' format.sampleRate`);
-        assert.strictEqual(format.numberOfChannels, sample.channels, `'${sample.filename}' format.channels`);
+        expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
+        expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
       }
     });
   });
@@ -241,7 +238,7 @@ describe('Parse MP3 files', () => {
     const filePath = path.join(samplePath, 'mp3/audio-frame-header-bug.mp3');
 
     const result = await mm.parseFile(filePath, { duration: true });
-    assert.approximately(result.format.duration!, durationSleepAwayMp3, 1 / 10);
+    expect(result.format.duration!).closeTo(durationSleepAwayMp3, 1 / 10);
   });
 
   // The audio is preceded by junk, in which a few bytes read as an ADTS frame
@@ -250,35 +247,34 @@ describe('Parse MP3 files', () => {
     async sample => {
       for (const options of [{}, { duration: true }]) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, sample), options);
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-        assert.notInclude(format.codecProfile ?? '', 'AAC');
-        assert.notInclude(format.trackInfo[0].codecProfile ?? '', 'AAC');
+        expect(format.codec).toBe('MPEG 1 Layer 3');
+        expect(format.codecProfile ?? '').not.toContain('AAC');
+        expect(format.trackInfo[0].codecProfile ?? '').not.toContain('AAC');
       }
     }
   );
 
-  it('should be able to parse: Sleep Away.mp3', () => {
+  it('should be able to parse: Sleep Away.mp3', async () => {
     const filePath = path.join(mp3SamplePath, 'Sleep Away.mp3');
 
-    return mm.parseFile(filePath, { duration: true }).then(metadata => {
-      const { format, common } = metadata;
+    const metadata = await mm.parseFile(filePath, { duration: true });
+    const { format, common } = metadata;
 
-      assert.deepEqual(format.container, 'MPEG', 'format.container');
-      assert.deepEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
+    expect(format.container, 'format.container').toStrictEqual('MPEG');
+    expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+    expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
 
-      assert.strictEqual(common.title, 'Sleep Away');
-      assert.strictEqual(common.artist, 'Bob Acri');
-      assert.deepEqual(common.composers, ['Robert R. Acri']);
-      assert.deepEqual(common.genres, ['Jazz']);
+    expect(common.title).toBe('Sleep Away');
+    expect(common.artist).toBe('Bob Acri');
+    expect(common.composers).toStrictEqual(['Robert R. Acri']);
+    expect(common.genres).toStrictEqual(['Jazz']);
 
-      assert.strictEqual(common.picture!.length, 1, 'should contain the cover');
-      const picture = common.picture![0];
-      assert.strictEqual(picture.description, 'thumbnail');
-      assert.strictEqual(picture.format, 'image/jpeg');
-      assert.strictEqual(picture.data.length, 27852);
-    });
+    expect(common.picture!.length, 'should contain the cover').toBe(1);
+    const picture = common.picture![0];
+    expect(picture.description).toBe('thumbnail');
+    expect(picture.format).toBe('image/jpeg');
+    expect(picture.data.length).toBe(27852);
   });
 
   // https://github.com/Borewit/music-metadata/issues/381
@@ -287,8 +283,8 @@ describe('Parse MP3 files', () => {
 
     const { format } = await mm.parseFile(filePath);
 
-    assert.deepEqual(format.container, 'MPEG', 'format.container');
-    assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.tagTypes');
+    expect(format.container, 'format.container').toStrictEqual('MPEG');
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
   });
 
   // https://github.com/Borewit/music-metadata/issues/398
@@ -296,18 +292,16 @@ describe('Parse MP3 files', () => {
     const filePath = path.join(mp3SamplePath, 'empty-picture-tag.mp3');
 
     const { format, common, quality } = await mm.parseFile(filePath);
-    assert.strictEqual(format.container, 'MPEG', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-    assert.strictEqual(common.title, 'Frankie And Johnny', 'common.title');
-    assert.strictEqual(common.artist, 'Sam Cooke', 'common.artist');
-    assert.strictEqual(common.album, 'Greatest Hits', 'common.album,');
-    assert.deepEqual(common.trackNumber, 21, 'common.track,');
-    assert.deepEqual(common.year, 1998, 'common.year,');
-    assert.isUndefined(common.picture, 'common.picturh');
-    assert.includeDeepMembers(
-      quality.warnings,
-      [{ message: 'Empty picture tag found' }],
-      'quality.warnings includes Empty picture tag found'
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(common.title, 'common.title').toBe('Frankie And Johnny');
+    expect(common.artist, 'common.artist').toBe('Sam Cooke');
+    expect(common.album, 'common.album,').toBe('Greatest Hits');
+    expect(common.trackNumber, 'common.track,').toStrictEqual(21);
+    expect(common.year, 'common.year,').toStrictEqual(1998);
+    expect(common.picture, 'common.picturh').toBeUndefined();
+    expect(quality.warnings, 'quality.warnings includes Empty picture tag found').toEqual(
+      expect.arrayContaining([{ message: 'Empty picture tag found' }])
     );
   });
 
@@ -316,23 +310,21 @@ describe('Parse MP3 files', () => {
     const filePath = path.join(mp3SamplePath, 'issue-979.mp3'); // TLEN as invalid encode 16 bit unicode string
 
     const { format, common, quality } = await mm.parseFile(filePath, { duration: true });
-    assert.strictEqual(format.container, 'MPEG', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
 
-    assert.strictEqual(common.title, 'Minnie & Me', 'common.title');
-    assert.strictEqual(common.artist, 'Alexander Hacke', 'common.artist');
-    assert.strictEqual(common.album, 'Sanctuary', 'common.album');
-    assert.strictEqual(common.year, 2005, 'common.year');
+    expect(common.title, 'common.title').toBe('Minnie & Me');
+    expect(common.artist, 'common.artist').toBe('Alexander Hacke');
+    expect(common.album, 'common.album').toBe('Sanctuary');
+    expect(common.year, 'common.year').toBe(2005);
 
-    assert.includeDeepMembers(
-      quality.warnings,
-      [
+    expect(quality.warnings, 'Warning on invalid TLEN field').toEqual(
+      expect.arrayContaining([
         {
           message:
             'id3v2.3 type=TLEN header has invalid string value: Expected even number of octets for 16-bit unicode string'
         }
-      ],
-      'Warning on invalid TLEN field'
+      ])
     );
   });
 
@@ -344,15 +336,15 @@ describe('Parse MP3 files', () => {
 
     await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'MPEG', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-    assert.strictEqual(format.codecProfile, 'V2', 'format.codecProfile');
-    assert.strictEqual(format.tool, 'LAME 3.97b', 'format.tool');
-    assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.tagTypes');
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.codecProfile, 'format.codecProfile').toBe('V2');
+    expect(format.tool, 'format.tool').toBe('LAME 3.97b');
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
 
-    assert.strictEqual(common.title, 'Jan Pillemann Otze', 'common.title');
-    assert.strictEqual(common.artist, 'Mickie Krause', 'common.artist');
-    assert.approximately(format.duration!, 217.86, 0.005, 'format.duration');
+    expect(common.title, 'common.title').toBe('Jan Pillemann Otze');
+    expect(common.artist, 'common.artist').toBe('Mickie Krause');
+    expect(format.duration!, 'format.duration').closeTo(217.86, 0.005);
   });
 
   it('Able to handle corrupt LAME header', async () => {
@@ -360,15 +352,13 @@ describe('Parse MP3 files', () => {
 
     const { format, quality } = await mm.parseFile(filePath, { duration: true });
 
-    assert.strictEqual(format.container, 'MPEG', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG 2 Layer 3', 'format.codec');
-    assert.approximately(format.duration!, 817.92, 1 / 200, 'format.duration');
-    assert.strictEqual(format.sampleRate, 22050, 'format.sampleRate');
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+    expect(format.duration!, 'format.duration').closeTo(817.92, 1 / 200);
+    expect(format.sampleRate, 'format.sampleRate').toBe(22050);
 
-    assert.includeDeepMembers(
-      quality.warnings,
-      [{ message: 'Corrupt LAME header' }],
-      "quality.warnings includes: 'Corrupt LAME header'"
+    expect(quality.warnings, "quality.warnings includes: 'Corrupt LAME header'").toEqual(
+      expect.arrayContaining([{ message: 'Corrupt LAME header' }])
     );
   });
 
@@ -376,14 +366,14 @@ describe('Parse MP3 files', () => {
     const filePath = path.join(samplePath, 'mp3/incomplete.mp3');
 
     function checkFormat(format: mm.IFormat) {
-      assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.tagTypes');
-      assert.approximately(format.duration!, 61.73, 1 / 100, 'format.duration');
-      assert.strictEqual(format.container, 'MPEG', 'format.container');
-      assert.strictEqual(format.codec, 'MPEG 2 Layer 3', 'format.codec');
-      assert.strictEqual(format.lossless, false, 'format.lossless');
-      assert.strictEqual(format.sampleRate, 22050, 'format.sampleRate = 44.1 kHz');
-      assert.strictEqual(format.bitrate, 64000, 'format.bitrate = 128 kbit/sec');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
+      expect(format.duration!, 'format.duration').closeTo(61.73, 1 / 100);
+      expect(format.container, 'format.container').toBe('MPEG');
+      expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+      expect(format.lossless, 'format.lossless').toBe(false);
+      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(22050);
+      expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(64000);
+      expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
     }
 
     it('should decode from a file', async () => {
@@ -398,22 +388,22 @@ describe('Parse MP3 files', () => {
         const filePath = path.join(mp3SamplePath, 'Sleep Away.mp3');
 
         describe('duration=false', () => {
-          Parsers.forEach(parser => {
+          for (const parser of Parsers) {
             it(parser.description, async () => {
               const { format } = await parser.parse(filePath, 'audio/mpeg', { duration: false });
-              assert.isUndefined(format.duration, "Don't expect a duration");
+              expect(format.duration, "Don't expect a duration").toBeUndefined();
             });
-          });
+          }
         });
 
         describe('duration=true', { timeout: 15000 }, () => {
-          Parsers.forEach(parser => {
+          for (const parser of Parsers) {
             it(parser.description, async () => {
               const { format } = await parser.parse(filePath, 'audio/mpeg', { duration: true });
-              assert.approximately(format.duration!, durationSleepAwayMp3, 1 / 10, 'Expect a duration');
-              assert.strictEqual(format.numberOfSamples, 8831232, 'format.numberOfSamples');
+              expect(format.duration!, 'Expect a duration').closeTo(durationSleepAwayMp3, 1 / 10);
+              expect(format.numberOfSamples, 'format.numberOfSamples').toBe(8831232);
             });
-          });
+          }
         });
       });
     });
@@ -443,19 +433,19 @@ describe('Parse MP3 files', () => {
 
       const filePath = path.join(samplePath, 'mp3/regress-GH-56.mp3');
 
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(filePath, 'audio/mpeg');
           const expectedTags = parser.randomRead ? ['ID3v2.3', 'APEv2'] : ['ID3v2.3'];
-          assert.deepEqual(format.tagTypes, expectedTags, 'format.tagTypes');
-          assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-          assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
+          expect(format.tagTypes, 'format.tagTypes').toStrictEqual(expectedTags);
+          expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+          expect(format.duration, 'format.duration').toBe(16463232 / format.sampleRate);
         });
-      });
+      }
     });
 
     describe('Duration from all MPEG frames', () => {
-      it('should decode id3v2-duration-allframes', () => {
+      it('should decode id3v2-duration-allframes', async () => {
         /**
          * Audacity:         64512 samples (counts 56 frames??)
          * ---------------------------
@@ -473,32 +463,31 @@ describe('Parse MP3 files', () => {
         const filePath = path.join(samplePath, 'mp3/id3v2-duration-allframes.mp3');
 
         function checkFormat(format) {
-          assert.deepEqual(format.tagTypes, ['ID3v2.3'], 'format.tagTypes');
-          assert.strictEqual(format.bitrate, 256000, 'format.bitrate');
-          assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-          assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-          assert.strictEqual(format.duration, (57 * 1152) / format.sampleRate, 'format.duration (test duration=true)');
-          assert.strictEqual(format.container, 'MPEG', 'format.container');
-          assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-          assert.strictEqual(format.tool, 'LAME 3.98.4', 'format.tool');
+          expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
+          expect(format.bitrate, 'format.bitrate').toBe(256000);
+          expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+          expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+          expect(format.duration, 'format.duration (test duration=true)').toBe((57 * 1152) / format.sampleRate);
+          expect(format.container, 'format.container').toBe('MPEG');
+          expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+          expect(format.tool, 'format.tool').toBe('LAME 3.98.4');
         }
 
         function checkCommon(common) {
-          assert.strictEqual(common.title, 'Turkish Rondo', 'common.album');
-          assert.strictEqual(common.album, 'Piano Classics', 'common.title');
-          assert.strictEqual(common.year, 0, 'common.year');
-          assert.deepEqual(common.artist, 'Aubrey Hilliard', 'common.artist');
-          assert.deepEqual(common.composers, ['Mozart'], 'common.composer');
-          assert.deepEqual(common.trackNumber, 1, 'common.track');
-          assert.deepEqual(common.genres, ['Classical'], 'common.genre');
-          assert.isUndefined(common.discNumber, 'common.disk');
-          assert.deepEqual(common.picture, undefined, 'common.picture');
+          expect(common.title, 'common.album').toBe('Turkish Rondo');
+          expect(common.album, 'common.title').toBe('Piano Classics');
+          expect(common.year, 'common.year').toBe(0);
+          expect(common.artist, 'common.artist').toStrictEqual('Aubrey Hilliard');
+          expect(common.composers, 'common.composer').toStrictEqual(['Mozart']);
+          expect(common.trackNumber, 'common.track').toStrictEqual(1);
+          expect(common.genres, 'common.genre').toStrictEqual(['Classical']);
+          expect(common.discNumber, 'common.disk').toBeUndefined();
+          expect(common.picture, 'common.picture').toStrictEqual(undefined);
         }
 
-        return mm.parseFile(filePath, { duration: true }).then(result => {
-          checkFormat(result.format);
-          checkCommon(result.common);
-        });
+        const result = await mm.parseFile(filePath, { duration: true });
+        checkFormat(result.format);
+        checkCommon(result.common);
       });
     });
   });
@@ -508,9 +497,9 @@ describe('Parse MP3 files', () => {
       const tokenizer = await fromFile(path.join(mp3SamplePath, 'APEv2+Lyrics3v2.mp3'));
       try {
         const metadata = await mm.parseFromTokenizer(tokenizer);
-        assert.include(metadata.format.tagTypes, 'APEv2');
-        assert.deepEqual(mm.orderTags(metadata.native.APEv2).REPLAYGAIN_TRACK_GAIN, ['+0.540000 dB']);
-        assert.closeTo(metadata.common.replayGainTrackGain!.dB, 0.54, 0.000001);
+        expect(metadata.format.tagTypes).toContain('APEv2');
+        expect(mm.orderTags(metadata.native.APEv2).REPLAYGAIN_TRACK_GAIN).toStrictEqual(['+0.540000 dB']);
+        expect(metadata.common.replayGainTrackGain!.dB).closeTo(0.54, 0.000001);
       } finally {
         await tokenizer.close();
       }
@@ -520,8 +509,8 @@ describe('Parse MP3 files', () => {
       const filePath = path.join(samplePath, 'mp3/issue_56.mp3');
 
       const metadata = await mm.parseFile(filePath);
-      assert.strictEqual(metadata.format.container, 'MPEG');
-      assert.deepEqual(metadata.format.tagTypes, ['ID3v2.3', 'APEv2', 'ID3v1']);
+      expect(metadata.format.container).toBe('MPEG');
+      expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']);
     });
 
     it('should be able to parse APEv1 header"', async () => {
@@ -529,40 +518,36 @@ describe('Parse MP3 files', () => {
 
       const { format, common } = await mm.parseFile(filePath, { duration: true });
 
-      assert.deepEqual(format.container, 'MPEG', 'format.container');
+      expect(format.container, 'format.container').toStrictEqual('MPEG');
 
-      assert.deepEqual(format.tagTypes, ['ID3v2.3', 'APEv2', 'ID3v1'], 'format.tagTypes');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']);
 
-      assert.strictEqual(common.title, "Do They Know It's Christmas?", 'common.artist');
-      assert.strictEqual(common.artist, 'Band Aid', 'common.artist');
-      assert.strictEqual(common.artist, 'Band Aid', 'common.artists');
-      assert.isUndefined(common.artists, 'a display credit is not an artist list');
-      assert.strictEqual(common.album, "Now That's What I Call Xmas", 'common.album');
-      assert.strictEqual(common.year, 2006, 'common.year');
-      assert.deepEqual(
-        common.comments,
-        [
-          { text: 'TunNORM' },
-          { text: ' 0000080E 00000AA9 00002328 000034F4 0002BF65 0002BF4E 000060AC 0000668F 0002BF4E 00033467' }
-        ],
-        'common.comment'
-      );
-      assert.deepEqual(common.genres, ['General Holiday'], 'common.genre');
-      assert.deepEqual(common.trackNumber, 2, 'common.track.no');
+      expect(common.title, 'common.artist').toBe("Do They Know It's Christmas?");
+      expect(common.artist, 'common.artist').toBe('Band Aid');
+      expect(common.artist, 'common.artists').toBe('Band Aid');
+      expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+      expect(common.album, 'common.album').toBe("Now That's What I Call Xmas");
+      expect(common.year, 'common.year').toBe(2006);
+      expect(common.comments, 'common.comment').toStrictEqual([
+        { text: 'TunNORM' },
+        { text: ' 0000080E 00000AA9 00002328 000034F4 0002BF65 0002BF4E 000060AC 0000668F 0002BF4E 00033467' }
+      ]);
+      expect(common.genres, 'common.genre').toStrictEqual(['General Holiday']);
+      expect(common.trackNumber, 'common.track.no').toStrictEqual(2);
     });
 
     it('should be able to parse APEv2 header followed by a Lyrics3v2 header', async () => {
       const filePath = path.join(mp3SamplePath, 'APEv2+Lyrics3v2.mp3');
 
       const metadata = await mm.parseFile(filePath);
-      assert.strictEqual(metadata.format.container, 'MPEG');
-      assert.deepEqual(metadata.format.tagTypes, ['ID3v2.3', 'APEv2', 'ID3v1']);
+      expect(metadata.format.container).toBe('MPEG');
+      expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']);
 
       const ape = mm.orderTags(metadata.native.APEv2);
-      assert.deepEqual(ape.MP3GAIN_MINMAX, ['131,189']);
-      assert.deepEqual(ape.REPLAYGAIN_TRACK_GAIN, ['+0.540000 dB']);
-      assert.deepEqual(ape.REPLAYGAIN_TRACK_PEAK, ['0.497886']);
-      assert.deepEqual(ape.MP3GAIN_UNDO, ['+004,+004,N']);
+      expect(ape.MP3GAIN_MINMAX).toStrictEqual(['131,189']);
+      expect(ape.REPLAYGAIN_TRACK_GAIN).toStrictEqual(['+0.540000 dB']);
+      expect(ape.REPLAYGAIN_TRACK_PEAK).toStrictEqual(['0.497886']);
+      expect(ape.MP3GAIN_UNDO).toStrictEqual(['+004,+004,N']);
     });
   });
 
@@ -575,20 +560,20 @@ describe('Parse MP3 files', () => {
         ['xing', 'V4']
       ]) {
         describe(`${tag} header`, () => {
-          Parsers.forEach(parser => {
+          for (const parser of Parsers) {
             it(parser.description, async () => {
               const filePath = path.join(mp3SamplePath, `crc-${tag}.mp3`);
               const { format, quality } = await parser.parse(filePath, 'audio/mpeg');
 
-              assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-              assert.strictEqual(format.codecProfile, profile);
-              assert.strictEqual(format.sampleRate, 44100);
-              assert.strictEqual(format.numberOfChannels, 2);
-              assert.strictEqual(format.tool, 'LAME 3.100');
-              assert.strictEqual(format.duration, (5 * 1152) / 44100);
-              assert.isEmpty(quality.warnings);
+              expect(format.codec).toBe('MPEG 1 Layer 3');
+              expect(format.codecProfile).toBe(profile);
+              expect(format.sampleRate).toBe(44100);
+              expect(format.numberOfChannels).toBe(2);
+              expect(format.tool).toBe('LAME 3.100');
+              expect(format.duration).toBe((5 * 1152) / 44100);
+              expect(quality.warnings).toHaveLength(0);
             });
-          });
+          }
         });
       }
     });
@@ -596,9 +581,9 @@ describe('Parse MP3 files', () => {
     it('Handle Xing header, without LAME extension', async () => {
       const filePath = path.join(mp3SamplePath, 'Solace.mp3');
       const { format } = await mm.parseFile(filePath, { duration: true });
-      assert.strictEqual(format.container, 'MPEG', 'format.container');
-      assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-      assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.tagTypes');
+      expect(format.container, 'format.container').toBe('MPEG');
+      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
     });
 
     describe('Lame extension', () => {
@@ -606,13 +591,13 @@ describe('Parse MP3 files', () => {
         const filePath = path.join(mp3SamplePath, 'lame-peak.mp3');
         const { format } = await mm.parseFile(filePath, { duration: true });
 
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-        assert.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
-        assert.strictEqual(format.tool, 'LAME 3.99r', 'format.tool');
-        assert.approximately(format.trackPeakLevel!, 0.21857, 5 / 1000000, 'format.trackPeakLevel');
-        assert.strictEqual(format.trackGain, 6.8, 'format.trackGain');
-        assert.isUndefined(format.albumGain, 'format.albumGain');
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
+        expect(format.tool, 'format.tool').toBe('LAME 3.99r');
+        expect(format.trackPeakLevel!, 'format.trackPeakLevel').closeTo(0.21857, 5 / 1000000);
+        expect(format.trackGain, 'format.trackGain').toBe(6.8);
+        expect(format.albumGain, 'format.albumGain').toBeUndefined();
       });
     });
 
@@ -621,23 +606,23 @@ describe('Parse MP3 files', () => {
 
       const { format } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'MPEG');
-      assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-      assert.strictEqual(format.tool, 'LAME ZyK! ');
+      expect(format.container).toBe('MPEG');
+      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(format.tool).toBe('LAME ZyK! ');
     });
   });
 
   describe('Expect format.numberOfSamples', async () => {
-    [false, true].forEach(durationFlag => {
+    for (const durationFlag of [false, true]) {
       it(`duration=${durationFlag}`, async () => {
         const filePath = path.join(mp3SamplePath, 'lame-peak.mp3');
         const { format } = await mm.parseFile(filePath, { duration: durationFlag });
 
-        assert.strictEqual(format.container, 'MPEG');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3', '(format.codec');
-        assert.strictEqual(format.numberOfSamples, 5760, 'format.numberOfSamples');
+        expect(format.container).toBe('MPEG');
+        expect(format.codec, '(format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.numberOfSamples, 'format.numberOfSamples').toBe(5760);
       });
-    });
+    }
   });
 
   it('should parse id3v2 Chapters', async () => {
@@ -645,22 +630,21 @@ describe('Parse MP3 files', () => {
 
     const { format, common } = await mm.parseFile(filePath, { includeChapters: true });
 
-    assert.strictEqual(format.container, 'MPEG');
-    assert.strictEqual(format.codec, 'MPEG 2 Layer 3');
-    assert.strictEqual(common.artist, 'Borewit', 'common.artist');
+    expect(format.container).toBe('MPEG');
+    expect(format.codec).toBe('MPEG 2 Layer 3');
+    expect(common.artist, 'common.artist').toBe('Borewit');
 
-    assert.isDefined(format.chapters, 'format.chapters');
-    assert.strictEqual(format.chapters.length, 3, 'format.chapters.length');
-    assert.strictEqual(format.chapters[0].title, 'Introduction', 'format.chapters[0].title');
-    assert.deepEqual(
-      format.chapters[0].url,
-      { url: 'https://github.com/Borewit/music-metadata', description: '' },
-      'format.chapters[0].url'
-    );
-    assert.isDefined(format.chapters[0].image, 'format.chapters[0].image,');
-    assert.strictEqual(format.chapters[0].image.data.length, 689, 'format.chapters[0].image.data.length');
-    assert.strictEqual(format.chapters[0].start, 0, 'format.chapters[0].start');
-    assert.strictEqual(format.chapters[0].end, 1.0, 'format.chapters[0].end');
-    assert.isUndefined(format.chapters[0].sampleOffset, 'format.chapters[0].sampleOffset');
+    expect(format.chapters, 'format.chapters').toBeDefined();
+    expect(format.chapters.length, 'format.chapters.length').toBe(3);
+    expect(format.chapters[0].title, 'format.chapters[0].title').toBe('Introduction');
+    expect(format.chapters[0].url, 'format.chapters[0].url').toStrictEqual({
+      url: 'https://github.com/Borewit/music-metadata',
+      description: ''
+    });
+    expect(format.chapters[0].image, 'format.chapters[0].image,').toBeDefined();
+    expect(format.chapters[0].image.data.length, 'format.chapters[0].image.data.length').toBe(689);
+    expect(format.chapters[0].start, 'format.chapters[0].start').toBe(0);
+    expect(format.chapters[0].end, 'format.chapters[0].end').toBe(1.0);
+    expect(format.chapters[0].sampleOffset, 'format.chapters[0].sampleOffset').toBeUndefined();
   });
 });

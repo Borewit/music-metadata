@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
 import { InvalidPatchError, MediaFile, parseFile, type TagPatch, updateBuffer } from '../lib/index.js';
 import * as sources from '../lib/write/core/source.js';
 import { makeFlac } from './helpers/flac.js';

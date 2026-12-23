@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer, fromFile, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { Id3v2ContentError, Id3v2LimitError } from '../lib/id3v2/FrameParser.js';
 import type { IFormat, INativeTagDict } from '../lib/index.js';
 import * as mm from '../lib/index.js';
@@ -36,8 +35,8 @@ describe('Parse RIFF/WAVE audio format', () => {
     file.write('INFOINAM', 20);
     file.writeUInt32LE(0xffffffff, 28);
     const { native, quality } = await mm.parseBuffer(file, 'audio/wav');
-    assert.isUndefined(native.exif);
-    assert.deepEqual(quality.warnings, [{ message: 'RIFF INFO tag INAM size exceeds remaining LIST data' }]);
+    expect(native.exif).toBeUndefined();
+    expect(quality.warnings).toStrictEqual([{ message: 'RIFF INFO tag INAM size exceeds remaining LIST data' }]);
   });
 
   describe('64-bit sizes', () => {
@@ -47,15 +46,15 @@ describe('Parse RIFF/WAVE audio format', () => {
     const dataStart = 114;
 
     function check({ format, quality }: mm.IAudioMetadata) {
-      assert.strictEqual(format.container, 'WAVE');
-      assert.strictEqual(format.codec, 'PCM');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.hasAudio, true);
-      assert.strictEqual(format.sampleRate, 8000);
-      assert.strictEqual(format.numberOfSamples, 8000);
-      assert.strictEqual(format.duration, 1);
-      assert.strictEqual(format.bitrate, 128000);
-      assert.deepEqual(quality.warnings, []);
+      expect(format.container).toBe('WAVE');
+      expect(format.codec).toBe('PCM');
+      expect(format.lossless).toBe(true);
+      expect(format.hasAudio).toBe(true);
+      expect(format.sampleRate).toBe(8000);
+      expect(format.numberOfSamples).toBe(8000);
+      expect(format.duration).toBe(1);
+      expect(format.bitrate).toBe(128000);
+      expect(quality.warnings).toStrictEqual([]);
     }
 
     it.each(Parsers)('reads RF64 with $description', async ({ parse }) => {
@@ -74,8 +73,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       file.writeBigUInt64LE(BigInt(file.length + tag.length - 8), ds64.riffSize);
       // Beyond the RIFF size
       const { common, quality } = await mm.parseBuffer(Buffer.concat([file, tag, Buffer.from('junkjunk')]));
-      assert.strictEqual(common.title, 'Name');
-      assert.deepEqual(quality.warnings, []);
+      expect(common.title).toBe('Name');
+      expect(quality.warnings).toStrictEqual([]);
     });
 
     it('reads tags which follow an empty data chunk', async () => {
@@ -84,8 +83,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       file.writeBigUInt64LE(BigInt(file.length - 8), ds64.riffSize);
       file.writeBigUInt64LE(0n, ds64.dataSize);
       const { common, format } = await mm.parseBuffer(file);
-      assert.strictEqual(common.title, 'Name');
-      assert.isUndefined(format.duration);
+      expect(common.title).toBe('Name');
+      expect(format.duration).toBeUndefined();
     });
 
     it('takes the size of other chunks from the table', async () => {
@@ -97,8 +96,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       data.writeUInt32LE(24 + table.length, 16);
       data.writeBigUInt64LE(BigInt(data.length - 8), ds64.riffSize);
       const { common, format } = await mm.parseBuffer(data);
-      assert.strictEqual(common.title, 'Name');
-      assert.strictEqual(format.duration, 1);
+      expect(common.title).toBe('Name');
+      expect(format.duration).toBe(1);
     });
 
     it('reads a ds64 chunk without a table', async () => {
@@ -113,8 +112,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       const file = Buffer.concat([fs.readFileSync(rf64), Buffer.from('axml\xff\xff\xff\xff<xml/>', 'latin1')]);
       file.writeBigUInt64LE(BigInt(file.length - 8), ds64.riffSize);
       const { format, quality } = await mm.parseBuffer(file);
-      assert.strictEqual(format.duration, 1);
-      assert.deepInclude(quality.warnings, { message: 'Data chunk size exceeds file size' });
+      expect(format.duration).toBe(1);
+      expect(quality.warnings).toContainEqual({ message: 'Data chunk size exceeds file size' });
     });
 
     it('takes the size of the data from ds64 when the size of the file is not set', async () => {
@@ -123,8 +122,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       file.writeBigUInt64LE(0n, ds64.riffSize);
       const stream = Readable.from([Buffer.concat([file, tag])], { objectMode: false });
       const { common, format } = await mm.parseStream(stream, 'audio/wav');
-      assert.strictEqual(format.duration, 1);
-      assert.strictEqual(common.title, 'Name');
+      expect(format.duration).toBe(1);
+      expect(common.title).toBe('Name');
     });
 
     it('skips a ds64 chunk of any size in a RIFF file', async () => {
@@ -134,8 +133,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       const data = Buffer.concat([file.subarray(0, 12), chunk, file.subarray(12)]);
       data.writeUInt32LE(data.length - 8, 4);
       const parsed = await mm.parseBuffer(data);
-      assert.strictEqual(parsed.format.duration, format.duration);
-      assert.deepEqual(parsed.quality.warnings, []);
+      expect(parsed.format.duration).toBe(format.duration);
+      expect(parsed.quality.warnings).toStrictEqual([]);
     });
 
     it('ignores a ds64 chunk in a RIFF file', async () => {
@@ -145,8 +144,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       // Twice the size, which would be used if it were read
       file.writeBigUInt64LE(BigInt(2 * (file.length - dataStart)), ds64.dataSize);
       const { format, quality } = await mm.parseBuffer(file);
-      assert.strictEqual(format.duration, 1);
-      assert.deepInclude(quality.warnings, { message: 'Data chunk size exceeds file size' });
+      expect(format.duration).toBe(1);
+      expect(quality.warnings).toContainEqual({ message: 'Data chunk size exceeds file size' });
     });
 
     it('reads a size beyond 32 bits', async () => {
@@ -155,22 +154,22 @@ describe('Parse RIFF/WAVE audio format', () => {
       file.writeBigUInt64LE(BigInt(dataSize + dataStart - 8), ds64.riffSize);
       file.writeBigUInt64LE(BigInt(dataSize), ds64.dataSize);
       const { format } = await mm.parseStream(Readable.from([file], { objectMode: false }), 'audio/wav');
-      assert.strictEqual(format.numberOfSamples, 3_200_000_000);
-      assert.strictEqual(format.duration, 400_000);
+      expect(format.numberOfSamples).toBe(3_200_000_000);
+      expect(format.duration).toBe(400_000);
     });
 
     it('reads a file without the sizes, as written to a stream', async () => {
       const file = fs.readFileSync(rf64);
       file.fill(0, ds64.riffSize, ds64.sampleCount + 8);
       const { format } = await mm.parseBuffer(file);
-      assert.strictEqual(format.duration, 1);
+      expect(format.duration).toBe(1);
     });
 
     it('takes the number of samples of compressed audio from ds64', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'rf64-adpcm.wav'));
-      assert.strictEqual(format.codec, 'ADPCM');
-      assert.strictEqual(format.numberOfSamples, 800);
-      assert.strictEqual(format.duration, 0.1);
+      expect(format.codec).toBe('ADPCM');
+      expect(format.numberOfSamples).toBe(800);
+      expect(format.duration).toBe(0.1);
     });
 
     it('rejects a ds64 chunk which is too short', async () => {
@@ -195,11 +194,11 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   function checkExifTags(exif: INativeTagDict) {
-    assert.deepEqual(exif.IART, ['Beth Hart & Joe Bonamassa'], 'exif.IART');
-    assert.deepEqual(exif.ICRD, ['2011'], 'exif.ICRD');
-    assert.deepEqual(exif.INAM, ["Sinner's Prayer"], 'exif.INAM');
-    assert.deepEqual(exif.IPRD, ["Don't Explain"], 'exif.IPRD');
-    assert.deepEqual(exif.ITRK, ['1/10'], 'exif.ITRK');
+    expect(exif.IART, 'exif.IART').toStrictEqual(['Beth Hart & Joe Bonamassa']);
+    expect(exif.ICRD, 'exif.ICRD').toStrictEqual(['2011']);
+    expect(exif.INAM, 'exif.INAM').toStrictEqual(["Sinner's Prayer"]);
+    expect(exif.IPRD, 'exif.IPRD').toStrictEqual(["Don't Explain"]);
+    expect(exif.ITRK, 'exif.ITRK').toStrictEqual(['1/10']);
   }
 
   /**
@@ -211,22 +210,20 @@ describe('Parse RIFF/WAVE audio format', () => {
     const filePath = path.join(samplePath, filename);
 
     function checkFormat(format: IFormat) {
-      assert.deepEqual(format.container, 'WAVE', 'format.container');
-      assert.deepEqual(format.codec, 'PCM', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.sameMembers(format.tagTypes, ['exif', 'ID3v2.3'], "format.tagTypes = ['exif', 'ID3v2.3']");
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-      assert.strictEqual(format.bitsPerSample, 16, 'format.bitsPerSample = 16 bits');
-      assert.strictEqual(format.bitrate, 1411200, 'format.bitrate = 1411200 bits/s');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 channels');
-      assert.strictEqual(format.numberOfSamples, 93624, 'format.numberOfSamples = 93624');
-      assert.strictEqual(
-        format.duration,
-        2.1229931972789116,
-        'format.duration = ~2.123 seconds (checked with Adobe Audition)'
+      expect(format.container, 'format.container').toStrictEqual('WAVE');
+      expect(format.codec, 'format.codec').toStrictEqual('PCM');
+      expect(format.lossless).toBe(true);
+      expect(format.tagTypes, "format.tagTypes = ['exif', 'ID3v2.3']").to.have.members(['exif', 'ID3v2.3']);
+      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+      expect(format.bitsPerSample, 'format.bitsPerSample = 16 bits').toBe(16);
+      expect(format.bitrate, 'format.bitrate = 1411200 bits/s').toBe(1411200);
+      expect(format.numberOfChannels, 'format.numberOfChannels = 2 channels').toBe(2);
+      expect(format.numberOfSamples, 'format.numberOfSamples = 93624').toBe(93624);
+      expect(format.duration, 'format.duration = ~2.123 seconds (checked with Adobe Audition)').toBe(
+        2.1229931972789116
       );
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     }
 
     // Parse wma/asf file
@@ -242,10 +239,10 @@ describe('Parse RIFF/WAVE audio format', () => {
     const filePath = path.join(samplePath, 'wav/issue_75.wav');
 
     const metadata = await mm.parseFile(filePath);
-    assert.deepEqual(metadata.format.container, 'WAVE', 'format.container');
-    assert.deepEqual(metadata.format.codec, 'PCM', 'format.codec');
-    assert.strictEqual(metadata.common.recordingDate, '2017-01-16', 'common.recordingDate');
-    assert.isUndefined(metadata.common.date, 'common.date');
+    expect(metadata.format.container, 'format.container').toStrictEqual('WAVE');
+    expect(metadata.format.codec, 'format.codec').toStrictEqual('PCM');
+    expect(metadata.common.recordingDate, 'common.recordingDate').toBe('2017-01-16');
+    expect(metadata.common.date, 'common.date').toBeUndefined();
   });
 
   it.each<[string | null, string | undefined, string]>([
@@ -256,12 +253,11 @@ describe('Parse RIFF/WAVE audio format', () => {
   ])('should write recording date %j to a broadcast WAV', async (recordingDate, expected, origination) => {
     const input = await fs.promises.readFile(path.join(samplePath, 'wav/issue_75.wav'));
     const written = await mm.parseBuffer(await mm.updateBuffer(input, { recordingDate }));
-    assert.strictEqual(written.common.recordingDate, expected);
+    expect(written.common.recordingDate).toBe(expected);
     const exif = mm.orderTags(written.native.exif);
-    assert.deepEqual(exif['bext.originationDate'], [origination]);
-    assert.deepEqual(exif['bext.originationTime'], ['18:13:42']);
-    assert.deepEqual(
-      exif['bext.originator'],
+    expect(exif['bext.originationDate']).toStrictEqual([origination]);
+    expect(exif['bext.originationTime']).toStrictEqual(['18:13:42']);
+    expect(exif['bext.originator']).toStrictEqual(
       mm.orderTags((await mm.parseBuffer(input)).native.exif)['bext.originator']
     );
   });
@@ -278,14 +274,14 @@ describe('Parse RIFF/WAVE audio format', () => {
     const { common } = await mm.parseFile(path.join(samplePath, 'wav/issue_75.wav'));
     const output = await mm.updateBuffer(await fs.promises.readFile(path.join(samplePath, target)), common);
     const copy = await mm.parseBuffer(output);
-    assert.strictEqual(copy.common.recordingDate, '2017-01-16');
+    expect(copy.common.recordingDate).toBe('2017-01-16');
 
     // Other fields do not change it, and it can be removed
     const edited = await mm.parseBuffer(await mm.updateBuffer(output, { date: '2020-02-03' }));
-    assert.strictEqual(edited.common.recordingDate, '2017-01-16');
-    assert.strictEqual(edited.common.date, '2020-02-03');
+    expect(edited.common.recordingDate).toBe('2017-01-16');
+    expect(edited.common.date).toBe('2020-02-03');
     const removed = await mm.parseBuffer(await mm.updateBuffer(output, { recordingDate: null }));
-    assert.isUndefined(removed.common.recordingDate);
+    expect(removed.common.recordingDate).toBeUndefined();
   });
 
   it('should map RIFF tags to common', async () => {
@@ -294,47 +290,47 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     const metadata = await mm.parseFile(filePath);
     const format = metadata.format;
-    assert.strictEqual(format.lossless, true);
-    assert.deepEqual(format.container, 'WAVE', 'format.container');
-    assert.deepEqual(format.codec, 'PCM', 'format.codec');
-    assert.deepEqual(format.bitsPerSample, 24);
-    assert.deepEqual(format.sampleRate, 48000);
-    assert.strictEqual(format.bitrate, 2304000, 'format.bitrate = 2304000 bits/s');
-    assert.deepEqual(format.numberOfSamples, 13171);
-    assert.deepEqual(format.duration, 0.27439583333333334, '~2.274 (checked with Adobe Audition)');
-    assert.deepEqual(format.tagTypes, ['exif']);
+    expect(format.lossless).toBe(true);
+    expect(format.container, 'format.container').toStrictEqual('WAVE');
+    expect(format.codec, 'format.codec').toStrictEqual('PCM');
+    expect(format.bitsPerSample).toStrictEqual(24);
+    expect(format.sampleRate).toStrictEqual(48000);
+    expect(format.bitrate, 'format.bitrate = 2304000 bits/s').toBe(2304000);
+    expect(format.numberOfSamples).toStrictEqual(13171);
+    expect(format.duration, '~2.274 (checked with Adobe Audition)').toStrictEqual(0.27439583333333334);
+    expect(format.tagTypes).toStrictEqual(['exif']);
 
     const exif = mm.orderTags(metadata.native.exif);
-    assert.deepEqual(exif.IART, ['Wolfgang Amadeus Mozart'], 'exif.IART: Original Artist');
-    assert.deepEqual(exif.ICMS, ['Louis Walker'], 'exif.ICMS: Commissioned');
-    assert.deepEqual(exif.ICMT, ['Comments here!'], 'exif.ICMT: Comments');
-    assert.deepEqual(exif.ICOP, ['Copyright 2018']);
-    assert.deepEqual(exif.ICRD, ['2018-04-26T13:26:19-05:00']);
-    assert.deepEqual(exif.IENG, ['Engineer'], 'exif.IENG: Engineer');
-    assert.deepEqual(exif.IARL, ['https://github.com/borewit/music-metadata'], 'exif.IARL: Archival Location');
-    assert.deepEqual(exif.IGNR, ['Blues'], 'exif.IGNR: Genre');
-    assert.deepEqual(exif.IKEY, ['neat; cool; riff; tags'], 'exif.IKEY: Keywords');
-    assert.deepEqual(exif.IMED, ['CD'], 'exif.IMED: Original Medium');
-    assert.deepEqual(exif.INAM, ['The Magic Flute'], 'exif.INAM: Display Title');
-    assert.deepEqual(exif.IPRD, ['La clemenzo di Tito'], 'exif.IPRD: Product');
-    assert.deepEqual(exif.ISBJ, ['An opera in two acts'], 'exif.ISBJ: Subject');
-    assert.deepEqual(exif.ISFT, ['Adobe Audition CC 2018.1 (Macintosh)']);
-    assert.deepEqual(exif.ISRC, ['Foo Bar'], 'exif.ISRC Source Supplier');
-    assert.deepEqual(exif.ITCH, ['Technician'], 'exif.ITCH: Technician');
+    expect(exif.IART, 'exif.IART: Original Artist').toStrictEqual(['Wolfgang Amadeus Mozart']);
+    expect(exif.ICMS, 'exif.ICMS: Commissioned').toStrictEqual(['Louis Walker']);
+    expect(exif.ICMT, 'exif.ICMT: Comments').toStrictEqual(['Comments here!']);
+    expect(exif.ICOP).toStrictEqual(['Copyright 2018']);
+    expect(exif.ICRD).toStrictEqual(['2018-04-26T13:26:19-05:00']);
+    expect(exif.IENG, 'exif.IENG: Engineer').toStrictEqual(['Engineer']);
+    expect(exif.IARL, 'exif.IARL: Archival Location').toStrictEqual(['https://github.com/borewit/music-metadata']);
+    expect(exif.IGNR, 'exif.IGNR: Genre').toStrictEqual(['Blues']);
+    expect(exif.IKEY, 'exif.IKEY: Keywords').toStrictEqual(['neat; cool; riff; tags']);
+    expect(exif.IMED, 'exif.IMED: Original Medium').toStrictEqual(['CD']);
+    expect(exif.INAM, 'exif.INAM: Display Title').toStrictEqual(['The Magic Flute']);
+    expect(exif.IPRD, 'exif.IPRD: Product').toStrictEqual(['La clemenzo di Tito']);
+    expect(exif.ISBJ, 'exif.ISBJ: Subject').toStrictEqual(['An opera in two acts']);
+    expect(exif.ISFT).toStrictEqual(['Adobe Audition CC 2018.1 (Macintosh)']);
+    expect(exif.ISRC, 'exif.ISRC Source Supplier').toStrictEqual(['Foo Bar']);
+    expect(exif.ITCH, 'exif.ITCH: Technician').toStrictEqual(['Technician']);
 
     const common = metadata.common;
-    assert.strictEqual(common.artist, 'Wolfgang Amadeus Mozart');
-    assert.isUndefined(common.artists, 'a display credit is not an artist list');
-    assert.deepEqual(common.title, 'The Magic Flute');
-    assert.deepEqual(common.album, 'La clemenzo di Tito');
-    assert.deepEqual(common.date, '2018-04-26T13:26:19-05:00');
-    assert.deepEqual(common.year, 2018);
-    assert.deepEqual(common.encodedBy, 'Adobe Audition CC 2018.1 (Macintosh)');
-    assert.deepEqual(common.comments, [{ text: 'Comments here!' }]);
-    assert.deepEqual(common.genres, ['Blues']);
-    assert.deepEqual(common.engineers, ['Engineer']);
-    assert.deepEqual(common.technicians, ['Technician']);
-    assert.deepEqual(common.media, 'CD');
+    expect(common.artist).toBe('Wolfgang Amadeus Mozart');
+    expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+    expect(common.title).toStrictEqual('The Magic Flute');
+    expect(common.album).toStrictEqual('La clemenzo di Tito');
+    expect(common.date).toStrictEqual('2018-04-26T13:26:19-05:00');
+    expect(common.year).toStrictEqual(2018);
+    expect(common.encodedBy).toStrictEqual('Adobe Audition CC 2018.1 (Macintosh)');
+    expect(common.comments).toStrictEqual([{ text: 'Comments here!' }]);
+    expect(common.genres).toStrictEqual(['Blues']);
+    expect(common.engineers).toStrictEqual(['Engineer']);
+    expect(common.technicians).toStrictEqual(['Technician']);
+    expect(common.media).toStrictEqual('CD');
   });
 
   it('should handle be able to handle odd chunk & padding', async () => {
@@ -342,14 +338,14 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     const metadata = await mm.parseFile(filePath, { duration: true });
     const format = metadata.format;
-    assert.strictEqual(format.container, 'WAVE', 'format.container');
-    assert.strictEqual(format.codec, 'PCM', 'format.codec');
-    assert.strictEqual(format.lossless, true);
-    assert.strictEqual(format.sampleRate, 48000);
-    assert.strictEqual(format.bitsPerSample, 24);
-    assert.strictEqual(format.bitrate, 2304000, 'format.bitrate = 2304000 bits/s');
-    assert.strictEqual(format.numberOfSamples, 363448);
-    assert.strictEqual(metadata.format.duration!, format.numberOfSamples! / format.sampleRate!, "file's duration");
+    expect(format.container, 'format.container').toBe('WAVE');
+    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.lossless).toBe(true);
+    expect(format.sampleRate).toBe(48000);
+    expect(format.bitsPerSample).toBe(24);
+    expect(format.bitrate, 'format.bitrate = 2304000 bits/s').toBe(2304000);
+    expect(format.numberOfSamples).toBe(363448);
+    expect(metadata.format.duration!, "file's duration").toBe(format.numberOfSamples! / format.sampleRate!);
   });
 
   describe('RIFF INFO copyright and source semantics', () => {
@@ -369,24 +365,22 @@ describe('Parse RIFF/WAVE audio format', () => {
             path.join(wavSamples, `info-copyright-${name}.wav`),
             'audio/wav'
           );
-          assert.strictEqual(common.copyright, copyright);
-          assert.strictEqual(common.title, 'After copyright');
-          assert.strictEqual(format.numberOfSamples, 800);
-          assert.strictEqual(format.duration, 0.1);
+          expect(common.copyright).toBe(copyright);
+          expect(common.title).toBe('After copyright');
+          expect(format.numberOfSamples).toBe(800);
+          expect(format.duration).toBe(0.1);
           const exif = mm.orderTags(native.exif);
-          assert.deepEqual(exif.ICOP, name === 'repeated' ? ['First copyright', infoCopyright] : [infoCopyright]);
-          assert.deepEqual(
-            exif.ISRC,
-            ['USXYZ2600002'],
-            'RIFF source is preserved even when it resembles a recording code'
-          );
+          expect(exif.ICOP).toStrictEqual(name === 'repeated' ? ['First copyright', infoCopyright] : [infoCopyright]);
+          expect(exif.ISRC, 'RIFF source is preserved even when it resembles a recording code').toStrictEqual([
+            'USXYZ2600002'
+          ]);
           if (name === 'id3-first' || name === 'info-first') {
             const id3 = mm.orderTags(native['ID3v2.3']);
-            assert.deepEqual(id3.TCOP, ['© 2026 ID3']);
-            assert.deepEqual(id3.TSRC, ['USABC2600001']);
-            assert.deepEqual(common.isrcs, ['USABC2600001']);
+            expect(id3.TCOP).toStrictEqual(['© 2026 ID3']);
+            expect(id3.TSRC).toStrictEqual(['USABC2600001']);
+            expect(common.isrcs).toStrictEqual(['USABC2600001']);
           } else {
-            assert.isUndefined(common.isrcs, 'RIFF source/supplier is not a recording identifier');
+            expect(common.isrcs, 'RIFF source/supplier is not a recording identifier').toBeUndefined();
           }
         });
       }
@@ -398,9 +392,9 @@ describe('Parse RIFF/WAVE audio format', () => {
       for (const parser of Parsers) {
         it(`maps existing ${name} (${parser.description})`, async () => {
           const { common, native } = await parser.parse(path.join(samplePath, name), 'audio/wav');
-          assert.strictEqual(common.copyright, copyright);
-          assert.deepEqual(mm.orderTags(native.exif).ICOP, [copyright]);
-          assert.isUndefined(common.isrcs);
+          expect(common.copyright).toBe(copyright);
+          expect(mm.orderTags(native.exif).ICOP).toStrictEqual([copyright]);
+          expect(common.isrcs).toBeUndefined();
         });
       }
     }
@@ -410,13 +404,13 @@ describe('Parse RIFF/WAVE audio format', () => {
           path.join(wavSamples, 'info-copyright-unsupported.wav'),
           'audio/wav'
         );
-        assert.isUndefined(common.copyright);
-        assert.isUndefined(common.isrcs);
-        assert.isUndefined(native.exif);
-        assert.strictEqual(format.numberOfSamples, 800);
-        assert.includeDeepMembers(quality.warnings, [
-          { message: 'Unsupported RIFF CSET code page: 1251; LIST/INFO tags will be omitted' }
-        ]);
+        expect(common.copyright).toBeUndefined();
+        expect(common.isrcs).toBeUndefined();
+        expect(native.exif).toBeUndefined();
+        expect(format.numberOfSamples).toBe(800);
+        expect(quality.warnings).toEqual(
+          expect.arrayContaining([{ message: 'Unsupported RIFF CSET code page: 1251; LIST/INFO tags will be omitted' }])
+        );
       });
     }
     it('preserves the lifetime of a caller-owned tokenizer', async () => {
@@ -429,9 +423,9 @@ describe('Parse RIFF/WAVE audio format', () => {
       };
       try {
         const { common } = await mm.parseFromTokenizer(tokenizer);
-        assert.strictEqual(common.copyright, '© 2026 音楽');
-        assert.isFalse(closed);
-        assert.isAbove(tokenizer.position, 0);
+        expect(common.copyright).toBe('© 2026 音楽');
+        expect(closed).toBe(false);
+        expect(tokenizer.position).toBeGreaterThan(0);
       } finally {
         await close();
       }
@@ -466,9 +460,9 @@ describe('Parse RIFF/WAVE audio format', () => {
 
       try {
         await mm.parseBuffer(Buffer.concat([header, body]), { mimeType: 'audio/wav' }, { maxMetadataEntries: 1 });
-        assert.fail('Expected deferred INFO allocation error');
+        expect.fail('Expected deferred INFO allocation error');
       } catch (error) {
-        assert.include((error as Error).message, 'Pending RIFF INFO tag count exceeds entry limit');
+        expect((error as Error).message).toContain('Pending RIFF INFO tag count exceeds entry limit');
       }
       await mm.parseBuffer(
         Buffer.concat([header, body]),
@@ -482,15 +476,15 @@ describe('Parse RIFF/WAVE audio format', () => {
         for (const parser of Parsers) {
           it(parser.description, async () => {
             const metadata = await parser.parse(path.join(wavSamples, sample.file), 'audio/wav');
-            assert.strictEqual(metadata.common.title, sample.title);
-            assert.strictEqual(metadata.common.artist, 'Björk');
+            expect(metadata.common.title).toBe(sample.title);
+            expect(metadata.common.artist).toBe('Björk');
             const native = mm.orderTags(metadata.native.exif);
-            assert.deepEqual(native.INAM, [sample.title]);
-            assert.deepEqual(native.IART, ['Björk']);
-            assert.strictEqual(metadata.format.sampleRate, 8000);
-            assert.strictEqual(metadata.format.numberOfSamples, 800);
-            assert.strictEqual(metadata.format.duration, 0.1);
-            assert.isFalse(metadata.quality.warnings.some(warning => warning.message.includes('CSET')));
+            expect(native.INAM).toStrictEqual([sample.title]);
+            expect(native.IART).toStrictEqual(['Björk']);
+            expect(metadata.format.sampleRate).toBe(8000);
+            expect(metadata.format.numberOfSamples).toBe(800);
+            expect(metadata.format.duration).toBe(0.1);
+            expect(metadata.quality.warnings.some(warning => warning.message.includes('CSET'))).toBe(false);
           });
         }
       });
@@ -498,22 +492,22 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('should warn and omit INFO values for an unsupported code page', async () => {
       const metadata = await mm.parseFile(path.join(wavSamples, 'cest_unsupported1251.wav'));
-      assert.isUndefined(metadata.common.title);
-      assert.isUndefined(metadata.native.exif);
-      assert.includeDeepMembers(metadata.quality.warnings, [
-        { message: 'Unsupported RIFF CSET code page: 1251; LIST/INFO tags will be omitted' }
-      ]);
-      assert.strictEqual(metadata.format.numberOfSamples, 800);
-      assert.strictEqual(metadata.format.duration, 0.1);
+      expect(metadata.common.title).toBeUndefined();
+      expect(metadata.native.exif).toBeUndefined();
+      expect(metadata.quality.warnings).toEqual(
+        expect.arrayContaining([{ message: 'Unsupported RIFF CSET code page: 1251; LIST/INFO tags will be omitted' }])
+      );
+      expect(metadata.format.numberOfSamples).toBe(800);
+      expect(metadata.format.duration).toBe(0.1);
     });
 
     it('should reject a CSET chunk declaring fewer than 8 bytes', async () => {
       try {
         await mm.parseFile(path.join(wavSamples, 'cest_truncated-cset.wav'));
-        assert.fail('Expected an invalid CSET error');
+        expect.fail('Expected an invalid CSET error');
       } catch (error) {
-        assert.instanceOf(error, mm.UnexpectedFileContentError);
-        assert.match((error as Error).message, /CSET chunk must contain at least 8 bytes/);
+        expect(error).toBeInstanceOf(mm.UnexpectedFileContentError);
+        expect((error as Error).message).toMatch(/CSET chunk must contain at least 8 bytes/);
       }
     });
 
@@ -526,77 +520,72 @@ describe('Parse RIFF/WAVE audio format', () => {
       ]);
       // Only two of the eight declared CSET bytes are present. The parser tolerates EOF.
       const metadata = await mm.parseBuffer(riff, { mimeType: 'audio/wav' });
-      assert.strictEqual(metadata.format.container, 'WAVE');
-      assert.isUndefined(metadata.native.exif);
+      expect(metadata.format.container).toBe('WAVE');
+      expect(metadata.native.exif).toBeUndefined();
     });
   });
 
   describe('non-PCM', () => {
-    it('should parse Microsoft 4-bit ADPCM encoded', () => {
+    it('should parse Microsoft 4-bit ADPCM encoded', async () => {
       const filePath = path.join(samplePath, 'wav/issue-92.wav');
 
-      return mm.parseFile(filePath, { duration: true }).then(metadata => {
-        const format = metadata.format;
-        assert.strictEqual(format.container, 'WAVE', 'format.container');
-        assert.strictEqual(format.codec, 'ADPCM', 'format.codec');
-        assert.strictEqual(format.lossless, false);
-        assert.strictEqual(format.sampleRate, 22050);
-        assert.strictEqual(format.bitrate, 89240, 'format.bitrate = 89240 bits/s');
-        assert.strictEqual(format.bitsPerSample, 4);
-        assert.strictEqual(format.numberOfSamples, 4660260);
-        assert.strictEqual(
-          metadata.format.duration!,
-          format.numberOfSamples! / format.sampleRate!,
-          "file's duration is 3'31\""
-        );
-      });
+      const metadata = await mm.parseFile(filePath, { duration: true });
+      const format = metadata.format;
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('ADPCM');
+      expect(format.lossless).toBe(false);
+      expect(format.sampleRate).toBe(22050);
+      expect(format.bitrate, 'format.bitrate = 89240 bits/s').toBe(89240);
+      expect(format.bitsPerSample).toBe(4);
+      expect(format.numberOfSamples).toBe(4660260);
+      expect(metadata.format.duration!, "file's duration is 3'31\"").toBe(format.numberOfSamples! / format.sampleRate!);
     });
 
     it('should parse A-law encoded (wFormatTag=0x0006)', async () => {
       const filePath = path.join(wavSamples, 'alaw.wav');
       const { format } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'ALAW', 'format.codec');
-      assert.strictEqual(format.lossless, false);
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfChannels, 2);
-      assert.strictEqual(format.bitsPerSample, 8);
-      assert.strictEqual(format.bitrate, 705600, 'format.bitrate = 705600 bits/s');
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('ALAW');
+      expect(format.lossless).toBe(false);
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfChannels).toBe(2);
+      expect(format.bitsPerSample).toBe(8);
+      expect(format.bitrate, 'format.bitrate = 705600 bits/s').toBe(705600);
     });
 
     it('should parse μ-law encoded (wFormatTag=0x0007)', async () => {
       const filePath = path.join(wavSamples, 'mulaw.wav');
       const { format } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'MULAW', 'format.codec');
-      assert.strictEqual(format.lossless, false);
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfChannels, 2);
-      assert.strictEqual(format.bitsPerSample, 8);
-      assert.strictEqual(format.bitrate, 705600, 'format.bitrate = 705600 bits/s');
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('MULAW');
+      expect(format.lossless).toBe(false);
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfChannels).toBe(2);
+      expect(format.bitsPerSample).toBe(8);
+      expect(format.bitrate, 'format.bitrate = 705600 bits/s').toBe(705600);
     });
 
     it('should parse IMA/DVI ADPCM encoded (wFormatTag=0x0011)', async () => {
       const filePath = path.join(wavSamples, 'dvi_adpcm.wav');
       const { format } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'DVI_ADPCM', 'format.codec');
-      assert.strictEqual(format.lossless, false);
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfChannels, 2);
-      assert.strictEqual(format.bitsPerSample, 4);
-      assert.strictEqual(format.bitrate, 128000, 'format.bitrate = 128000 bits/s');
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('DVI_ADPCM');
+      expect(format.lossless).toBe(false);
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfChannels).toBe(2);
+      expect(format.bitsPerSample).toBe(4);
+      expect(format.bitrate, 'format.bitrate = 128000 bits/s').toBe(128000);
     });
 
     it('should parse GSM 06.10 encoded (wFormatTag=0x0031)', async () => {
       const filePath = path.join(wavSamples, 'gsm610.wav');
       const { format } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'GSM610', 'format.codec');
-      assert.strictEqual(format.lossless, false);
-      assert.strictEqual(format.sampleRate, 8000);
-      assert.strictEqual(format.numberOfChannels, 1);
-      assert.strictEqual(format.bitrate, 13000, 'format.bitrate = 13000 bits/s');
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('GSM610');
+      expect(format.lossless).toBe(false);
+      expect(format.sampleRate).toBe(8000);
+      expect(format.numberOfChannels).toBe(1);
+      expect(format.bitrate, 'format.bitrate = 13000 bits/s').toBe(13000);
     });
 
     /**
@@ -606,12 +595,12 @@ describe('Parse RIFF/WAVE audio format', () => {
     it('should parse MPEG Layer 3 encoded (wFormatTag=0x0055)', async () => {
       const filePath = path.join(wavSamples, 'mpeglayer3.wav');
       const { format } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'MPEGLAYER3', 'format.codec');
-      assert.strictEqual(format.lossless, false);
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfChannels, 2);
-      assert.approximately(format.bitrate ?? 0, 128000, 10000, 'format.bitrate ≈ 128000 bits/s');
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('MPEGLAYER3');
+      expect(format.lossless).toBe(false);
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfChannels).toBe(2);
+      expect(format.bitrate ?? 0, 'format.bitrate ≈ 128000 bits/s').closeTo(128000, 10000);
     });
   });
 
@@ -662,86 +651,86 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('should resolve 24-bit PCM from the SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm24-extensible.wav'));
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'PCM', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.bitsPerSample, 24);
-      assert.strictEqual(format.sampleRate, 8000);
-      assert.strictEqual(format.numberOfChannels, 1);
-      assert.strictEqual(format.numberOfSamples, 800);
-      assert.strictEqual(format.duration, 0.1);
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('PCM');
+      expect(format.lossless).toBe(true);
+      expect(format.bitsPerSample).toBe(24);
+      expect(format.sampleRate).toBe(8000);
+      expect(format.numberOfChannels).toBe(1);
+      expect(format.numberOfSamples).toBe(800);
+      expect(format.duration).toBe(0.1);
     });
 
     it('should use wValidBitsPerSample for extensible PCM bit depth', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm20-in24-extensible.wav'));
-      assert.strictEqual(format.codec, 'PCM', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.bitsPerSample, 20);
+      expect(format.codec, 'format.codec').toBe('PCM');
+      expect(format.lossless).toBe(true);
+      expect(format.bitsPerSample).toBe(20);
     });
 
     it('should keep the container bit depth when wValidBitsPerSample is zero', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, true, 0, 24), { mimeType: 'audio/wav' });
-      assert.strictEqual(format.bitsPerSample, 24);
+      expect(format.bitsPerSample).toBe(24);
     });
 
     it('should keep the container bit depth when wValidBitsPerSample exceeds it', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, true, 32, 24), { mimeType: 'audio/wav' });
-      assert.strictEqual(format.bitsPerSample, 24);
+      expect(format.bitsPerSample).toBe(24);
     });
 
     it('should resolve IEEE float from the SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'f32-extensible.wav'));
-      assert.strictEqual(format.codec, 'IEEE_FLOAT', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.bitsPerSample, 32);
-      assert.strictEqual(format.numberOfSamples, 800);
-      assert.strictEqual(format.duration, 0.1);
+      expect(format.codec, 'format.codec').toBe('IEEE_FLOAT');
+      expect(format.lossless).toBe(true);
+      expect(format.bitsPerSample).toBe(32);
+      expect(format.numberOfSamples).toBe(800);
+      expect(format.duration).toBe(0.1);
     });
 
     it('should resolve a lossy SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'alaw-extensible.wav'));
-      assert.strictEqual(format.codec, 'ALAW', 'format.codec');
-      assert.strictEqual(format.lossless, false);
+      expect(format.codec, 'format.codec').toBe('ALAW');
+      expect(format.lossless).toBe(false);
     });
 
     it('should fall back when cbSize is too small for a SubFormat GUID', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(0, true), { mimeType: 'audio/wav' });
-      assert.strictEqual(format.codec, 'non-PCM (65534)', 'format.codec');
-      assert.strictEqual(format.lossless, false);
+      expect(format.codec, 'format.codec').toBe('non-PCM (65534)');
+      expect(format.lossless).toBe(false);
     });
 
     it('should fall back for a non-standard SubFormat GUID', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, false), { mimeType: 'audio/wav' });
-      assert.strictEqual(format.codec, 'non-PCM (65534)', 'format.codec');
-      assert.strictEqual(format.lossless, false);
+      expect(format.codec, 'format.codec').toBe('non-PCM (65534)');
+      expect(format.lossless).toBe(false);
     });
   });
 
   describe('fact chunk', () => {
     it('should not mark uncompressed IEEE float lossy', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'f32-fact.wav'));
-      assert.strictEqual(format.codec, 'IEEE_FLOAT', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.numberOfSamples, 800, 'numberOfSamples from fact chunk');
-      assert.strictEqual(format.duration, 0.1);
+      expect(format.codec, 'format.codec').toBe('IEEE_FLOAT');
+      expect(format.lossless).toBe(true);
+      expect(format.numberOfSamples, 'numberOfSamples from fact chunk').toBe(800);
+      expect(format.duration).toBe(0.1);
     });
 
     it('should not mark PCM lossy', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm16-fact.wav'));
-      assert.strictEqual(format.codec, 'PCM', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.numberOfSamples, 800, 'numberOfSamples from fact chunk');
+      expect(format.codec, 'format.codec').toBe('PCM');
+      expect(format.lossless).toBe(true);
+      expect(format.numberOfSamples, 'numberOfSamples from fact chunk').toBe(800);
     });
   });
 
   describe('FLAC in WAVE', () => {
     it('should report FLAC as lossless', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'flac-in-wav.wav'));
-      assert.strictEqual(format.container, 'WAVE', 'format.container');
-      assert.strictEqual(format.codec, 'FLAC', 'format.codec');
-      assert.strictEqual(format.lossless, true);
-      assert.strictEqual(format.bitsPerSample, 16);
-      assert.strictEqual(format.numberOfSamples, 800, 'numberOfSamples from fact chunk');
+      expect(format.container, 'format.container').toBe('WAVE');
+      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.lossless).toBe(true);
+      expect(format.bitsPerSample).toBe(16);
+      expect(format.numberOfSamples, 'numberOfSamples from fact chunk').toBe(800);
     });
   });
 
@@ -756,8 +745,8 @@ describe('Parse RIFF/WAVE audio format', () => {
     data.copy(riff, 20);
 
     const { format } = await mm.parseBuffer(riff, { mimeType: 'audio/wav' });
-    assert.strictEqual(format.container, 'WAVE');
-    assert.isUndefined(format.lossless);
+    expect(format.container).toBe('WAVE');
+    expect(format.lossless).toBeUndefined();
   });
 
   // https://github.com/Borewit/music-metadata/issues/707
@@ -766,11 +755,11 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     const { format } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'WAVE', 'format.container');
-    assert.strictEqual(format.codec, 'PCM', 'format.codec');
-    assert.strictEqual(format.duration, 27648 / 44100, 'format.duration');
-    assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-    assert.strictEqual(format.bitrate, 1411200, 'format.bitrate = 1411200 bits/s');
+    expect(format.container, 'format.container').toBe('WAVE');
+    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.duration, 'format.duration').toBe(27648 / 44100);
+    expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+    expect(format.bitrate, 'format.bitrate = 1411200 bits/s').toBe(1411200);
   });
 
   it('should handle odd list-type ID in LIST chunk', async () => {
@@ -778,11 +767,11 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     const { format } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'WAVE', 'format.container');
-    assert.strictEqual(format.codec, 'PCM', 'format.codec');
-    assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-    assert.strictEqual(format.bitrate, 2116800, 'format.bitrate = 2116800 bits/s');
-    assert.approximately(format.duration!, 3 / 44100, 1 / 20000, 'format.duration');
+    expect(format.container, 'format.container').toBe('WAVE');
+    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+    expect(format.bitrate, 'format.bitrate = 2116800 bits/s').toBe(2116800);
+    expect(format.duration!, 'format.duration').closeTo(3 / 44100, 1 / 20000);
   });
 
   // https://github.com/Borewit/music-metadata/issues/819
@@ -791,11 +780,11 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     const { format } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'WAVE');
-    assert.strictEqual(format.codec, 'PCM');
-    assert.strictEqual(format.bitrate, 256000, 'format.bitrate = 256000 bits/s');
+    expect(format.container).toBe('WAVE');
+    expect(format.codec).toBe('PCM');
+    expect(format.bitrate, 'format.bitrate = 256000 bits/s').toBe(256000);
     // assert.strictEqual(format.numberOfSamples, 2158080, 'format.numberOfSamples');
-    assert.approximately(format.duration!, 2478 / 16000, 5 / 1000, 'format.duration');
+    expect(format.duration!, 'format.duration').closeTo(2478 / 16000, 5 / 1000);
   });
 
   // https://github.com/Borewit/music-metadata/issues/1163
@@ -804,15 +793,15 @@ describe('Parse RIFF/WAVE audio format', () => {
     const filePath = path.join(wavSamples, 'issue-1163.bwf');
     const { format, common, native } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'WAVE', 'format.container');
-    assert.strictEqual(format.codec, 'PCM', 'format.codec');
+    expect(format.container, 'format.container').toBe('WAVE');
+    expect(format.codec, 'format.codec').toBe('PCM');
 
-    assert.strictEqual(common.artist, 'Some Composer', 'common.artists');
-    assert.strictEqual(common.title, 'Title Redacted', 'common.title');
-    assert.deepStrictEqual(common.trackNumber, 1, 'common.track');
+    expect(common.artist, 'common.artists').toBe('Some Composer');
+    expect(common.title, 'common.title').toBe('Title Redacted');
+    expect(common.trackNumber, 'common.track').toStrictEqual(1);
 
     const exif = mm.orderTags(native.exif);
-    assert.deepStrictEqual(exif['bext.originator'], ['Pro Tools'], 'BWF: exif.bext.originator');
+    expect(exif['bext.originator'], 'BWF: exif.bext.originator').toStrictEqual(['Pro Tools']);
   });
 
   // https://github.com/Borewit/music-metadata/pull/1572
@@ -820,8 +809,8 @@ describe('Parse RIFF/WAVE audio format', () => {
     const filePath = path.join(wavSamples, 'riff-iprt-tag.wav');
     const { common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(common.trackNumber, 1, 'common.trackNumber');
-    assert.strictEqual(common.trackTotal, 2, 'common.trackTotal');
+    expect(common.trackNumber, 'common.trackNumber').toBe(1);
+    expect(common.trackTotal, 'common.trackTotal').toBe(2);
   });
 
   describe('Chunk boundaries and padding', () => {
@@ -856,8 +845,8 @@ describe('Parse RIFF/WAVE audio format', () => {
         const tokenizer = await tokenize(wave(chunk('data', Buffer.alloc(8))));
         try {
           const { format, quality } = await mm.parseFromTokenizer(tokenizer);
-          assert.strictEqual(format.numberOfSamples, 4);
-          assert.isEmpty(quality.warnings);
+          expect(format.numberOfSamples).toBe(4);
+          expect(quality.warnings).toHaveLength(0);
         } finally {
           await tokenizer.close();
         }
@@ -872,9 +861,9 @@ describe('Parse RIFF/WAVE audio format', () => {
         const tokenizer = await tokenize(Buffer.concat([data, outside]));
         try {
           const { common, format } = await mm.parseFromTokenizer(tokenizer);
-          assert.strictEqual(format.numberOfSamples, 4);
-          assert.isUndefined(common.title);
-          assert.strictEqual(tokenizer.position, data.length);
+          expect(format.numberOfSamples).toBe(4);
+          expect(common.title).toBeUndefined();
+          expect(tokenizer.position).toBe(data.length);
         } finally {
           await tokenizer.close();
         }
@@ -884,11 +873,13 @@ describe('Parse RIFF/WAVE audio format', () => {
         const tokenizer = await tokenize(wave(chunk('data', Buffer.alloc(8), 16)));
         try {
           const { format, quality } = await mm.parseFromTokenizer(tokenizer);
-          assert.includeDeepMembers(quality.warnings, [{ message: 'Data chunk size exceeds file size' }]);
+          expect(quality.warnings).toEqual(expect.arrayContaining([{ message: 'Data chunk size exceeds file size' }]));
           if (source !== 'stream') {
-            assert.strictEqual(format.numberOfSamples, 4);
-            assert.strictEqual(format.duration, 4 / 8000);
-            assert.includeDeepMembers(quality.warnings, [{ message: 'data chunk length exceeding file length' }]);
+            expect(format.numberOfSamples).toBe(4);
+            expect(format.duration).toBe(4 / 8000);
+            expect(quality.warnings).toEqual(
+              expect.arrayContaining([{ message: 'data chunk length exceeding file length' }])
+            );
           }
         } finally {
           await tokenizer.close();
@@ -910,13 +901,15 @@ describe('Parse RIFF/WAVE audio format', () => {
         }
         try {
           const { common, format, quality } = await mm.parseFromTokenizer(tokenizer);
-          assert.strictEqual(format.numberOfSamples, 4);
-          assert.strictEqual(common.title, 'After');
-          assert.includeDeepMembers(quality.warnings, [
-            { message: 'Ignore chunk: RIFF/\0\0\0\0' },
-            { message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }
-          ]);
-          assert.isBelow(reads, 40, 'reads');
+          expect(format.numberOfSamples).toBe(4);
+          expect(common.title).toBe('After');
+          expect(quality.warnings).toEqual(
+            expect.arrayContaining([
+              { message: 'Ignore chunk: RIFF/\0\0\0\0' },
+              { message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }
+            ])
+          );
+          expect(reads, 'reads').toBeLessThan(40);
         } finally {
           await tokenizer.close();
         }
@@ -949,8 +942,8 @@ describe('Parse RIFF/WAVE audio format', () => {
         const metadata = await (source === 'buffer'
           ? mm.parseBuffer(data, 'audio/wav')
           : mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/wav'));
-        assert.strictEqual(metadata.format.numberOfSamples, 4);
-        assert.strictEqual(metadata.format.sampleRate, 8000);
+        expect(metadata.format.numberOfSamples).toBe(4);
+        expect(metadata.format.sampleRate).toBe(8000);
         return { ...metadata, warnings: metadata.quality.warnings.map(({ message }) => message) };
       }
 
@@ -961,42 +954,41 @@ describe('Parse RIFF/WAVE audio format', () => {
             chunk('ICMT', Buffer.from('Comment\0'), 0x7fffffff).subarray(0, 16)
           );
           const { common, warnings } = await parse(wave(audio, chunk('LIST', list), artist), source);
-          assert.strictEqual(common.title, 'Title');
-          assert.strictEqual(common.artist, 'Artist');
-          assert.isUndefined(common.comments);
-          assert.deepEqual(warnings, ['RIFF INFO tag ICMT size exceeds remaining LIST data']);
+          expect(common.title).toBe('Title');
+          expect(common.artist).toBe('Artist');
+          expect(common.comments).toBeUndefined();
+          expect(warnings).toStrictEqual(['RIFF INFO tag ICMT size exceeds remaining LIST data']);
         });
 
         it(`reads a last INFO tag of an odd size without its padding byte (${source})`, async () => {
           const list = info(chunk('INAM', Buffer.from('Song\0')).subarray(0, 13));
           const { common, warnings } = await parse(wave(audio, chunk('LIST', list), artist), source);
-          assert.strictEqual(common.title, 'Song');
-          assert.strictEqual(common.artist, 'Artist');
-          assert.isEmpty(warnings);
+          expect(common.title).toBe('Song');
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toHaveLength(0);
         });
 
         it(`skips the bytes after the last INFO tag (${source})`, async () => {
           const list = info(chunk('INAM', Buffer.from('Title\0')), Buffer.alloc(4));
           const { common, warnings } = await parse(wave(audio, chunk('LIST', list), artist), source);
-          assert.strictEqual(common.title, 'Title');
-          assert.strictEqual(common.artist, 'Artist');
-          assert.deepEqual(warnings, ['Ignore 4 bytes after the last RIFF INFO tag']);
+          expect(common.title).toBe('Title');
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toStrictEqual(['Ignore 4 bytes after the last RIFF INFO tag']);
         });
 
         it(`skips a list without a type (${source})`, async () => {
           const { common, warnings } = await parse(wave(audio, chunk('LIST', Buffer.alloc(2)), artist), source);
-          assert.strictEqual(common.artist, 'Artist');
-          assert.deepEqual(warnings, ['LIST chunk is too short to hold a list type']);
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toStrictEqual(['LIST chunk is too short to hold a list type']);
         });
 
         it(`reads an ID3 chunk with its size in the wrong byte order (${source})`, async () => {
           const tag = chunk('ID3 ', id3);
           tag.writeUInt32BE(id3.length, 4);
           const { common, warnings } = await parse(wave(audio, artist, tag), source);
-          assert.strictEqual(common.title, 'Title');
-          assert.strictEqual(common.artist, 'Artist');
-          assert.include(
-            warnings,
+          expect(common.title).toBe('Title');
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toContain(
             `Chunk ID3  size ${tag.readUInt32LE(4)} exceeds the ${id3.length + (id3.length & 1)} bytes available`
           );
         });
@@ -1005,10 +997,10 @@ describe('Parse RIFF/WAVE audio format', () => {
           const malformed = Buffer.from(id3);
           malformed.write('BAD');
           const { common, warnings } = await parse(wave(audio, chunk('id3 ', malformed), artist), source);
-          assert.isUndefined(common.title);
-          assert.strictEqual(common.artist, 'Artist');
-          assert.lengthOf(warnings, 1);
-          assert.match(warnings[0], /^Ignore malformed chunk: RIFF\/id3 : expected ID3-header/);
+          expect(common.title).toBeUndefined();
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toHaveLength(1);
+          expect(warnings[0]).toMatch(/^Ignore malformed chunk: RIFF\/id3 : expected ID3-header/);
         });
 
         it(`does not read a padding byte beyond the RIFF chunk (${source})`, async () => {
@@ -1017,12 +1009,12 @@ describe('Parse RIFF/WAVE audio format', () => {
           const riff = wave(audio, artist, list);
           // An odd size, without padding
           const size = riff.readUInt32LE(4);
-          assert.strictEqual(size & 1, 1);
+          expect(size & 1).toBe(1);
           const tokenizer = await tokenize(Buffer.concat([riff.subarray(0, 8 + size), Buffer.from('next')]), source);
           try {
             const { common } = await mm.parseFromTokenizer(tokenizer);
-            assert.strictEqual(common.artist, 'Artist');
-            assert.strictEqual(tokenizer.position, 8 + size);
+            expect(common.artist).toBe('Artist');
+            expect(tokenizer.position).toBe(8 + size);
           } finally {
             await tokenizer.close();
           }
@@ -1030,17 +1022,17 @@ describe('Parse RIFF/WAVE audio format', () => {
 
         it(`reads the chunk after an ID3 chunk which is too short for a tag (${source})`, async () => {
           const { common, warnings } = await parse(wave(audio, chunk('id3 ', Buffer.from('ID3')), artist), source);
-          assert.strictEqual(common.artist, 'Artist');
-          assert.deepEqual(warnings, ['Ignore malformed chunk: RIFF/id3 : too short to hold an ID3v2 header']);
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toStrictEqual(['Ignore malformed chunk: RIFF/id3 : too short to hold an ID3v2 header']);
         });
 
         it(`reads the chunk after an ID3 tag with a field which cannot be decoded (${source})`, async () => {
           // A play counter beyond the safe integer range
           const tag = id3Tag(id3Frame('PCNT', Buffer.alloc(7, 0xff)));
           const { common, warnings } = await parse(wave(audio, chunk('id3 ', tag), artist), source);
-          assert.strictEqual(common.artist, 'Artist');
-          assert.lengthOf(warnings, 1);
-          assert.match(warnings[0], /^Ignore malformed chunk: RIFF\/id3 : /);
+          expect(common.artist).toBe('Artist');
+          expect(warnings).toHaveLength(1);
+          expect(warnings[0]).toMatch(/^Ignore malformed chunk: RIFF\/id3 : /);
         });
 
         for (const [limit, frames] of [
@@ -1053,7 +1045,7 @@ describe('Parse RIFF/WAVE audio format', () => {
             const file = wave(audio, chunk('id3 ', id3Tag(...frames)), artist);
             // Within the default limit
             const { warnings } = await parse(file, source);
-            assert.isEmpty(warnings);
+            expect(warnings).toHaveLength(0);
             const tokenizer = await tokenize(file, source);
             try {
               await expect(mm.parseFromTokenizer(tokenizer, { maxMetadataEntries: 1 })).rejects.toThrowError({
@@ -1077,13 +1069,10 @@ describe('Parse RIFF/WAVE audio format', () => {
             const tokenizer = await tokenize(Buffer.concat([riff, Buffer.alloc(400, 'A')]), source);
             try {
               const { common, native, quality } = await mm.parseFromTokenizer(tokenizer);
-              assert.strictEqual(common.artist, 'Artist');
-              assert.deepEqual(
-                native.exif.map(tag => tag.id),
-                ['IART']
-              );
-              assert.deepEqual(quality.warnings, [{ message: 'Data chunk size exceeds file size' }]);
-              assert.strictEqual(tokenizer.position, riff.length);
+              expect(common.artist).toBe('Artist');
+              expect(native.exif.map(tag => tag.id)).toStrictEqual(['IART']);
+              expect(quality.warnings).toStrictEqual([{ message: 'Data chunk size exceeds file size' }]);
+              expect(tokenizer.position).toBe(riff.length);
             } finally {
               await tokenizer.close();
             }
@@ -1097,8 +1086,8 @@ describe('Parse RIFF/WAVE audio format', () => {
         const file = wave(audio, artist, tag);
         file.writeUInt32LE(0xfffffff0, 4);
         const { common } = await parse(file, 'buffer');
-        assert.strictEqual(common.title, 'Title');
-        assert.strictEqual(common.artist, 'Artist');
+        expect(common.title).toBe('Title');
+        expect(common.artist).toBe('Artist');
       });
     });
 
@@ -1111,8 +1100,10 @@ describe('Parse RIFF/WAVE audio format', () => {
         const { common, quality } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/wav', {
           maxMemoryAllocation: 1024
         });
-        assert.strictEqual(common.title, 'After');
-        assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }]);
+        expect(common.title).toBe('After');
+        expect(quality.warnings).toEqual(
+          expect.arrayContaining([{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }])
+        );
       });
 
       it('respects a smaller limit of a caller-provided tokenizer', async () => {
@@ -1122,8 +1113,10 @@ describe('Parse RIFF/WAVE audio format', () => {
         });
         try {
           const { common, quality } = await mm.parseFromTokenizer(tokenizer);
-          assert.strictEqual(common.title, 'After');
-          assert.includeDeepMembers(quality.warnings, [{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }]);
+          expect(common.title).toBe('After');
+          expect(quality.warnings).toEqual(
+            expect.arrayContaining([{ message: 'Ignore 254 more empty chunks: RIFF/\0\0\0\0' }])
+          );
         } finally {
           await tokenizer.close();
         }
