@@ -37,13 +37,18 @@ export class TheoraStream implements Ogg.IPageConsumer {
     }
   }
 
-  public calculateDuration(endOfStream: boolean) {
+  /**
+   * @param endOfStream Whether the end of the input was reached
+   * @param tail Header of the final page, if it was not the last page parsed
+   */
+  public calculateDuration(endOfStream: boolean, tail?: Ogg.IPageHeader) {
     const info = this.identification;
-    const granule = this.lastGranulePosition;
+    const lastPageHeader = tail ?? this.lastPageHeader;
+    const granule = tail ? tail.absoluteGranulePosition : this.lastGranulePosition;
     if (
       !info ||
-      !this.lastPageHeader ||
-      !(endOfStream || this.lastPageHeader.headerType.lastPage) ||
+      !lastPageHeader ||
+      !(endOfStream || lastPageHeader.headerType.lastPage) ||
       granule === undefined ||
       info.frn <= 0 ||
       info.frd <= 0

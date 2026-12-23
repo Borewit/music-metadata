@@ -487,6 +487,10 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
   the tags are those of the first part. For Ogg Vorbis, `format.bitrate` is the average
   bitrate with this option, and the nominal bitrate without.
 
+  For an Ogg file with Theora video, the duration of each track is read from the final pages, without visiting
+  the pages in between, when the input can be read at any position (a file, `Blob` or buffer).
+  The average bitrate of each track is not given when pages are skipped; set this option to get it.
+
   For Matroska/WebM, including `MediaRecorder` recordings, missing duration is
   estimated from block timestamps without reading encoded frames. Existing
   duration is preserved; recovered track durations appear in

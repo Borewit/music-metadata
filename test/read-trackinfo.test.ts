@@ -531,6 +531,80 @@ describe('format.trackInfo', () => {
       });
     }
 
+    describe('duration of a Theora video from the final pages', () => {
+      function sequenced(value: Uint8Array, sequence: number): Uint8Array {
+        new DataView(value.buffer).setUint32(18, sequence, true);
+        return value;
+      }
+
+      /**
+       * Three seconds of Theora video and two seconds of Opus audio, in more pages than a parser reads by default.
+       * @param tail The final pages; by default the last page of the audio and that of the video
+       */
+      function video(tail?: Uint8Array[]): { data: Uint8Array; headerSize: number } {
+        const headers = [page(2, 2, 0, theora()), page(1, 2, 0, opusIdentification()), page(1, 0, 0, opusComments())];
+        const pages = Array.from({ length: 300 }, (_, index) =>
+          sequenced(page(2, 0, Math.floor(index / 4) * 64, new Uint8Array(255)), index + 1)
+        );
+        tail ??= [sequenced(page(1, 4, 96000 + 312), 2), sequenced(page(2, 4, 75 * 64), 301)];
+        return {
+          data: Buffer.concat([...headers, ...pages, ...tail]),
+          headerSize: headers.reduce((sum, value) => sum + value.length, 0)
+        };
+      }
+
+      const durations = (format: mm.IFormat) => format.trackInfo.map(track => track.duration);
+
+      it('gives the duration of each stream without reading the pages in between', async () => {
+        const { data, headerSize } = video();
+        const tokenizer = fromBuffer(data);
+        const metadata = new MetadataCollector({});
+        await new OggParser(metadata, tokenizer, {}).parse();
+        // The video stream comes first
+        assert.deepEqual(durations(metadata.format), [3, 2]);
+        assert.strictEqual(metadata.format.duration, 2, 'format.duration');
+        assert.strictEqual(tokenizer.position, headerSize, 'position: behind the headers');
+        assert.isUndefined(
+          metadata.format.trackInfo[0].bitrate,
+          'bitrate of the video: the sizes of its pages are not known'
+        );
+        assert.isUndefined(metadata.format.trackInfo[1].bitrate, 'bitrate of the audio');
+        assert.isEmpty(metadata.quality.warnings);
+      });
+
+      it('reads all pages with the `duration` option, for the bitrate of each stream', async () => {
+        const { data } = video();
+        const tokenizer = fromBuffer(data);
+        const metadata = new MetadataCollector({});
+        await new OggParser(metadata, tokenizer, { duration: true }).parse();
+        assert.deepEqual(durations(metadata.format), [3, 2]);
+        assert.strictEqual(tokenizer.position, data.length, 'position: the end of the file');
+        assert.strictEqual(metadata.format.trackInfo[0].bitrate, ((42 + 300 * 255) * 8) / 3, 'bitrate of the video');
+      });
+
+      it('gives no duration for a stream which is not read until its end', async () => {
+        const { data } = video();
+        const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), {
+          mimeType: 'video/ogg'
+        });
+        assert.deepEqual(durations(format), [undefined, undefined]);
+      });
+
+      it('does not take a final page which does not end the stream', async () => {
+        for (const tail of [
+          // The video has no final page
+          [sequenced(page(1, 4, 96000 + 312), 2), sequenced(page(2, 0, 75 * 64), 301)],
+          // The final page of the audio is missing
+          [sequenced(page(2, 4, 75 * 64), 301)],
+          // A stream which is not known follows
+          [sequenced(page(1, 4, 96000 + 312), 2), sequenced(page(2, 4, 75 * 64), 301), page(3, 4, 0)]
+        ]) {
+          const { format } = await mm.parseBuffer(video(tail).data, { mimeType: 'video/ogg' });
+          assert.deepEqual(durations(format), [undefined, undefined]);
+        }
+      });
+    });
+
     it('retains the last valid Theora granule when the final page has none', async () => {
       const data = Buffer.concat([page(1, 2, 0, theora()), page(1, 0, 50 * 64), page(1, 4, -1)]);
       const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
