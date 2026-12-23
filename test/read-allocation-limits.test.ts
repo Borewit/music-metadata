@@ -336,6 +336,13 @@ describe('Shared metadata allocation limits', () => {
       assert.throws(() => collector.addNativeTag('matroska', 'track:ALBUM', 'a'), 'Total metadata entry count');
     });
 
+    it('shares the total between the tags of the file and the tags of a track', () => {
+      const collector = new MetadataCollector();
+      collector.addNativeTag('matroska', 'track:ALBUM', new Array(50_000).fill(''));
+      collector.reserveTagValue(new Array(50_000).fill(''));
+      assert.throws(() => collector.reserveTagValue('a'), 'Total metadata entry count');
+    });
+
     it('shares the total between the logical streams of an Ogg file', () => {
       const parent = new MetadataCollector();
       new OggStreamMetadata(parent).addNativeTag('vorbis', 'TITLE', new Array(100_000).fill(''));

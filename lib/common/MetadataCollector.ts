@@ -92,6 +92,9 @@ export interface INativeMetadataCollector extends IWarningCollector {
   /** Add a native tag which is not mapped to a common tag. */
   addNativeTag(tagType: TagType, tagId: string, value: AnyTagValue): void;
 
+  /** Count a tag value which is retained outside the native tags, as a tag of a track, against the total. */
+  reserveTagValue(value: AnyTagValue): void;
+
   /** Map a derived common value without adding a synthetic native tag. */
   postMap(tagType: TagType, tag: IGenericTag): Promise<void>;
 
@@ -219,6 +222,10 @@ export class MetadataCollector implements INativeMetadataCollector {
   public async addTag(tagType: TagType, tagId: string, value: AnyTagValue): Promise<void> {
     this.addNativeTag(tagType, tagId, value);
     this.toCommon(tagType, tagId, value);
+  }
+
+  public reserveTagValue(value: AnyTagValue): void {
+    this.reserveEntries(countMetadataEntries(value));
   }
 
   public addNativeTag(tagType: TagType, tagId: string, value: AnyTagValue): void {

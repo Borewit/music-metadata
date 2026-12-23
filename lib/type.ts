@@ -698,6 +698,8 @@ export interface ITrackInfo {
   flagLacing?: boolean;
   name?: string;
   language?: string;
+  /** Native tags held by the track itself (MP4), or which target the track (Matroska). */
+  tags?: ITag[];
   audio?: IAudioTrack;
   video?: IVideoTrack;
 }

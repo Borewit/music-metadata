@@ -6,7 +6,7 @@ import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocatio
 import { BasicParser } from '../common/BasicParser.js';
 import { uint8ArrayToHex } from '../common/Util.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
-import { type AnyTagValue, type IChapter, type ITrackInfo, TrackType } from '../type.js';
+import { type AnyTagValue, type IChapter, type ITag, type ITrackInfo, TrackType } from '../type.js';
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
@@ -25,6 +25,8 @@ interface IMetadataTag {
   id: string;
   value: AnyTagValue;
   scope?: Atom;
+  /** The track which holds the tag; not set for a tag of the movie */
+  track?: Pick<ITrackDescription, 'soundSampleDescription' | 'handler' | 'tags'>;
 }
 
 interface IEncoder {
@@ -54,6 +56,8 @@ interface ISoundSampleDescription {
 
 interface ITrackDescription {
   header: AtomToken.ITrackHeaderAtom;
+  /** Tags held by the track itself */
+  tags: ITag[];
   soundSampleDescription: ISoundSampleDescription[];
   sampleDescriptions?: AtomToken.ISampleDescription[];
   media: {
@@ -193,7 +197,7 @@ function supportsSeeking(tokenizer: ITokenizer): tokenizer is ITokenizer & Pick<
  *
  * Falls back to the sample description when no handler box was found, preserving the previous behavior.
  */
-function isAudioTrack(track: ITrackDescription): boolean {
+function isAudioTrack(track: Pick<ITrackDescription, 'soundSampleDescription' | 'handler'>): boolean {
   const [ssd] = track.soundSampleDescription ?? [];
   if (!ssd) {
     return false;
@@ -324,6 +328,7 @@ export class MP4Parser extends BasicParser {
   private maxMetadataEntries = 0;
   private metadataKeys = new WeakMap<Atom, string[]>();
   private pendingTags: IMetadataTag[] = [];
+  private tagTrack: IMetadataTag['track'];
 
   public async parse(): Promise<void> {
     this.hasVideoTrack = false;
@@ -540,7 +545,7 @@ export class MP4Parser extends BasicParser {
         remainingFileSize = (this.tokenizer.fileInfo.size as number) - this.tokenizer.position;
       }
       // A keys box can follow its ilst. Keep wire order and resolve only within the owning meta box.
-      for (const tag of this.pendingTags) {
+      const tags = this.pendingTags.map(tag => {
         let id = tag.id;
         if (tag.scope && id.length === 4 && id.charCodeAt(0) === 0) {
           const index = [...id].reduce((value, character) => value * 256 + character.charCodeAt(0), 0);
@@ -551,7 +556,22 @@ export class MP4Parser extends BasicParser {
             this.addWarning(`Unresolved MP4 metadata key index ${index}`);
           }
         }
-        await this.metadata.addTag(tagFormat, id, tag.value);
+        return { ...tag, id };
+      });
+      const singleAudioTrack =
+        tags.some(tag => tag.track) && [...this.tracks.values()].filter(isAudioTrack).length === 1;
+      const movieTagIds = new Set(tags.filter(tag => !tag.track).map(tag => tag.id));
+      for (const tag of tags) {
+        if (tag.track) {
+          // The tag of a track is kept with that track
+          this.metadata.reserveTagValue(tag.value);
+          tag.track.tags.push({ id: tag.id, value: tag.value });
+          // It is a tag of the file as well when that is the only audio track, unless the movie holds that tag
+          if (!singleAudioTrack || !isAudioTrack(tag.track) || movieTagIds.has(tag.id)) {
+            continue;
+          }
+        }
+        await this.metadata.addTag(tagFormat, tag.id, tag.value);
       }
       this.pendingTags = [];
       this.metadataKeys = new WeakMap();
@@ -807,7 +827,7 @@ export class MP4Parser extends BasicParser {
 
   private async addTag(id: string, value: AnyTagValue, scope?: Atom): Promise<void> {
     this.assertRetainedEntryCapacity(this.pendingTags.length, 'MP4 metadata value', this.maxMetadataEntries);
-    this.pendingTags.push({ id, value, scope });
+    this.pendingTags.push({ id, value, scope, track: this.tagTrack });
   }
 
   private async parseMetadataKeys(scope: Atom, length: number): Promise<void> {
@@ -1145,6 +1165,9 @@ export class MP4Parser extends BasicParser {
         }
     }
 
+    if (track.tags.length > 0) {
+      info.tags = track.tags;
+    }
     const mediaHeader = track.media.header;
     if (mediaHeader) {
       if (mediaHeader.timeScale > 0) {
@@ -1218,6 +1241,7 @@ export class MP4Parser extends BasicParser {
     // The handler and header can occur in any order; resolve them after parsing the track.
     const track: Omit<ITrackDescription, 'header'> & { header?: AtomToken.ITrackHeaderAtom } = {
       media: {},
+      tags: [],
       soundSampleDescription: [],
       chunkOffsetTable: [],
       sampleSize: 0,
@@ -1226,6 +1250,7 @@ export class MP4Parser extends BasicParser {
       sampleToChunkTable: [],
       timeToSampleTable: []
     };
+    this.tagTrack = trakBox.header.name === 'trak' ? track : undefined;
 
     await trakBox.readAtoms(
       this.tokenizer,
@@ -1376,6 +1401,7 @@ export class MP4Parser extends BasicParser {
       },
       trakBox.getPayloadLength()
     );
+    this.tagTrack = undefined;
     // Register track
     if (track.header) {
       if (!this.tracks.has(track.header.trackId)) {
