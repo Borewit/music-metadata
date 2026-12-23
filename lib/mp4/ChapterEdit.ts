@@ -65,3 +65,35 @@ export function chapterEditBounds(
   }
   return { start: delay, endTick, endRemainder };
 }
+
+/**
+ * The time a track is presented, in seconds: the sum of the edits of a unit-rate edit list, without the empty edits.
+ * @returns undefined when the edit list is not supported, or when an edit lasts until the end of the media
+ */
+export function editedDuration(data: Uint8Array, movieScale: number): number | undefined {
+  const wide = data[0] === 1;
+  const width = wide ? 8 : 4;
+  const entrySize = 2 * width + 4;
+  if (
+    data.length < 8 ||
+    data[0] > 1 ||
+    Token.UINT24_BE.get(data, 1) !== 0 ||
+    data.length !== 8 + Token.UINT32_BE.get(data, 4) * entrySize
+  ) {
+    return undefined;
+  }
+  let ticks = 0;
+  for (let offset = 8; offset < data.length; offset += entrySize) {
+    const duration = wide ? Number(Token.UINT64_BE.get(data, offset)) : Token.UINT32_BE.get(data, offset);
+    const mediaTime = wide
+      ? Number(Token.INT64_BE.get(data, offset + width))
+      : Token.INT32_BE.get(data, offset + width);
+    if (duration === 0 || Token.UINT32_BE.get(data, offset + 2 * width) !== 0x10000) {
+      return undefined;
+    }
+    if (mediaTime !== -1) {
+      ticks += duration;
+    }
+  }
+  return ticks > 0 && movieScale > 0 ? ticks / movieScale : undefined;
+}

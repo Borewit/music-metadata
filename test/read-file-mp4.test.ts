@@ -24,7 +24,7 @@ import {
   TrackHeaderAtom,
   TrackRunBox
 } from '../lib/mp4/AtomToken.js';
-import { chapterEditBounds } from '../lib/mp4/ChapterEdit.js';
+import { chapterEditBounds, editedDuration } from '../lib/mp4/ChapterEdit.js';
 import { MP4Parser } from '../lib/mp4/MP4Parser.js';
 import { runIsolatedRegression } from './helpers/isolated-regression.js';
 import { Parsers } from './helpers/metadata-parsers.js';
@@ -1109,6 +1109,33 @@ describe('Parse MPEG-4', () => {
     assert.isDefined(common.rating, 'Expect rating property to be present');
     assert.equal(common.rating[0].rating, 0.8, 'Vorbis tag rating score of 80%');
     assert.equal(mm.ratingToStars(common.rating[0].rating), 4, 'Vorbis tag rating conversion');
+  });
+
+  describe('edit list', () => {
+    const durations = async (sample: string) => {
+      const { format } = await mm.parseFile(path.join(mp4Samples, sample));
+      return format.trackInfo.map(track => track.duration);
+    };
+
+    it('applies a trimmed start to the track durations', async () => {
+      // 3 seconds of video and 2 seconds of audio, of which the first second is cut off without re-encoding
+      const { format } = await mm.parseFile(path.join(mp4Samples, 'trimmed-start.mp4'));
+      const [video, audio] = format.trackInfo;
+
+      assert.strictEqual(video.duration, 2, 'duration of the video track');
+      assert.strictEqual(audio.duration, 1, 'duration of the audio track');
+      assert.strictEqual(format.containerDuration, 2, 'format.containerDuration');
+      // All samples are still in the file: frame rate and bitrate are those of the media
+      assert.strictEqual(video.video?.frameRate, 5, 'frame rate of the video track');
+      assert.approximately(video.bitrate ?? 0, 4771, 1, 'bitrate of the video track');
+      assert.approximately(audio.bitrate ?? 0, 17324, 1, 'bitrate of the audio track');
+    });
+
+    it('leaves out the encoder delay of an AAC track', async () => {
+      // As FFprobe reports; the media hold 10.046 and 0.168 seconds
+      assert.deepEqual((await durations('quicktime-chapters.m4b')).slice(0, 1), [10]);
+      assert.deepEqual((await durations('mp4-audio.mp4')).slice(0, 1), [0.04]);
+    });
   });
 
   it("'stsd' atom: Handle empty sample entry description", async () => {
@@ -5104,6 +5131,44 @@ describe('bounded QuickTime chapter edits', () => {
     });
     expect(() => chapterEditBounds(delayedEdit(maximum), 1, 1)).toThrow('Unsafe chapter edit timestamp');
     expect(() => chapterEditBounds(delayedEdit(0n, 1, maximum + 1n), 1, 1)).toThrow('Unsafe chapter edit timestamp');
+  });
+
+  describe('presented duration of an edit list', () => {
+    /** An edit list of the given version: [duration, media time, rate] for each edit */
+    function editList(version: number, ...edits: [number, number, number][]): Uint8Array {
+      const width = version === 1 ? 8 : 4;
+      const data = Buffer.alloc(8 + edits.length * (2 * width + 4));
+      data[0] = version;
+      data.writeUInt32BE(edits.length, 4);
+      edits.forEach(([duration, mediaTime, rate], index) => {
+        const offset = 8 + index * (2 * width + 4);
+        if (version === 1) {
+          data.writeBigUInt64BE(BigInt(duration), offset);
+          data.writeBigInt64BE(BigInt(mediaTime), offset + 8);
+        } else {
+          data.writeUInt32BE(duration, offset);
+          data.writeInt32BE(mediaTime, offset + 4);
+        }
+        data.writeUInt32BE(rate, offset + 2 * width);
+      });
+      return data;
+    }
+    const unitRate = 0x10000;
+
+    it.each([0, 1])('adds the edits of a version %i list, without the empty edits', version => {
+      const data = editList(version, [500, -1, unitRate], [2000, 1024, unitRate], [1000, 0, unitRate]);
+      expect(editedDuration(data, 1000)).toBe(3);
+    });
+
+    it.each([
+      ['an edit which lasts until the end of the media', editList(0, [0, 0, unitRate])],
+      ['a rate other than 1', editList(0, [1000, 0, 2 * unitRate])],
+      ['an unknown version', editList(2, [1000, 0, unitRate])],
+      ['a list which holds empty edits only', editList(0, [1000, -1, unitRate])],
+      ['a list of another size than its count tells', editList(0, [1000, 0, unitRate]).subarray(0, 16)]
+    ])('gives no duration for %s', (_description, data) => {
+      expect(editedDuration(data, 1000)).toBeUndefined();
+    });
   });
 
   it.each([0, 1])('maps a v%s delayed edit list without loss of ticks', version => {
