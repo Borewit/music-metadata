@@ -10,7 +10,7 @@ import { type AnyTagValue, type IChapter, type ITrackInfo, TrackType } from '../
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
-import { chapterEditBounds } from './ChapterEdit.js';
+import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
 
 const tagFormat = 'iTunes';
 /** A title sample starts with a 16-bit length and the title; modifier atoms such as `encd` follow */
@@ -60,7 +60,10 @@ interface ITrackDescription {
     header?: AtomToken.IAtomMdhd;
   };
   chapterList?: number[];
+  /** The edit list of the track, when it holds at most two edits; null when it is not retained */
   chapterEdits?: Uint8Array | null;
+  /** The time the track is presented, in seconds, when its edit list selects a part of the media */
+  presentedDuration?: number;
   chunkOffsetTable: number[];
   sampleSize: number;
   sampleCount: number;
@@ -1063,6 +1066,13 @@ export class MP4Parser extends BasicParser {
       track.duration = track.header.duration / this.movieHeader.timeScale;
       track.endTime = track.duration;
     }
+    // An edit list can select a part of the media, such as a trimmed start or the samples behind the encoder delay
+    if (track.chapterEdits && this.movieHeader && track.duration !== undefined && !fragments) {
+      const presented = editedDuration(track.chapterEdits, this.movieHeader.timeScale);
+      if (presented !== undefined && presented < track.duration) {
+        track.presentedDuration = presented;
+      }
+    }
   }
 
   private aggregateFragment(
@@ -1147,11 +1157,12 @@ export class MP4Parser extends BasicParser {
       }
     }
     if (track.duration !== undefined) {
-      info.duration = track.duration;
+      info.duration = track.presentedDuration ?? track.duration;
     }
+    // The bitrate is that of all samples of the track, also of those which an edit list leaves out
     const size = track.sizeInBytes;
-    if (size !== undefined && info.duration && info.duration > 0) {
-      info.bitrate = (8 * size) / info.duration;
+    if (size !== undefined && track.duration && track.duration > 0) {
+      info.bitrate = (8 * size) / track.duration;
     }
 
     const ssd = track.soundSampleDescription[0];
@@ -1241,9 +1252,9 @@ export class MP4Parser extends BasicParser {
               break;
             }
             // The outer edts boundary has already been validated by Atom.readAtom.
-            // Retain only bounded chapter edits; unrelated track edits must not
+            // Retain only bounded edits; unrelated track edits must not
             // prevent chapter recovery when their internal headers are unreadable.
-            if (this.options.includeChapters) {
+            {
               const end = this.tokenizer.position + payLoadLength;
               try {
                 await child.readAtoms(
@@ -1268,8 +1279,6 @@ export class MP4Parser extends BasicParser {
                 track.chapterEdits = null;
                 await this.tokenizer.ignore(end - this.tokenizer.position);
               }
-            } else {
-              await this.tokenizer.ignore(payLoadLength);
             }
             break;
           }
