@@ -24,6 +24,7 @@ export class AsfParser extends BasicParser {
   private codecs: AsfObject.ICodecEntry[] = [];
   private extendedStreams = new Map<number, AsfObject.IExtendedStreamPropertiesObject>();
   private streamBitrates = new Map<number, number>();
+  private languages: string[] = [];
   public async parse() {
     const header = await this.readToken<AsfObject.IAsfTopLevelObjectHeader>(AsfObject.TopLevelHeaderObjectToken);
     if (!header.objectId.equals(AsfGuid.HeaderObject)) {
@@ -79,6 +80,10 @@ export class AsfParser extends BasicParser {
         const name = extended.streamNames[0]?.streamName;
         if (name) {
           track.name = name;
+        }
+        const language = this.languages[extended.streamLanguageId];
+        if (language) {
+          track.language = language;
         }
         if (track.video && extended.averageTimePerFrame > 0) {
           track.video.frameRate = 1e7 / extended.averageTimePerFrame;
@@ -309,6 +314,12 @@ export class AsfParser extends BasicParser {
           }
           break;
         }
+
+        case AsfObject.LanguageListObjectState.guid.str:
+          // 4.6
+          this.validateAllocationSize(payloadSize, 'Language List Object');
+          this.languages = await this.readToken<string[]>(new AsfObject.LanguageListObjectState(header));
+          break;
 
         case AsfObject.MetadataObjectState.guid.str: {
           // 4.7

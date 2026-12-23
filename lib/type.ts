@@ -697,6 +697,7 @@ export interface ITrackInfo {
   flagForced?: boolean;
   flagLacing?: boolean;
   name?: string;
+  /** Language as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`. */
   language?: string;
   /** Native tags held by the track itself (MP4), or which target the track (Matroska). */
   tags?: ITag[];
