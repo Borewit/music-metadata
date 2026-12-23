@@ -62,7 +62,6 @@ export class OpusStream extends VorbisStream {
     if (
       lastPageHeader &&
       (endOfStream || lastPageHeader.headerType.lastPage) &&
-      this.metadata.format.sampleRate &&
       lastPageHeader.absoluteGranulePosition >= 0
     ) {
       // Calculate duration from last page we already read
