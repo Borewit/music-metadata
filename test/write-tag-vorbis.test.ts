@@ -11,6 +11,7 @@ import {
   serializeVorbisComment
 } from '../lib/write/vorbis/comment.js';
 import { extractAudio, extractBlocks } from './helpers/flac.js';
+import { samplePath } from './helpers/util.js';
 
 describe('Vorbis Comment codec', () => {
   it('round-trips vendor and repeated fields', () => {
@@ -260,7 +261,7 @@ describe('Vorbis tag mapping', () => {
       const dir = await mkdtemp(path.join(tmpdir(), 'mm-vorbis-total-'));
       try {
         const file = path.join(dir, 'issue-2638.ogg');
-        await writeFile(file, await readFile(path.join(import.meta.dirname, 'samples', 'ogg', 'issue-2638.ogg')));
+        await writeFile(file, await readFile(path.join(samplePath, 'ogg', 'issue-2638.ogg')));
         await updateFile(file, { trackNumber: 7, discNumber: 2 });
         const { common } = await parseFile(file);
         expect([common.trackNumber, common.trackTotal]).toEqual([7, 1]);
@@ -419,7 +420,7 @@ describe('Mutagen-inspired Vorbis regressions', () => {
   });
 });
 
-const bethHartSample = path.join(import.meta.dirname, 'samples', "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac");
+const bethHartSample = path.join(samplePath, "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac");
 
 describe('Beth Hart FLAC metadata transfer', () => {
   it('writes all native metadata to a new, untagged file', async () => {

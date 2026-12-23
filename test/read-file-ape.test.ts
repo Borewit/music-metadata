@@ -40,12 +40,8 @@ describe("Parse APE (Monkey's Audio)", () => {
   }
 
   Parsers.forEach(parser => {
-    it(parser.description, async context => {
-      const { format, common, native } = await parser.parse(
-        () => context.skip(),
-        path.join(samplePath, 'ape/monkeysaudio.ape'),
-        'audio/ape'
-      );
+    it(parser.description, async () => {
+      const { format, common, native } = await parser.parse(path.join(samplePath, 'ape/monkeysaudio.ape'), 'audio/ape');
       checkFormat(format);
       checkCommon(common);
       assert.isDefined(native, 'metadata.native should be defined');

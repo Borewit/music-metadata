@@ -5,15 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { CommonTagMapper } from '../lib/common/GenericTagMapper.js';
 import { type ICustomTag, MediaFile, parseBuffer, parseFile, type TagPatch, updateBuffer } from '../lib/index.js';
 import { encodeFrame, type Frame, makeFrames } from '../lib/write/id3v2/frames.js';
+import { readSyncSafe as syncSafe } from './helpers/id3v2.js';
+import { samplePath } from './helpers/util.js';
 
-const samples = path.join(import.meta.dirname, 'samples');
+const samples = samplePath;
 const sample = (name: string) => readFile(path.join(samples, name));
 const audio = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 const legacy = "mp3/Discogs - Beth Hart - Sinner's Prayer [id3v2.3].mp3";
-
-function syncSafe(data: Uint8Array, offset: number): number {
-  return (data[offset] << 21) | (data[offset + 1] << 14) | (data[offset + 2] << 7) | data[offset + 3];
-}
 
 /** An ID3v2.4 tag of the given frames, followed by audio */
 function tagged(...frames: Frame[]): Buffer {

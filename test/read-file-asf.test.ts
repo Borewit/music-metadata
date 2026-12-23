@@ -933,12 +933,8 @@ describe('Parse ASF', () => {
 
     describe('should decode an ASF audio file (.wma)', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format, common, native } = await parser.parse(
-            () => context.skip(),
-            path.join(asfFilePath, 'asf.wma'),
-            'audio/x-ms-wma'
-          );
+        it(parser.description, async () => {
+          const { format, common, native } = await parser.parse(path.join(asfFilePath, 'asf.wma'), 'audio/x-ms-wma');
           checkFormat(format);
           checkCommon(common);
           assert.isDefined(native, 'metadata.native');
@@ -950,9 +946,9 @@ describe('Parse ASF', () => {
 
     describe('should decode picture from', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
+        it(parser.description, async () => {
           const filePath = path.join(asfFilePath, 'issue_57.wma');
-          const { native, common } = await parser.parse(() => context.skip(), filePath, 'audio/x-ms-wma');
+          const { native, common } = await parser.parse(filePath, 'audio/x-ms-wma');
           const asf = mm.orderTags(native.asf);
           assert.equal(common.replayGainTrackGain.dB, -12.31);
           assert.approximately(common.replayGainTrackGain.ratio, 10 ** (-12.31 / 10), 1e-12);
@@ -1023,20 +1019,15 @@ describe('Parse ASF', () => {
 
   describe('ReplayGain and totals from WMA samples', () => {
     for (const parser of Parsers) {
-      it(`maps TotalTracks after the track number with ${parser.description}`, async context => {
-        const metadata = await parser.parse(
-          () => context.skip(),
-          path.join(asfFilePath, 'issue-2729.wma'),
-          'audio/x-ms-wma'
-        );
+      it(`maps TotalTracks after the track number with ${parser.description}`, async () => {
+        const metadata = await parser.parse(path.join(asfFilePath, 'issue-2729.wma'), 'audio/x-ms-wma');
         assert.deepEqual(metadata.common.trackNumber, 1);
         assert.strictEqual(metadata.common.trackTotal, 13);
         assert.deepEqual(mm.orderTags(metadata.native.asf).TotalTracks, ['13']);
       });
 
-      it(`maps lowercase ReplayGain and totals before the track number with ${parser.description}`, async context => {
+      it(`maps lowercase ReplayGain and totals before the track number with ${parser.description}`, async () => {
         const metadata = await parser.parse(
-          () => context.skip(),
           path.join(asfFilePath, 'replaygain-lowercase-totals.wma'),
           'audio/x-ms-wma'
         );
@@ -1062,12 +1053,8 @@ describe('Parse ASF', () => {
         assert.isEmpty(metadata.quality.warnings);
       });
 
-      it(`keeps invalid ReplayGain and DRC references native with ${parser.description}`, async context => {
-        const metadata = await parser.parse(
-          () => context.skip(),
-          path.join(asfFilePath, 'replaygain-invalid.wma'),
-          'audio/x-ms-wma'
-        );
+      it(`keeps invalid ReplayGain and DRC references native with ${parser.description}`, async () => {
+        const metadata = await parser.parse(path.join(asfFilePath, 'replaygain-invalid.wma'), 'audio/x-ms-wma');
         const native = mm.orderTags(metadata.native.asf);
         for (const [id, value] of [
           ['REPLAYGAIN_TRACK_GAIN', '3dBjunk'],
@@ -1207,12 +1194,8 @@ describe('Parse ASF', () => {
     ]) {
       describe(filename, () => {
         for (const parser of Parsers) {
-          it(parser.description, async context => {
-            const { format } = await parser.parse(
-              () => context.skip(),
-              path.join(asfFilePath, filename),
-              'audio/x-ms-asf'
-            );
+          it(parser.description, async () => {
+            const { format } = await parser.parse(path.join(asfFilePath, filename), 'audio/x-ms-asf');
             assert.strictEqual(format.hasAudio, hasAudio, 'format.hasAudio');
             assert.strictEqual(format.hasVideo, hasVideo, 'format.hasVideo');
             assert.lengthOf(format.trackInfo, Number(hasAudio) + Number(hasVideo), 'Tracks from Stream Properties');

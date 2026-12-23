@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import type { ICommonTagsResult, TagPatch } from '../lib/index.js';
 import { MediaFile, parseBuffer, parseFile, UnsupportedFeatureError, updateBuffer } from '../lib/index.js';
 import type { WriteResult } from '../lib/write/core/types.js';
 import { COMMON_FIELDS, completePatch } from './helpers/common-tags.js';
+import { readSample } from './helpers/util.js';
 import { makeWav } from './helpers/wav.js';
 
 type Format = WriteResult['format'];
@@ -195,7 +196,7 @@ const inputCache = new Map<string, Promise<Uint8Array>>();
 function inputFor(fixture: string): Promise<Uint8Array> {
   let input = inputCache.get(fixture);
   if (!input) {
-    input = readFile(new URL(`./samples/${fixture}`, import.meta.url));
+    input = readSample(`${fixture}`);
     inputCache.set(fixture, input);
   }
   return input;
@@ -584,7 +585,7 @@ it('preserves loaded ID3v2.4 common chapters during unrelated MediaFile saves', 
   const directory = await mkdtemp(join(tmpdir(), 'mm-common-id3-chapters-'));
   try {
     const file = join(directory, 'chapters.mp3');
-    await writeFile(file, await readFile(new URL('./samples/mp3/id3v2.4-untitled-chapters.mp3', import.meta.url)));
+    await writeFile(file, await readSample('mp3/id3v2.4-untitled-chapters.mp3'));
     const media = await MediaFile.open(file, { includeChapters: true });
     const before = structuredClone(media.metadata.common.chapters);
     expect(before).toHaveLength(4);

@@ -1,8 +1,8 @@
-import { fileURLToPath } from 'node:url';
 import { assert, describe, expect, it } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { LyricsContentType, lrcToLyrics, lyricsToLrc, parseFile, TimestampFormat } from '../lib/index.js';
 import { isLrc, LyricsContentError, parseLrc, parseLyrics } from '../lib/lrc/LyricsParser.js';
+import { sampleFile } from './helpers/util.js';
 
 describe('LRC lyrics parser', () => {
   describe('time tag formats', () => {
@@ -250,9 +250,7 @@ describe('lyricsToLrc and lrcToLyrics', () => {
   });
 
   it('gives the LRC text of the lyrics of a file, which reads back as the same lyrics', async () => {
-    const { common } = await parseFile(
-      fileURLToPath(new URL('./samples/flac/Dance In The Game - ZAQ - LRC.flac', import.meta.url))
-    );
+    const { common } = await parseFile(sampleFile('flac/Dance In The Game - ZAQ - LRC.flac'));
     const [lyrics] = common.lyrics ?? [];
     if (lyrics === undefined) {
       throw new Error('Expected lyrics in common.lyrics');

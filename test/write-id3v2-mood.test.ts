@@ -3,8 +3,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseBuffer, updateBuffer } from '../lib/index.js';
 import { encodeFrame, makeFrames } from '../lib/write/id3v2/frames.js';
+import { samplePath } from './helpers/util.js';
 
-const samples = path.join(import.meta.dirname, 'samples');
+const samples = samplePath;
 const audio = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 const mpeg = { mimeType: 'audio/mpeg' };
 

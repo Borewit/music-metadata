@@ -67,12 +67,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       ['unknown-count-multichannel.wv', 8820]
     ] as const) {
       for (const parser of Parsers) {
-        it(`derives a complete extent for ${filename} (${parser.description})`, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(wavpackSamplePath, filename),
-            'audio/x-wavpack'
-          );
+        it(`derives a complete extent for ${filename} (${parser.description})`, async () => {
+          const { format } = await parser.parse(path.join(wavpackSamplePath, filename), 'audio/x-wavpack');
           assert.strictEqual(format.numberOfSamples, samples);
           assert.strictEqual(format.duration, samples / 44100);
         });
@@ -203,8 +199,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     const wv1 = path.join(wavpackSamplePath, "MusicBrainz - Beth Hart - Sinner's Prayer.wv");
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format, common } = await parser.parse(() => context.skip(), wv1, 'audio/x-wavpack');
+      it(parser.description, async () => {
+        const { format, common } = await parser.parse(wv1, 'audio/x-wavpack');
         checkFormat(format);
         checkCommon(common);
       });
@@ -224,8 +220,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     const wv1 = path.join(wavpackSamplePath, 'DSD128.wv');
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(() => context.skip(), wv1, 'audio/x-wavpack');
+      it(parser.description, async () => {
+        const { format } = await parser.parse(wv1, 'audio/x-wavpack');
         checkFormat(format);
       });
     });
@@ -245,8 +241,8 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     const wv1 = path.join(wavpackSamplePath, 'DSD128 high compression.wv');
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(() => context.skip(), wv1, 'audio/x-wavpack');
+      it(parser.description, async () => {
+        const { format } = await parser.parse(wv1, 'audio/x-wavpack');
         checkFormat(format);
       });
     });

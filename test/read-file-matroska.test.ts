@@ -514,9 +514,9 @@ describe('Matroska formats', () => {
     const filePath = path.join(matroskaSamplePath, 'no-duration.webm');
     for (const mkvUseIndex of [false, true]) {
       for (const parser of Parsers) {
-        it(`recovers duration consistently across inputs (${parser.description}, index=${mkvUseIndex})`, async context => {
+        it(`recovers duration consistently across inputs (${parser.description}, index=${mkvUseIndex})`, async () => {
           const expected = await mm.parseFile(filePath, { mkvUseIndex, duration: true });
-          const actual = await parser.parse(() => context.skip(), filePath, 'audio/webm', {
+          const actual = await parser.parse(filePath, 'audio/webm', {
             mkvUseIndex,
             duration: true
           });

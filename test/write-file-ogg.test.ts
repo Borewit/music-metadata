@@ -9,6 +9,7 @@ import { serializePicture } from '../lib/write/flac/picture.js';
 import { buildOggUpdate, crc } from '../lib/write/ogg/ogg.js';
 import { parseVorbisCommentWithSuffix } from '../lib/write/vorbis/comment.js';
 import { readTags } from './helpers/read.js';
+import { readSample } from './helpers/util.js';
 
 interface OggPage {
   offset: number;
@@ -134,7 +135,7 @@ function expectValidPages(data: Uint8Array, allowContinuedPage = -1): void {
 }
 
 describe.each(['vorbis.ogg', 'opus.opus'])('Ogg %s', codec => {
-  const fixture = () => readFile(new URL(`./samples/ogg/generated-${codec}`, import.meta.url));
+  const fixture = () => readSample(`ogg/generated-${codec}`);
   const titleHeaderSize = codec === 'opus.opus' ? 72 : 74;
   const lacingBoundaryLengths = [1, 2, 3].flatMap(multiple => {
     const boundary = 255 * multiple - titleHeaderSize;
@@ -658,7 +659,7 @@ describe.each(['vorbis.ogg', 'opus.opus'])('Ogg %s', codec => {
 // Small, checksummed empty pages exercise the retained-chunk budget without
 // requiring a multi-gigabyte audio fixture.
 async function withEmptyAudioPages(codec: string, pageCount: number): Promise<Uint8Array> {
-  const input = await readFile(new URL(`./samples/ogg/generated-${codec}`, import.meta.url));
+  const input = await readSample(`ogg/generated-${codec}`);
   const pages = readPages(input);
   const audioIndex = pages.findIndex(page => pageGranule(page) > 0n);
   const firstAudio = pages[audioIndex]!;
@@ -727,7 +728,7 @@ describe('Ogg page budget', () => {
 // below the byte and page budgets. Build the comments directly so this fixture
 // does not depend on the serializer whose limit is being tested.
 async function withMaximumCommentCount(): Promise<Uint8Array> {
-  const input = await readFile(new URL('./samples/ogg/generated-opus.opus', import.meta.url));
+  const input = await readSample('ogg/generated-opus.opus');
   const pages = readPages(input);
   const packet = new Uint8Array(16 + 6 * 1000000);
   packet.set(Buffer.from('OpusTags'));
@@ -778,7 +779,7 @@ it('rejects a final comment count above the parser limit before replacing a file
 }, 30000);
 
 describe.each(['audio.flac.ogg', 'audio.speex.ogg', 'speex-with-comments.spx'])('Ogg %s', name => {
-  const fixture = () => readFile(new URL(`./samples/ogg/${name}`, import.meta.url));
+  const fixture = () => readSample(`ogg/${name}`);
   const flac = name.includes('flac');
   const png = Buffer.from('89504e470d0a1a0a', 'hex');
   const cover = { format: 'image/png', type: 'Cover (front)', description: 'Cover', data: png };
@@ -889,7 +890,7 @@ function packets(data: Uint8Array): Uint8Array[] {
 }
 
 describe('Ogg FLAC metadata blocks', () => {
-  const fixture = () => readFile(new URL('./samples/ogg/flac-metadata-packets.ogg', import.meta.url));
+  const fixture = () => readSample('ogg/flac-metadata-packets.ogg');
   const types = (data: Uint8Array) =>
     packets(data).map((packet, index) => (index === 0 ? packet[13]! : packet[0]!) & 0x7f);
   const lastFlags = (data: Uint8Array) =>
@@ -923,7 +924,7 @@ describe('Ogg FLAC metadata blocks', () => {
   });
 
   it('adds a comment block to a stream which holds the stream information alone', async () => {
-    const input = await readFile(new URL('./samples/ogg/audio.flac.ogg', import.meta.url));
+    const input = await readSample('ogg/audio.flac.ogg');
     const pages = readPages(input);
     const audioIndex = pages.findIndex(page => pageGranule(page) > 0n);
     const first = pages[0]!;
@@ -949,7 +950,7 @@ describe('Ogg FLAC metadata blocks', () => {
     ['a repeated stream information block', (packet: Uint8Array) => packet.fill(0, 0, 1)],
     ['a block length which differs from its packet', (packet: Uint8Array) => packet.fill(0, 1, 4)]
   ])('rejects %s', async (_, damage) => {
-    const input = await readFile(new URL('./samples/ogg/audio.flac.ogg', import.meta.url));
+    const input = await readSample('ogg/audio.flac.ogg');
     const second = readPages(input)[1]!;
     const body = Uint8Array.from(second.body);
     damage(body);
@@ -964,7 +965,7 @@ describe('Ogg FLAC metadata blocks', () => {
 
 describe('Ogg codec detection', () => {
   it('rejects a stream of another codec', async () => {
-    const input = await readFile(new URL('./samples/ogg/ogg-theora-skeleton-v3.ogg', import.meta.url));
+    const input = await readSample('ogg/ogg-theora-skeleton-v3.ogg');
     await expect(updateBuffer(input, { title: 'Title' })).rejects.toThrow(
       'Expected Ogg Vorbis, Opus, Speex or FLAC headers'
     );
@@ -972,7 +973,7 @@ describe('Ogg codec detection', () => {
 });
 
 describe('Ogg header validation', () => {
-  const sample = (name: string) => readFile(new URL(`./samples/ogg/${name}`, import.meta.url));
+  const sample = (name: string) => readSample(`ogg/${name}`);
   /** Replace the body of a page which holds one packet */
   async function withPageBody(name: string, index: number, change: (body: Uint8Array) => Uint8Array) {
     const input = await sample(name);

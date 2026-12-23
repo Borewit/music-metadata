@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import AsfGuid from '../lib/asf/AsfGuid.js';
 import {
@@ -19,6 +18,7 @@ import { buildAsfUpdate } from '../lib/write/asf/asf.js';
 import { MAX_HEADER_BYTES, textLength } from '../lib/write/asf/objects.js';
 import { updateBuffer as updateBrowserBuffer } from '../lib/write/browser.js';
 import type { ByteSource } from '../lib/write/core/source.shared.js';
+import { readSample } from './helpers/util.js';
 
 const fileId = new AsfGuid('10203040-5060-7080-90A0-B0C0D0E0F000').toBin();
 const reserved = new AsfGuid('ABD3D211-A9BA-11CF-8EE6-00C00C205365').toBin();
@@ -28,8 +28,7 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=',
   'base64'
 );
-const fixture = (name = '13 Thirty Dirty Birds.wma') =>
-  fs.readFile(fileURLToPath(new URL(`./samples/asf/${name}`, import.meta.url)));
+const fixture = (name = '13 Thirty Dirty Birds.wma') => readSample(`asf/${name}`);
 
 function object(guid: AsfGuid, body: Uint8Array): Buffer {
   const head = Buffer.alloc(24);

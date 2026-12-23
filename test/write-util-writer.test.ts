@@ -10,6 +10,7 @@ import { writeBuffer } from '../lib/write/core/chunks.js';
 import * as browserSources from '../lib/write/core/source.browser.js';
 import * as sources from '../lib/write/core/source.js';
 import { type ByteSource, TokenizerSource } from '../lib/write/core/source.shared.js';
+import { readSample } from './helpers/util.js';
 
 const original = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 
@@ -889,7 +890,7 @@ describe('shared byte plumbing', () => {
   });
 
   it('delegates fragmented file reads to one tokenizer request per source range', async () => {
-    const input = await fs.readFile(new URL('./samples/wav/cest_id3-before-data.wav', import.meta.url));
+    const input = await readSample('wav/cest_id3-before-data.wav');
     const directory = await fs.mkdtemp(path.join(tmpdir(), 'source-partial-'));
     const target = path.join(directory, 'audio.wav');
     await fs.writeFile(target, input);
@@ -930,7 +931,7 @@ describe('shared byte plumbing', () => {
 
   for (const available of [0, 5]) {
     it(`rejects physical EOF with ${available} bytes available despite the declared file size`, async () => {
-      const input = await fs.readFile(new URL('./samples/wav/cest_id3-before-data.wav', import.meta.url));
+      const input = await readSample('wav/cest_id3-before-data.wav');
       const directory = await fs.mkdtemp(path.join(tmpdir(), 'source-truncated-'));
       const target = path.join(directory, 'audio.wav');
       await fs.writeFile(target, input);
@@ -964,7 +965,7 @@ describe('shared byte plumbing', () => {
   ]) {
     for (const atomic of [true, false]) {
       it(`writes ${sample} with fragmented filesystem reads, atomic=${atomic}`, async () => {
-        const input = await fs.readFile(new URL(`./samples/${sample}`, import.meta.url));
+        const input = await readSample(`${sample}`);
         const patch = { title: 'Fragmented read update' };
         const expected = await updateBuffer(input, patch);
         const directory = await fs.mkdtemp(path.join(tmpdir(), 'write-partial-read-'));
@@ -1003,7 +1004,7 @@ describe('shared byte plumbing', () => {
           expect(reads).toBeGreaterThan(1);
           expect(live.size).toBe(0);
           expect(await fs.readdir(directory)).toEqual([path.basename(target)]);
-          expect(input).toEqual(await fs.readFile(new URL(`./samples/${sample}`, import.meta.url)));
+          expect(input).toEqual(await readSample(`${sample}`));
         } finally {
           vi.restoreAllMocks();
           await fs.rm(directory, { recursive: true, force: true });

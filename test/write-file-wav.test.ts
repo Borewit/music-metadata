@@ -5,33 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { MediaFile, parseBuffer, updateBuffer } from '../lib/index.js';
 import { readTags } from './helpers/read.js';
 import { samplePath } from './helpers/util.js';
+import { riffChunk as chunk, makeWavWithChunks as wav } from './helpers/wav.js';
 
-function chunk(id: string, data: Buffer, pad = 0) {
-  const header = Buffer.alloc(8);
-  header.write(id);
-  header.writeUInt32LE(data.length, 4);
-  return Buffer.concat([header, data, ...(data.length % 2 ? [Buffer.from([pad])] : [])]);
-}
-function wav(extra: Buffer[] = []) {
-  const fmt = Buffer.alloc(16);
-  fmt.writeUInt16LE(1, 0);
-  fmt.writeUInt16LE(1, 2);
-  fmt.writeUInt32LE(8000, 4);
-  fmt.writeUInt32LE(16000, 8);
-  fmt.writeUInt16LE(2, 12);
-  fmt.writeUInt16LE(16, 14);
-  const body = Buffer.concat([
-    Buffer.from('WAVE'),
-    chunk('fmt ', fmt),
-    chunk('JUNK', Buffer.from('odd'), 127),
-    ...extra,
-    chunk('data', Buffer.alloc(1600, 42))
-  ]);
-  const header = Buffer.alloc(8);
-  header.write('RIFF');
-  header.writeUInt32LE(body.length, 4);
-  return Buffer.concat([header, body]);
-}
 function chunks(data: Uint8Array) {
   const buffer = Buffer.from(data);
   const result: { id: string; bytes: Buffer; data: Buffer }[] = [];

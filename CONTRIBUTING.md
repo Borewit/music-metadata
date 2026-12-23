@@ -83,8 +83,9 @@ Use nested `describe` groups for related chunks, frames or behaviors, with descr
 Keep format variants and input adapters together, and reuse `Parsers` from `test/helpers/metadata-parsers.ts`
 when checking the same fixture across supported input APIs. Retain issue/PR references in comments
 or case names as context. Create a new test file when introducing a format or a distinct shared concern.
-Keep synthetic fixture builders local to their group; builders used by multiple suites can live in
-`test/fixtures`.
+Keep synthetic fixture builders local to their group; builders used by multiple suites live in
+`test/helpers`, such as `mp4-boxes.ts`, `ogg.ts`, `wav.ts` and `id3v2.ts`. Use `sampleFile` and `readSample`
+from `test/helpers/util.ts` to locate or read a fixture.
 
 ## Issues and pull requests
 

@@ -1,34 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { orderTags, parseBuffer, updateBuffer } from '../lib/index.js';
 import { readTags } from './helpers/read.js';
-
-function chunk(id: string, data: Buffer, pad = 0) {
-  const header = Buffer.alloc(8);
-  header.write(id);
-  header.writeUInt32LE(data.length, 4);
-  return Buffer.concat([header, data, ...(data.length % 2 ? [Buffer.from([pad])] : [])]);
-}
-function wav(extra: Buffer[] = []) {
-  const fmt = Buffer.alloc(16);
-  fmt.writeUInt16LE(1, 0);
-  fmt.writeUInt16LE(1, 2);
-  fmt.writeUInt32LE(8000, 4);
-  fmt.writeUInt32LE(16000, 8);
-  fmt.writeUInt16LE(2, 12);
-  fmt.writeUInt16LE(16, 14);
-  const body = Buffer.concat([
-    Buffer.from('WAVE'),
-    chunk('fmt ', fmt),
-    chunk('JUNK', Buffer.from('odd'), 127),
-    ...extra,
-    chunk('data', Buffer.alloc(1600, 42))
-  ]);
-  const header = Buffer.alloc(8);
-  header.write('RIFF');
-  header.writeUInt32LE(body.length, 4);
-  return Buffer.concat([header, body]);
-}
+import { readSample } from './helpers/util.js';
+import { riffChunk as chunk, makeWavWithChunks as wav } from './helpers/wav.js';
 
 const fixtures = [
   "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3",
@@ -43,7 +17,7 @@ async function commonRatings(data: Uint8Array) {
 }
 
 async function fixtureData(file: string): Promise<Uint8Array> {
-  return file === 'wav' ? wav() : readFile(new URL(`./samples/${file}`, import.meta.url));
+  return file === 'wav' ? wav() : readSample(`${file}`);
 }
 
 describe.each(fixtures)('common rating round trips: %s', file => {
@@ -121,7 +95,7 @@ describe.each(fixtures)('common rating round trips: %s', file => {
 });
 
 describe('MP4 rating', () => {
-  const m4a = () => readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+  const m4a = () => readSample('mp4/aac-faststart.m4a');
   const rate = async (data: Uint8Array) =>
     (await parseBuffer(data, { mimeType: 'audio/mp4' })).native.iTunes
       ?.filter(tag => tag.id === 'rate')
@@ -134,7 +108,7 @@ describe('MP4 rating', () => {
   });
 
   it('round-trips the rating of an MP4 file', async () => {
-    const input = await readFile(new URL('./samples/mp4/rating/testcase.m4a', import.meta.url));
+    const input = await readSample('mp4/rating/testcase.m4a');
     const { common } = await parseBuffer(input, { mimeType: 'audio/mp4' });
     const data = await updateBuffer(await m4a(), { rating: common.rating });
     expect(await commonRatings(data)).toEqual([{ source: undefined, rating: 0.8 }]);
@@ -159,7 +133,7 @@ describe('MP4 rating', () => {
 });
 
 describe('APEv2 rating', () => {
-  const ape = () => readFile(new URL('./samples/ape/monkeysaudio-date.ape', import.meta.url));
+  const ape = () => readSample('ape/monkeysaudio-date.ape');
   const ratingItems = async (data: Uint8Array) =>
     (await parseBuffer(data, { mimeType: 'audio/ape' })).native.APEv2?.filter(tag => /^RATING/i.test(tag.id));
 
@@ -209,7 +183,7 @@ describe('APEv2 rating', () => {
 
 // Supplementary native interoperability checks; these are not common rating round trips.
 it('preserves native POPM owner and counter for all Dopamine half-star bytes', async () => {
-  let data: Uint8Array = await readFile(new URL(`./samples/${fixtures[0]}`, import.meta.url));
+  let data: Uint8Array = await readSample(`${fixtures[0]}`);
   for (const rating of [0, 13, 1, 54, 64, 118, 128, 186, 196, 242, 255]) {
     const frames = [
       { email: 'Windows Media Player 9 Series', rating, counter: 1234 },
@@ -224,7 +198,7 @@ it('preserves native POPM owner and counter for all Dopamine half-star bytes', a
 });
 
 it('preserves MP4 application ratings as native-only freeform metadata', async () => {
-  let data: Uint8Array = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+  let data: Uint8Array = await readSample('mp4/aac-faststart.m4a');
   const key = '----:com.apple.iTunes:DOPAMINE_RATING';
   for (let rating = 0; rating <= 10; rating++) {
     data = await updateBuffer(data, { native: { [key]: String(rating) } });
@@ -238,9 +212,7 @@ it('preserves MP4 application ratings as native-only freeform metadata', async (
 describe('a rating out of range', () => {
   it('is kept as a native tag only', async () => {
     // Holds RATING=-1
-    const { common, native } = await parseBuffer(
-      new Uint8Array(await readFile(new URL('./samples/ogg/issue_70.ogg', import.meta.url)))
-    );
+    const { common, native } = await parseBuffer(new Uint8Array(await readSample('ogg/issue_70.ogg')));
     expect(common.rating).toBeUndefined();
     expect(native.vorbis.filter(tag => tag.id === 'RATING').map(tag => tag.value)).toEqual(['-1']);
   });
@@ -255,7 +227,7 @@ describe('a rating out of range', () => {
   });
 
   it('does not stop the parsed common from being written back', async () => {
-    const input = await updateBuffer(await readFile(new URL('./samples/ogg/generated-vorbis.ogg', import.meta.url)), {
+    const input = await updateBuffer(await readSample('ogg/generated-vorbis.ogg'), {
       native: { RATING: '-1' }
     });
     const { common } = await parseBuffer(input);

@@ -49,6 +49,8 @@ export const atom = (type: string, data: Uint8Array) => {
   out.set(data, 8);
   return out;
 };
+/** An atom with the given payloads as its content */
+export const box = (type: string, ...payloads: Uint8Array[]): Buffer => atom(type, Buffer.concat(payloads));
 export function rewrite(data: Uint8Array, change: (box: Box, payload: Uint8Array) => Uint8Array | null): Buffer {
   return Buffer.concat(
     boxes(data).flatMap(box => {

@@ -5,8 +5,9 @@ import { Readable } from 'node:stream';
 import { fromFile, type ITokenizer } from 'strtok3';
 import { describe, expect, it } from 'vitest';
 import { parseBlob, parseBuffer, parseFile, parseFromTokenizer, parseStream, parseWebStream } from '../lib/index.js';
+import { samplePath } from './helpers/util.js';
 
-const sample = (name: string) => path.join(import.meta.dirname, 'samples', name);
+const sample = (name: string) => path.join(samplePath, name);
 const reason = new Error('No longer needed');
 
 /** Call `onRead` before each read of a tokenizer */

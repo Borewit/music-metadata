@@ -1026,8 +1026,8 @@ describe('Parse CAF (Core Audio File Format)', () => {
     for (const file of files) {
       describe(file, () => {
         Parsers.forEach(parser => {
-          it(parser.description, async context => {
-            const { format } = await parser.parse(() => context.skip(), path.join(cafSamplePath, file), cafMimeType);
+          it(parser.description, async () => {
+            const { format } = await parser.parse(path.join(cafSamplePath, file), cafMimeType);
             assert.strictEqual(format.container, 'CAF', 'format.container');
             assert.isAbove(format.sampleRate!, 0, 'format.sampleRate');
           });

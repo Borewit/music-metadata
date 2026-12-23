@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assert } from 'vitest';
 import { parseBuffer, TrackType } from '../lib/index.js';
+import { box } from './helpers/mp4-boxes.js';
 import { samplePath } from './helpers/util.js';
 
 // Replicate the duration contract used by OpenClaw's Matrix media integration:
@@ -49,11 +50,6 @@ function makeAacTimingFixture(mediaTicks: number, edits: readonly (number | unde
       buffer.writeUInt32BE(value, index * 4);
     });
     return buffer;
-  }
-
-  function box(type: string, ...parts: Buffer[]): Buffer {
-    const payload = Buffer.concat(parts);
-    return Buffer.concat([words(payload.length + 8), Buffer.from(type), payload]);
   }
 
   const movieTicks = Math.max(...edits.map(ticks => ticks ?? mediaTicks));

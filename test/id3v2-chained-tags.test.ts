@@ -3,6 +3,7 @@ import { deflateSync } from 'node:zlib';
 import { assert, describe, it } from 'vitest';
 import { parseBuffer, parseFile, updateBuffer } from '../lib/index.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
+import { samplePath } from './helpers/util.js';
 
 type Frame = [id: string, body: Buffer];
 
@@ -249,7 +250,7 @@ describe('Successive ID3v2 tags', () => {
   });
 
   it('reads a file with two ID3v2.4 tags', async () => {
-    const { common, native } = await parseFile(path.join(import.meta.dirname, 'samples/mp3/id3-multi-01.mp3'));
+    const { common, native } = await parseFile(path.join(samplePath, 'mp3/id3-multi-01.mp3'));
     assert.strictEqual(common.artist, 'CooL');
     assert.deepEqual(common.genres, ['dance']);
     // The tags hold '1/13' and '1'

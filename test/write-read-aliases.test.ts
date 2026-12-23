@@ -2,8 +2,9 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type ICommonTagsResult, parseBuffer, type TagPatch, updateBuffer } from '../lib/index.js';
+import { samplePath } from './helpers/util.js';
 
-const samples = path.join(import.meta.dirname, 'samples');
+const samples = samplePath;
 const sample = (name: string) => readFile(path.join(samples, name));
 
 type Field = keyof ICommonTagsResult & keyof TagPatch;

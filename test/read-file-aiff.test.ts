@@ -70,14 +70,10 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
   describe('Parse AIFF', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         // AIFF file, AIFF file, stereo 8-bit data
         // Source: http://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Samples.html
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(aiffSamplePath, 'M1F1-int8-AFsp.aif'),
-          'audio/aiff'
-        );
+        const { format } = await parser.parse(path.join(aiffSamplePath, 'M1F1-int8-AFsp.aif'), 'audio/aiff');
         checkFormat(format, 'PCM', 8000, 2, 8, 23493);
         assert.approximately(format.bitrate!, 128000, 1e-6);
       });
@@ -86,14 +82,10 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
   describe('Parse AIFF-C', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         // AIFF-C file, stereo A-law data (compression type: alaw)
         // Source: http://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Samples.html
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(aiffSamplePath, 'M1F1-AlawC-AFsp.aif'),
-          'audio/aiff'
-        );
+        const { format } = await parser.parse(path.join(aiffSamplePath, 'M1F1-AlawC-AFsp.aif'), 'audio/aiff');
         checkFormat(format, 'Alaw 2:1', 8000, 2, 16, 23493);
         assert.approximately(format.bitrate!, 128000, 1e-6);
       });
@@ -114,12 +106,8 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
   describe('Parse perverse Files', () => {
     describe('AIFF-C file (9 samples) with an odd length intermediate chunk', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(aiffSamplePath, 'Pmiscck.aif'),
-            'audio/aiff'
-          );
+        it(parser.description, async () => {
+          const { format } = await parser.parse(path.join(aiffSamplePath, 'Pmiscck.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
       });
@@ -127,12 +115,8 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     describe('AIFF-C file with 0 samples (no SSND chunk)', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(aiffSamplePath, 'Pnossnd.aif'),
-            'audio/aiff'
-          );
+        it(parser.description, async () => {
+          const { format } = await parser.parse(path.join(aiffSamplePath, 'Pnossnd.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 0);
         });
       });
@@ -140,12 +124,8 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     describe('AIFF-C file (9 samples), SSND chunk has a 5 byte offset to the data and trailing junk in the SSND chunk', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(aiffSamplePath, 'Poffset.aif'),
-            'audio/aiff'
-          );
+        it(parser.description, async () => {
+          const { format } = await parser.parse(path.join(aiffSamplePath, 'Poffset.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
       });
@@ -153,12 +133,8 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     describe('AIFF-C file (9 samples) with SSND chunk ahead of the COMM chunk', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(aiffSamplePath, 'Porder.aif'),
-            'audio/aiff'
-          );
+        it(parser.description, async () => {
+          const { format } = await parser.parse(path.join(aiffSamplePath, 'Porder.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
       });
@@ -166,12 +142,8 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     describe('AIFF-C file (9 samples) with trailing junk after the FORM chunk', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(aiffSamplePath, 'Ptjunk.aif'),
-            'audio/aiff'
-          );
+        it(parser.description, async () => {
+          const { format } = await parser.parse(path.join(aiffSamplePath, 'Ptjunk.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
       });
@@ -179,12 +151,8 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     describe('AIFF-C file (9 samples) with COMM chunk declaring 92 bytes (1 byte longer than actual file length), SSND with 9 bytes, missing trailing fill byte', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(aiffSamplePath, 'Fnonull.aif'),
-            'audio/aiff'
-          );
+        it(parser.description, async () => {
+          const { format } = await parser.parse(path.join(aiffSamplePath, 'Fnonull.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
       });
@@ -388,13 +356,10 @@ describe('AIFC duration regression', () => {
 
   for (const sample of samples) {
     for (const parser of Parsers) {
-      it(`${sample.name} (${parser.description})`, async context => {
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(samplePath, 'aiff', sample.name),
-          'audio/aiff',
-          { duration: true }
-        );
+      it(`${sample.name} (${parser.description})`, async () => {
+        const { format } = await parser.parse(path.join(samplePath, 'aiff', sample.name), 'audio/aiff', {
+          duration: true
+        });
         assert.strictEqual(format.codec, sample.codec ?? 'IMA4 ADPCM');
         assert.strictEqual(format.numberOfChannels, sample.channels);
         assert.strictEqual(format.numberOfSamples, sample.frames);

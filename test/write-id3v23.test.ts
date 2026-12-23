@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -7,6 +7,7 @@ import { type ICommonTagsResult, parseBuffer, parseFile, type TagPatch, updateFi
 import { makeFrames } from '../lib/write/id3v2/frames.js';
 import { updateBuffer } from '../lib/write/index.js';
 import { completePatch } from './helpers/common-tags.js';
+import { readSample } from './helpers/util.js';
 
 const mp3 = () => Uint8Array.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 
@@ -58,7 +59,7 @@ function frames(data: Uint8Array): { id: string; body: Uint8Array }[] {
   return result;
 }
 
-const sample = (name: string) => readFile(new URL(`./samples/${name}`, import.meta.url));
+const sample = (name: string) => readSample(`${name}`);
 
 describe('ID3v2.3 writing', () => {
   it('writes an ID3v2.3 header with UTF-16 text', async () => {

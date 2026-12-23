@@ -58,9 +58,8 @@ describe('APEv2 tags', () => {
     // Derived from monkeysaudio.ape, replacing all tags and artwork with Date=2021-06-15.
     // No Year tag is present, so it cannot mask a missing Date mapping.
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const { format, common, native, quality } = await parser.parse(
-          () => context.skip(),
           path.join(samplePath, 'ape/monkeysaudio-date.ape'),
           'audio/ape'
         );

@@ -8,14 +8,11 @@ import { type Chapter, Id3v2ContentError } from '../lib/id3v2/FrameParser.js';
 import { ID3v2Parser } from '../lib/id3v2/ID3v2Parser.js';
 import { parseBuffer, parseStream } from '../lib/index.js';
 import type { IOptions } from '../lib/type.js';
+import { syncSafe } from './helpers/id3v2.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
 
 describe('ID3v2 chapter boundaries', () => {
-  function syncSafe(length: number): Buffer {
-    return Buffer.from([(length >>> 21) & 0x7f, (length >>> 14) & 0x7f, (length >>> 7) & 0x7f, length & 0x7f]);
-  }
-
   for (const major of [3, 4] as const) {
     function frame(id: string, payload: Uint8Array): Buffer {
       const header = Buffer.alloc(10);
@@ -95,10 +92,9 @@ describe('ID3v2 chapter boundaries', () => {
           major === 3 ? (['bare', 'url', 'empty', 'named'] as const) : (['empty', 'bare', 'url', 'named'] as const);
         for (const parser of Parsers) {
           for (const maxChapterCount of [1, 4]) {
-            it(`retains untitled chapters with ${parser.description}, maxChapterCount=${maxChapterCount}`, async context => {
+            it(`retains untitled chapters with ${parser.description}, maxChapterCount=${maxChapterCount}`, async () => {
               // v2.3 has out-of-order CHAP frames without CTOC; v2.4 has an ordered CTOC.
               const { format, common, native, quality } = await parser.parse(
-                () => context.skip(),
                 path.join(samplePath, 'mp3', `id3v2.${major}-untitled-chapters.mp3`),
                 'audio/mpeg',
                 { includeChapters: true, maxChapterCount }
