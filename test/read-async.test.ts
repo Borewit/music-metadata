@@ -7,7 +7,7 @@ import type { IMetadataEventTag } from '../lib/type.js';
 import { samplePath } from './helpers/util.js';
 
 describe('Observer updates during asynchronous parsing', () => {
-  it('should only announce changes to primitive format values', () => {
+  it('announces only changes to primitive format values', () => {
     const events: IMetadataEventTag[] = [];
     const collector = new MetadataCollector({ observer: event => events.push(event.tag) });
 
@@ -32,7 +32,7 @@ describe('Observer updates during asynchronous parsing', () => {
     expect(collector.format.duration).toBe(undefined);
   });
 
-  it('should announce objects and arrays again after in-place changes', () => {
+  it('announces objects and arrays again after in-place changes', () => {
     const events: IMetadataEventTag[] = [];
     const collector = new MetadataCollector({ observer: event => events.push(event.tag) });
     const creationTime = new Date('2026-01-01T00:00:00Z');
@@ -58,7 +58,7 @@ describe('Observer updates during asynchronous parsing', () => {
     expect(collector.common.chapters).toBe(chapters);
   });
 
-  it('should notify format observers after storing each value', () => {
+  it('notifies format observers after storing each value', () => {
     const events: IMetadataEventTag[] = [];
     const collector = new MetadataCollector({
       observer(event) {
@@ -92,7 +92,7 @@ describe('Observer updates during asynchronous parsing', () => {
     ]);
   });
 
-  it('should not announce ignored duplicate values in unique lists', async () => {
+  it('does not announce ignored duplicate values in unique lists', async () => {
     const events: IMetadataEventTag[] = [];
     const collector = new MetadataCollector({
       observer(event) {
@@ -111,7 +111,7 @@ describe('Observer updates during asynchronous parsing', () => {
     ]);
   });
 
-  it('should announce repeated values when the list allows duplicates', async () => {
+  it('announces repeated values when the list allows duplicates', async () => {
     const events: IMetadataEventTag[] = [];
     const collector = new MetadataCollector({
       observer(event) {
@@ -137,7 +137,7 @@ describe('Observer updates during asynchronous parsing', () => {
       ['movementNumber', 'movementTotal']
     ] as const) {
       for (const value of ['3', '3/12']) {
-        it(`should announce normalized ${id} ${value}`, async () => {
+        it(`announces normalized ${id} ${value}`, async () => {
           const events: IMetadataEventTag[] = [];
           const collector = new MetadataCollector({
             observer(event) {
@@ -159,7 +159,7 @@ describe('Observer updates during asynchronous parsing', () => {
       }
 
       for (const totalFirst of [true, false]) {
-        it(`should announce ${id} with a separate total ${totalFirst ? 'before' : 'after'} the number`, async () => {
+        it(`announces ${id} with a separate total ${totalFirst ? 'before' : 'after'} the number`, async () => {
           const events: IMetadataEventTag[] = [];
           const collector = new MetadataCollector({
             observer(event) {
@@ -194,7 +194,7 @@ describe('Observer updates during asynchronous parsing', () => {
         });
       }
 
-      it(`should preserve earlier ${id} event values when totals change`, async () => {
+      it(`preserves earlier ${id} event values when totals change`, async () => {
         const events: IMetadataEventTag[] = [];
         const collector = new MetadataCollector({
           observer(event) {
@@ -287,7 +287,7 @@ describe('Observer updates during asynchronous parsing', () => {
     }
 
     for (const file of ['cest_invalid-id3-before-data.wav', 'cest_info-invalid-id3-no-cset.wav']) {
-      it(`should warn about malformed ID3 and read the audio format: ${file}`, async () => {
+      it(`warns about malformed ID3 and reads the audio format: ${file}`, async () => {
         const source = await openSample(file);
         const { format, native, quality } = await mm.parseWebStream(source.stream, { mimeType: 'audio/wav' });
         expect(quality.warnings.some(({ message }) => /expected ID3-header/.test(message))).toBe(true);

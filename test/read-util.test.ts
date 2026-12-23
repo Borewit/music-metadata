@@ -110,7 +110,7 @@ describe('shared utility functionality', () => {
   describe('find zero', () => {
     const findZero = util.findZero;
 
-    it('should find terminator in ascii encoded string', () => {
+    it('finds terminator in ascii encoded string', () => {
       const buf = Uint8Array.from([0xff, 0xff, 0xff, 0x00]);
       expect(findZero(buf, 'ascii')).toBe(3);
     });
@@ -167,7 +167,7 @@ describe('shared utility functionality', () => {
   });
 
   describe('stripNulls', () => {
-    it('should strip nulls', () => {
+    it('strips nulls', () => {
       const tests = [
         {
           str: 'foo',
@@ -193,7 +193,7 @@ describe('shared utility functionality', () => {
   });
 
   describe('FourCC token', () => {
-    it('should be able to encode FourCC token', () => {
+    it('encodes a FourCC token', () => {
       const buffer = new Uint8Array(4);
       FourCcToken.put(buffer, 0, 'abcd');
       expect(textDecode(buffer, 'latin1')).toStrictEqual('abcd');
@@ -205,15 +205,15 @@ describe('shared utility functionality', () => {
   });
 
   describe('ReplayGain ratio conversions', () => {
-    it('Convert ratio to dB', () => {
+    it('converts a ratio to dB', () => {
       expect(ratioToDb(0.99914551)).closeTo(-0.00371259, 0.000000005);
     });
 
-    it('Convert dB to ratio', () => {
+    it('converts dB to a ratio', () => {
       expect(dbToRatio(-7.03)).closeTo(0.1981527, 0.000000005);
     });
 
-    it('Convert dB string value to IRatio', () => {
+    it('converts a dB string value to IRatio', () => {
       expect(toRatio('-7.03 dB')).toStrictEqual({
         dB: -7.03,
         ratio: 0.1981527025805098

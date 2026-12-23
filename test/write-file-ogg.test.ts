@@ -1001,7 +1001,7 @@ describe('Ogg header validation', () => {
     ['audio.flac.ogg', 0, set(5, 2), 'Invalid Ogg FLAC identification header'],
     ['audio.flac.ogg', 0, set(9, 0x46), 'Invalid Ogg FLAC identification header'],
     ['audio.flac.ogg', 1, (body: Uint8Array) => body.subarray(0, 3), 'Truncated Ogg FLAC metadata block']
-  ])('rejects %s with a damaged header packet %i: %s', async (name, index, change, message) => {
+  ])('rejects %s with a damaged header packet %i (case %#)', async (name, index, change, message) => {
     await expect(updateBuffer(await withPageBody(name, index, change), { title: 'Title' })).rejects.toThrow(message);
   });
 

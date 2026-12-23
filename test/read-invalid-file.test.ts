@@ -3,7 +3,7 @@ import { CouldNotDetermineFileTypeError, parseFile, UnsupportedFileTypeError } f
 import { samplePath } from './helpers/util.js';
 
 describe('Errors in case a file cannot be parsed', () => {
-  it('should throw CouldNotDetermineFileTypeError if the file type is not known', async () => {
+  it('throws CouldNotDetermineFileTypeError if the file type is not known', async () => {
     const filePath = path.join(samplePath, 'not-an-audio-file.txt');
     await expect(parseFile(filePath)).rejects.toThrowError({
       asymmetricMatch: (error: Error) =>
@@ -12,7 +12,7 @@ describe('Errors in case a file cannot be parsed', () => {
     });
   });
 
-  it('should throw UnsupportedFileTypeError if the file type is not supported', async () => {
+  it('throws UnsupportedFileTypeError if the file type is not supported', async () => {
     const filePath = path.join(samplePath, 'tinytrans.gif');
     await expect(parseFile(filePath)).rejects.toThrowError({
       asymmetricMatch: (error: Error) =>

@@ -7,14 +7,14 @@ import { samplePath } from './helpers/util.js';
 describe('ID3v2Parser', () => {
   const mp3Path = path.join(samplePath, 'mp3');
 
-  it('should be able to remove unsynchronisation bytes from buffer', () => {
+  it('removes unsynchronisation bytes from a buffer', () => {
     const expected = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
     const sample = Uint8Array.from([0xff, 0xd8, 0xff, 0x00, 0xe0, 0x00]);
     const output = ID3v2Parser.removeUnsyncBytes(sample);
     expect(output, 'bytes').toStrictEqual(expected);
   });
 
-  it('should normalize ID3v2.2 comments correctly', async () => {
+  it('normalizes ID3v2.2 comments', async () => {
     const filePath = path.join(samplePath, 'mp3/issue_66.mp3');
 
     const metadata = await mm.parseFile(filePath, { duration: true });
@@ -62,7 +62,7 @@ describe('ID3v2Parser', () => {
     expect(metadata.common.gapless, 'common.gapless').toBe(false);
   });
 
-  it("should decode file 'id3v2.2.mp3'", async () => {
+  it("decodes file 'id3v2.2.mp3'", async () => {
     const filename = 'mp3/id3v2.2.mp3';
     const filePath = path.join(samplePath, filename);
 
@@ -117,7 +117,7 @@ describe('ID3v2Parser', () => {
     ]);
   });
 
-  it('should preserve slashes in ID3v2.2 genre (TCO)', async () => {
+  it('preserves slashes in ID3v2.2 genre (TCO)', async () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-2724-id3v2.2.mp3');
     const { common } = await mm.parseFile(filePath);
 
@@ -165,7 +165,7 @@ describe('ID3v2Parser', () => {
 });
 
 describe('Post parse genre', () => {
-  it('should be able to parse genres', () => {
+  it('parses genres', () => {
     const tests = {
       Electronic: ['Electronic'],
       '(52)(RX)': ['Electronic', 'Remix'],

@@ -7,8 +7,8 @@ import { samplePath } from './helpers/util.js';
 
 const mp4Samples = path.join(samplePath, 'mp4');
 
-describe('Parse MPEG-4', () => {
-  it('should be able handle fragmented duration', async () => {
+describe('Fragmented MPEG-4', () => {
+  it('handles a fragmented duration', async () => {
     const filePath = path.join(mp4Samples, 'fragmented-duration.mp4');
     const { format } = await mm.parseFile(filePath, { duration: true });
 

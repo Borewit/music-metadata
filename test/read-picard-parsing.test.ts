@@ -216,7 +216,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       expect(common.mbReleaseTrackId, 'MusicBrainz Track Id').toStrictEqual('d87d56d0-9bd3-3199-8ff3-d03dff3abb13');
     }
 
-    it('should expose all common tags from home_id3v2.4.mp3', async () => {
+    it('exposes all common tags from home_id3v2.4.mp3', async () => {
       const filename = 'picard/home_id3v2.4.mp3';
       const filePath = path.join(samplePath, filename);
 
@@ -259,7 +259,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
     ];
 
     for (const [filename, tagTypes, container] of taggedFixtures) {
-      it(`should expose Picard tags through the common interface for ${filename}`, async () => {
+      it(`exposes Picard tags through the common interface for ${filename}`, async () => {
         const { common, format, quality } = await parseFile(path.join(samplePath, 'picard', filename));
 
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(tagTypes);
@@ -269,7 +269,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       });
     }
 
-    it('should expose Picard tags through the common interface for home.wma', async () => {
+    it('exposes Picard tags through the common interface for home.wma', async () => {
       const { common, format, quality } = await parseFile(path.join(samplePath, 'picard', 'home.wma'));
 
       expect(format.container, 'format.container').toBe('ASF/audio');
@@ -284,7 +284,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
   });
 
   describe('Vorbis mappings', () => {
-    it('should map FLAC/Vorbis', async () => {
+    it('maps FLAC/Vorbis', async () => {
       const filename = "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac";
 
       function checkFormat(format) {
@@ -305,7 +305,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       checkCommonMapping('vorbis', metadata.common);
     });
 
-    it('should map ogg/Vorbis', async () => {
+    it('maps ogg/Vorbis', async () => {
       const filePath = path.join(samplePath, "ogg/MusicBrainz - Beth Hart - Sinner's Prayer.ogg");
 
       // Parse ogg/Vorbis file
@@ -318,7 +318,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
   });
 
   describe('APEv2 header', () => {
-    it("should map Monkey's Audio / APEv2", async () => {
+    it("maps Monkey's Audio / APEv2", async () => {
       const filePath = path.join(samplePath, "ape/MusicBrainz - Beth Hart - Sinner's Prayer.ape");
 
       function checkFormat(format) {
@@ -338,7 +338,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       checkCommonMapping('APEv2', metadata.common);
     });
 
-    it('should map WavPack / APEv2', async () => {
+    it('maps WavPack / APEv2', async () => {
       const filePath = path.join(samplePath, 'wavpack', "MusicBrainz - Beth Hart - Sinner's Prayer.wv");
 
       function checkFormat(format) {
@@ -387,7 +387,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
      * Historical fixture workaround for Picard issue PICARD-653.
      * This file has been fixed with Mp3Tag to have a valid ID3v2.3 tag
      */
-    it('should map RIFF/WAVE/PCM / ID3v2.3', async () => {
+    it('maps RIFF/WAVE/PCM / ID3v2.3', async () => {
       const filePath = path.join(samplePath, "wav/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].wav");
 
       function checkFormat(format: IFormat) {
@@ -410,7 +410,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
   });
 
   describe('ID3v2.4 header', () => {
-    it('should map MP3/ID3v2.4 header', async () => {
+    it('maps MP3/ID3v2.4 header', async () => {
       const filePath = path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3");
 
       function checkFormat(format: IFormat) {
@@ -434,7 +434,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       checkCommonMapping('ID3v2.4', metadata.common);
     });
 
-    it('should parse AIFF/ID3v2.4 audio file', async () => {
+    it('parses AIFF/ID3v2.4 audio file', async () => {
       const filePath = path.join(samplePath, "aiff/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].aiff");
 
       function checkFormat(format: IFormat) {
@@ -459,7 +459,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
     });
   });
 
-  it('should map M4A / (Apple) iTunes header', async () => {
+  it('maps M4A / (Apple) iTunes header', async () => {
     const filePath = path.join(samplePath, "mp4/MusicBrainz - Beth Hart - Sinner's Prayer.m4a");
 
     function checkFormat(format: IFormat) {
@@ -488,7 +488,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
     checkCommonMapping('iTunes', metadata.common);
   });
 
-  it('should map WMA/ASF header', async () => {
+  it('maps WMA/ASF header', async () => {
     const filePath = path.join(samplePath, "asf/MusicBrainz - Beth Hart - Sinner's Prayer.wma");
 
     function checkFormat(format: IFormat) {
@@ -548,7 +548,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
         });
 
         for (const [field, values] of expected) {
-          it(`should preserve separate ${field} values`, () => {
+          it(`preserves separate ${field} values`, () => {
             expect(common[field]).toStrictEqual(values);
           });
         }
@@ -600,7 +600,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
         });
 
         for (const [role, names] of credits) {
-          it(`should map all ${role} credits without mixing roles`, () => {
+          it(`maps all ${role} credits without mixing roles`, () => {
             expect(common[role]).toStrictEqual(names);
           });
         }
@@ -639,7 +639,7 @@ describe('Mapping of common comment tag', () => {
       expect(metadata.common.comments).toStrictEqual([{ text: 'Test 123' }]);
     });
 
-    it('should map ogg/Vorbis', async () => {
+    it('maps ogg/Vorbis', async () => {
       const filePath = path.join(samplePath, "ogg/MusicBrainz - Beth Hart - Sinner's Prayer.ogg");
 
       // Parse ogg/Vorbis file
@@ -711,7 +711,7 @@ describe('Mapping of common comment tag', () => {
       ]);
     });
 
-    it('should parse AIFF/ID3v2.4 audio file', async () => {
+    it('parses AIFF/ID3v2.4 audio file', async () => {
       const filePath = path.join(samplePath, "aiff/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].aiff");
 
       // Run with default options
@@ -726,7 +726,7 @@ describe('Mapping of common comment tag', () => {
     });
   });
 
-  it('should map M4A / (Apple) iTunes header', async () => {
+  it('maps M4A / (Apple) iTunes header', async () => {
     const filePath = path.join(samplePath, "mp4/MusicBrainz - Beth Hart - Sinner's Prayer.m4a");
 
     // Run with default options
@@ -738,7 +738,7 @@ describe('Mapping of common comment tag', () => {
     ]);
   });
 
-  it('should map WMA/ASF header', async () => {
+  it('maps WMA/ASF header', async () => {
     // ToDo: update sample file
     const filePath = path.join(samplePath, "asf/MusicBrainz - Beth Hart - Sinner's Prayer.wma");
 

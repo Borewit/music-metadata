@@ -455,7 +455,7 @@ describe('MP4 structure variants', () => {
       ['12/345', { of: 7 }, [0, 0, 0, 12, 0, 7, 0, 0]],
       ['12/345', { no: 13 }, [0, 0, 0, 13, 1, 89, 0, 0]],
       ['', { of: 7 }, [0, 0, 0, 0, 0, 7, 0, 0]]
-    ])('of a number stored as text: "%s"', (text, track, expected) => {
+    ])('of a number stored as text: "%s" (case %#)', (text, track, expected) => {
       const data = [...size32(text.length), 0, 0, 0, 1, 0, 0, 0, 0, ...Buffer.from(text)];
       const items = Uint8Array.from([0, 0, 0, data.length + 8, ...Buffer.from('trkn'), ...data, ...title]);
       const output = mp4Tags.editItems(items, { track });

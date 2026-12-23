@@ -755,7 +755,7 @@ describe('MP4 chapter writing', () => {
         [{ title: '', start: 0, end: 20 }],
         [{ title: '', start: 0, url: { url: 'https://example.org', description: '' } }]
       ].map(entries => ({ entries }))
-    )('rejects collapsed starts and unrepresentable fields: $entries', async ({ entries }) => {
+    )('rejects collapsed starts and unrepresentable fields (case %#)', async ({ entries }) => {
       await expect(updateBuffer(await fixture(), { chapters: entries }, options)).rejects.toBeInstanceOf(
         entries.length === 2 && entries[1].start < 0.001 ? InvalidPatchError : UnsupportedFeatureError
       );

@@ -112,7 +112,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(info.maximumBlockSize).toBe(4096);
   });
 
-  describe('issue #2651: map Vorbis UNSYNCEDLYRICS to common lyrics', () => {
+  describe('maps Vorbis UNSYNCEDLYRICS to common lyrics (issue #2651)', () => {
     // Fixture: 0.1 seconds of generated silence with a multiline UTF-8 UNSYNCEDLYRICS tag.
     const filePath = path.join(flacFilePath, 'issue-2651-unsyncedlyrics.flac');
     const text = 'First line\nDeuxième ligne';
@@ -226,7 +226,7 @@ describe('Parse FLAC Vorbis comment', () => {
     }
   });
 
-  it('should support multiple album artists (separate Vorbis tags)', async () => {
+  it('supports multiple album artists (separate Vorbis tags)', async () => {
     const filePath = path.join(samplePath, 'flac/flac-multiple-album-artists-tags.flac');
     const { common } = await mm.parseFile(filePath);
 
@@ -234,7 +234,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(common.albumArtists, 'common.albumartists').toStrictEqual(['Album Artist One', 'Album Artist Two']);
   });
 
-  describe('should be able to recognize a ID3v2 tag header prefixing a FLAC file', () => {
+  describe('recognizes an ID3v2 tag header prefixing a FLAC file', () => {
     const filePath = path.join(samplePath, 'flac/a kind of magic.flac');
 
     for (const parser of Parsers) {
@@ -249,7 +249,7 @@ describe('Parse FLAC Vorbis comment', () => {
     }
   });
 
-  describe('should be able to determine the bit-rate', () => {
+  describe('determines the bit-rate', () => {
     const filePath = path.join(samplePath, 'flac/04 Long Drive.flac');
 
     for (const parser of Parsers) {
@@ -278,7 +278,7 @@ describe('Parse FLAC Vorbis comment', () => {
   /**
    * Issue: https://github.com/Borewit/music-metadata/issues/266
    */
-  it('Support Vorbis METADATA_BLOCK_PICTURE tags', async () => {
+  it('supports Vorbis METADATA_BLOCK_PICTURE tags', async () => {
     const filePath = path.join(samplePath, 'flac/issue-266.flac');
 
     const metadata = await mm.parseFile(filePath);
@@ -301,7 +301,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(common.picture[1].data.length, 'ommon.picture[1].data.length').toStrictEqual(215889);
   });
 
-  it('Handle FLAC with undefined duration (number of samples == 0)', async () => {
+  it('handles FLAC with an undefined duration (number of samples == 0)', async () => {
     const filePath = path.join(flacFilePath, 'test-unknown-duration.flac');
 
     const { format } = await mm.parseFile(filePath);
@@ -309,7 +309,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(format.duration, 'format.duration').toBeUndefined();
   });
 
-  it('Recovers duration via frame scan when totalSamples is zero (duration: true)', async () => {
+  it('recovers the duration via a frame scan when totalSamples is zero (duration: true)', async () => {
     const filePath = path.join(flacFilePath, 'test-unknown-duration.flac');
 
     const { format } = await mm.parseFile(filePath, { duration: true });
@@ -732,7 +732,7 @@ describe('Parse FLAC Vorbis comment', () => {
     });
   });
 
-  it('Support additional Vorbis comment TAG mapping "ALMBUM ARTIST"', async () => {
+  it('maps the additional Vorbis comment tag "ALMBUM ARTIST"', async () => {
     const filePath = path.join(
       flacFilePath,
       '14. Samuel L. Jackson and John Travolta - Personality Goes a Long Way.flac'
@@ -747,7 +747,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(common.albumArtist, 'common.albumartist').toBe('Various Artists');
   });
 
-  it('RATING mapping', async () => {
+  it('maps RATING', async () => {
     const filePath = path.join(samplePath, 'flac', 'rating', 'testcase.flac');
     const { common } = await mm.parseFile(filePath);
 
@@ -756,7 +756,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(mm.ratingToStars(common.rating[0].rating), 'Vorbis tag rating conversion').toBe(4);
   });
 
-  it('Should decode LRC lyrics', async () => {
+  it('decodes LRC lyrics', async () => {
     const filePath = path.join(flacFilePath, 'Dance In The Game - ZAQ - LRC.flac');
     const { format, common } = await mm.parseFile(filePath);
 
@@ -784,7 +784,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(Array.isArray(common.lyrics), 'common.lyrics').toBe(true);
   });
 
-  it('Should decode unsynced lyrics', async () => {
+  it('decodes unsynced lyrics', async () => {
     const filePath = path.join(flacFilePath, '01. Make It Out Alive.flac');
     const { format, common } = await mm.parseFile(filePath);
 
@@ -843,7 +843,7 @@ describe('Parse FLAC Vorbis comment', () => {
     );
   });
 
-  it('Should map ENCODER to common.tool', async () => {
+  it('maps ENCODER to common.tool', async () => {
     const filePath = path.join(flacFilePath, 'Lavf.flac');
     const { format, native } = await mm.parseFile(filePath);
 
@@ -856,7 +856,7 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(format.tool).toBe('Lavf62.3.100');
   });
 
-  it('Should decode the vendor from the VORBIS-COMMENT tag header', async () => {
+  it('decodes the vendor from the VORBIS-COMMENT tag header', async () => {
     const filePath = path.join(flacFilePath, 'libFLAC.flac');
     const { format } = await mm.parseFile(filePath);
 
@@ -868,7 +868,7 @@ describe('Parse FLAC Vorbis comment', () => {
   });
 
   describe('Concurrent picture parsing', () => {
-    it('should handle concurrent parsing of pictures', () => {
+    it('handles concurrent parsing of pictures', () => {
       const files = [path.join(samplePath, 'flac/flac.flac'), path.join(samplePath, 'flac/flac-bug.flac')];
 
       return Promise.all<void>(
@@ -882,7 +882,7 @@ describe('Parse FLAC Vorbis comment', () => {
   });
 
   describe('MusicBrainz/Picard tags', () => {
-    it('MusicBrains/Picard tags in FLAC', async () => {
+    it('reads MusicBrainz/Picard tags in FLAC', async () => {
       const filename = 'flac/MusicBrainz-Picard-tags.flac';
       const filePath = path.join(samplePath, filename);
 
@@ -1004,7 +1004,7 @@ describe('Parse FLAC Vorbis comment', () => {
   describe('ReplayGain tags', () => {
     const filePath = path.join(samplePath, 'flac/04 Long Drive.flac');
 
-    it('should decode replaygain tags from FLAC/Vorbis', async () => {
+    it('decodes replaygain tags from FLAC/Vorbis', async () => {
       return mm.parseFile(filePath).then(metadata => {
         expect(metadata.common.replayGainTrackGain, 'replaygain_track_gain.ratio').toStrictEqual({
           dB: -7.03,

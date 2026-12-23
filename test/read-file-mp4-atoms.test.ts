@@ -11,7 +11,7 @@ import { samplePath } from './helpers/util.js';
 
 const mp4Samples = path.join(samplePath, 'mp4');
 
-describe('Parse MPEG-4', () => {
+describe('MPEG-4 atoms and limits', () => {
   describe('shared timing header layouts', () => {
     for (const version of [0, 1, 2]) {
       it(`preserves timing and trailing fields for version ${version} at a nonzero offset`, () => {
@@ -146,7 +146,7 @@ describe('Parse MPEG-4', () => {
     }
   });
 
-  describe('should support extended atom header', () => {
+  describe('supports an extended atom header', () => {
     for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-133.m4a');
@@ -161,7 +161,7 @@ describe('Parse MPEG-4', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/749
-  it('Handle 0 length box', async () => {
+  it('handles a 0 length box', async () => {
     const filePath = path.join(mp4Samples, 'issue-749.m4a');
 
     // The stripped fixture is missing the last 16 bytes declared by moov/udta/meta.

@@ -209,7 +209,7 @@ describe('Parse ADTS/AAC', () => {
     }
   });
 
-  it('should treat reserved sampling-frequency indices as unknown', () => {
+  it('treats reserved sampling-frequency indices as unknown', () => {
     for (const thirdByte of [0x74, 0x78, 0x7c]) {
       const header = new AdtsFrameHeader(Uint8Array.of(0xff, 0xf1, thirdByte, 0x80));
       expect(header.samplingRate).toBeNull();

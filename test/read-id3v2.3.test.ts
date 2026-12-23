@@ -255,7 +255,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
     });
   });
 
-  it('should parse a raw ID3v2.3 header', async () => {
+  it('parses a raw ID3v2.3 header', async () => {
     const filePath = path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer.id3v23");
 
     const metadata = new MetadataCollector({});
@@ -340,7 +340,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
   });
 
   describe('corrupt header / tags', () => {
-    it("should decode corrupt ID3v2.3 header: 'Strawberry'", async () => {
+    it("decodes corrupt ID3v2.3 header: 'Strawberry'", async () => {
       /**
        * Kept 25 frames from original MP3; concatenated copied last 128 bytes to restore ID3v1.0 header
        */
@@ -374,7 +374,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       checkCommon(result.common);
     });
 
-    it('should decode PeakValue without data', async () => {
+    it('decodes PeakValue without data', async () => {
       const filePath = path.join(samplePath, 'mp3/issue_56.mp3');
 
       const metadata = await mm.parseFile(filePath, { duration: true });
@@ -387,7 +387,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
      * `data_length_indicator` (bit 0) flags, otherwise the frame payload gets corrupted.
      * Issue: https://github.com/Borewit/music-metadata/issues/2647
      */
-    it('should ignore reserved frame-format-flag bits in ID3v2.3 frames', async () => {
+    it('ignores reserved frame-format-flag bits in ID3v2.3 frames', async () => {
       const jpegMagic = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]); // start of a JPEG file
 
       // Build an ID3v2.3 APIC frame body: <enc><mime\0><type><desc\0><image-data>
@@ -505,14 +505,14 @@ describe('Extract metadata from ID3v2.3 header', () => {
    * for the genres frame (TCON), so a genres like "Duo Cello/Piano" must stay intact.
    * Related issue: https://github.com/Borewit/music-metadata/issues/2724
    */
-  it('should preserve slashes in the ID3v2.3 genre (TCON)', async () => {
+  it('preserves slashes in the ID3v2.3 genre (TCON)', async () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-2724-id3v2.3.mp3');
     const { common } = await mm.parseFile(filePath);
 
     expect(common.genres, 'common.genre must not be split on "/"').toStrictEqual(['Duo Cello/Piano']);
   });
 
-  it('should retain nonstandard slash-separated IPLS credits', async () => {
+  it('retains nonstandard slash-separated IPLS credits', async () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-2724-id3v2.3-ipls-slash.mp3');
     const { native } = await mm.parseFile(filePath);
 
@@ -583,7 +583,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
     describe('4.3.2 WXXX: User defined URL link frame', () => {
       // http://id3.org/id3v2.3.0#User_defined_URL_link_frame
-      it('decoding #1', async () => {
+      it("decodes the WXXX frame of 'bug-unkown encoding.mp3'", async () => {
         const metadata = await mm.parseFile(path.join(samplePath, 'mp3/bug-unkown encoding.mp3'));
         const id3v23 = metadata.nativeTyped['ID3v2.3'];
         expect(id3v23.WXXX[0]).toStrictEqual({
@@ -592,7 +592,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
         });
       });
 
-      it('decoding #2', async () => {
+      it("decodes the WXXX frame of 'issue-453.mp3'", async () => {
         const filePath = path.join(samplePath, 'mp3', 'issue-453.mp3');
 
         const metadata = await mm.parseFile(filePath);
@@ -720,7 +720,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
     describe('4.16 GEOB', async () => {
       // http://id3.org/id3v2.3.0#General_encapsulated_object
       // Issue: https://github.com/Borewit/music-metadata/issues/406
-      it('Decode Serato DJ meta-data', async () => {
+      it('decodes Serato DJ metadata', async () => {
         const filePath = path.join(samplePath, 'mp3', 'issue-406-geob.mp3');
 
         const { format, common, native } = await mm.parseFile(filePath);
@@ -808,7 +808,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
     });
 
     describe('TXXX', async () => {
-      it('Handle empty TXXX', async () => {
+      it('handles an empty TXXX', async () => {
         const { format, quality, common } = await mm.parseFile(path.join(samplePath, 'mp3', 'issue-471.mp3'));
 
         expect(format.container, 'format.container').toBe('MPEG');
@@ -828,7 +828,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
     });
 
     describe('PRIV', async () => {
-      it('Handle empty PRIV tag', async () => {
+      it('handles an empty PRIV tag', async () => {
         const filePath = path.join(samplePath, 'mp3', 'issue-691.mp3');
         const { format, quality } = await mm.parseFile(filePath);
 
@@ -841,7 +841,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       });
     });
 
-    it("Handle ID32.2 tag ID's in ID32.3 header", async () => {
+    it('handles ID3v2.2 tag IDs in an ID3v2.3 header', async () => {
       const filePath = path.join(samplePath, 'mp3', 'issue-795.mp3');
 
       const { native, quality, common } = await mm.parseFile(filePath);

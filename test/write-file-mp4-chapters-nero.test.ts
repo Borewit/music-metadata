@@ -50,7 +50,7 @@ function offsets(bytes: Uint8Array, start = 0, end = bytes.length): number[] {
 const chunkHeads = (bytes: Uint8Array) =>
   offsets(bytes).map(offset => Buffer.from(bytes.subarray(offset, offset + 16)));
 
-describe('MP4 structure variants', () => {
+describe('MP4 Nero chapter writing', () => {
   const rewrite = (bytes: Uint8Array, transform: (box: Atom, body: Uint8Array) => Uint8Array | null): Buffer =>
     Buffer.concat(
       boxes(bytes).flatMap(box => {

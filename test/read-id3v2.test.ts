@@ -442,7 +442,7 @@ describe('ID3v2', () => {
   });
 
   describe('Headers and unknown frames', () => {
-    it('should be able to read id3v2 files with extended headers', async () => {
+    it('reads ID3v2 files with extended headers', async () => {
       const filename = 'mp3/id3v2-xheader.mp3';
       const filePath = path.join(samplePath, filename);
 
@@ -946,7 +946,7 @@ describe('ID3v2', () => {
       expect(format.duration).toBeGreaterThan(0);
     });
 
-    it('should read utf16bom (big endian) encoded metadata correctly', async () => {
+    it('reads UTF-16 (big endian, with BOM) encoded metadata', async () => {
       const filename = 'mp3/bug-utf16bom-encoding.mp3';
       const filePath = path.join(samplePath, filename);
 
@@ -962,7 +962,7 @@ describe('ID3v2', () => {
       expect(result.common.genres, 'genres').toStrictEqual(['Punk Rock']);
     });
 
-    it('should be able to read metadata with unknown encoding', async () => {
+    it('reads metadata with an unknown encoding', async () => {
       const filename = 'mp3/bug-unkown encoding.mp3';
       const filePath = path.join(samplePath, filename);
 
@@ -979,7 +979,7 @@ describe('ID3v2', () => {
       expect(result.common.picture[0].data.length, 'picture length').toBe(6761);
     });
 
-    it('should decode non-ascii-characters', async () => {
+    it('decodes non-ascii-characters', async () => {
       const filename = 'mp3/bug-non ascii chars.mp3';
       const filePath = path.join(samplePath, filename);
 
@@ -1042,7 +1042,7 @@ describe('ID3v2', () => {
       });
     });
 
-    it('should be able to read id3v2 files with lyrics', async () => {
+    it('reads ID3v2 files with lyrics', async () => {
       const filename = 'mp3/id3v2-lyrics.mp3';
       const filePath = path.join(samplePath, filename);
 

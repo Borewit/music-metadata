@@ -87,7 +87,7 @@ describe('Discogs mappings', () => {
   });
 
   describe('Mapping definitions', () => {
-    it('should map ID3v2.3/ID3v2.4 tags', () => {
+    it('maps ID3v2.3/ID3v2.4 tags', () => {
       const mapper = new ID3v24TagMapper();
 
       // Each Discogs tag should be mapped
@@ -97,7 +97,7 @@ describe('Discogs mappings', () => {
       }
     });
 
-    it('should map Vorbis/FLAC tags', () => {
+    it('maps Vorbis/FLAC tags', () => {
       const mapper = new VorbisTagMapper();
 
       // Each Discogs tag should be mapped

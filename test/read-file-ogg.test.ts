@@ -79,7 +79,7 @@ describe('Parse Ogg', () => {
   }
 
   describe('Different Ogg formats', () => {
-    it('should handle Ogg/Vorbis', async () => {
+    it('handles Ogg/Vorbis', async () => {
       const filePath = path.join(oggSamplePath, 'audio.vorbis.ogg');
       const { format } = await mm.parseFile(filePath);
       expect(format.codec, 'format.codec').toStrictEqual('Vorbis I');
@@ -87,7 +87,7 @@ describe('Parse Ogg', () => {
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
-    it('should handle Ogg/Speex', async () => {
+    it('handles Ogg/Speex', async () => {
       const filePath = path.join(oggSamplePath, 'audio.speex.ogg');
       const { format } = await mm.parseFile(filePath);
       expect(format.codec, 'format.codec').toStrictEqual('Speex 1.2.0');
@@ -95,7 +95,7 @@ describe('Parse Ogg', () => {
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
-    it('should handle Ogg/Opus', async () => {
+    it('handles Ogg/Opus', async () => {
       const filePath = path.join(oggSamplePath, 'audio.opus.ogg');
       const { format } = await mm.parseFile(filePath);
       expect(format.codec, 'format.codec').toStrictEqual('Opus');
@@ -103,7 +103,7 @@ describe('Parse Ogg', () => {
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
-    it('should handle Ogg/FLAC', async () => {
+    it('handles Ogg/FLAC', async () => {
       const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
       const { format } = await mm.parseFile(filePath);
       expect(format.codec, 'format.codec').toStrictEqual('FLAC');
@@ -111,7 +111,7 @@ describe('Parse Ogg', () => {
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
-    it('should handle Ogg/Theora', async () => {
+    it('handles Ogg/Theora', async () => {
       const filePath = path.join(oggSamplePath, 'short.ogv');
       const { format } = await mm.parseFile(filePath);
       expect(format.codec, 'format.codec').toStrictEqual('Vorbis I');
@@ -174,7 +174,7 @@ describe('Parse Ogg', () => {
       }
     });
 
-    it('should handle page not finalized with the lastPage flag', async () => {
+    it('handles a page which is not finalized with the lastPage flag', async () => {
       const filePath = path.join(oggSamplePath, 'issue_62.ogg');
 
       const { format, common, quality } = await mm.parseFile(filePath);
@@ -203,7 +203,7 @@ describe('Parse Ogg', () => {
     /**
      * Related issue: https://github.com/Borewit/music-metadata/issues/70
      */
-    it("should not fail on an Ogg/Vorbis 'Setup header'", async () => {
+    it("does not fail on an Ogg/Vorbis 'Setup header'", async () => {
       const filePath = path.join(oggSamplePath, 'issue_70.ogg');
 
       const { format, native, common } = await mm.parseFile(filePath);
@@ -252,14 +252,14 @@ describe('Parse Ogg', () => {
 
     // https://github.com/Borewit/music-metadata/issues/2518
     describe('calculate duration', () => {
-      it('should not calculate duration, when the duration flag is not set', async () => {
+      it('does not calculate the duration when the duration flag is not set', async () => {
         const filePath = path.join(oggSamplePath, 'issue_70.ogg');
         const { format } = await mm.parseFile(filePath);
         expect(format.codec, 'format.codec').toBe('Vorbis I');
         expect(format.duration, 'format.duration').toBeUndefined();
       });
 
-      it('should calculate duration, when the duration flag is set', async () => {
+      it('calculates the duration when the duration flag is set', async () => {
         const filePath = path.join(oggSamplePath, 'issue_70.ogg');
         const { format } = await mm.parseFile(filePath, { duration: true });
         expect(format.codec, 'format.codec').toBe('Vorbis I');
@@ -270,7 +270,7 @@ describe('Parse Ogg', () => {
 
   describe('Parsing Ogg/Opus', () => {
     describe('components', () => {
-      it('IdHeader should throw error if data is shorter than header', () => {
+      it('IdHeader throws an error if the data is shorter than the header', () => {
         try {
           const _idHeader = new IdHeader(18);
         } catch (err) {
@@ -342,7 +342,7 @@ describe('Parse Ogg', () => {
   });
 
   describe('Parsing Ogg/Theora', () => {
-    it('Parse short.ogv', async () => {
+    it('parses short.ogv', async () => {
       const filePath = path.join(oggSamplePath, 'short.ogv');
 
       const { format } = await mm.parseFile(filePath, { duration: true });
@@ -665,7 +665,7 @@ describe('Parse Ogg', () => {
       expect(metadata.format.duration).toBeUndefined();
     });
 
-    it('Parse audio.flac.ogg', async () => {
+    it('parses audio.flac.ogg', async () => {
       const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
       const { format } = await mm.parseFile(filePath);
 
@@ -720,7 +720,7 @@ describe('Parse Ogg', () => {
     }
   });
 
-  it('RATING mapping', async () => {
+  it('maps RATING', async () => {
     const filePath = path.join(samplePath, 'ogg', 'rating', 'testcase.opus');
     const { common } = await mm.parseFile(filePath);
 
