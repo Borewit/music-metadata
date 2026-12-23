@@ -34,51 +34,49 @@ see [Writing metadata](#writing-metadata) for supported formats.
 
 ![MediaFile reads native tags into common fields and saves those fields to the same audio file](./image/metadata-flow.svg)
 
-### Support for audio file types
+### Supported formats
 
-Supported **read** formats are listed below. See [Writing metadata](#writing-metadata)
-for write support and examples.
+![Logos of the audio formats music-metadata supports](./image/supported-formats.svg)
 
-| Audio format                                                              | Description                                               | Logo                                                                                             |
-|---------------------------------------------------------------------------|-----------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| [AIFF / AIFF-C](https://wikipedia.org/wiki/Audio_Interchange_File_Format) | Audio Interchange File Format                             | <img src="./image/logo-Apple_Computer_Logo_rainbow.svg" width="40" alt="Apple rainbow logo">     |
-| [AAC](https://en.wikipedia.org/wiki/Advanced_Audio_Coding)                | ADTS / Advanced Audio Coding                              | <img src="./image/logo-AAC_original.svg" width="40" alt="AAC logo">                              |
-| [AMR](https://wikipedia.org/wiki/Adaptive_Multi-Rate_audio_codec)         | Adaptive Multi-Rate speech, AMR and AMR-WB                |                                                                                                  |
-| [APE](https://wikipedia.org/wiki/Monkey's_Audio)                          | Monkey's Audio                                            | <img src="./image/logo-APE-AI.svg" width="40" alt="Monkey's Audio logo">                         |
-| [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format)                 | Advanced Systems Format                                   |                                                                                                  |
-| [AVI](https://wikipedia.org/wiki/Audio_Video_Interleave)                  | Audio Video Interleave, RIFF container                    |                                                                                                  |
-| [BWF](https://en.wikipedia.org/wiki/Broadcast_Wave_Format)                | Extended WAV format for broadcast and archiving           |                                                                                                  |
-| [CAF](https://en.wikipedia.org/wiki/Core_Audio_File_Format)               | Core Audio File Format                                    | <img src="./image/logo-Apple_Computer_Logo_rainbow.svg" width="40" alt="Apple rainbow logo">     |
-| [DSDIFF](https://wikipedia.org/wiki/Direct_Stream_Digital)                | Philips DSDIFF                                            | <img src="./image/logo-DSD.svg" width="80" alt="DSD logo">                                       |
-| [DSF](https://wikipedia.org/wiki/Direct_Stream_Digital)                   | Sony's DSD Stream File                                    | <img src="./image/logo-DSD.svg" width="80" alt="DSD logo">                                       |
-| [FLAC](https://wikipedia.org/wiki/FLAC)                                   | Free Lossless Audio Codec                                 | <img src="./image/logo-FLAC.svg" width="80" alt="FLAC logo">                                     |
-| [MP2](https://wikipedia.org/wiki/MPEG-1_Audio_Layer_II)                   | MPEG-1 Audio Layer II (predecessor to MP3)                |                                                                                                  |
-| [Matroska](https://wikipedia.org/wiki/Matroska)                           | Matroska (EBML), mka, mkv                                 | <img src="./image/logo-Matroska_2010.svg" width="80" alt="Matroska logo">                        |
-| [MP3](https://wikipedia.org/wiki/MP3)                                     | MPEG-1 / MPEG-2 Audio Layer III                           | <img src="./image/logo-Mp3.svg" width="80" alt="MP3 logo">                                     |
-| [MPC](https://wikipedia.org/wiki/Musepack)                                | Musepack SV7                                              | <img src="./image/logo-Musepack.svg" width="80" alt="musepack logo">                             |
-| [MPEG 4](https://wikipedia.org/wiki/MPEG-4)                               | mp4, m4a, m4v                                             | <img src="./image/logo-MPEG4-350581.svg" width="80" alt="mpeg 4 logo">                           |
-| [Ogg](https://en.wikipedia.org/wiki/Ogg)                                  | Open container format                                     | <img src="./image/logo-Ogg.svg" width="80" alt="Ogg logo">                                       |
-| [Opus](https://wikipedia.org/wiki/Opus_(audio_format))                    | Low-latency, high-quality codec for speech and music      | <img src="./image/logo-Opus.svg" width="80" alt="Opus logo">                                     |
-| [Speex](https://wikipedia.org/wiki/Speex)                                 | Open-source speech codec optimized for VoIP               | <img src="./image/logo-Speex_2006.svg" width="80" alt="Speex logo">                              |
-| [Theora](https://en.wikipedia.org/wiki/Theora)                            | Open video compression format (typically paired with Ogg) | <img src="./image/logo-Theora_2007.svg" width="70" alt="Theora logo">                            |
-| [Vorbis](https://wikipedia.org/wiki/Ogg_Vorbis)                           | Vorbis audio compression                                  | <img src="./image/logo-Vorbis_many_fish_2005.svg" width="70" alt="Vorbis logo">                 |
-| [WAV](https://wikipedia.org/wiki/WAV)                                     | Uncompressed PCM audio in RIFF, RF64 or BW64 container    |                                                                                                  |
-| [WebM](https://wikipedia.org/wiki/WebM)                                   | WebM                                                      | <img src="./image/logo-WebM.svg" width="80" alt="Matroska logo">                                 |
-| [WV](https://wikipedia.org/wiki/WavPack)                                  | WavPack                                                   | <img src="./image/logo-wavpack.svg" width="60" alt="WavPack logo">                               |
-| [WMA](https://wikipedia.org/wiki/Windows_Media_Audio)                     | Windows Media Audio                                       | <img src="./image/logo-Windows_Media_Player_simplified.svg" width="40" alt="Windows Media logo"> |
+| Format | File extensions | Tags read | Tags written | Chapters |
+|---|---|---|---|---|
+| [MP3](https://wikipedia.org/wiki/MP3), MPEG audio layer 1, 2 and 3 | `mp3`, `mp2`, `mp1`, `m2a` | ID3v1, ID3v2, APEv2 | ID3v2 | read, write |
+| [AAC](https://en.wikipedia.org/wiki/Advanced_Audio_Coding), ADTS stream | `aac`, `aacp` | ID3v1, ID3v2, APEv2 | ID3v2 | read, write |
+| [MPEG-4](https://wikipedia.org/wiki/MPEG-4) and QuickTime | `mp4`, `m4a`, `m4b`, `m4pa`, `m4v`, `m4r`, `3gp`, `mov`, `movie`, `qt` | iTunes | iTunes | read, write |
+| [FLAC](https://wikipedia.org/wiki/FLAC) | `flac` | Vorbis comment, ID3v1, ID3v2, APEv2 | Vorbis comment | read, write |
+| [Ogg](https://en.wikipedia.org/wiki/Ogg) with [Vorbis](https://wikipedia.org/wiki/Ogg_Vorbis), [Opus](https://wikipedia.org/wiki/Opus_(audio_format)), [Speex](https://wikipedia.org/wiki/Speex), FLAC or [Theora](https://en.wikipedia.org/wiki/Theora) | `ogg`, `oga`, `ogv`, `ogm`, `ogx`, `opus`, `spx` | Vorbis comment | Vorbis comment (audio only) | read, write (audio only) |
+| [Matroska](https://wikipedia.org/wiki/Matroska) and [WebM](https://wikipedia.org/wiki/WebM) | `mka`, `mkv`, `mk3d`, `mks`, `webm` | Matroska | | |
+| [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format), [WMA](https://wikipedia.org/wiki/Windows_Media_Audio) | `asf`, `wma`, `wmv` | ASF | ASF (audio only) | |
+| [WAV](https://wikipedia.org/wiki/WAV), [BWF](https://en.wikipedia.org/wiki/Broadcast_Wave_Format), RF64, BW64 | `wav`, `wave`, `bwf` | RIFF INFO, ID3v2 | ID3v2 | read, write |
+| [AVI](https://wikipedia.org/wiki/Audio_Video_Interleave) | `avi` | RIFF INFO | | |
+| [AIFF / AIFF-C](https://wikipedia.org/wiki/Audio_Interchange_File_Format) | `aif`, `aiff`, `aifc` | AIFF, ID3v2 | | read |
+| [CAF](https://en.wikipedia.org/wiki/Core_Audio_File_Format) | `caf`, `caff` | CAF | | |
+| [Monkey's Audio](https://wikipedia.org/wiki/Monkey's_Audio) | `ape` | APEv2 | APEv2 | |
+| [WavPack](https://wikipedia.org/wiki/WavPack) | `wv`, `wvp` | APEv2 | APEv2 | |
+| [Musepack](https://wikipedia.org/wiki/Musepack) SV7 and SV8 | `mpc` | APEv2, ID3v1 | APEv2 | |
+| [DSF](https://wikipedia.org/wiki/Direct_Stream_Digital) | `dsf` | ID3v1, ID3v2, APEv2 | | read |
+| [DSDIFF](https://wikipedia.org/wiki/Direct_Stream_Digital) | `dff` | ID3v2 | | read |
+| [AMR](https://wikipedia.org/wiki/Adaptive_Multi-Rate_audio_codec), AMR-WB | `amr`, `awb` | | | |
 
-### Supported tag headers
+Audio properties are read for every format, also from MP4, Matroska, WebM, AVI, ASF and Ogg files with video.
+See [Writing metadata](#writing-metadata) for the limits and examples of writing.
 
-Supported tag formats:
-- [APE](https://wikipedia.org/wiki/APE_tag) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2))
-- [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf))
-- EXIF 2.3
-- [ID3](https://wikipedia.org/wiki/ID3): ID3v1, ID3v1.1, ID3v2.2, [ID3v2.3](http://id3.org/id3v2.3.0), [ID3v2.4](http://id3.org/id3v2.4.0-frames) and [ID3v2 Chapters 1.0](https://mutagen-specs.readthedocs.io/en/latest/id3/id3v2-chapters-1.0.html) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1,ID3v2.2,ID3v2.3,ID3v2.4))
-- [iTunes](https://github.com/sergiomb2/libmp4v2/wiki/iTunesMetadata) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes))
-- [RIFF](https://wikipedia.org/wiki/Resource_Interchange_File_Format)/INFO ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=exif))
-- [Vorbis comment](https://wikipedia.org/wiki/Vorbis_comment) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=vorbis))
-- [AIFF](https://wikipedia.org/wiki/Audio_Interchange_File_Format) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=AIFF))
-- [CAF](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html) ([mapping](https://borewit.github.io/music-metadata/doc/mapping/?formats=CAF))
+### Supported tags
+
+Each tag type links to the common tags it maps to.
+
+| Tag type | Name in `metadata.native` | Found in |
+|---|---|---|
+| [ID3v1, ID3v1.1](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1) | `ID3v1` | MP3, AAC, FLAC, DSF, Musepack |
+| [ID3v2.2, ID3v2.3, ID3v2.4, with chapters](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.2,ID3v2.3,ID3v2.4) | `ID3v2.2`, `ID3v2.3`, `ID3v2.4` | MP3, AAC, WAV, AIFF, DSF, DSDIFF, FLAC |
+| [Vorbis comment](https://borewit.github.io/music-metadata/doc/mapping/?formats=vorbis) | `vorbis` | FLAC, Ogg |
+| [iTunes](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes) | `iTunes` | MP4, M4A, M4B |
+| [APEv2](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2) | `APEv2` | Monkey's Audio, WavPack, Musepack, MP3, AAC, FLAC, DSF |
+| [ASF](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf) | `asf` | WMA, WMV, ASF |
+| [Matroska](https://borewit.github.io/music-metadata/doc/mapping/?formats=matroska) | `matroska` | Matroska, WebM |
+| [RIFF INFO](https://borewit.github.io/music-metadata/doc/mapping/?formats=exif) | `exif` | WAV, AVI |
+| [AIFF text chunks](https://borewit.github.io/music-metadata/doc/mapping/?formats=AIFF) | `AIFF` | AIFF, AIFF-C |
+| [CAF information](https://borewit.github.io/music-metadata/doc/mapping/?formats=CAF) | `CAF` | CAF |
 
 Supported lyric formats:
 - [LRC](https://en.wikipedia.org/wiki/LRC_(file_format))
@@ -474,7 +472,7 @@ import { parseFile, selectCover } from 'music-metadata';
 ##### `getSupportedMimeTypes` function
 
 Returns supported MIME types, including some unofficial types.
-See [Support for audio file types](#support-for-audio-file-types) for the supported formats.
+See [Supported formats](#supported-formats) for the supported formats.
 
 #### `IOptions` Interface
 - `duration`: `boolean` (default: `false`)
