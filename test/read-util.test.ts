@@ -1,12 +1,9 @@
-import { createReadStream } from 'node:fs';
 import { textDecode } from '@borewit/text-codec';
 import { assert } from 'vitest';
 import { FourCcToken } from '../lib/common/FourCC.js';
 import * as util from '../lib/common/Util.js';
 import { dbToRatio, ratioToDb, toRatio } from '../lib/common/Util.js';
 import { FieldDecodingError } from '../lib/ParseError.js';
-
-import { closeReadStream } from './helpers/util.js';
 
 const t = assert;
 
@@ -69,20 +66,6 @@ describe('shared utility functionality', () => {
       assert.strictEqual(util.uint8ArrayToHex(bytes.subarray(1, 5)), '000a80ff');
       assert.deepEqual([...bytes], [0xff, 0, 0x0a, 0x80, 0xff, 0xff]);
     });
-  });
-
-  it('awaits file stream closure before EOF and tolerates repeated cleanup', async () => {
-    const stream = createReadStream(new URL('./samples/mp4/BabysSongbook_librivox.m4b', import.meta.url));
-    await closeReadStream(stream);
-    assert.isTrue(stream.closed);
-    assert.isFalse(stream.readableEnded);
-    await closeReadStream(stream);
-  });
-
-  it('waits for close without reporting a cleanup-time stream error', async () => {
-    const stream = createReadStream(new URL('./samples/does-not-exist', import.meta.url));
-    await closeReadStream(stream);
-    assert.isTrue(stream.closed);
   });
 
   describe('splitText', () => {

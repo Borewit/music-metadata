@@ -458,24 +458,6 @@ describe('Parse MP3 files', () => {
           assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
         });
       });
-
-      it('_parseFile', async context => {
-        const parser = Parsers[0];
-        const { format } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg');
-        const expectedTags = parser.randomRead ? ['ID3v2.3', 'APEv2'] : ['ID3v2.3'];
-        assert.deepEqual(format.tagTypes, expectedTags, 'format.tagTypes');
-        assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
-      });
-
-      it('debug single', async context => {
-        const parser = Parsers[3];
-        const { format } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg');
-        const expectedTags = parser.randomRead ? ['ID3v2.3', 'APEv2'] : ['ID3v2.3'];
-        assert.deepEqual(format.tagTypes, expectedTags, 'format.tagTypes');
-        assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.strictEqual(format.duration, 16463232 / format.sampleRate, 'format.duration');
-      });
     });
 
     describe('Duration from all MPEG frames', () => {

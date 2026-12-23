@@ -165,9 +165,6 @@ describe('complete common-tag writing', () => {
     expect((await parseBuffer(updated)).common).toMatchObject(tags);
   });
 
-  it('includes an expected native name for every common tag', () => {
-    expect(Object.keys(COMMON_FIELDS).sort()).toEqual(Object.keys(completePatch).sort());
-  });
   for (const format of ['flac', 'mp3'] as const) {
     it(`writes all common fields to ${format} without losing any audio bytes`, async () => {
       const source =

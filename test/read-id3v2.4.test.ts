@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { assert } from 'vitest';
+import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
@@ -402,186 +402,44 @@ describe('Decode MP3/ID3v2.4', () => {
       });
     }
 
-    it('Movement Name', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.movement, 'Movement Name', 'metadata.common.movement');
-      });
-    });
-
-    it('Movement Index', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.movementNumber, 1, 'metadata.common.movementNumber');
-        assert.deepEqual(metadata.common.movementTotal, 4, 'metadata.common.movementTotal');
-      });
-    });
-
-    it('Podcast', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.podcast, true, 'metadata.common.podcast');
-      });
-    });
-
-    it('Podcast Category', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.categories, ['Podcast Category'], 'metadata.common.category');
-      });
-    });
-
-    it('Podcast Identifier', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.podcastId, '1234', 'metadata.common.podcastId');
-      });
-    });
-
-    it('Podcast Keywords', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.keywords, ['Podcast Keywords'], 'metadata.common.keywords');
-      });
-    });
-
-    it('Podcast Url', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.podcastUrl, 'http://podcast.url', 'metadata.common.podcasturl');
-      });
-    });
-
-    it('Short Description', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.subtitles, ['Short Description'], 'metadata.common.subscription');
-      });
-    });
-
-    it('Long Description', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.description, ['Long Description'], 'metadata.common.description');
-      });
-    });
-
-    it('Album Artist Sort', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.albumArtistSort, 'Album Artist Sort', 'metadata.common.albumartistsort');
-      });
-    });
-
-    it('Album Sort', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.albumSort, 'Album Sort', 'metadata.common.albumsort');
-      });
-    });
-
-    it('Artist Sort', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.artistSort, 'Artist Sort', 'metadata.common.artistsort');
-      });
-    });
-
-    it('Composer Sort', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(metadata.common.composerSort, 'Composer Sort', 'metadata.common.composersort');
-      });
-    });
-
-    it('Title Sort', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.titleSort, 'Title Sort', 'metadata.common.titlesort');
-      });
-    });
-
-    it('Copyright', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.copyright, 'Copyright', 'metadata.common.copyright');
-      });
-    });
-
-    it('Compilation', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.compilation, true, 'metadata.common.compilation');
-      });
-    });
-
-    it('Comment', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(
-          metadata.common.comments,
-          [
+    const commonTagCases: [string, Partial<mm.ICommonTagsResult>][] = [
+      ['Movement Name', { movement: 'Movement Name' }],
+      ['Movement Index', { movementNumber: 1, movementTotal: 4 }],
+      ['Podcast', { podcast: true }],
+      ['Podcast Category', { categories: ['Podcast Category'] }],
+      ['Podcast Identifier', { podcastId: '1234' }],
+      ['Podcast Keywords', { keywords: ['Podcast Keywords'] }],
+      ['Podcast Url', { podcastUrl: 'http://podcast.url' }],
+      ['Short Description', { subtitles: ['Short Description'] }],
+      ['Long Description', { description: ['Long Description'] }],
+      ['Album Artist Sort', { albumArtistSort: 'Album Artist Sort' }],
+      ['Album Sort', { albumSort: 'Album Sort' }],
+      ['Artist Sort', { artistSort: 'Artist Sort' }],
+      ['Composer Sort', { composerSort: 'Composer Sort' }],
+      ['Title Sort', { titleSort: 'Title Sort' }],
+      ['Copyright', { copyright: 'Copyright' }],
+      ['Compilation', { compilation: true }],
+      [
+        'Comment',
+        {
+          comments: [
             {
               descriptor: '',
               language: 'eng',
               text: 'Tagged with Mp3tag v3.01'
             }
-          ],
-          'metadata.common.comment'
-        );
-      });
-    });
+          ]
+        }
+      ],
+      ['Release time', { releaseDate: '2020-06-29T00:00:00.000Z' }],
+      ['Original Album', { originalAlbum: 'Original Album' }]
+    ];
 
-    it('Release time', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.releaseDate, '2020-06-29T00:00:00.000Z', 'metadata.common.date');
-      });
-    });
-
-    it('Original Album', () => {
-      const filename = 'mp3/pr-544-id3v24.mp3';
-      const filePath = path.join(samplePath, filename);
-
-      return mm.parseFile(filePath).then(metadata => {
-        assert.strictEqual(metadata.common.originalAlbum, 'Original Album', 'metadata.common.originalAlbum');
-      });
+    it.each(commonTagCases)('%s', async (_title, expected) => {
+      const { common } = await mm.parseFile(path.join(samplePath, 'mp3/pr-544-id3v24.mp3'));
+      for (const [field, value] of Object.entries(expected)) {
+        expect(common[field as keyof mm.ICommonTagsResult], `common.${field}`).toEqual(value);
+      }
     });
   });
 });

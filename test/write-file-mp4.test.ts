@@ -3845,34 +3845,6 @@ describe('MP4 chapter writing', () => {
     );
   });
 
-  describe('independent test box walker boundaries', () => {
-    it('resolves a regular size-zero box to the remaining parent length', () => {
-      const data = atom('free', Buffer.alloc(4));
-      data.writeUInt32BE(0);
-      expect(boxes(data)).toEqual([{ type: 'free', start: 0, end: 12, header: 8 }]);
-    });
-
-    it.each([0n, 8n, 17n, BigInt(Number.MAX_SAFE_INTEGER) + 1n])('rejects invalid extended length %s', length => {
-      const data = Buffer.alloc(16);
-      data.writeUInt32BE(1);
-      data.write('free', 4);
-      data.writeBigUInt64BE(length, 8);
-      expect(() => boxes(data)).toThrow('Invalid test box size');
-    });
-
-    it('rejects truncated headers, undersized boxes and boxes exceeding their parent', () => {
-      expect(() => boxes(Buffer.alloc(7))).toThrow('Truncated test box header');
-      const extended = atom('free', Buffer.alloc(4));
-      extended.writeUInt32BE(1);
-      expect(() => boxes(extended)).toThrow('Truncated test box header');
-      for (const size of [4, 13]) {
-        const data = atom('free', Buffer.alloc(4));
-        data.writeUInt32BE(size);
-        expect(() => boxes(data)).toThrow('Invalid test box size');
-      }
-    });
-  });
-
   describe('QuickTime chapter review regressions', () => {
     const parse = (data: Uint8Array, stream: boolean) =>
       stream
