@@ -149,19 +149,36 @@ describe('Parse MPEG-4', () => {
       });
 
       it(`keeps tables local to their metadata boxes (stream=${streamed})`, async () => {
+        const trackHeader = Buffer.alloc(84);
+        trackHeader.writeUInt32BE(1, 12); // track ID
         const input = box(
           'moov',
           Buffer.concat([
             meta(keys(['title']), box('ilst', item(1, 'Title'))),
-            box('trak', meta(box('ilst', item(1, 'Artist')), keys(['artist']))),
+            box(
+              'trak',
+              Buffer.concat([
+                box('tkhd', trackHeader),
+                meta(box('ilst', Buffer.concat([item(1, 'Artist'), item('edts', 'Edit')])), keys(['artist']))
+              ])
+            ),
             meta(box('ilst', item(1, 'Unresolved'))),
             meta(keys(['title'], 'test'), box('ilst', item(1, 'Private')))
           ])
         );
         const metadata = await parse(input);
         assert.equal(metadata.common.title, 'Title');
-        assert.equal(metadata.common.artist, 'Artist');
-        assert.deepEqual<mm.ITag[]>(metadata.native.iTunes.slice(-2), [
+        assert.isUndefined(metadata.common.artist, 'the tag of the track is not a tag of the file');
+        assert.deepEqual(
+          metadata.format.trackInfo[0].tags,
+          [
+            { id: 'mdta:artist', value: 'Artist' },
+            { id: 'edts', value: 'Edit' }
+          ],
+          'tags of the track, with the key of its own table'
+        );
+        assert.deepEqual<mm.ITag[]>(metadata.native.iTunes, [
+          { id: 'mdta:title', value: 'Title' },
           { id: '\0\0\0\x01', value: 'Unresolved' },
           { id: 'test:title', value: 'Private' }
         ]);
@@ -1136,6 +1153,36 @@ describe('Parse MPEG-4', () => {
       assert.deepEqual((await durations('quicktime-chapters.m4b')).slice(0, 1), [10]);
       assert.deepEqual((await durations('mp4-audio.mp4')).slice(0, 1), [0.04]);
     });
+  });
+
+  it('keeps the tags of a track with that track', async () => {
+    // The chapter track holds two comments of its own: 'Chapter 1' and 'Chapter 10'
+    const filePath = path.join(mp4Samples, 'chapter-track-comments.m4b');
+    const { common, native, format } = await mm.parseFile(filePath, { includeChapters: true });
+
+    assert.deepEqual(
+      format.trackInfo.map(track => track.tags),
+      [
+        undefined,
+        [
+          { id: '©cmt', value: 'Chapter 1' },
+          { id: '©cmt', value: 'Chapter 10' }
+        ]
+      ],
+      'tags of the audio track and of the chapter track'
+    );
+
+    assert.deepEqual(common.comments, [{ text: 'Blurb' }], 'common.comments');
+    assert.deepEqual(
+      native.iTunes.filter(tag => tag.id === '©cmt'),
+      [{ id: '©cmt', value: 'Blurb' }],
+      'native comments'
+    );
+    assert.deepEqual(
+      common.chapters?.map(chapter => chapter.title),
+      ['Chapter 1', 'Chapter 10'],
+      'chapter titles'
+    );
   });
 
   it("'stsd' atom: Handle empty sample entry description", async () => {
@@ -5421,6 +5468,31 @@ describe('QuickTime chapter edit parsing', () => {
       expect(metadata.native.iTunes).toContainEqual({ id: 'edts', value: 'Metadata value' });
     }
   });
+
+  it.each([1, 2])(
+    'reads the tags of track %i as tags of the file only when it is the single audio track',
+    async tagged => {
+      let track = 0;
+      const text = (value: string) =>
+        atom('data', Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from(value)]));
+      const items = Buffer.concat([atom('©nam', text('Track title')), atom('©cmt', text('Track comment'))]);
+      const metadataBox = atom('udta', atom('meta', Buffer.concat([Buffer.alloc(4), atom('ilst', items)])));
+      const data = alter(await fixture(), (box, payload) =>
+        box.type === 'trak' && ++track === tagged ? Buffer.concat([payload, metadataBox]) : payload
+      );
+      const { common, native, format } = await parse(data, false);
+      expect(format.trackInfo.map(track => track.tags?.map(tag => tag.value))).toEqual(
+        tagged === 1 ? [['Track title', 'Track comment'], undefined] : [undefined, ['Track title', 'Track comment']]
+      );
+      // Track 1 is the audio track, track 2 holds the chapters
+      expect(common.comments).toEqual(tagged === 1 ? [{ text: 'Track comment' }] : undefined);
+      // The movie holds a title of its own, which takes precedence
+      expect(native.iTunes.filter(tag => tag.id === '©nam')).toEqual([
+        { id: '©nam', value: "Baby's Songbook - chapter parsing excerpt" }
+      ]);
+      expect(common.title).toBe("Baby's Songbook - chapter parsing excerpt");
+    }
+  );
 
   it.each(
     [false, true].flatMap(stream => [

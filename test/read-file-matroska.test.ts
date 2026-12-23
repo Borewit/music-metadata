@@ -164,6 +164,26 @@ describe('Matroska formats', () => {
     it('parse: "matroska-test-w1-test5-short.mkv `mkvUseIndex` flag', () => {
       return parse({ mkvUseIndex: true });
     });
+
+    it('keeps the tags which target a track with that track', async () => {
+      const mkvPath = path.join(matroskaSamplePath, 'matroska-test-w1-test5-short.mkv');
+      const { format, native } = await mm.parseFile(mkvPath);
+      const bitrate = (tags?: mm.ITag[]) => tags?.find(tag => tag.id === 'album:BPS')?.value;
+
+      // Each of the 11 tracks holds the statistics the muxer wrote for it
+      assert.deepEqual(
+        format.trackInfo.map(track => bitrate(track.tags)),
+        ['8008580', '191776', '0', '109', '116', '113', '99', '106', '25515', '94', '4'],
+        'bitrate tag of each track'
+      );
+      assert.strictEqual(format.trackInfo[0].type, mm.TrackType.video, 'type of the first track');
+      // Of those, only the tags of the selected audio track are tags of the file
+      assert.deepEqual(
+        native.matroska.filter(tag => tag.id === 'album:BPS'),
+        [{ id: 'album:BPS', value: '191776' }],
+        'bitrate tags of the file'
+      );
+    });
   });
 
   describe('Track defaults and selection', () => {
