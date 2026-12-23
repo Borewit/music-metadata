@@ -1,9 +1,7 @@
-import { rejects } from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import type { IFormat } from '../lib/index.js';
 import * as mm from '../lib/index.js';
@@ -28,7 +26,7 @@ describe('Parse Ogg', () => {
       const header = Buffer.alloc(PageHeader.len);
       header.writeBigUInt64LE(0xffffffffffffffffn, 6);
 
-      assert.strictEqual(PageHeader.get(header, 0).absoluteGranulePosition, -1);
+      expect(PageHeader.get(header, 0).absoluteGranulePosition).toBe(-1);
     });
 
     it('preserves known granule positions at a nonzero buffer offset', () => {
@@ -36,87 +34,87 @@ describe('Parse Ogg', () => {
       const header = Buffer.alloc(offset + PageHeader.len);
       for (const position of [0n, 128180n, 0x8000000000000000n]) {
         header.writeBigUInt64LE(position, offset + 6);
-        assert.strictEqual(PageHeader.get(header, offset).absoluteGranulePosition, Number(position));
+        expect(PageHeader.get(header, offset).absoluteGranulePosition).toBe(Number(position));
       }
     });
   });
 
   function check_Nirvana_In_Bloom_commonTags(common: mm.ICommonTagsResult) {
-    assert.strictEqual(common.title, 'In Bloom', 'common.title');
-    assert.strictEqual(common.artist, 'Nirvana', 'common.artist');
-    assert.strictEqual(common.albumArtist, 'Nirvana', 'common.albumartist');
-    assert.strictEqual(common.album, 'Nevermind', 'common.album');
-    assert.strictEqual(common.year, 1991, 'common.year');
-    assert.deepEqual(common.trackNumber, 2, 'common.track');
-    assert.deepEqual(common.discNumber, 1, 'common.disk');
-    assert.deepEqual(common.genres, ['Grunge', 'Alternative'], 'genres');
-    assert.strictEqual(common.picture![0].format, 'image/jpeg', 'picture format');
-    assert.strictEqual(common.picture![0].data.length, 30966, 'picture length');
-    assert.strictEqual(common.barcode, '0720642442524', 'common.barcode (including leading zero)');
-    assert.strictEqual(common.asin, 'B000003TA4', 'common.asin');
-    assert.deepEqual(common.catalogNumber, ['GED24425'], 'common.asin');
-    assert.deepEqual(common.isrcs, ['USGF19942502'], 'common.isrc');
+    expect(common.title, 'common.title').toBe('In Bloom');
+    expect(common.artist, 'common.artist').toBe('Nirvana');
+    expect(common.albumArtist, 'common.albumartist').toBe('Nirvana');
+    expect(common.album, 'common.album').toBe('Nevermind');
+    expect(common.year, 'common.year').toBe(1991);
+    expect(common.trackNumber, 'common.track').toStrictEqual(2);
+    expect(common.discNumber, 'common.disk').toStrictEqual(1);
+    expect(common.genres, 'genres').toStrictEqual(['Grunge', 'Alternative']);
+    expect(common.picture![0].format, 'picture format').toBe('image/jpeg');
+    expect(common.picture![0].data.length, 'picture length').toBe(30966);
+    expect(common.barcode, 'common.barcode (including leading zero)').toBe('0720642442524');
+    expect(common.asin, 'common.asin').toBe('B000003TA4');
+    expect(common.catalogNumber, 'common.asin').toStrictEqual(['GED24425']);
+    expect(common.isrcs, 'common.isrc').toStrictEqual(['USGF19942502']);
   }
 
   function check_Nirvana_In_Bloom_VorbisTags(vorbis: mm.INativeTagDict) {
-    assert.deepEqual(vorbis.TRACKNUMBER, ['2'], 'vorbis.TRACKNUMBER');
-    assert.deepEqual(vorbis.TRACKTOTAL, ['12'], 'vorbis.TRACKTOTAL');
-    assert.deepEqual(vorbis.ALBUM, ['Nevermind'], 'vorbis.ALBUM');
-    assert.deepEqual(vorbis.COMMENT, ["Nirvana's Greatest Album"], 'vorbis.COMMENT');
-    assert.deepEqual(vorbis.GENRE, ['Grunge', 'Alternative'], 'vorbis.GENRE');
-    assert.deepEqual(vorbis.TITLE, ['In Bloom'], 'vorbis.TITLE');
+    expect(vorbis.TRACKNUMBER, 'vorbis.TRACKNUMBER').toStrictEqual(['2']);
+    expect(vorbis.TRACKTOTAL, 'vorbis.TRACKTOTAL').toStrictEqual(['12']);
+    expect(vorbis.ALBUM, 'vorbis.ALBUM').toStrictEqual(['Nevermind']);
+    expect(vorbis.COMMENT, 'vorbis.COMMENT').toStrictEqual(["Nirvana's Greatest Album"]);
+    expect(vorbis.GENRE, 'vorbis.GENRE').toStrictEqual(['Grunge', 'Alternative']);
+    expect(vorbis.TITLE, 'vorbis.TITLE').toStrictEqual(['In Bloom']);
 
     const cover = vorbis.METADATA_BLOCK_PICTURE[0] as IVorbisPicture;
 
-    assert.strictEqual(cover!.format, 'image/jpeg', 'vorbis.METADATA_BLOCK_PICTURE format');
-    assert.strictEqual(cover.type, 'Cover (front)', 'vorbis.METADATA_BLOCK_PICTURE tagTypes');
+    expect(cover!.format, 'vorbis.METADATA_BLOCK_PICTURE format').toBe('image/jpeg');
+    expect(cover.type, 'vorbis.METADATA_BLOCK_PICTURE tagTypes').toBe('Cover (front)');
     // test exact contents too
-    assert.strictEqual(cover.data.length, 30966, 'vorbis.METADATA_BLOCK_PICTURE length');
-    assert.strictEqual(cover.data[0], 255, 'vorbis.METADATA_BLOCK_PICTURE data 0');
-    assert.strictEqual(cover.data[1], 216, 'vorbis.METADATA_BLOCK_PICTURE data 1');
-    assert.strictEqual(cover.data[cover.data.length - 1], 217, 'vorbis.METADATA_BLOCK_PICTURE data -1');
-    assert.strictEqual(cover.data[cover.data.length - 2], 255, 'vorbis.METADATA_BLOCK_PICTURE data -2');
+    expect(cover.data.length, 'vorbis.METADATA_BLOCK_PICTURE length').toBe(30966);
+    expect(cover.data[0], 'vorbis.METADATA_BLOCK_PICTURE data 0').toBe(255);
+    expect(cover.data[1], 'vorbis.METADATA_BLOCK_PICTURE data 1').toBe(216);
+    expect(cover.data[cover.data.length - 1], 'vorbis.METADATA_BLOCK_PICTURE data -1').toBe(217);
+    expect(cover.data[cover.data.length - 2], 'vorbis.METADATA_BLOCK_PICTURE data -2').toBe(255);
   }
 
   describe('Different Ogg formats', () => {
     it('should handle Ogg/Vorbis', async () => {
       const filePath = path.join(oggSamplePath, 'audio.vorbis.ogg');
       const { format } = await mm.parseFile(filePath);
-      assert.deepEqual(format.codec, 'Vorbis I', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.codec, 'format.codec').toStrictEqual('Vorbis I');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
     it('should handle Ogg/Speex', async () => {
       const filePath = path.join(oggSamplePath, 'audio.speex.ogg');
       const { format } = await mm.parseFile(filePath);
-      assert.deepEqual(format.codec, 'Speex 1.2.0', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.codec, 'format.codec').toStrictEqual('Speex 1.2.0');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
     it('should handle Ogg/Opus', async () => {
       const filePath = path.join(oggSamplePath, 'audio.opus.ogg');
       const { format } = await mm.parseFile(filePath);
-      assert.deepEqual(format.codec, 'Opus', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.codec, 'format.codec').toStrictEqual('Opus');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
     it('should handle Ogg/FLAC', async () => {
       const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
       const { format } = await mm.parseFile(filePath);
-      assert.deepEqual(format.codec, 'FLAC', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.codec, 'format.codec').toStrictEqual('FLAC');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
     it('should handle Ogg/Theora', async () => {
       const filePath = path.join(oggSamplePath, 'short.ogv');
       const { format } = await mm.parseFile(filePath);
-      assert.deepEqual(format.codec, 'Vorbis I', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isTrue(format.hasVideo, 'format.hasVideo');
+      expect(format.codec, 'format.codec').toStrictEqual('Vorbis I');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(true);
     });
   });
 
@@ -135,15 +133,15 @@ describe('Parse Ogg', () => {
             // A .ogg path selects the parser for files. Streams use an explicit MIME hint,
             // so this regression remains independent of application/ogg parser selection.
             const { format, quality } = await parser.parse(path.join(oggSamplePath, filename), 'audio/ogg');
-            assert.strictEqual(format.container, 'Ogg');
-            assert.strictEqual(format.codec, codec);
-            assert.strictEqual(format.hasAudio, hasAudio, 'format.hasAudio');
-            assert.strictEqual(format.hasVideo, hasVideo, 'format.hasVideo');
+            expect(format.container).toBe('Ogg');
+            expect(format.codec).toBe(codec);
+            expect(format.hasAudio, 'format.hasAudio').toBe(hasAudio);
+            expect(format.hasVideo, 'format.hasVideo').toBe(hasVideo);
             if (hasAudio) {
-              assert.strictEqual(format.sampleRate, 8000);
-              assert.strictEqual(format.numberOfChannels, 1);
+              expect(format.sampleRate).toBe(8000);
+              expect(format.numberOfChannels).toBe(1);
             }
-            assert.isEmpty(quality.warnings);
+            expect(quality.warnings).toHaveLength(0);
           });
         }
       });
@@ -155,23 +153,23 @@ describe('Parse Ogg', () => {
       const filePath = path.join(oggSamplePath, 'nirvana-2sec.vorbis.ogg');
 
       function checkFormat(format: mm.IFormat) {
-        assert.deepEqual(format.tagTypes, ['vorbis'], 'format.tagTypes');
-        assert.strictEqual(format.duration, 2.0, 'format.duration [seconds]');
-        assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate [hz]');
-        assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 (stereo)');
-        assert.strictEqual(format.bitrate, 64000, 'format.bitrate [bit/sec]');
-        assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasVideo');
+        expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
+        expect(format.duration, 'format.duration [seconds]').toBe(2.0);
+        expect(format.sampleRate, 'format.sampleRate [hz]').toBe(44100);
+        expect(format.numberOfChannels, 'format.numberOfChannels = 2 (stereo)').toBe(2);
+        expect(format.bitrate, 'format.bitrate [bit/sec]').toBe(64000);
+        expect(format.hasAudio, 'format.hasAudio').toBe(true);
+        expect(format.hasVideo, 'format.hasVideo').toBe(false);
       }
 
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format, native, common } = await parser.parse(filePath, 'audio/ogg');
           checkFormat(format);
           check_Nirvana_In_Bloom_VorbisTags(mm.orderTags(native.vorbis));
           check_Nirvana_In_Bloom_commonTags(common);
         });
-      });
+      }
     });
 
     it('should handle page not finalized with the lastPage flag', async () => {
@@ -179,23 +177,25 @@ describe('Parse Ogg', () => {
 
       const { format, common, quality } = await mm.parseFile(filePath);
 
-      assert.deepEqual(format.tagTypes, ['vorbis'], 'format.tagTypes');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
       // assert.strictEqual(format.duration, 2.0, 'format.duration = 2.0 sec');
-      assert.strictEqual(format.sampleRate, 22050, 'format.sampleRate = 44.1 kHz');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 (stereo)');
-      assert.strictEqual(format.bitrate, 56000, 'bitrate = 64 kbit/sec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(22050);
+      expect(format.numberOfChannels, 'format.numberOfChannels = 2 (stereo)').toBe(2);
+      expect(format.bitrate, 'bitrate = 64 kbit/sec').toBe(56000);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
       // Following is part a page which is not correctly finalized with lastPage flag
-      assert.isDefined(common.title, 'should provide: metadata.common.title');
-      assert.equal(common.title, 'Al-Fatihah', 'metadata.common.title');
-      assert.equal(common.artist, 'Mishary Alafasi - www.TvQuran.com', 'metadata.common.artist');
+      expect(common.title, 'should provide: metadata.common.title').toBeDefined();
+      expect(common.title, 'metadata.common.title').toBe('Al-Fatihah');
+      expect(common.artist, 'metadata.common.artist').toBe('Mishary Alafasi - www.TvQuran.com');
 
-      assert.includeDeepMembers(quality.warnings, [
-        { message: 'Corrupt Ogg content at 333' },
-        { message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }
-      ]);
+      expect(quality.warnings).toEqual(
+        expect.arrayContaining([
+          { message: 'Corrupt Ogg content at 333' },
+          { message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }
+        ])
+      );
     });
 
     /**
@@ -205,23 +205,23 @@ describe('Parse Ogg', () => {
       const filePath = path.join(oggSamplePath, 'issue_70.ogg');
 
       const { format, native, common } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'Vorbis I', 'format.codec');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('Vorbis I');
+      expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
       const vorbis = mm.orderTags(native.vorbis);
-      assert.deepEqual(vorbis.ALBUM, ['Dropsonde']);
-      assert.deepEqual(vorbis.ARTIST, ['Biosphere']);
-      assert.deepEqual(vorbis['ALBUM ARTIST'], ['Biosphere']);
-      assert.deepEqual(vorbis.ORGANIZATION, ['Touch UK']);
-      assert.deepEqual(common.labels, ['Touch UK'], 'ORGANIZATION maps to common.label');
-      assert.deepEqual(vorbis.DATE, ['2006']);
-      assert.deepEqual(vorbis.RATING, ['-1']);
-      assert.deepEqual(vorbis.REPLAYGAIN_TRACK_PEAK, ['0.999969']);
-      assert.deepEqual(vorbis.REPLAYGAIN_TRACK_GAIN, ['0.440000 dB']);
-      assert.deepEqual(vorbis.REPLAYGAIN_ALBUM_GAIN, ['0.440000 dB']);
+      expect(vorbis.ALBUM).toStrictEqual(['Dropsonde']);
+      expect(vorbis.ARTIST).toStrictEqual(['Biosphere']);
+      expect(vorbis['ALBUM ARTIST']).toStrictEqual(['Biosphere']);
+      expect(vorbis.ORGANIZATION).toStrictEqual(['Touch UK']);
+      expect(common.labels, 'ORGANIZATION maps to common.label').toStrictEqual(['Touch UK']);
+      expect(vorbis.DATE).toStrictEqual(['2006']);
+      expect(vorbis.RATING).toStrictEqual(['-1']);
+      expect(vorbis.REPLAYGAIN_TRACK_PEAK).toStrictEqual(['0.999969']);
+      expect(vorbis.REPLAYGAIN_TRACK_GAIN).toStrictEqual(['0.440000 dB']);
+      expect(vorbis.REPLAYGAIN_ALBUM_GAIN).toStrictEqual(['0.440000 dB']);
     });
 
     it('check for ogg-multipage-metadata-bug', async () => {
@@ -229,23 +229,23 @@ describe('Parse Ogg', () => {
 
       const { format, common } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'Vorbis I', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('Vorbis I');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
-      assert.strictEqual(common.title, 'Modestep - To The Stars (Break the Noize & The Autobots Remix)', 'title');
-      assert.strictEqual(common.artist, 'Break The Noize & The Autobots', 'artist');
-      assert.strictEqual(common.albumArtist, 'Modestep', 'albumArtist');
-      assert.strictEqual(common.album, 'To The Stars', 'album');
-      assert.strictEqual(common.date, '2011-01-01', 'year');
-      assert.strictEqual(common.trackNumber, 2, 'track no');
-      assert.strictEqual(common.trackTotal, 5, 'track of');
-      assert.strictEqual(common.discNumber, 1, 'disk no');
-      assert.strictEqual(common.discTotal, 1, 'disk of');
-      assert.strictEqual(common.genres![0], 'Dubstep', 'genres');
-      assert.strictEqual(common.picture![0].format, 'image/jpeg', 'picture format');
-      assert.strictEqual(common.picture![0].data.length, 207439, 'picture length');
+      expect(common.title, 'title').toBe('Modestep - To The Stars (Break the Noize & The Autobots Remix)');
+      expect(common.artist, 'artist').toBe('Break The Noize & The Autobots');
+      expect(common.albumArtist, 'albumArtist').toBe('Modestep');
+      expect(common.album, 'album').toBe('To The Stars');
+      expect(common.date, 'year').toBe('2011-01-01');
+      expect(common.trackNumber, 'track no').toBe(2);
+      expect(common.trackTotal, 'track of').toBe(5);
+      expect(common.discNumber, 'disk no').toBe(1);
+      expect(common.discTotal, 'disk of').toBe(1);
+      expect(common.genres![0], 'genres').toBe('Dubstep');
+      expect(common.picture![0].format, 'picture format').toBe('image/jpeg');
+      expect(common.picture![0].data.length, 'picture length').toBe(207439);
     });
 
     // https://github.com/Borewit/music-metadata/issues/2518
@@ -253,15 +253,15 @@ describe('Parse Ogg', () => {
       it('should not calculate duration, when the duration flag is not set', async () => {
         const filePath = path.join(oggSamplePath, 'issue_70.ogg');
         const { format } = await mm.parseFile(filePath);
-        assert.strictEqual(format.codec, 'Vorbis I', 'format.codec');
-        assert.isUndefined(format.duration, 'format.duration');
+        expect(format.codec, 'format.codec').toBe('Vorbis I');
+        expect(format.duration, 'format.duration').toBeUndefined();
       });
 
       it('should calculate duration, when the duration flag is set', async () => {
         const filePath = path.join(oggSamplePath, 'issue_70.ogg');
         const { format } = await mm.parseFile(filePath, { duration: true });
-        assert.strictEqual(format.codec, 'Vorbis I', 'format.codec');
-        assert.approximately(format.duration!, 1.32, 0.005, 'format.duration');
+        expect(format.codec, 'format.codec').toBe('Vorbis I');
+        expect(format.duration!, 'format.duration').closeTo(1.32, 0.005);
       });
     });
   });
@@ -281,24 +281,24 @@ describe('Parse Ogg', () => {
       const filePath = path.join(oggSamplePath, 'nirvana-2sec.opus.ogg');
 
       function checkFormat(format: IFormat) {
-        assert.deepEqual(format.tagTypes, ['vorbis'], 'format.tagTypes');
-        assert.strictEqual(format.numberOfSamples, 96000, 'format.numberOfSamples = 96000');
-        assert.approximately(format.duration!, 2.0, 1 / 200, 'format.duration = 2.0 sec');
-        assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-        assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 (stereo)');
-        assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasVideo');
+        expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
+        expect(format.numberOfSamples, 'format.numberOfSamples = 96000').toBe(96000);
+        expect(format.duration!, 'format.duration = 2.0 sec').closeTo(2.0, 1 / 200);
+        expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+        expect(format.numberOfChannels, 'format.numberOfChannels = 2 (stereo)').toBe(2);
+        expect(format.hasAudio, 'format.hasAudio').toBe(true);
+        expect(format.hasVideo, 'format.hasVideo').toBe(false);
         // assert.strictEqual(format.bitrate, 64000, 'bitrate = 64 kbit/sec');
       }
 
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format, native, common } = await parser.parse(filePath, 'audio/ogg');
           checkFormat(format);
           check_Nirvana_In_Bloom_VorbisTags(mm.orderTags(native.vorbis));
           check_Nirvana_In_Bloom_commonTags(common);
         });
-      });
+      }
     });
   });
 
@@ -307,35 +307,35 @@ describe('Parse Ogg', () => {
       const filePath = path.join(samplePath, 'ogg/female_scrub.spx');
 
       function checkFormat(format: IFormat) {
-        assert.strictEqual(format.container, 'Ogg', 'format.container');
-        assert.strictEqual(format.codec, 'Speex 1.0beta1');
-        assert.strictEqual(format.sampleRate, 8000, 'format.sampleRate = 8 kHz');
-        assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasVideo');
+        expect(format.container, 'format.container').toBe('Ogg');
+        expect(format.codec).toBe('Speex 1.0beta1');
+        expect(format.sampleRate, 'format.sampleRate = 8 kHz').toBe(8000);
+        expect(format.hasAudio, 'format.hasAudio').toBe(true);
+        expect(format.hasVideo, 'format.hasVideo').toBe(false);
       }
 
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(filePath, 'audio/ogg');
           checkFormat(format);
         });
-      });
+      }
     });
 
     describe("decode: 'speex-with-comments.spx'", () => {
       const filePath = path.join(oggSamplePath, 'speex-with-comments.spx');
 
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format, common } = await parser.parse(filePath, 'audio/ogg');
-          assert.strictEqual(format.container, 'Ogg', 'format.container');
-          assert.isTrue(format.codec?.startsWith('Speex'), 'format.codec');
-          assert.deepEqual(format.tagTypes, ['vorbis'], 'format.tagTypes');
-          assert.strictEqual(common.title, 'Speex Test Title', 'common.title');
-          assert.strictEqual(common.artist, 'Speex Test Artist', 'common.artist');
-          assert.strictEqual(common.album, 'Speex Test Album', 'common.album');
+          expect(format.container, 'format.container').toBe('Ogg');
+          expect(format.codec?.startsWith('Speex'), 'format.codec').toBe(true);
+          expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
+          expect(common.title, 'common.title').toBe('Speex Test Title');
+          expect(common.artist, 'common.artist').toBe('Speex Test Artist');
+          expect(common.album, 'common.album').toBe('Speex Test Album');
         });
-      });
+      }
     });
   });
 
@@ -345,9 +345,9 @@ describe('Parse Ogg', () => {
 
       const { format } = await mm.parseFile(filePath, { duration: true });
 
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isTrue(format.hasVideo, 'format.hasVideo');
-      assert.approximately(format.duration!, 5.758548752834467, 1 / 1000000, 'format.duration');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(true);
+      expect(format.duration!, 'format.duration').closeTo(5.758548752834467, 1 / 1000000);
     });
   });
 
@@ -421,8 +421,8 @@ describe('Parse Ogg', () => {
           await mm.parseFile(file),
           await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/ogg')
         ]) {
-          assert.equal(metadata.common.title, 'audio.flac');
-          assert.includeDeepMembers(metadata.native.vorbis, [{ id: 'TITLE', value: 'audio.flac' }]);
+          expect(metadata.common.title).toBe('audio.flac');
+          expect(metadata.native.vorbis).toEqual(expect.arrayContaining([{ id: 'TITLE', value: 'audio.flac' }]));
         }
       });
 
@@ -440,22 +440,24 @@ describe('Parse Ogg', () => {
                 duration,
                 skipCovers
               });
-              assert.equal(metadata.common.title, 'A'.repeat(4000));
-              assert.includeDeepMembers(metadata.native.vorbis, [{ id: 'TITLE', value: 'A'.repeat(4000) }]);
-              assert.equal(metadata.format.codec, 'FLAC');
-              assert.equal(metadata.format.sampleRate, 44100);
+              expect(metadata.common.title).toBe('A'.repeat(4000));
+              expect(metadata.native.vorbis).toEqual(
+                expect.arrayContaining([{ id: 'TITLE', value: 'A'.repeat(4000) }])
+              );
+              expect(metadata.format.codec).toBe('FLAC');
+              expect(metadata.format.sampleRate).toBe(44100);
               if (duration) {
-                assert.equal(metadata.format.numberOfSamples, 4410);
-                assert.equal(metadata.format.duration, 0.1);
+                expect(metadata.format.numberOfSamples).toBe(4410);
+                expect(metadata.format.duration).toBe(0.1);
               }
-              assert.isEmpty(metadata.quality.warnings);
+              expect(metadata.quality.warnings).toHaveLength(0);
               if (skipCovers) {
-                assert.isUndefined(metadata.common.picture);
+                expect(metadata.common.picture).toBeUndefined();
               } else {
                 const picture = metadata.common.picture[0];
-                assert.equal(picture.format, 'image/png');
-                assert.equal(picture.data.length, 69);
-                assert.deepEqual(picture.data.subarray(0, 8), Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]));
+                expect(picture.format).toBe('image/png');
+                expect(picture.data.length).toBe(69);
+                expect(picture.data.subarray(0, 8)).toStrictEqual(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]));
               }
             });
           }
@@ -469,11 +471,11 @@ describe('Parse Ogg', () => {
         });
         try {
           const metadata = await mm.parseFromTokenizer(tokenizer, { duration: true });
-          assert.equal(metadata.common.title, 'A'.repeat(4000));
-          assert.equal(tokenizer.position, data.length);
+          expect(metadata.common.title).toBe('A'.repeat(4000));
+          expect(tokenizer.position).toBe(data.length);
           const following = new Uint8Array(1);
           await tokenizer.readBuffer(following);
-          assert.equal(following[0], 99);
+          expect(following[0]).toBe(99);
         } finally {
           await tokenizer.close();
         }
@@ -483,52 +485,60 @@ describe('Parse Ogg', () => {
         const metadata = await mm.parseFile(path.join(oggSamplePath, 'flac-interleaved-metadata.ogg'), {
           duration: true
         });
-        assert.includeDeepMembers(metadata.native.vorbis, [
-          { id: 'TITLE', value: 'First'.repeat(60) },
-          { id: 'TITLE', value: 'Second' }
-        ]);
-        assert.isEmpty(metadata.quality.warnings);
+        expect(metadata.native.vorbis).toEqual(
+          expect.arrayContaining([
+            { id: 'TITLE', value: 'First'.repeat(60) },
+            { id: 'TITLE', value: 'Second' }
+          ])
+        );
+        expect(metadata.quality.warnings).toHaveLength(0);
       });
 
       for (const continued of [false, true]) {
         it(`rejects inconsistent continuation (pending=${!continued})`, async () => {
           const pages = continued ? [] : [page(Buffer.alloc(255), [255], 1)];
           pages.push(page(Buffer.alloc(1), [1], 2, continued ? 5 : 4));
-          await rejects(mm.parseBuffer(fixture(...pages), 'audio/ogg'), UnexpectedFileContentError);
+          await expect(mm.parseBuffer(fixture(...pages), 'audio/ogg')).rejects.toThrow(UnexpectedFileContentError);
         });
       }
 
       it('rejects truncated metadata at physical EOF', async () => {
         const data = fixture(page(Buffer.alloc(255), [255], 1));
-        await rejects(mm.parseBuffer(data, 'audio/ogg'), UnexpectedFileContentError);
+        await expect(mm.parseBuffer(data, 'audio/ogg')).rejects.toThrow(UnexpectedFileContentError);
       });
 
       for (const length of [0, 3]) {
         it(`rejects a ${length}-byte metadata header`, async () => {
-          await rejects(parseMetadataPacket(Buffer.alloc(length)), UnexpectedFileContentError);
+          await expect(parseMetadataPacket(Buffer.alloc(length))).rejects.toThrow(UnexpectedFileContentError);
         });
       }
 
       it('rejects a block that declares bytes outside its packet', async () => {
         const packet = block(4, Buffer.alloc(8), true);
         packet.writeUIntBE(100, 1, 3);
-        await rejects(parseMetadataPacket(packet), UnexpectedFileContentError);
+        await expect(parseMetadataPacket(packet)).rejects.toThrow(UnexpectedFileContentError);
       });
 
       it('enforces the accumulated packet allocation limit', async () => {
         const data = fixture(page(Buffer.alloc(255), [255], 1), page(Buffer.alloc(255), [255], 2, 1));
-        await rejects(mm.parseBuffer(data, 'audio/ogg', { maxMemoryAllocation: 300 }), UnexpectedFileContentError);
+        await expect(mm.parseBuffer(data, 'audio/ogg', { maxMemoryAllocation: 300 })).rejects.toThrow(
+          UnexpectedFileContentError
+        );
       });
 
       it('enforces buffered segment and decoded comment limits', async () => {
         const data = fixture(page(Buffer.alloc(510), [255, 255], 1));
-        await rejects(mm.parseBuffer(data, 'audio/ogg', { maxMetadataEntries: 1 }), UnexpectedFileContentError);
+        await expect(mm.parseBuffer(data, 'audio/ogg', { maxMetadataEntries: 1 })).rejects.toThrow(
+          UnexpectedFileContentError
+        );
         const packet = block(
           4,
           Buffer.concat([uint32(0, true), uint32(2, true), uint32(0, true), uint32(0, true)]),
           true
         );
-        await rejects(parseMetadataPacket(packet, { maxMetadataEntries: 1 }), UnexpectedFileContentError);
+        await expect(parseMetadataPacket(packet, { maxMetadataEntries: 1 })).rejects.toThrow(
+          UnexpectedFileContentError
+        );
       });
 
       for (const field of ['header', 'mime', 'description', 'data']) {
@@ -544,12 +554,11 @@ describe('Parse Ogg', () => {
             data.writeUInt32BE(0xffffffff, data.length - 8);
           }
           const { common, format, quality } = await parseMetadataPacket(block(6, data, true));
-          assert.isUndefined(common.picture);
-          assert.equal(format.codec, 'FLAC');
-          assert.lengthOf(
-            quality.warnings.filter(warning => warning.message.startsWith('Malformed FLAC picture skipped: ')),
-            1
-          );
+          expect(common.picture).toBeUndefined();
+          expect(format.codec).toBe('FLAC');
+          expect(
+            quality.warnings.filter(warning => warning.message.startsWith('Malformed FLAC picture skipped: '))
+          ).toHaveLength(1);
         });
       }
 
@@ -573,13 +582,15 @@ describe('Parse Ogg', () => {
               packet[16] = 33;
               break;
           }
-          await rejects(mm.parseBuffer(page(packet, lace(packet), 0, 2), 'audio/ogg'), UnexpectedFileContentError);
+          await expect(mm.parseBuffer(page(packet, lace(packet), 0, 2), 'audio/ogg')).rejects.toThrow(
+            UnexpectedFileContentError
+          );
         });
       }
 
       it('rejects repeated STREAMINFO after identification', async () => {
         const packet = block(0, Buffer.alloc(34), true);
-        await rejects(parseMetadataPacket(packet), UnexpectedFileContentError);
+        await expect(parseMetadataPacket(packet)).rejects.toThrow(UnexpectedFileContentError);
       });
 
       it('rejects a page whose lacing does not account for its payload', async () => {
@@ -587,19 +598,21 @@ describe('Parse Ogg', () => {
         const parser = new FlacStream(new MetadataCollector({}), {}, fromBuffer(new Uint8Array()));
         const header = PageHeader.get(Buffer.alloc(27), 0);
         await parser.parsePage(header, identification, Uint8Array.from([51]));
-        await rejects(parser.parsePage(header, Buffer.alloc(4), Uint8Array.from([3])), UnexpectedFileContentError);
+        await expect(parser.parsePage(header, Buffer.alloc(4), Uint8Array.from([3]))).rejects.toThrow(
+          UnexpectedFileContentError
+        );
       });
 
       it('rejects a stream ending before the metadata-end marker', async () => {
-        await rejects(parseMetadataPacket(comments('Not final', false)), UnexpectedFileContentError);
+        await expect(parseMetadataPacket(comments('Not final', false))).rejects.toThrow(UnexpectedFileContentError);
       });
 
       it('reports unknown metadata blocks while preserving following metadata', async () => {
         const packets = [block(99, Buffer.alloc(3)), comments('After unknown block')];
         const data = fixture(page(Buffer.concat(packets), packets.flatMap(lace), 1, 4));
         const metadata = await mm.parseBuffer(data, 'audio/ogg');
-        assert.equal(metadata.common.title, 'After unknown block');
-        assert.deepEqual(metadata.quality.warnings, [{ message: 'Unknown block type: 99' }]);
+        expect(metadata.common.title).toBe('After unknown block');
+        expect(metadata.quality.warnings).toStrictEqual([{ message: 'Unknown block type: 99' }]);
       });
 
       it('calculates lacing at nonzero token and view offsets', () => {
@@ -607,8 +620,8 @@ describe('Parse Ogg', () => {
         header.page_segments = 2;
         const data = Uint8Array.from([99, 88, 0, 255, 4, 77]).subarray(1);
         const table = new SegmentTable(header).get(data, 2);
-        assert.equal(table.totalPageSize, 259);
-        assert.deepEqual(table.lacingValues, Uint8Array.from([255, 4]));
+        expect(table.totalPageSize).toBe(259);
+        expect(table.lacingValues).toStrictEqual(Uint8Array.from([255, 4]));
       });
     });
 
@@ -622,12 +635,12 @@ describe('Parse Ogg', () => {
           it(`${parser.description}, duration=${duration}`, async () => {
             const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
 
-            assert.strictEqual(format.container, 'Ogg');
-            assert.strictEqual(format.codec, 'FLAC');
-            assert.strictEqual(format.sampleRate, 44100);
-            assert.strictEqual(format.numberOfSamples, 9216, 'last completed FLAC frames');
-            assert.strictEqual(format.duration, 9216 / 44100, 'duration of completed frames');
-            assert.deepEqual(quality.warnings, [
+            expect(format.container).toBe('Ogg');
+            expect(format.codec).toBe('FLAC');
+            expect(format.sampleRate).toBe(44100);
+            expect(format.numberOfSamples, 'last completed FLAC frames').toBe(9216);
+            expect(format.duration, 'duration of completed frames').toBe(9216 / 44100);
+            expect(quality.warnings).toStrictEqual([
               { message: 'End-of-stream reached before reaching last page in Ogg stream serial=3102963583' }
             ]);
           });
@@ -646,20 +659,20 @@ describe('Parse Ogg', () => {
       await stream.parsePage(PageHeader.get(header, 0), new Uint8Array());
       stream.calculateDuration(true);
 
-      assert.isUndefined(metadata.format.numberOfSamples);
-      assert.isUndefined(metadata.format.duration);
+      expect(metadata.format.numberOfSamples).toBeUndefined();
+      expect(metadata.format.duration).toBeUndefined();
     });
 
     it('Parse audio.flac.ogg', async () => {
       const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
       const { format } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'FLAC', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
-      assert.isTrue(format.lossless, 'format.lossless');
-      assert.strictEqual(format.sampleRate, 44100, 'format.bitrate');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
+      expect(format.lossless, 'format.lossless').toBe(true);
+      expect(format.sampleRate, 'format.bitrate').toBe(44100);
     });
 
     // https://github.com/Borewit/music-metadata/issues/2779
@@ -671,15 +684,15 @@ describe('Parse Ogg', () => {
             const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
             const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
 
-            assert.strictEqual(format.codec, 'FLAC');
-            assert.isEmpty(quality.warnings, 'intentional early exit must not report truncation');
+            expect(format.codec).toBe('FLAC');
+            expect(quality.warnings, 'intentional early exit must not report truncation').toHaveLength(0);
             if (duration) {
               // Last page absolute granule position: 128180 samples at 44.1 kHz.
-              assert.strictEqual(format.numberOfSamples, 128180);
-              assert.strictEqual(format.duration, 128180 / 44100);
+              expect(format.numberOfSamples).toBe(128180);
+              expect(format.duration).toBe(128180 / 44100);
             } else {
-              assert.isUndefined(format.numberOfSamples);
-              assert.isUndefined(format.duration);
+              expect(format.numberOfSamples).toBeUndefined();
+              expect(format.duration).toBeUndefined();
             }
           });
         }
@@ -690,28 +703,28 @@ describe('Parse Ogg', () => {
   describe('DESCRIPTION & PUBLISHER mapping', () => {
     const filePath = path.join(oggSamplePath, 'vorbis-description.ogg');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { common, native } = await parser.parse(filePath, 'audio/ogg');
         const vorbis = mm.orderTags(native.vorbis);
 
-        assert.deepEqual(vorbis.DESCRIPTION, ['A remark about this file'], 'vorbis.DESCRIPTION');
-        assert.deepEqual(vorbis.PUBLISHER, ['Test Label'], 'vorbis.PUBLISHER');
-        assert.strictEqual(common.title, 'Vorbis Comment Test', 'common.title');
-        assert.deepEqual(common.description, ['A remark about this file'], 'common.description');
-        assert.isUndefined(common.comments, 'common.comments');
-        assert.deepEqual(common.labels, ['Test Label'], 'common.label');
+        expect(vorbis.DESCRIPTION, 'vorbis.DESCRIPTION').toStrictEqual(['A remark about this file']);
+        expect(vorbis.PUBLISHER, 'vorbis.PUBLISHER').toStrictEqual(['Test Label']);
+        expect(common.title, 'common.title').toBe('Vorbis Comment Test');
+        expect(common.description, 'common.description').toStrictEqual(['A remark about this file']);
+        expect(common.comments, 'common.comments').toBeUndefined();
+        expect(common.labels, 'common.label').toStrictEqual(['Test Label']);
       });
-    });
+    }
   });
 
   it('RATING mapping', async () => {
     const filePath = path.join(samplePath, 'ogg', 'rating', 'testcase.opus');
     const { common } = await mm.parseFile(filePath);
 
-    assert.isDefined(common.rating, 'Expect rating property to be present');
-    assert.equal(common.rating[0].rating, 0.8, 'Vorbis tag rating score of 80%');
-    assert.equal(mm.ratingToStars(common.rating[0].rating), 4, 'Vorbis tag rating conversion');
+    expect(common.rating, 'Expect rating property to be present').toBeDefined();
+    expect(common.rating[0].rating, 'Vorbis tag rating score of 80%').toBe(0.8);
+    expect(mm.ratingToStars(common.rating[0].rating), 'Vorbis tag rating conversion').toBe(4);
   });
 
   describe('Calculate duration', () => {
@@ -720,11 +733,11 @@ describe('Parse Ogg', () => {
 
       const { format } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'Opus', 'format.codec');
-      assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-      assert.strictEqual(format.numberOfSamples, 253440, 'format.numberOfSamples');
-      assert.approximately(format.duration!, 5.28, 1 / 200, 'format.duration');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(253440);
+      expect(format.duration!, 'format.duration').closeTo(5.28, 1 / 200);
     });
 
     it('with no last page', async () => {
@@ -732,15 +745,15 @@ describe('Parse Ogg', () => {
 
       const { format, quality } = await mm.parseFile(filePath, { duration: true });
 
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'Opus', 'format.codec');
-      assert.strictEqual(format.sampleRate, 16000, 'format.sampleRate');
-      assert.strictEqual(format.numberOfSamples, 270720, 'format.numberOfSamples');
-      assert.approximately(format.duration!, 5.64, 1 / 200, 'format.duration');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.sampleRate, 'format.sampleRate').toBe(16000);
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(270720);
+      expect(format.duration!, 'format.duration').closeTo(5.64, 1 / 200);
 
-      assert.includeDeepMembers(quality.warnings, [
-        { message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }
-      ]);
+      expect(quality.warnings).toEqual(
+        expect.arrayContaining([{ message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }])
+      );
     });
   });
 
@@ -750,22 +763,22 @@ describe('Parse Ogg', () => {
       const filePath = path.join(oggSamplePath, 'issue-2518.ogg');
       const { format } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'Opus', 'format.codec');
-      assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-      assert.isUndefined(format.numberOfSamples, 'format.numberOfSamples');
-      assert.isUndefined(format.duration, 'format.duration');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
+      expect(format.duration, 'format.duration').toBeUndefined();
     });
 
     it('duration-flag=true', async () => {
       const filePath = path.join(oggSamplePath, 'issue-2518.ogg');
       const { format } = await mm.parseFile(filePath, { duration: true });
 
-      assert.strictEqual(format.container, 'Ogg', 'format.container');
-      assert.strictEqual(format.codec, 'Opus', 'format.codec');
-      assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-      assert.strictEqual(format.numberOfSamples, 843840, 'format.numberOfSamples');
-      assert.strictEqual(format.duration, 17.58, 'format.duration');
+      expect(format.container, 'format.container').toBe('Ogg');
+      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(843840);
+      expect(format.duration, 'format.duration').toBe(17.58);
     });
   });
 
@@ -774,12 +787,12 @@ describe('Parse Ogg', () => {
 
     for (const mime of ['application/ogg', 'application/ogg; codecs=vorbis']) {
       it(`selects the Ogg parser for ${mime}`, () => {
-        assert.strictEqual(new ParserFactory().findLoaderForContentType(mime)?.parserType, 'ogg');
+        expect(new ParserFactory().findLoaderForContentType(mime)?.parserType).toBe('ogg');
       });
     }
 
     it('includes application/ogg in supported MIME types', () => {
-      assert.include(mm.getSupportedMimeTypes(), 'application/ogg');
+      expect(mm.getSupportedMimeTypes()).toContain('application/ogg');
     });
 
     for (const mime of [undefined, 'application/ogg']) {
@@ -789,20 +802,20 @@ describe('Parse Ogg', () => {
           const { format } = streamInput
             ? await mm.parseStream(Readable.from([data], { objectMode: false }), mime)
             : await mm.parseBuffer(data, mime);
-          assert.strictEqual(format.container, 'Ogg');
-          assert.strictEqual(format.codec, 'Vorbis I');
-          assert.strictEqual(format.sampleRate, 8000);
-          assert.strictEqual(format.numberOfChannels, 1);
+          expect(format.container).toBe('Ogg');
+          expect(format.codec).toBe('Vorbis I');
+          expect(format.sampleRate).toBe(8000);
+          expect(format.numberOfChannels).toBe(1);
         });
       }
     }
 
     it('parses Skeleton from an unhinted tokenizer', async () => {
       const { format } = await mm.parseFromTokenizer(fromBuffer(await readFile(fixture)));
-      assert.strictEqual(format.container, 'Ogg');
-      assert.strictEqual(format.codec, 'Vorbis I');
-      assert.strictEqual(format.sampleRate, 8000);
-      assert.strictEqual(format.numberOfChannels, 1);
+      expect(format.container).toBe('Ogg');
+      expect(format.codec).toBe('Vorbis I');
+      expect(format.sampleRate).toBe(8000);
+      expect(format.numberOfChannels).toBe(1);
     });
   });
 
@@ -822,7 +835,7 @@ describe('Parse Ogg', () => {
       // causing the accumulated comments pages to be parsed together.
       for (let page = 0; page <= 82; ++page) {
         const header = PageHeader.get(data, offset);
-        assert.strictEqual(header.pageSequenceNo, page);
+        expect(header.pageSequenceNo).toBe(page);
         offset += PageHeader.len;
         const segments = new SegmentTable(header);
         const { totalPageSize } = segments.get(data, offset);
@@ -831,16 +844,16 @@ describe('Parse Ogg', () => {
         offset += totalPageSize;
 
         if (page < 82) {
-          assert.isFalse(stream.isMetadataComplete, `metadata incomplete after page ${page}`);
-          assert.isUndefined(metadata.native.vorbis, `no partial comments parsed after page ${page}`);
+          expect(stream.isMetadataComplete, `metadata incomplete after page ${page}`).toBe(false);
+          expect(metadata.native.vorbis, `no partial comments parsed after page ${page}`).toBeUndefined();
         }
       }
 
-      assert.isTrue(stream.isMetadataComplete);
+      expect(stream.isMetadataComplete).toBe(true);
       const picture = metadata.common.picture![0];
-      assert.lengthOf(picture.data, 491399);
-      assert.deepEqual(Array.from(picture.data.slice(-2)), [0xff, 0xd9], 'complete JPEG');
-      assert.isEmpty(metadata.quality.warnings);
+      expect(picture.data).toHaveLength(491399);
+      expect(Array.from(picture.data.slice(-2)), 'complete JPEG').toStrictEqual([0xff, 0xd9]);
+      expect(metadata.quality.warnings).toHaveLength(0);
     });
 
     for (const duration of [false, true]) {
@@ -853,23 +866,23 @@ describe('Parse Ogg', () => {
               skipCovers
             });
             if (skipCovers) {
-              assert.isUndefined(common.picture);
-              assert.notProperty(mm.orderTags(native.vorbis), 'METADATA_BLOCK_PICTURE');
+              expect(common.picture).toBeUndefined();
+              expect(mm.orderTags(native.vorbis)).not.toHaveProperty('METADATA_BLOCK_PICTURE');
             } else {
               const picture = common.picture![0];
-              assert.strictEqual(picture.format, 'image/jpeg');
-              assert.lengthOf(picture.data, 491399);
-              assert.deepEqual(Array.from(picture.data.slice(-2)), [0xff, 0xd9], 'complete JPEG');
+              expect(picture.format).toBe('image/jpeg');
+              expect(picture.data).toHaveLength(491399);
+              expect(Array.from(picture.data.slice(-2)), 'complete JPEG').toStrictEqual([0xff, 0xd9]);
             }
-            assert.isEmpty(quality.warnings);
-            assert.strictEqual(format.codec, 'Vorbis I');
-            assert.strictEqual(format.sampleRate, 44100);
+            expect(quality.warnings).toHaveLength(0);
+            expect(format.codec).toBe('Vorbis I');
+            expect(format.sampleRate).toBe(44100);
             if (duration) {
-              assert.strictEqual(format.numberOfSamples, 88896);
-              assert.strictEqual(format.duration, 88896 / 44100);
+              expect(format.numberOfSamples).toBe(88896);
+              expect(format.duration).toBe(88896 / 44100);
             } else {
-              assert.isUndefined(format.duration);
-              assert.isUndefined(format.numberOfSamples);
+              expect(format.duration).toBeUndefined();
+              expect(format.numberOfSamples).toBeUndefined();
             }
           });
         }

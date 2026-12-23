@@ -1,7 +1,6 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
 import { InvalidFileError, orderTags, parseBuffer, type TagPatch, updateBuffer, updateFile } from '../lib/index.js';
 import * as oggCrc from '../lib/ogg/OggCrc.js';
 import { openSource } from '../lib/write/core/source.js';

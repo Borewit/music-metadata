@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { orderTags, parseBuffer, updateBuffer } from '../lib/index.js';
 import { readTags } from './helpers/read.js';
 import { readSample } from './helpers/util.js';

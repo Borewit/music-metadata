@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import mime from 'mime';
-import { assert, expect } from 'vitest';
 
 import * as mm from '../lib/index.js';
 import { CouldNotDetermineFileTypeError, getSupportedMimeTypes, UnsupportedFileTypeError } from '../lib/index.js';
@@ -19,7 +18,7 @@ describe('MIME & extension mapping', () => {
       case '.flac':
       case '.wav':
       case '.ogg':
-        assert.ok(err.message.startsWith('FourCC'), `Only FourCC error allowed, got: ${err.message}`);
+        expect(err.message.startsWith('FourCC'), `Only FourCC error allowed, got: ${err.message}`).toBeTruthy();
         break;
 
       default:
@@ -41,7 +40,7 @@ describe('MIME & extension mapping', () => {
         const streamReader = new SourceStream(buf);
         // Convert extension to MIME-Type
         const mimeType = mime.getType(extension);
-        assert.isNotNull(mimeType, `extension: ${extension}`);
+        expect(mimeType, `extension: ${extension}`).not.toBeNull();
 
         return mm.parseStream(streamReader, mimeType).catch(err => {
           handleError(extension, err);
@@ -72,24 +71,24 @@ describe('MIME & extension mapping', () => {
     );
     const stream = new SourceStream(buffer);
     const metadata = await mm.parseStream(stream, 'audio/vnd.wave; codecs=1');
-    assert.equal(metadata.format.container, 'WAVE');
+    expect(metadata.format.container).toBe('WAVE');
   });
 
   describe('Resolve MIME based on content', () => {
     it('should fall back on content detection in case the extension is useless', async () => {
       const metadata = await mm.parseFile(path.join(samplePath, 'mp3', '1a643e9e0743dee8732554d0e870055a'));
-      assert.equal(metadata.format.container, 'MPEG');
-      assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
+      expect(metadata.format.container).toBe('MPEG');
+      expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
     });
 
     it('should throw error on unrecognized MIME-type', async () => {
       const streamReader = new SourceStream(buf);
       try {
         await mm.parseStream(streamReader, { mimeType: 'audio/not-existing' });
-        assert.fail('Should throw an Error');
+        expect.fail('Should throw an Error');
       } catch (err) {
-        assert.equal(err.message, 'Failed to determine audio format');
-        assert.instanceOf(err, CouldNotDetermineFileTypeError);
+        expect(err.message).toBe('Failed to determine audio format');
+        expect(err).toBeInstanceOf(CouldNotDetermineFileTypeError);
       }
     });
 
@@ -100,22 +99,22 @@ describe('MIME & extension mapping', () => {
 
       try {
         await mm.parseStream(stream, { mimeType: 'audio/not-existing' });
-        assert.fail('Should throw an Error');
+        expect.fail('Should throw an Error');
       } catch (err) {
-        assert.equal(err.message, 'Guessed MIME-type not supported: image/jpeg');
-        assert.instanceOf(err, UnsupportedFileTypeError);
+        expect(err.message).toBe('Guessed MIME-type not supported: image/jpeg');
+        expect(err).toBeInstanceOf(UnsupportedFileTypeError);
       }
     });
 
     async function testFileType(sample: string, container: string) {
       const buffer = await fs.promises.readFile(path.join(samplePath, sample));
       const metadata = await mm.parseBuffer(buffer);
-      assert.equal(metadata.format.container, container, 'parseBuffer without MIME-type or path');
+      expect(metadata.format.container, 'parseBuffer without MIME-type or path').toBe(container);
 
       const stream = new SourceStream(buffer);
       try {
         const metadata = await mm.parseStream(stream);
-        assert.equal(metadata.format.container, container, 'parseStream without MIME-type or path');
+        expect(metadata.format.container, 'parseStream without MIME-type or path').toBe(container);
       } finally {
         stream.destroy();
       }

@@ -3,7 +3,6 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBlob, fromBuffer, fromStream, fromWebStream } from 'strtok3';
 import { UINT8 } from 'token-types';
-import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { LyricsContentType, TimestampFormat } from '../lib/core.js';
 import { parseEmbeddedID3v2 } from '../lib/id3v2/EmbeddedID3v2.js';
@@ -43,11 +42,10 @@ describe('ID3v2', () => {
           const frames = [...frame('SYLT', body), ...frame('TIT2', [0, ...Buffer.from('Title')])];
           const tag = [...Buffer.from('ID3'), major, 0, 0, 0, 0, 0, frames.length, ...frames];
           const { common, quality } = await mm.parseBuffer(Uint8Array.from(tag), 'audio/mpeg');
-          assert.strictEqual(common.title, 'Title');
-          assert.deepEqual(common.lyrics?.[0].syncText, expected);
+          expect(common.title).toBe('Title');
+          expect(common.lyrics?.[0].syncText).toStrictEqual(expected);
           if (warning) {
-            assert.include(
-              quality.warnings.map(({ message }) => message),
+            expect(quality.warnings.map(({ message }) => message)).toContain(
               `id3v2.${major} type=SYLT frame has a truncated ${warning}`
             );
           }
@@ -67,15 +65,15 @@ describe('ID3v2', () => {
         [4, 'PCNT']
       ] as const) {
         it(`decodes a ${length}-byte ${tag} in v2.${major}`, () => {
-          const parser = new FrameParser(major, { addWarning: () => assert.fail('Unexpected warning') });
-          assert.strictEqual(parser.readData(counter, tag, false), 48);
+          const parser = new FrameParser(major, { addWarning: () => expect.fail('Unexpected warning') });
+          expect(parser.readData(counter, tag, false)).toBe(48);
         });
       }
 
       it(`decodes a ${length}-byte POPM counter after the email and rating`, () => {
-        const parser = new FrameParser(4, { addWarning: () => assert.fail('Unexpected warning') });
+        const parser = new FrameParser(4, { addWarning: () => expect.fail('Unexpected warning') });
         const data = Uint8Array.from([...Buffer.from('listener@example.org\0'), 128, ...counter]);
-        assert.deepEqual(parser.readData(data, 'POPM', false), {
+        expect(parser.readData(data, 'POPM', false)).toStrictEqual({
           email: 'listener@example.org',
           rating: 128,
           counter: 48
@@ -84,8 +82,8 @@ describe('ID3v2', () => {
     }
 
     it('preserves an absent POPM counter', () => {
-      const parser = new FrameParser(4, { addWarning: () => assert.fail('Unexpected warning') });
-      assert.deepEqual(parser.readData(Uint8Array.of(0, 128), 'POPM', false), {
+      const parser = new FrameParser(4, { addWarning: () => expect.fail('Unexpected warning') });
+      expect(parser.readData(Uint8Array.of(0, 128), 'POPM', false)).toStrictEqual({
         email: '',
         rating: 128,
         counter: undefined
@@ -93,10 +91,10 @@ describe('ID3v2', () => {
     });
 
     it('rejects unsafe counters rather than returning rounded values', () => {
-      const parser = new FrameParser(4, { addWarning: () => assert.fail('Unexpected warning') });
+      const parser = new FrameParser(4, { addWarning: () => expect.fail('Unexpected warning') });
       const counter = Uint8Array.of(0x20, 0, 0, 0, 0, 0, 1);
-      assert.throws(() => parser.readData(counter, 'PCNT', false), FieldDecodingError);
-      assert.throws(() => parser.readData(Uint8Array.from([0, 128, ...counter]), 'POPM', false), FieldDecodingError);
+      expect(() => parser.readData(counter, 'PCNT', false)).toThrow(FieldDecodingError);
+      expect(() => parser.readData(Uint8Array.from([0, 128, ...counter]), 'POPM', false)).toThrow(FieldDecodingError);
     });
   });
 
@@ -108,20 +106,20 @@ describe('ID3v2', () => {
             path.join(samplePath, 'mp3', `id3v2.${major}-unterminated-user-text.mp3`),
             'audio/mpeg'
           );
-          assert.include(metadata.format.tagTypes, `ID3v2.${major}`);
-          assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-          assert.equal(metadata.format.sampleRate, 44100);
-          assert.equal(metadata.format.numberOfChannels, 2);
-          assert.equal(metadata.common.title, 'TagLib parity tone');
-          assert.equal(metadata.common.replayGainTrackGain?.dB, -6);
-          assert.approximately(metadata.common.replayGainTrackGain!.ratio, 10 ** (-6 / 10), 1e-12);
-          assert.deepEqual(metadata.native[`ID3v2.${major}`].find(tag => tag.id === 'GEOB')?.value, {
+          expect(metadata.format.tagTypes).toContain(`ID3v2.${major}`);
+          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.sampleRate).toBe(44100);
+          expect(metadata.format.numberOfChannels).toBe(2);
+          expect(metadata.common.title).toBe('TagLib parity tone');
+          expect(metadata.common.replayGainTrackGain?.dB).toBe(-6);
+          expect(metadata.common.replayGainTrackGain!.ratio).closeTo(10 ** (-6 / 10), 1e-12);
+          expect(metadata.native[`ID3v2.${major}`].find(tag => tag.id === 'GEOB')?.value).toStrictEqual({
             type: 'application/octet-stream',
             filename: 'object.bin',
             description: 'Latin-1 object',
             data: new Uint8Array([0, 255, 1, 2])
           });
-          assert.isEmpty(metadata.quality.warnings);
+          expect(metadata.quality.warnings).toHaveLength(0);
         });
       }
     }
@@ -139,17 +137,17 @@ describe('ID3v2', () => {
           const metadata = stream
             ? await mm.parseStream(Readable.from([await readFile(filename)], { objectMode: false }), 'audio/mpeg')
             : await mm.parseFile(filename);
-          assert.include(metadata.format.tagTypes, `ID3v2.${major}`);
-          assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-          assert.deepEqual(metadata.common.producers, ['First', 'Second', 'Third', 'Fourth']);
-          assert.deepEqual(metadata.common.engineers, ['Engineer']);
-          assert.deepEqual(metadata.common.arrangers, ['Arranger']);
-          assert.deepEqual(metadata.common.djMixers, ['DJ']);
-          assert.deepEqual(metadata.common.mixers, ['Mixer']);
-          assert.isUndefined(metadata.common.artist);
-          assert.isEmpty(metadata.quality.warnings);
+          expect(metadata.format.tagTypes).toContain(`ID3v2.${major}`);
+          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.common.producers).toStrictEqual(['First', 'Second', 'Third', 'Fourth']);
+          expect(metadata.common.engineers).toStrictEqual(['Engineer']);
+          expect(metadata.common.arrangers).toStrictEqual(['Arranger']);
+          expect(metadata.common.djMixers).toStrictEqual(['DJ']);
+          expect(metadata.common.mixers).toStrictEqual(['Mixer']);
+          expect(metadata.common.artist).toBeUndefined();
+          expect(metadata.quality.warnings).toHaveLength(0);
           const native = metadata.native[`ID3v2.${major}`];
-          assert.deepEqual(native.find(tag => tag.id === frame)?.value, {
+          expect(native.find(tag => tag.id === frame)?.value).toStrictEqual({
             producer: ['First', 'Second', 'Third', ''],
             Producer: ['Fourth'],
             engineer: ['Engineer'],
@@ -159,9 +157,9 @@ describe('ID3v2', () => {
             ['__proto__']: ['Unmapped'],
             guitar: ['Guitarist']
           });
-          assert.lengthOf(native, major === 4 ? 2 : 1);
+          expect(native).toHaveLength(major === 4 ? 2 : 1);
           if (major === 4) {
-            assert.deepEqual(native.find(tag => tag.id === 'TMCL')?.value, { producer: ['Instrumentalist'] });
+            expect(native.find(tag => tag.id === 'TMCL')?.value).toStrictEqual({ producer: ['Instrumentalist'] });
           }
         });
       }
@@ -187,8 +185,8 @@ describe('ID3v2', () => {
       it(`removes the space after a comma between the names of ID3v2.${major} credits`, async () => {
         const data = fixture(major, id, ['producer', 'Ann, Bob ,Carol', 'engineer', 'Dave']);
         const { common } = await mm.parseBuffer(data, 'audio/mpeg');
-        assert.deepEqual(common.producers, ['Ann', 'Bob', 'Carol']);
-        assert.deepEqual(common.engineers, ['Dave']);
+        expect(common.producers).toStrictEqual(['Ann', 'Bob', 'Carol']);
+        expect(common.engineers).toStrictEqual(['Dave']);
       });
     }
 
@@ -203,25 +201,25 @@ describe('ID3v2', () => {
           const metadata = await mm.parseBuffer(data, 'audio/mpeg');
           const credits = metadata.native[`ID3v2.${major}`].find(tag => tag.id === id)?.value;
           if (credits === null || typeof credits !== 'object') {
-            assert.fail(`Expected ${id} native credit object`);
+            expect.fail(`Expected ${id} native credit object`);
           }
-          assert.deepEqual(credits, { [role]: ['First', 'Second', 'Third'], producers: ['Producer'] });
-          assert.isTrue(Object.getOwnPropertyDescriptor(credits, role)?.enumerable);
-          assert.strictEqual(Object.getPrototypeOf(credits), Object.prototype);
+          expect(credits).toEqual({ [role]: ['First', 'Second', 'Third'], producers: ['Producer'] });
+          expect(Object.getOwnPropertyDescriptor(credits, role)?.enumerable).toBe(true);
+          expect(Object.getPrototypeOf(credits)).toBe(Object.prototype);
         });
       }
 
       it(`preserves empty ${id} people without shifting subsequent roles`, async () => {
         const metadata = await mm.parseBuffer(fixture(major, id, ['producers', '', 'engineers', 'Bob']), 'audio/mpeg');
         const credits = metadata.native[`ID3v2.${major}`].find(tag => tag.id === id)?.value;
-        assert.deepEqual(credits, { producers: [''], engineers: ['Bob'] });
+        expect(credits).toStrictEqual({ producers: [''], engineers: ['Bob'] });
       });
 
       it(`ignores an incomplete ${id} pair while preserving normal repeated roles`, async () => {
         const data = fixture(major, id, ['producers', 'First,Second', 'producers', 'Third', 'unpaired']);
         const metadata = await mm.parseBuffer(data, 'audio/mpeg');
         const credits = metadata.native[`ID3v2.${major}`].find(tag => tag.id === id)?.value;
-        assert.deepEqual(credits, { producers: ['First', 'Second', 'Third'] });
+        expect(credits).toStrictEqual({ producers: ['First', 'Second', 'Third'] });
       });
     }
 
@@ -241,7 +239,7 @@ describe('ID3v2', () => {
       const frames = Buffer.concat([tag.subarray(10), tag.subarray(10)]);
       header[9] = frames.length;
       const metadata = await mm.parseBuffer(Buffer.concat([header, frames]), 'audio/mpeg', { maxMetadataEntries: 2 });
-      assert.lengthOf(metadata.native['ID3v2.4'], 4);
+      expect(metadata.native['ID3v2.4']).toHaveLength(4);
     });
 
     it('bounds genres expanded from parenthesized ID3 codes', async () => {
@@ -279,27 +277,25 @@ describe('ID3v2', () => {
             'audio/mpeg'
           );
           const tags = mm.orderTags(native[`ID3v2.${major}`]);
-          assert.deepEqual(tags['TXXX:OverDrive MediaMarkers'], [xml]);
-          assert.deepEqual(tags['TXXX:Website'], ['https://example.org/books/one']);
-          assert.deepEqual(tags['TXXX:LICENSE'], ['https://creativecommons.org/licenses/by/4.0/']);
-          assert.deepEqual(tags['TXXX:CATALOGNUMBER'], ['ABC/123']);
-          assert.deepEqual(tags['TXXX:Custom JSON'], ['{"path":"books/one","url":"https://example.org/a/b"}']);
-          assert.deepEqual(common.catalogNumber, ['ABC/123']);
-          assert.deepEqual(common.artists, major === 3 ? ['First', 'Second'] : ['First/Second']);
-          assert.deepEqual(common.releaseType, major === 3 ? ['album', 'live'] : ['album/live']);
-          assert.deepEqual(
-            common.mbArtistId,
+          expect(tags['TXXX:OverDrive MediaMarkers']).toStrictEqual([xml]);
+          expect(tags['TXXX:Website']).toStrictEqual(['https://example.org/books/one']);
+          expect(tags['TXXX:LICENSE']).toStrictEqual(['https://creativecommons.org/licenses/by/4.0/']);
+          expect(tags['TXXX:CATALOGNUMBER']).toStrictEqual(['ABC/123']);
+          expect(tags['TXXX:Custom JSON']).toStrictEqual(['{"path":"books/one","url":"https://example.org/a/b"}']);
+          expect(common.catalogNumber).toStrictEqual(['ABC/123']);
+          expect(common.artists).toStrictEqual(major === 3 ? ['First', 'Second'] : ['First/Second']);
+          expect(common.releaseType).toStrictEqual(major === 3 ? ['album', 'live'] : ['album/live']);
+          expect(common.mbArtistId).toStrictEqual(
             major === 3
               ? ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
               : ['11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222']
           );
-          assert.deepEqual(
-            common.isrcs,
+          expect(common.isrcs).toStrictEqual(
             major === 3 ? ['USABC2400001', 'USABC2400002'] : ['USABC2400001/USABC2400002']
           );
-          assert.equal(format.codec, 'MPEG 1 Layer 3');
-          assert.isAbove(format.duration ?? 0, 1);
-          assert.isEmpty(quality.warnings);
+          expect(format.codec).toBe('MPEG 1 Layer 3');
+          expect(format.duration ?? 0).toBeGreaterThan(1);
+          expect(quality.warnings).toHaveLength(0);
         });
       }
       for (const description of [
@@ -310,19 +306,19 @@ describe('ID3v2', () => {
         'ISRC'
       ]) {
         it(`retains ID3v2.${major} ${description} separator compatibility and its value limit`, () => {
-          const parser = new FrameParser(major, { addWarning: () => assert.fail('Unexpected warning') }, 2);
-          assert.deepEqual(parser.readData(Buffer.from(`\0${description}\0First / Second`), 'TXXX', false), {
+          const parser = new FrameParser(major, { addWarning: () => expect.fail('Unexpected warning') }, 2);
+          expect(parser.readData(Buffer.from(`\0${description}\0First / Second`), 'TXXX', false)).toStrictEqual({
             description,
             text: major === 3 ? ['First', 'Second'] : ['First / Second']
           });
-          const bounded = new FrameParser(major, { addWarning: () => assert.fail('Unexpected warning') }, 1);
+          const bounded = new FrameParser(major, { addWarning: () => expect.fail('Unexpected warning') }, 1);
           if (major === 3) {
             expect(() => bounded.readData(Buffer.from(`\0${description}\0First/Second`), 'TXXX', false)).to.throw(
               Id3v2ContentError,
               'TXXX value count 2 exceeds entry limit 1'
             );
           } else {
-            assert.deepEqual(bounded.readData(Buffer.from(`\0${description}\0First/Second`), 'TXXX', false), {
+            expect(bounded.readData(Buffer.from(`\0${description}\0First/Second`), 'TXXX', false)).toStrictEqual({
               description,
               text: ['First/Second']
             });
@@ -332,17 +328,17 @@ describe('ID3v2', () => {
       it(`preserves NUL-separated ID3v2.${major} text without additionally splitting slashes`, () => {
         const warnings: string[] = [];
         const parser = new FrameParser(major, { addWarning: warning => warnings.push(warning) }, 3);
-        assert.deepEqual(parser.readData(Buffer.from('\0Artists\0AC/DC\0\0Other/Artist'), 'TXXX', false), {
+        expect(parser.readData(Buffer.from('\0Artists\0AC/DC\0\0Other/Artist'), 'TXXX', false)).toStrictEqual({
           description: 'Artists',
           text: ['AC/DC', '', 'Other/Artist']
         });
-        assert.lengthOf(warnings, major === 3 ? 1 : 0);
+        expect(warnings).toHaveLength(major === 3 ? 1 : 0);
         const bounded = new FrameParser(major, { addWarning: () => undefined }, 1);
         expect(() => bounded.readData(Buffer.from('\0Custom\0First\0Second'), 'TXXX', false)).to.throw(
           Id3v2ContentError,
           'TXXX value count 2 exceeds entry limit 1'
         );
-        assert.deepEqual(bounded.readData(Buffer.from('\0Custom\0https://example.org/a/b'), 'TXXX', false), {
+        expect(bounded.readData(Buffer.from('\0Custom\0https://example.org/a/b'), 'TXXX', false)).toStrictEqual({
           description: 'Custom',
           text: ['https://example.org/a/b']
         });
@@ -351,15 +347,15 @@ describe('ID3v2', () => {
   });
 
   it('preserves empty values in ID3v2.4 user text lists', () => {
-    const parser = new FrameParser(4, { addWarning: () => assert.fail('Unexpected warning') });
-    assert.deepEqual(parser.readData(Buffer.from('\0description\0First\0\0Second'), 'TXXX', false), {
+    const parser = new FrameParser(4, { addWarning: () => expect.fail('Unexpected warning') });
+    expect(parser.readData(Buffer.from('\0description\0First\0\0Second'), 'TXXX', false)).toStrictEqual({
       description: 'description',
       text: ['First', '', 'Second']
     });
   });
 
   it('enforces a finite value budget when a frame parser is constructed directly', () => {
-    const parser = new FrameParser(4, { addWarning: () => assert.fail('Unexpected warning') });
+    const parser = new FrameParser(4, { addWarning: () => expect.fail('Unexpected warning') });
     const data = Buffer.from(`\0${'a\0'.repeat(100_001)}`, 'latin1');
     expect(() => parser.readData(data, 'TPE1', false)).to.throw(
       Id3v2ContentError,
@@ -368,7 +364,7 @@ describe('ID3v2', () => {
   });
 
   it('preserves literal genre text before an unterminated code', () => {
-    assert.deepEqual(parseGenre('Electronic(unfinished'), ['Electronic']);
+    expect(parseGenre('Electronic(unfinished')).toStrictEqual(['Electronic']);
   });
 
   it('rejects synchronized lyrics that exceed the decoded-line allocation limit', () => {
@@ -406,12 +402,12 @@ describe('ID3v2', () => {
         it(`parses ID3v2.${major} ${owner} from an MP3 sample`, async () => {
           const filename = path.join(samplePath, 'mp3', `id3v2.${major}-${owner}.mp3`);
           const metadata = await mm.parseFile(filename);
-          assert.equal(metadata.common[commonId], expectedLevel);
-          assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-          assert.equal(metadata.format.sampleRate, 44100);
-          assert.isAbove(metadata.format.duration, 0);
-          assert.isEmpty(metadata.quality.warnings);
-          assert.deepEqual(metadata.native[tagType], [
+          expect(metadata.common[commonId]).toBe(expectedLevel);
+          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.sampleRate).toBe(44100);
+          expect(metadata.format.duration).toBeGreaterThan(0);
+          expect(metadata.quality.warnings).toHaveLength(0);
+          expect(metadata.native[tagType]).toStrictEqual([
             {
               id: 'PRIV',
               value: { owner_identifier: owner, data: Uint8Array.of(expectedLevel, 0, 0, 0) }
@@ -423,9 +419,9 @@ describe('ID3v2', () => {
           it(`rejects ID3v2.${major} ${owner} with a ${length}-byte payload`, async () => {
             const data = new Uint8Array(length);
             const metadata = await mm.parseBuffer(fixture(major, owner, data), 'audio/mpeg');
-            assert.isUndefined(metadata.common[commonId]);
-            assert.deepEqual(metadata.quality.warnings, [{ message: `Failed to parse PRIV:${owner}` }]);
-            assert.deepEqual(metadata.native[tagType], [{ id: 'PRIV', value: { owner_identifier: owner, data } }]);
+            expect(metadata.common[commonId]).toBeUndefined();
+            expect(metadata.quality.warnings).toStrictEqual([{ message: `Failed to parse PRIV:${owner}` }]);
+            expect(metadata.native[tagType]).toStrictEqual([{ id: 'PRIV', value: { owner_identifier: owner, data } }]);
           });
         }
       }
@@ -435,30 +431,29 @@ describe('ID3v2', () => {
       const owner = 'Owner'.repeat(100);
       const data = new Uint8Array(1024 * 1024).fill(42);
       const metadata = await mm.parseBuffer(fixture(4, owner, data), 'audio/mpeg');
-      assert.deepEqual(metadata.quality.warnings, [
+      expect(metadata.quality.warnings).toStrictEqual([
         {
           message: `Unknown PRIV owner-identifier: ${owner.slice(0, 128)}`
         }
       ]);
-      assert.deepEqual(metadata.native['ID3v2.4'], [{ id: 'PRIV', value: { owner_identifier: owner, data } }]);
-      assert.isUndefined(metadata.common.peakLevel);
+      expect(metadata.native['ID3v2.4']).toStrictEqual([{ id: 'PRIV', value: { owner_identifier: owner, data } }]);
+      expect(metadata.common.peakLevel).toBeUndefined();
     });
   });
 
   describe('Headers and unknown frames', () => {
-    it('should be able to read id3v2 files with extended headers', () => {
+    it('should be able to read id3v2 files with extended headers', async () => {
       const filename = 'mp3/id3v2-xheader.mp3';
       const filePath = path.join(samplePath, filename);
 
-      return mm.parseFile(filePath, { duration: true }).then(metadata => {
-        assert.strictEqual(metadata.format.numberOfSamples, 10944, 'format.numberOfSamples');
-        assert.strictEqual(metadata.format.sampleRate, 22050, 'format.sampleRate');
-        assert.strictEqual(metadata.format.duration, 10944 / metadata.format.sampleRate, 'format.duration');
+      const metadata = await mm.parseFile(filePath, { duration: true });
+      expect(metadata.format.numberOfSamples, 'format.numberOfSamples').toBe(10944);
+      expect(metadata.format.sampleRate, 'format.sampleRate').toBe(22050);
+      expect(metadata.format.duration, 'format.duration').toBe(10944 / metadata.format.sampleRate);
 
-        assert.strictEqual(metadata.common.title, 'title', 'common.title');
-        assert.deepEqual(metadata.common.trackNumber, undefined, 'common.track');
-        assert.deepEqual(metadata.common.discNumber, undefined, 'common.disk');
-      });
+      expect(metadata.common.title, 'common.title').toBe('title');
+      expect(metadata.common.trackNumber, 'common.track').toStrictEqual(undefined);
+      expect(metadata.common.discNumber, 'common.disk').toStrictEqual(undefined);
     });
 
     describe('extended header size', () => {
@@ -483,7 +478,7 @@ describe('ID3v2', () => {
           const body = Buffer.concat([Buffer.from(extendedHeader), frameHeader, title]);
           const tag = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, major, 0, 0x40]), syncSafe(body.length), body]);
           const metadata = await mm.parseBuffer(tag, 'audio/mpeg');
-          assert.deepEqual(metadata.native[`ID3v2.${major}`], [{ id: 'TIT2', value: 'Title' }]);
+          expect(metadata.native[`ID3v2.${major}`]).toStrictEqual([{ id: 'TIT2', value: 'Title' }]);
         });
       }
 
@@ -494,9 +489,9 @@ describe('ID3v2', () => {
       ]) {
         it(`reads the frames after the extended header in ${filename}`, async () => {
           const metadata = await mm.parseFile(path.join(samplePath, 'mp3', filename));
-          assert.strictEqual(metadata.common.title, 'Extended header', 'common.title');
-          assert.strictEqual(metadata.common.artist, 'music-metadata', 'common.artist');
-          assert.strictEqual(metadata.format.sampleRate, 22050, 'format.sampleRate');
+          expect(metadata.common.title, 'common.title').toBe('Extended header');
+          expect(metadata.common.artist, 'common.artist').toBe('music-metadata');
+          expect(metadata.format.sampleRate, 'format.sampleRate').toBe(22050);
         });
       }
 
@@ -521,22 +516,21 @@ describe('ID3v2', () => {
       });
     });
 
-    it('invalid "Date" frame should not cause crash', () => {
+    it('invalid "Date" frame should not cause crash', async () => {
       const filename = 'mp3/bug-id3v2-unknownframe.mp3';
       const filePath = path.join(samplePath, filename);
 
       function checkCommon(common) {
-        assert.strictEqual(common.title, 'One', 'common.title');
-        assert.strictEqual(common.artist, 'Coheed And Cambria', 'common.artist');
-        assert.strictEqual(common.album, 'Year Of The Black Rainbow', 'common.album');
-        assert.strictEqual(common.year, 2010, 'common.year');
-        assert.deepEqual(common.trackNumber, 1, 'common.track');
-        assert.deepEqual(common.genres, ['Progressive Rock'], 'common.genre');
+        expect(common.title, 'common.title').toBe('One');
+        expect(common.artist, 'common.artist').toBe('Coheed And Cambria');
+        expect(common.album, 'common.album').toBe('Year Of The Black Rainbow');
+        expect(common.year, 'common.year').toBe(2010);
+        expect(common.trackNumber, 'common.track').toStrictEqual(1);
+        expect(common.genres, 'common.genre').toStrictEqual(['Progressive Rock']);
       }
 
-      return mm.parseFile(filePath, { duration: true }).then(metadata => {
-        checkCommon(metadata.common);
-      });
+      const metadata = await mm.parseFile(filePath, { duration: true });
+      checkCommon(metadata.common);
     });
   });
 
@@ -566,9 +560,9 @@ describe('ID3v2', () => {
       const tokenizer = fromBuffer(paddingFixture(major, trailing));
       try {
         await new ID3v2Parser(metadata, tokenizer, {}).parse();
-        assert.strictEqual(tokenizer.position, tokenizer.fileInfo.size, 'the entire tag is consumed');
-        assert.strictEqual(metadata.common.title, 'Synthetic title');
-        assert.deepEqual<mm.ITag[]>(metadata.native[`ID3v2.${major}`], [
+        expect(tokenizer.position, 'the entire tag is consumed').toBe(tokenizer.fileInfo.size);
+        expect(metadata.common.title).toBe('Synthetic title');
+        expect(metadata.native[`ID3v2.${major}`]).toStrictEqual([
           { id: major === 2 ? 'TT2' : 'TIT2', value: 'Synthetic title' }
         ]);
         return metadata;
@@ -585,20 +579,20 @@ describe('ID3v2', () => {
         for (const length of [0, 1, 5, 6, 9, 10, 12, 2166]) {
           it(`accepts ${length} bytes of zero padding without warnings`, async () => {
             const metadata = await parseFixture(major, Buffer.alloc(length));
-            assert.isEmpty(metadata.quality.warnings);
+            expect(metadata.quality.warnings).toHaveLength(0);
           });
         }
 
         it('still warns about a truncated non-padding frame header', async () => {
           const metadata = await parseFixture(major, Buffer.from('T'));
-          assert.deepEqual(metadata.quality.warnings, [{ message: 'Illegal ID3v2 tag length' }]);
+          expect(metadata.quality.warnings).toStrictEqual([{ message: 'Illegal ID3v2 tag length' }]);
         });
 
         it('warns about non-zero bytes after padding begins', async () => {
           const trailing = Buffer.alloc(2166);
           trailing[trailing.length - 1] = 1;
           const metadata = await parseFixture(major, trailing);
-          assert.deepEqual(metadata.quality.warnings, [{ message: 'Non-zero bytes found in ID3v2 padding' }]);
+          expect(metadata.quality.warnings).toStrictEqual([{ message: 'Non-zero bytes found in ID3v2 padding' }]);
         });
       });
     }
@@ -623,11 +617,11 @@ describe('ID3v2', () => {
           it(`reads ${sample} through ${parser.description}`, async () => {
             const metadata = await parser.parse(path.join(samplePath, 'mp3', sample), 'audio/mpeg');
             const unsynchronised = sample.includes('unsync');
-            assert.strictEqual(metadata.common.title, unsynchronised ? title : 'Extended header');
-            assert.strictEqual(metadata.common.artist, unsynchronised ? 'Artist' : 'music-metadata');
-            assert.strictEqual(metadata.format.sampleRate, 22050);
-            assert.isAbove(metadata.format.duration, 0);
-            assert.isEmpty(metadata.quality.warnings);
+            expect(metadata.common.title).toBe(unsynchronised ? title : 'Extended header');
+            expect(metadata.common.artist).toBe(unsynchronised ? 'Artist' : 'music-metadata');
+            expect(metadata.format.sampleRate).toBe(22050);
+            expect(metadata.format.duration).toBeGreaterThan(0);
+            expect(metadata.quality.warnings).toHaveLength(0);
           });
         }
       }
@@ -650,16 +644,16 @@ describe('ID3v2', () => {
             };
           }
           const close = tokenizer.close.bind(tokenizer);
-          tokenizer.close = async () => assert.fail('ID3 parser must not close its caller-owned source');
+          tokenizer.close = async () => expect.fail('ID3 parser must not close its caller-owned source');
           try {
             await tokenizer.ignore(prefix.length);
             const metadata = new MetadataCollector();
             await new ID3v2Parser(metadata, tokenizer, {}).parse();
-            assert.strictEqual(metadata.common.title, title);
-            assert.strictEqual(metadata.common.artist, 'Artist');
-            assert.strictEqual(tokenizer.position, prefix.length + tagLength);
-            assert.strictEqual(await tokenizer.readNumber(UINT8), 43);
-            assert.deepEqual(input, original);
+            expect(metadata.common.title).toBe(title);
+            expect(metadata.common.artist).toBe('Artist');
+            expect(tokenizer.position).toBe(prefix.length + tagLength);
+            expect(await tokenizer.readNumber(UINT8)).toBe(43);
+            expect(input).toStrictEqual(original);
           } finally {
             await close();
           }
@@ -685,7 +679,7 @@ describe('ID3v2', () => {
                 });
               } else {
                 await parse;
-                assert.strictEqual(metadata.common.title, title);
+                expect(metadata.common.title).toBe(title);
               }
             } finally {
               await tokenizer.close();
@@ -714,8 +708,8 @@ describe('ID3v2', () => {
                       .stringContaining('ID3v2 extended header size field exceeds tag boundary')
                       .asymmetricMatch(error.message)
                 });
-                assert.strictEqual(tokenizer.position, tag.length);
-                assert.strictEqual(await tokenizer.readNumber(UINT8), 42);
+                expect(tokenizer.position).toBe(tag.length);
+                expect(await tokenizer.readNumber(UINT8)).toBe(42);
               } finally {
                 await tokenizer.close();
               }
@@ -771,7 +765,7 @@ describe('ID3v2', () => {
     for (const major of [2, 3] as const) {
       it(`removes tag-level unsynchronisation from ID3v2.${major} frames`, async () => {
         const metadata = await mm.parseBuffer(unsynchronisedTag(major), 'audio/mpeg');
-        assert.deepEqual<mm.ITag[]>(metadata.native[`ID3v2.${major}`], [
+        expect(metadata.native[`ID3v2.${major}`]).toStrictEqual([
           { id: major === 2 ? 'TT2' : 'TIT2', value: 'Title \xff\xe0' },
           { id: major === 2 ? 'TP1' : 'TPE1', value: 'Artist' }
         ]);
@@ -781,10 +775,10 @@ describe('ID3v2', () => {
     it('reads every frame of an unsynchronised ID3v2.3 tag (issue-979.mp3)', async () => {
       const { native } = await mm.parseFile(path.join(samplePath, 'mp3', 'issue-979.mp3'));
       const id3v23 = mm.orderTags(native['ID3v2.3']);
-      assert.deepEqual(id3v23.TPE2, ['Alexander Hacke'], 'TPE2');
-      assert.deepEqual(id3v23.TIT2, ['Minnie & Me'], 'TIT2');
-      assert.deepEqual(id3v23.TRCK, ['01'], 'TRCK');
-      assert.deepEqual(id3v23['TXXX:replaygain_album_gain'], ['-7.34 dB'], 'TXXX:replaygain_album_gain');
+      expect(id3v23.TPE2, 'TPE2').toStrictEqual(['Alexander Hacke']);
+      expect(id3v23.TIT2, 'TIT2').toStrictEqual(['Minnie & Me']);
+      expect(id3v23.TRCK, 'TRCK').toStrictEqual(['01']);
+      expect(id3v23['TXXX:replaygain_album_gain'], 'TXXX:replaygain_album_gain').toStrictEqual(['-7.34 dB']);
     });
   });
 
@@ -861,10 +855,10 @@ describe('ID3v2', () => {
                 | TableOfContents
                 | undefined;
               if (!chapter) {
-                assert.fail(`Expected ${parent} native tag`);
+                expect.fail(`Expected ${parent} native tag`);
               }
-              assert.strictEqual(chapter.frames.size, 0);
-              assert.strictEqual(metadata.common.title, 'Outer title');
+              expect(chapter.frames.size).toBe(0);
+              expect(metadata.common.title).toBe('Outer title');
             });
 
             it(`accepts exact-boundary frames and preserves duplicate IDs (${source})`, async () => {
@@ -879,10 +873,10 @@ describe('ID3v2', () => {
                 | TableOfContents
                 | undefined;
               if (!chapter) {
-                assert.fail(`Expected ${parent} native tag`);
+                expect.fail(`Expected ${parent} native tag`);
               }
-              assert.deepEqual([...chapter.frames], [['TIT2', longTitle]]);
-              assert.strictEqual(metadata.common.title, 'Outer title');
+              expect([...chapter.frames]).toStrictEqual([['TIT2', longTitle]]);
+              expect(metadata.common.title).toBe('Outer title');
             });
           }
         });
@@ -898,23 +892,24 @@ describe('ID3v2', () => {
       const metadata = await mm.parseFile(filePath, { duration: true });
       const { common } = metadata;
 
-      assert.strictEqual(common.title, 'Redial (Feat. LeafRunner and Nowacking)', 'title');
-      assert.strictEqual(common.artist, 'YourEnigma', 'artist 0');
-      assert.strictEqual(common.year, 2014, 'year');
-      assert.strictEqual(common.picture[0].format, 'image/jpeg', 'picture 0 format');
-      assert.strictEqual(common.picture[0].data.length, 214219, 'picture 0 length');
-      assert.deepEqual(
-        common.picture[0].data.slice(0, 2),
-        Uint8Array.from([0xff, 0xd8]),
-        'picture 0 JFIF magic header'
+      expect(common.title, 'title').toBe('Redial (Feat. LeafRunner and Nowacking)');
+      expect(common.artist, 'artist 0').toBe('YourEnigma');
+      expect(common.year, 'year').toBe(2014);
+      expect(common.picture[0].format, 'picture 0 format').toBe('image/jpeg');
+      expect(common.picture[0].data.length, 'picture 0 length').toBe(214219);
+      expect(common.picture[0].data.slice(0, 2), 'picture 0 JFIF magic header').toStrictEqual(
+        Uint8Array.from([0xff, 0xd8])
       );
 
       const native = metadata.native['ID3v2.3'];
-      assert.ok(native, 'Native id3v2.3 tags should be present');
+      expect(native, 'Native id3v2.3 tags should be present').toBeTruthy();
 
-      assert.deepEqual(native[0], { id: 'TIT2', value: 'Redial (Feat. LeafRunner and Nowacking)' }, "['ID3v2.4'].TIT2");
-      assert.deepEqual(native[1], { id: 'TPE1', value: 'YourEnigma' }, "['ID3v2.4'].TIT2");
-      assert.deepEqual(native[2], { id: 'TYER', value: '2014' }, "['ID3v2.4'].TYER");
+      expect(native[0], "['ID3v2.4'].TIT2").toStrictEqual({
+        id: 'TIT2',
+        value: 'Redial (Feat. LeafRunner and Nowacking)'
+      });
+      expect(native[1], "['ID3v2.4'].TIT2").toStrictEqual({ id: 'TPE1', value: 'YourEnigma' });
+      expect(native[2], "['ID3v2.4'].TYER").toStrictEqual({ id: 'TYER', value: '2014' });
     });
 
     // Issue: https://github.com/Borewit/music-metadata/issues/2736
@@ -937,67 +932,64 @@ describe('ID3v2', () => {
         // $01: BE BOM before the empty description and unterminated text.
         { language: 'deu', descriptor: '', text: 'Tëst' }
       ];
-      assert.deepEqual<mm.ITag[]>(
-        native['ID3v2.4'],
-        [
-          { id: 'TIT2', value: 'Tëst' }, // $02 text frame
-          { id: 'TPE1', value: 'Example Artist' },
-          ...comments.map(value => ({ id: 'COMM', value }))
-        ],
-        'native ID3v2.4 tags'
-      );
-      assert.strictEqual(common.title, 'Tëst');
-      assert.strictEqual(common.artist, 'Example Artist');
-      assert.deepEqual(common.comments, comments);
-      assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfChannels, 2);
-      assert.isAbove(format.duration, 0);
+      expect(native['ID3v2.4'], 'native ID3v2.4 tags').toStrictEqual([
+        { id: 'TIT2', value: 'Tëst' }, // $02 text frame
+        { id: 'TPE1', value: 'Example Artist' },
+        ...comments.map(value => ({ id: 'COMM', value }))
+      ]);
+      expect(common.title).toBe('Tëst');
+      expect(common.artist).toBe('Example Artist');
+      expect(common.comments).toStrictEqual(comments);
+      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfChannels).toBe(2);
+      expect(format.duration).toBeGreaterThan(0);
     });
 
-    it('should read utf16bom (big endian) encoded metadata correctly', () => {
+    it('should read utf16bom (big endian) encoded metadata correctly', async () => {
       const filename = 'mp3/bug-utf16bom-encoding.mp3';
       const filePath = path.join(samplePath, filename);
 
-      return mm.parseFile(filePath).then(result => {
-        assert.equal(result.common.title, "It's All Over You Know", 'title');
-        assert.equal(result.common.artist, 'The Apers', 'artist');
-        assert.strictEqual(result.common.artist, 'The Apers', 'artist');
-        assert.isUndefined(result.common.artists, 'a display credit is not an artist list');
-        assert.equal(result.common.albumArtist, 'The Apers', 'albumArtist');
-        assert.equal(result.common.album, 'Reanimate My Heart', 'album');
-        assert.equal(result.common.year, 2007, 'year');
-        assert.deepEqual(result.common.trackNumber, 1, 'track');
-        assert.deepEqual(result.common.genres, ['Punk Rock'], 'genres');
-      });
+      const result = await mm.parseFile(filePath);
+      expect(result.common.title, 'title').toBe("It's All Over You Know");
+      expect(result.common.artist, 'artist').toBe('The Apers');
+      expect(result.common.artist, 'artist').toBe('The Apers');
+      expect(result.common.artists, 'a display credit is not an artist list').toBeUndefined();
+      expect(result.common.albumArtist, 'albumArtist').toBe('The Apers');
+      expect(result.common.album, 'album').toBe('Reanimate My Heart');
+      expect(result.common.year, 'year').toBe(2007);
+      expect(result.common.trackNumber, 'track').toStrictEqual(1);
+      expect(result.common.genres, 'genres').toStrictEqual(['Punk Rock']);
     });
 
-    it('should be able to read metadata with unknown encoding', () => {
+    it('should be able to read metadata with unknown encoding', async () => {
       const filename = 'mp3/bug-unkown encoding.mp3';
       const filePath = path.join(samplePath, filename);
 
-      return mm.parseFile(filePath).then(result => {
-        assert.strictEqual(result.common.title, '808', 'title');
-        assert.strictEqual(result.common.artist, 'Benga', 'artist');
-        assert.strictEqual(result.common.albumArtist, 'Benga', 'albumArtist');
-        assert.strictEqual(result.common.album, 'Phaze One', 'album');
-        assert.strictEqual(result.common.year, 2010, 'year');
-        assert.strictEqual(result.common.trackNumber, 4, 'track no');
-        assert.strictEqual(result.common.trackTotal, 8, 'track of');
-        assert.strictEqual(result.common.genres[0], 'Dubstep', 'genres');
-        assert.strictEqual(result.common.picture[0].format, 'image/jpeg', 'picture format');
-        assert.strictEqual(result.common.picture[0].data.length, 6761, 'picture length');
-      });
+      const result = await mm.parseFile(filePath);
+      expect(result.common.title, 'title').toBe('808');
+      expect(result.common.artist, 'artist').toBe('Benga');
+      expect(result.common.albumArtist, 'albumArtist').toBe('Benga');
+      expect(result.common.album, 'album').toBe('Phaze One');
+      expect(result.common.year, 'year').toBe(2010);
+      expect(result.common.trackNumber, 'track no').toBe(4);
+      expect(result.common.trackTotal, 'track of').toBe(8);
+      expect(result.common.genres[0], 'genres').toBe('Dubstep');
+      expect(result.common.picture[0].format, 'picture format').toBe('image/jpeg');
+      expect(result.common.picture[0].data.length, 'picture length').toBe(6761);
     });
 
-    it('should decode non-ascii-characters', () => {
+    it('should decode non-ascii-characters', async () => {
       const filename = 'mp3/bug-non ascii chars.mp3';
       const filePath = path.join(samplePath, filename);
 
-      return mm.parseFile(filePath).then(result => {
-        assert.deepEqual(result.common.artist, 'Janelle Monáe', 'common.artist');
-        assert.deepEqual(result.common.artists, ['Janelle Monáe', 'Roman Gianarthur', 'Nate Wonder'], 'common.artists');
-      });
+      const result = await mm.parseFile(filePath);
+      expect(result.common.artist, 'common.artist').toStrictEqual('Janelle Monáe');
+      expect(result.common.artists, 'common.artists').toStrictEqual([
+        'Janelle Monáe',
+        'Roman Gianarthur',
+        'Nate Wonder'
+      ]);
     });
   });
 
@@ -1006,8 +998,8 @@ describe('ID3v2', () => {
       it('exposes the fixture lyrics as normalized common values while preserving native fields', async () => {
         const { common, native } = await mm.parseFile(path.join(samplePath, 'mp3/id3v2.2.mp3'));
         const lyrics = native['ID3v2.2'].filter(tag => tag.id === 'ULT').map(tag => tag.value);
-        assert.lengthOf(lyrics, 1);
-        assert.deepEqual(common.lyrics, [
+        expect(lyrics).toHaveLength(1);
+        expect(common.lyrics).toStrictEqual([
           {
             ...(lyrics[0] as Record<string, unknown>),
             contentType: LyricsContentType.lyrics,
@@ -1031,9 +1023,9 @@ describe('ID3v2', () => {
             timeStampFormat: TimestampFormat.notSynchronized,
             syncText: []
           };
-          assert.deepEqual(legacy.common.lyrics, [normalized]);
-          assert.deepEqual(current.common.lyrics, [normalized]);
-          assert.deepEqual(legacy.native['ID3v2.2'], [{ id: 'ULT', value }]);
+          expect(legacy.common.lyrics).toStrictEqual([normalized]);
+          expect(current.common.lyrics).toStrictEqual([normalized]);
+          expect(legacy.native['ID3v2.2']).toStrictEqual([{ id: 'ULT', value }]);
         });
       }
 
@@ -1043,18 +1035,14 @@ describe('ID3v2', () => {
           { language: 'fra', descriptor: 'Translation', text: '' }
         ];
         const { common, native } = await mm.parseFile(path.join(samplePath, 'mp3', 'id3v2.2-lyrics-multiple.mp3'));
-        assert.deepEqual(
-          common.lyrics.map(({ language, descriptor, text }) => ({ language, descriptor, text })),
+        expect(common.lyrics.map(({ language, descriptor, text }) => ({ language, descriptor, text }))).toStrictEqual(
           entries
         );
-        assert.deepEqual(
-          native['ID3v2.2'],
-          entries.map(value => ({ id: 'ULT', value }))
-        );
+        expect(native['ID3v2.2']).toStrictEqual(entries.map(value => ({ id: 'ULT', value })));
       });
     });
 
-    it('should be able to read id3v2 files with lyrics', () => {
+    it('should be able to read id3v2 files with lyrics', async () => {
       const filename = 'mp3/id3v2-lyrics.mp3';
       const filePath = path.join(samplePath, filename);
 
@@ -1305,16 +1293,15 @@ describe('ID3v2', () => {
         }
       ];
 
-      return mm.parseFile(filePath).then(metadata => {
-        assert.isDefined(metadata.common.lyrics, 'metadata.common.lyrics');
-        assert.strictEqual(metadata.common.lyrics.length, 1, 'metadata.common.lyrics.length');
-        const lyrics = metadata.common.lyrics[0];
+      const metadata = await mm.parseFile(filePath);
+      expect(metadata.common.lyrics, 'metadata.common.lyrics').toBeDefined();
+      expect(metadata.common.lyrics.length, 'metadata.common.lyrics.length').toBe(1);
+      const lyrics = metadata.common.lyrics[0];
 
-        assert.strictEqual(lyrics.descriptor, '', 'metadata.common.lyrics[0].descriptor');
-        assert.strictEqual(lyrics.contentType, LyricsContentType.lyrics, 'metadata.common.lyrics[0].contentType');
-        assert.strictEqual(lyrics.language, 'eng', 'metadata.common.lyrics[0].language');
-        assert.deepEqual(lyrics.syncText, expectedSyncText, 'metadata.common.lyrics[0].synchronized');
-      });
+      expect(lyrics.descriptor, 'metadata.common.lyrics[0].descriptor').toBe('');
+      expect(lyrics.contentType, 'metadata.common.lyrics[0].contentType').toBe(LyricsContentType.lyrics);
+      expect(lyrics.language, 'metadata.common.lyrics[0].language').toBe('eng');
+      expect(lyrics.syncText, 'metadata.common.lyrics[0].synchronized').toStrictEqual(expectedSyncText);
     });
   });
 
@@ -1398,13 +1385,10 @@ describe('ID3v2', () => {
                 const tokenizer = await tokenize(data);
                 try {
                   const { common, native } = await parseFromTokenizer(tokenizer);
-                  assert.strictEqual(common.title, 'Title');
-                  assert.strictEqual(common.artist, 'Artist');
-                  assert.deepEqual(
-                    native['ID3v2.3'].map(tag => tag.id),
-                    ['TIT2', 'TPE1']
-                  );
-                  assert.strictEqual(tokenizer.position, data.length, 'container consumes its own padding');
+                  expect(common.title).toBe('Title');
+                  expect(common.artist).toBe('Artist');
+                  expect(native['ID3v2.3'].map(tag => tag.id)).toStrictEqual(['TIT2', 'TPE1']);
+                  expect(tokenizer.position, 'container consumes its own padding').toBe(data.length);
                 } finally {
                   await tokenizer.close();
                 }
@@ -1419,7 +1403,7 @@ describe('ID3v2', () => {
                   await expect(parsing).rejects.toThrowError(EndOfStreamError);
                 } else {
                   const { native } = await parsing;
-                  assert.isEmpty(native, 'WAV and AIFF retain their end-of-stream handling');
+                  expect(native, 'WAV and AIFF retain their end-of-stream handling').toEqual({});
                 }
               } finally {
                 await tokenizer.close();
@@ -1433,10 +1417,9 @@ describe('ID3v2', () => {
               try {
                 if (container.root === 'RIFF') {
                   const { native, quality } = await parseFromTokenizer(tokenizer);
-                  assert.isEmpty(native);
-                  assert.lengthOf(quality.warnings, 1);
-                  assert.include(
-                    quality.warnings[0].message,
+                  expect(native).toEqual({});
+                  expect(quality.warnings).toHaveLength(1);
+                  expect(quality.warnings[0].message).toContain(
                     "expected ID3-header file-identifier 'ID3' was not found"
                   );
                   return;
@@ -1459,9 +1442,9 @@ describe('ID3v2', () => {
               try {
                 if (container.root === 'RIFF') {
                   const { common, quality } = await parseFromTokenizer(tokenizer);
-                  assert.strictEqual(common.artist, 'Artist', 'reads the next chunk');
-                  assert.lengthOf(quality.warnings, 1);
-                  assert.include(quality.warnings[0].message, 'ID3v2 tag size 30 exceeds remaining file size 0');
+                  expect(common.artist, 'reads the next chunk').toBe('Artist');
+                  expect(quality.warnings).toHaveLength(1);
+                  expect(quality.warnings[0].message).toContain('ID3v2 tag size 30 exceeds remaining file size 0');
                   return;
                 }
                 await expect(parseFromTokenizer(tokenizer)).rejects.toThrowError({
@@ -1492,17 +1475,17 @@ describe('ID3v2', () => {
           const tokenizer = await tokenize(Buffer.concat([tag, Buffer.alloc(size - tag.length), Buffer.from([42])]));
           const readToken = tokenizer.readToken.bind(tokenizer);
           tokenizer.readToken = (token, position) => {
-            assert.isBelow(token.len, size, 'must not buffer the entire enclosing chunk');
+            expect(token.len, 'must not buffer the entire enclosing chunk').toBeLessThan(size);
             return readToken(token, position);
           };
           const close = tokenizer.close.bind(tokenizer);
-          tokenizer.close = async () => assert.fail('embedded parser must not close the borrowed source');
+          tokenizer.close = async () => expect.fail('embedded parser must not close the borrowed source');
           try {
             const metadata = new MetadataCollector();
             await parseEmbeddedID3v2(metadata, tokenizer, {}, size);
-            assert.strictEqual(metadata.common.title, 'Title');
-            assert.strictEqual(tokenizer.position, size);
-            assert.strictEqual(await tokenizer.readNumber(UINT8), 42);
+            expect(metadata.common.title).toBe('Title');
+            expect(tokenizer.position).toBe(size);
+            expect(await tokenizer.readNumber(UINT8)).toBe(42);
           } finally {
             await close();
           }
@@ -1512,7 +1495,7 @@ describe('ID3v2', () => {
           const tag = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0x40, 0, 0, 0, 0]);
           const tokenizer = await tokenize(Buffer.concat([tag, Buffer.alloc(10, 42)]));
           const close = tokenizer.close.bind(tokenizer);
-          tokenizer.close = async () => assert.fail('failed embedded parser must not close the borrowed source');
+          tokenizer.close = async () => expect.fail('failed embedded parser must not close the borrowed source');
           try {
             await expect(parseEmbeddedID3v2(new MetadataCollector(), tokenizer, {}, tag.length)).rejects.toThrowError({
               asymmetricMatch: (error: Error) =>
@@ -1521,8 +1504,8 @@ describe('ID3v2', () => {
                   .stringContaining('ID3v2 extended header size field exceeds tag boundary')
                   .asymmetricMatch(error.message)
             });
-            assert.strictEqual(tokenizer.position, tag.length);
-            assert.strictEqual(await tokenizer.readNumber(UINT8), 42);
+            expect(tokenizer.position).toBe(tag.length);
+            expect(await tokenizer.readNumber(UINT8)).toBe(42);
           } finally {
             await close();
           }
@@ -1548,13 +1531,13 @@ describe('Public ID3 structural tokens', () => {
   it('rejects invalid sync-safe offsets and non-integer values without changing the buffer', () => {
     const data = new Uint8Array(6).fill(0xaa);
     for (const offset of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, 3]) {
-      assert.throws(() => syncSafeToken.get(data, offset), RangeError);
-      assert.throws(() => syncSafeToken.put(data, offset, 0), RangeError);
+      expect(() => syncSafeToken.get(data, offset)).toThrow(RangeError);
+      expect(() => syncSafeToken.put(data, offset, 0)).toThrow(RangeError);
     }
     for (const value of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 0x10000000]) {
-      assert.throws(() => syncSafeToken.put(data, 1, value), RangeError);
+      expect(() => syncSafeToken.put(data, 1, value)).toThrow(RangeError);
     }
-    assert.deepEqual(data, new Uint8Array(6).fill(0xaa));
+    expect(data).toStrictEqual(new Uint8Array(6).fill(0xaa));
   });
 
   it('round-trips sync-safe boundaries and rejects invalid values and ranges', () => {
@@ -1562,14 +1545,14 @@ describe('Public ID3 structural tokens', () => {
       const data = new Uint8Array(6);
       data[0] = 0xaa;
       data[5] = 0x55;
-      assert.equal(syncSafeToken.put(data, 1, value), 5);
-      assert.equal(syncSafeToken.get(data, 1), value);
-      assert.isTrue(data.subarray(1, 5).every(byte => (byte & 128) === 0));
-      assert.equal(data[0], 0xaa);
-      assert.equal(data[5], 0x55);
+      expect(syncSafeToken.put(data, 1, value)).toBe(5);
+      expect(syncSafeToken.get(data, 1)).toBe(value);
+      expect(data.subarray(1, 5).every(byte => (byte & 128) === 0)).toBe(true);
+      expect(data[0]).toBe(0xaa);
+      expect(data[5]).toBe(0x55);
     }
-    assert.throws(() => syncSafeToken.get(new Uint8Array(3), 0), RangeError);
-    assert.throws(() => syncSafeToken.put(new Uint8Array(4), 0, -1), RangeError);
-    assert.throws(() => syncSafeToken.put(new Uint8Array(4), 0, 0x10000000), RangeError);
+    expect(() => syncSafeToken.get(new Uint8Array(3), 0)).toThrow(RangeError);
+    expect(() => syncSafeToken.put(new Uint8Array(4), 0, -1)).toThrow(RangeError);
+    expect(() => syncSafeToken.put(new Uint8Array(4), 0, 0x10000000)).toThrow(RangeError);
   });
 });

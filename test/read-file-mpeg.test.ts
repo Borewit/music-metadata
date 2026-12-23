@@ -3,15 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, expect } from 'vitest';
 import type { IPopularimeter } from '../lib/id3v2/FrameParser.js';
 import { ID3v24TagMapper } from '../lib/id3v2/ID3v24TagMapper.js';
 import * as mm from '../lib/index.js';
 import { MpegContentError, MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { SourceStream, samplePath } from './helpers/util.js';
-
-const t = assert;
 
 describe('MPEG CBR duration', () => {
   it('estimates whole frames for an MP3 with mixed frame padding and no Xing header', async () => {
@@ -21,9 +18,9 @@ describe('MPEG CBR duration', () => {
     const { format } = await mm.parseFile(filePath, { duration: false });
     const numberOfSamples = 384 * 1152;
 
-    assert.strictEqual(format.codecProfile, 'CBR');
-    assert.strictEqual(format.numberOfSamples, numberOfSamples);
-    assert.strictEqual(format.duration, numberOfSamples / 44100);
+    expect(format.codecProfile).toBe('CBR');
+    expect(format.numberOfSamples).toBe(numberOfSamples);
+    expect(format.duration).toBe(numberOfSamples / 44100);
   });
 });
 
@@ -40,9 +37,9 @@ describe('Parse MPEG', () => {
         const data = Buffer.concat([frame, frame, frame, frame]);
         for (const duration of [false, true]) {
           const metadata = await mm.parseBuffer(data, 'audio/mpeg', { duration });
-          assert.equal(metadata.format.duration, (100 * 1152) / 44100);
-          assert.equal(metadata.format.numberOfSamples, 100 * 1152);
-          assert.equal(metadata.format.codecProfile, 'VBR');
+          expect(metadata.format.duration).toBe((100 * 1152) / 44100);
+          expect(metadata.format.numberOfSamples).toBe(100 * 1152);
+          expect(metadata.format.codecProfile).toBe('VBR');
         }
       });
     }
@@ -86,18 +83,17 @@ describe('Parse MPEG', () => {
             });
           const actual = await parse(candidate);
           const fallback = await parse(control);
-          assert.deepEqual(actual.format, fallback.format);
-          assert.notEqual(actual.format.numberOfSamples, declaredFrames * header.samplesPerFrame);
-          assert.notEqual(actual.format.duration, (declaredFrames * header.samplesPerFrame) / header.samplingRate);
-          assert.notEqual(actual.format.codecProfile, 'VBR');
+          expect(actual.format).toStrictEqual(fallback.format);
+          expect(actual.format.numberOfSamples).not.toBe(declaredFrames * header.samplesPerFrame);
+          expect(actual.format.duration).not.toBe((declaredFrames * header.samplesPerFrame) / header.samplingRate);
+          expect(actual.format.codecProfile).not.toBe('VBR');
         });
       }
     }
   });
 
   it('should reject a reserved MPEG version with a content error', () => {
-    assert.throws(
-      () => new MpegFrameHeader(Uint8Array.of(0xff, 0xeb, 0x90, 0x00)),
+    expect(() => new MpegFrameHeader(Uint8Array.of(0xff, 0xeb, 0x90, 0x00))).to.throw(
       MpegContentError,
       'Cannot determine bit-rate'
     );
@@ -128,15 +124,15 @@ describe('Parse MPEG', () => {
 
     const { format } = await mm.parseFile(filePath, { duration: true });
 
-    t.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'Tags: ID3v1 & ID3v2.3');
-    t.strictEqual(format.container, 'MPEG', 'format.container = MPEG');
-    t.strictEqual(format.codec, 'MPEG 1 Layer 2', 'format.codec = MPEG-1 Audio Layer II');
-    t.strictEqual(format.bitrate, 128000, 'format.bitrate = 128 kbit/sec');
-    t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-    t.strictEqual(format.numberOfSamples, 23040, 'format.numberOfSamples = 23040');
-    t.strictEqual(format.duration, 0.5224489795918368, 'duration [seconds]'); // validated 2017-04-09
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.tagTypes, 'Tags: ID3v1 & ID3v2.3').toStrictEqual(['ID3v2.3', 'ID3v1']);
+    expect(format.container, 'format.container = MPEG').toBe('MPEG');
+    expect(format.codec, 'format.codec = MPEG-1 Audio Layer II').toBe('MPEG 1 Layer 2');
+    expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
+    expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+    expect(format.numberOfSamples, 'format.numberOfSamples = 23040').toBe(23040);
+    expect(format.duration, 'duration [seconds]').toBe(0.5224489795918368); // validated 2017-04-09
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
   });
 
   describe('MPEG frame sync efficiency', () => {
@@ -173,61 +169,57 @@ describe('Parse MPEG', () => {
       const filePath = path.join(samplePath, "mp3/04 - You Don't Know.mp3");
 
       function checkFormat(format: mm.IFormat) {
-        t.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.tagTypes');
-        t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-        t.strictEqual(format.numberOfSamples, 9098496, 'format.numberOfSamples'); // FooBar says 3:26.329 seconds (9.099.119 samples)
-        t.approximately(format.duration!, 206.3, 1 / 10, 'format.duration'); // FooBar says 3:26.329 seconds (9.099.119 samples)
-        t.approximately(format.bitrate!, 320000, 1, 'average of one frame of 224 kbit/s, and the others of 320 kbit/s');
-        t.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
+        expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
+        expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+        expect(format.numberOfSamples, 'format.numberOfSamples').toBe(9098496); // FooBar says 3:26.329 seconds (9.099.119 samples)
+        expect(format.duration!, 'format.duration').closeTo(206.3, 1 / 10); // FooBar says 3:26.329 seconds (9.099.119 samples)
+        expect(format.bitrate!, 'average of one frame of 224 kbit/s, and the others of 320 kbit/s').closeTo(320000, 1);
+        expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
 
         // t.strictEqual(format.codec, 'LAME3.91', 'format.codec');
         // t.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
       }
 
       function checkCommon(common: mm.ICommonTagsResult) {
-        t.strictEqual(common.title, "You Don't Know", 'common.title');
-        t.strictEqual(common.artist, 'Reel Big Fish', 'common.artists');
-        t.strictEqual(common.artists, undefined, 'a display credit is not an artist list');
-        t.strictEqual(common.albumArtist, 'Reel Big Fish', 'common.albumartist');
-        t.strictEqual(common.album, 'Why Do They Rock So Hard?', 'common.album');
-        t.strictEqual(common.year, 1998, 'common.year');
-        t.strictEqual(common.trackNumber, 4, 'common.track.no');
-        t.strictEqual(common.trackTotal, undefined, 'common.track.of');
-        t.strictEqual(common.discNumber, undefined, 'common.disk.no');
-        t.strictEqual(common.discTotal, undefined, 'common.disk.of');
-        t.deepEqual(common.genres, ['Ska-Punk'], 'common.genre');
-        t.deepEqual(
-          common.comments,
-          [
-            {
-              descriptor: '',
-              language: 'eng',
-              text: 'Jive'
-            }
-          ],
-          'common.genre'
-        );
+        expect(common.title, 'common.title').toBe("You Don't Know");
+        expect(common.artist, 'common.artists').toBe('Reel Big Fish');
+        expect(common.artists, 'a display credit is not an artist list').toBe(undefined);
+        expect(common.albumArtist, 'common.albumartist').toBe('Reel Big Fish');
+        expect(common.album, 'common.album').toBe('Why Do They Rock So Hard?');
+        expect(common.year, 'common.year').toBe(1998);
+        expect(common.trackNumber, 'common.track.no').toBe(4);
+        expect(common.trackTotal, 'common.track.of').toBe(undefined);
+        expect(common.discNumber, 'common.disk.no').toBe(undefined);
+        expect(common.discTotal, 'common.disk.of').toBe(undefined);
+        expect(common.genres, 'common.genre').toStrictEqual(['Ska-Punk']);
+        expect(common.comments, 'common.genre').toStrictEqual([
+          {
+            descriptor: '',
+            language: 'eng',
+            text: 'Jive'
+          }
+        ]);
       }
 
       function checkID3v1(id3v1: mm.ITypedNativeTagDict<mm.IID3v1NativeTagMap>) {
-        t.deepEqual(id3v1.artist, ['Reel Big Fish'], 'id3v1.artist');
-        t.deepEqual(id3v1.title, ["You Don't Know"], 'id3v1.title');
-        t.deepEqual(id3v1.album, ['Why Do They Rock So Hard?'], 'id3v1.album');
-        t.deepEqual(id3v1.year, ['1998'], '(id3v1.year');
-        t.deepEqual(id3v1.track, [4], 'id3v1.track');
-        t.deepEqual(id3v1.comment, ['000010DF 00000B5A 00007784'], 'id3v1.comment');
+        expect(id3v1.artist, 'id3v1.artist').toStrictEqual(['Reel Big Fish']);
+        expect(id3v1.title, 'id3v1.title').toStrictEqual(["You Don't Know"]);
+        expect(id3v1.album, 'id3v1.album').toStrictEqual(['Why Do They Rock So Hard?']);
+        expect(id3v1.year, '(id3v1.year').toStrictEqual(['1998']);
+        expect(id3v1.track, 'id3v1.track').toStrictEqual([4]);
+        expect(id3v1.comment, 'id3v1.comment').toStrictEqual(['000010DF 00000B5A 00007784']);
       }
 
       function checkID3v23(id3v23: mm.ITypedNativeTagDict<mm.IID3v23NativeTagMap>) {
-        t.deepEqual(id3v23.TPE2, ['Reel Big Fish'], 'native: TPE2');
-        t.deepEqual(id3v23.TIT2, ["You Don't Know"], 'native: TIT2');
-        t.deepEqual(id3v23.TALB, ['Why Do They Rock So Hard?'], 'native: TALB');
-        t.deepEqual(id3v23.TPE1, ['Reel Big Fish'], 'native: TPE1');
-        t.deepEqual(id3v23.TCON, ['Ska-Punk'], 'native: TCON');
-        t.deepEqual(id3v23.TYER, ['1998'], 'native: TYER');
-        t.deepEqual(id3v23.TCOM, ['CA'], 'native: TCOM'); // ToDo: common property?
-        t.deepEqual(id3v23.TRCK, ['04'], 'native: TRCK');
-        t.deepEqual(id3v23.COMM, [{ descriptor: '', language: 'eng', text: 'Jive' }], 'native: COMM');
+        expect(id3v23.TPE2, 'native: TPE2').toStrictEqual(['Reel Big Fish']);
+        expect(id3v23.TIT2, 'native: TIT2').toStrictEqual(["You Don't Know"]);
+        expect(id3v23.TALB, 'native: TALB').toStrictEqual(['Why Do They Rock So Hard?']);
+        expect(id3v23.TPE1, 'native: TPE1').toStrictEqual(['Reel Big Fish']);
+        expect(id3v23.TCON, 'native: TCON').toStrictEqual(['Ska-Punk']);
+        expect(id3v23.TYER, 'native: TYER').toStrictEqual(['1998']);
+        expect(id3v23.TCOM, 'native: TCOM').toStrictEqual(['CA']); // ToDo: common property?
+        expect(id3v23.TRCK, 'native: TRCK').toStrictEqual(['04']);
+        expect(id3v23.COMM, 'native: COMM').toStrictEqual([{ descriptor: '', language: 'eng', text: 'Jive' }]);
       }
 
       const result = await mm.parseFile(filePath, { duration: true });
@@ -244,41 +236,41 @@ describe('Parse MPEG', () => {
       const filePath = path.join(samplePath, "mp3/07 - I'm Cool.mp3");
 
       function checkFormat(format: mm.IFormat) {
-        t.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.type');
-        t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
+        expect(format.tagTypes, 'format.type').toStrictEqual(['ID3v2.3', 'ID3v1']);
+        expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
         // t.strictEqual(format.numberOfSamples, 8040655, 'format.numberOfSamples'); // FooBar says 8.040.655 samples
-        t.approximately(format.duration!, 200.9, 1 / 10, 'format.duration'); // FooBar says 3:26.329 seconds
-        t.strictEqual(format.bitrate, 320000, 'format.bitrate = 128 kbit/sec');
-        t.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
+        expect(format.duration!, 'format.duration').closeTo(200.9, 1 / 10); // FooBar says 3:26.329 seconds
+        expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(320000);
+        expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
         // t.strictEqual(format.codec, 'LAME3.98r', 'format.codec'); // 'LAME3.91' found on position 81BCF=531407// 'LAME3.91' found on position 81BCF=531407
         // t.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
       }
 
       function checkCommon(common: mm.ICommonTagsResult) {
-        t.strictEqual(common.title, "I'm Cool", 'common.title');
-        t.strictEqual(common.artist, 'Reel Big Fish', 'common.artists');
-        t.strictEqual(common.artists, undefined, 'a display credit is not an artist list');
-        t.strictEqual(common.albumArtist, 'Reel Big Fish', 'common.albumartist');
-        t.strictEqual(common.album, 'Why Do They Rock So Hard?', 'common.album');
-        t.strictEqual(common.year, 1998, 'common.year');
-        t.strictEqual(common.trackNumber, 7, 'common.track.no');
-        t.strictEqual(common.trackTotal, undefined, 'common.track.of');
-        t.strictEqual(common.discNumber, undefined, 'common.disk.no');
-        t.strictEqual(common.discTotal, undefined, 'common.disk.of');
-        t.deepEqual(common.genres, ['Ska-Punk'], 'common.genre');
-        t.deepEqual(common.comments, [{ descriptor: '', language: 'eng', text: 'Jive' }], 'common.comment');
+        expect(common.title, 'common.title').toBe("I'm Cool");
+        expect(common.artist, 'common.artists').toBe('Reel Big Fish');
+        expect(common.artists, 'a display credit is not an artist list').toBe(undefined);
+        expect(common.albumArtist, 'common.albumartist').toBe('Reel Big Fish');
+        expect(common.album, 'common.album').toBe('Why Do They Rock So Hard?');
+        expect(common.year, 'common.year').toBe(1998);
+        expect(common.trackNumber, 'common.track.no').toBe(7);
+        expect(common.trackTotal, 'common.track.of').toBe(undefined);
+        expect(common.discNumber, 'common.disk.no').toBe(undefined);
+        expect(common.discTotal, 'common.disk.of').toBe(undefined);
+        expect(common.genres, 'common.genre').toStrictEqual(['Ska-Punk']);
+        expect(common.comments, 'common.comment').toStrictEqual([{ descriptor: '', language: 'eng', text: 'Jive' }]);
       }
 
       function checkID3v23(native: mm.ITypedNativeTagDict<mm.IID3v23NativeTagMap>) {
-        t.deepEqual(native.TPE2, ['Reel Big Fish'], 'native: TPE2');
-        t.deepEqual(native.TIT2, ["I'm Cool"], 'native: TIT2');
-        t.deepEqual(native.TALB, ['Why Do They Rock So Hard?'], 'native: TALB');
-        t.deepEqual(native.TPE1, ['Reel Big Fish'], 'native: TPE1');
-        t.deepEqual(native.TCON, ['Ska-Punk'], 'native: TCON');
-        t.deepEqual(native.TYER, ['1998'], 'native: TYER');
-        t.deepEqual(native.TCOM, ['CA'], 'native: TCOM');
-        t.deepEqual(native.TRCK, ['07'], 'native: TRCK');
-        t.deepEqual(native.COMM, [{ descriptor: '', language: 'eng', text: 'Jive' }], 'native: COMM');
+        expect(native.TPE2, 'native: TPE2').toStrictEqual(['Reel Big Fish']);
+        expect(native.TIT2, 'native: TIT2').toStrictEqual(["I'm Cool"]);
+        expect(native.TALB, 'native: TALB').toStrictEqual(['Why Do They Rock So Hard?']);
+        expect(native.TPE1, 'native: TPE1').toStrictEqual(['Reel Big Fish']);
+        expect(native.TCON, 'native: TCON').toStrictEqual(['Ska-Punk']);
+        expect(native.TYER, 'native: TYER').toStrictEqual(['1998']);
+        expect(native.TCOM, 'native: TCOM').toStrictEqual(['CA']);
+        expect(native.TRCK, 'native: TRCK').toStrictEqual(['07']);
+        expect(native.COMM, 'native: COMM').toStrictEqual([{ descriptor: '', language: 'eng', text: 'Jive' }]);
       }
 
       const result = await mm.parseFile(filePath, { duration: true });
@@ -293,7 +285,7 @@ describe('Parse MPEG', () => {
    * Related to issue #38
    */
   describe('Handle corrupt MPEG-frames', () => {
-    it('should handle corrupt frame causing negative frame data left', () => {
+    it('should handle corrupt frame causing negative frame data left', async () => {
       /* ------------[outofbounds.mp3]-------------------------------------------
        Frame 2 header expected at byte 2465, but found at byte 3343.
        Frame 1 (bytes 2048-3343) was 1295 bytes long (expected 417 bytes).
@@ -313,16 +305,15 @@ describe('Parse MPEG', () => {
       const filePath = path.join(samplePath, 'mp3/outofbounds.mp3');
 
       function checkFormat(format: mm.IFormat) {
-        t.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.type');
-        t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-        t.strictEqual(format.codecProfile, 'VBR', 'format.codecProfile');
-        t.approximately(format.bitrate!, 215702, 1, 'average of the frames which are counted');
-        t.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
+        expect(format.tagTypes, 'format.type').toStrictEqual(['ID3v2.3', 'ID3v1']);
+        expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+        expect(format.codecProfile, 'format.codecProfile').toBe('VBR');
+        expect(format.bitrate!, 'average of the frames which are counted').closeTo(215702, 1);
+        expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
       }
 
-      return mm.parseFile(filePath, { duration: true }).then(metadata => {
-        checkFormat(metadata.format);
-      });
+      const metadata = await mm.parseFile(filePath, { duration: true });
+      checkFormat(metadata.format);
     });
   });
 
@@ -333,14 +324,14 @@ describe('Parse MPEG', () => {
    */
   describe('Multiple ID3 tags: ID3v2.3, ID3v2.4 & ID3v1', () => {
     function checkFormat(format: mm.IFormat, expectedDuration: number) {
-      t.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v2.4', 'ID3v1'], 'format.tagTypes');
-      t.strictEqual(format.duration, expectedDuration, 'format.duration');
-      t.deepEqual(format.container, 'MPEG', 'format.container');
-      t.deepEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-      t.strictEqual(format.lossless, false, 'format.lossless');
-      t.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-      t.strictEqual(format.bitrate, 320000, 'format.bitrate = 160 kbit/sec');
-      t.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v2.4', 'ID3v1']);
+      expect(format.duration, 'format.duration').toBe(expectedDuration);
+      expect(format.container, 'format.container').toStrictEqual('MPEG');
+      expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+      expect(format.lossless, 'format.lossless').toBe(false);
+      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+      expect(format.bitrate, 'format.bitrate = 160 kbit/sec').toBe(320000);
+      expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
     }
 
     it('should parse multiple tag headers: ID3v2.3, ID3v2.4 & ID3v1', async () => {
@@ -363,30 +354,27 @@ describe('Parse MPEG', () => {
    */
   describe('POPM decoding', () => {
     it('check mapping function', () => {
-      assert.deepEqual(
+      expect(
         ID3v24TagMapper.toRating({ email: 'user1@bla.com', rating: 0 } as IPopularimeter),
-        {
-          source: 'user1@bla.com',
-          rating: undefined
-        },
         'unknown rating'
-      );
-      assert.deepEqual(
+      ).toStrictEqual({
+        source: 'user1@bla.com',
+        rating: undefined
+      });
+      expect(
         ID3v24TagMapper.toRating({ email: 'user1@bla.com', rating: 1 } as IPopularimeter),
-        {
-          source: 'user1@bla.com',
-          rating: 0 / 255
-        },
         'lowest rating'
-      );
-      assert.deepEqual(
+      ).toStrictEqual({
+        source: 'user1@bla.com',
+        rating: 0 / 255
+      });
+      expect(
         ID3v24TagMapper.toRating({ email: 'user1@bla.com', rating: 255 } as IPopularimeter),
-        {
-          source: 'user1@bla.com',
-          rating: 1
-        },
         'highest rating'
-      );
+      ).toStrictEqual({
+        source: 'user1@bla.com',
+        rating: 1
+      });
     });
 
     it("from 'Yeahs-It's Blitz!.mp3'", async () => {
@@ -394,17 +382,17 @@ describe('Parse MPEG', () => {
         duration: false
       });
       const idv23 = metadata.nativeTyped['ID3v2.3'];
-      assert.deepEqual(idv23.POPM[0], { email: 'no@email', rating: 128, counter: 0 }, 'ID3v2.3 POPM');
-      assert.approximately(metadata.common.rating![0].rating!, 0.5, 1 / (2 * 254), 'Common rating');
+      expect(idv23.POPM[0], 'ID3v2.3 POPM').toStrictEqual({ email: 'no@email', rating: 128, counter: 0 });
+      expect(metadata.common.rating![0].rating!, 'Common rating').closeTo(0.5, 1 / (2 * 254));
     });
 
     it("from 'id3v2-lyrics.mp3'", async () => {
       const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3v2-lyrics.mp3'), { duration: false });
       const idv23 = metadata.nativeTyped['ID3v2.3'];
       // Native rating value
-      assert.deepEqual(idv23.POPM[0], { email: 'MusicBee', rating: 255, counter: 0 }, 'ID3v2.3 POPM');
+      expect(idv23.POPM[0], 'ID3v2.3 POPM').toStrictEqual({ email: 'MusicBee', rating: 255, counter: 0 });
       // Common rating value
-      assert.approximately(metadata.common.rating![0].rating!, 1, 0, 'Common rating');
+      expect(metadata.common.rating![0].rating!, 'Common rating').closeTo(1, 0);
     });
 
     it('decode POPM without a counter field', async () => {
@@ -412,15 +400,11 @@ describe('Parse MPEG', () => {
 
       const metadata = await mm.parseFile(filePath, { duration: true });
       const idv23 = metadata.nativeTyped['ID3v2.3'];
-      assert.deepEqual(
-        idv23.POPM[0],
-        {
-          counter: undefined,
-          email: 'Windows Media Player 9 Series',
-          rating: 255
-        },
-        'ID3v2.3 POPM'
-      );
+      expect(idv23.POPM[0], 'ID3v2.3 POPM').toStrictEqual({
+        counter: undefined,
+        email: 'Windows Media Player 9 Series',
+        rating: 255
+      });
     });
   });
 
@@ -429,13 +413,13 @@ describe('Parse MPEG', () => {
       // Two MPEG 2.5 Layer III frames of 576 samples at 8 kHz, between an ID3v2.4 tag and an ID3v1 tag
       const filePath = path.join(samplePath, 'mp3', 'pr-544-id3v24.mp3');
       for (const duration of [true, false]) {
-        Parsers.forEach(parser => {
+        for (const parser of Parsers) {
           it(`${parser.description} counts its frames (duration: ${duration})`, async () => {
             const { format } = await parser.parse(filePath, 'audio/mpeg', { duration });
-            assert.strictEqual(format.numberOfSamples, 2 * 576, 'format.numberOfSamples');
-            assert.approximately(format.duration!, 0.144, 1e-9, 'format.duration');
+            expect(format.numberOfSamples, 'format.numberOfSamples').toBe(2 * 576);
+            expect(format.duration!, 'format.duration').closeTo(0.144, 1e-9);
           });
-        });
+        }
       }
 
       /** MPEG 2.5 Layer III frame of 72 bytes: 8 kbit/s, 8 kHz, 576 samples */
@@ -450,8 +434,8 @@ describe('Parse MPEG', () => {
           const data = Buffer.concat(Array.from({ length: count }, shortFrame));
           for (const duration of [true, false]) {
             const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration });
-            assert.strictEqual(format.numberOfSamples, count * 576, `format.numberOfSamples (duration: ${duration})`);
-            assert.approximately(format.duration!, count * 0.072, 1e-9, `format.duration (duration: ${duration})`);
+            expect(format.numberOfSamples, `format.numberOfSamples (duration: ${duration})`).toBe(count * 576);
+            expect(format.duration!, `format.duration (duration: ${duration})`).closeTo(count * 0.072, 1e-9);
           }
         });
       }
@@ -461,9 +445,9 @@ describe('Parse MPEG', () => {
         const data = Buffer.concat([shortFrame(), shortFrame(), Buffer.from([0xff, 0xfb, 0x90, 0x64])]);
         for (const duration of [true, false]) {
           const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration });
-          assert.strictEqual(format.numberOfSamples, 2 * 576, `format.numberOfSamples (duration: ${duration})`);
-          assert.approximately(format.duration!, 0.144, 1e-9, `format.duration (duration: ${duration})`);
-          assert.strictEqual(format.codec, 'MPEG 2.5 Layer 3', `format.codec (duration: ${duration})`);
+          expect(format.numberOfSamples, `format.numberOfSamples (duration: ${duration})`).toBe(2 * 576);
+          expect(format.duration!, `format.duration (duration: ${duration})`).closeTo(0.144, 1e-9);
+          expect(format.codec, `format.codec (duration: ${duration})`).toBe('MPEG 2.5 Layer 3');
         }
       });
 
@@ -471,7 +455,7 @@ describe('Parse MPEG', () => {
         // Two invalid frame headers after two frames: the re-sync discards the frames counted
         const junk = Buffer.from([0xff, 0xe0, 0, 0, 0xff, 0xe0, 0, 0]);
         const { format } = await mm.parseBuffer(Buffer.concat([shortFrame(), shortFrame(), junk]), 'audio/mpeg');
-        assert.isUndefined(format.duration, 'format.duration');
+        expect(format.duration, 'format.duration').toBeUndefined();
       });
 
       it('keeps the counted samples, not an estimate from the file size', async () => {
@@ -485,8 +469,8 @@ describe('Parse MPEG', () => {
         const info = frame();
         info.write('Info', 36, 'latin1');
         const { format } = await mm.parseBuffer(Buffer.concat([info, frame(), Buffer.alloc(417)]), 'audio/mpeg');
-        assert.strictEqual(format.numberOfSamples, 2 * 1152, 'format.numberOfSamples');
-        assert.approximately(format.duration!, (2 * 1152) / 44100, 1e-9, 'format.duration');
+        expect(format.numberOfSamples, 'format.numberOfSamples').toBe(2 * 1152);
+        expect(format.duration!, 'format.duration').closeTo((2 * 1152) / 44100, 1e-9);
       });
     });
 
@@ -503,10 +487,10 @@ describe('Parse MPEG', () => {
               timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
             })
           ]);
-          assert.strictEqual(common.title, 'Late bitrate change');
-          assert.strictEqual(format.sampleRate, 44100);
-          assert.isUndefined(format.duration);
-          assert.isFalse(stream.readableEnded);
+          expect(common.title).toBe('Late bitrate change');
+          expect(format.sampleRate).toBe(44100);
+          expect(format.duration).toBeUndefined();
+          expect(stream.readableEnded).toBe(false);
         } finally {
           clearTimeout(timer);
           stream.destroy();
@@ -517,24 +501,24 @@ describe('Parse MPEG', () => {
           const { format, common } = await parser.parse(filename, 'audio/mpeg', {
             duration: true
           });
-          assert.strictEqual(common.title, 'Late bitrate change');
-          assert.strictEqual(format.numberOfSamples, 156 * 1152);
-          assert.strictEqual(format.duration, (156 * 1152) / 44100);
-          assert.strictEqual(format.codecProfile, 'VBR');
+          expect(common.title).toBe('Late bitrate change');
+          expect(format.numberOfSamples).toBe(156 * 1152);
+          expect(format.duration).toBe((156 * 1152) / 44100);
+          expect(format.codecProfile).toBe('VBR');
         });
       }
       for (const missing of [1, 20]) {
         it(`does not count a partial final MPEG frame missing ${missing} bytes`, async () => {
           const data = fs.readFileSync(filename);
           const { format } = await mm.parseBuffer(data.subarray(0, -missing), 'audio/mpeg', { duration: true });
-          assert.strictEqual(format.numberOfSamples, 155 * 1152);
-          assert.strictEqual(format.duration, (155 * 1152) / 44100);
+          expect(format.numberOfSamples).toBe(155 * 1152);
+          expect(format.duration).toBe((155 * 1152) / 44100);
         });
       }
       it('keeps the size-based fast estimate when scanning is not requested', async () => {
         const { format } = await mm.parseFile(filename);
-        assert.strictEqual(format.codecProfile, 'CBR');
-        assert.isBelow(format.duration!, 3);
+        expect(format.codecProfile).toBe('CBR');
+        expect(format.duration!).toBeLessThan(3);
       });
       for (const tagged of [false, true]) {
         it(`counts a complete 104-byte last frame${tagged ? ' before ID3v1' : ''}`, async () => {
@@ -544,8 +528,8 @@ describe('Parse MPEG', () => {
           footer.write('TAG');
           const data = tagged ? Buffer.concat([file, footer]) : file;
           const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-          assert.strictEqual(format.numberOfSamples, 154 * 1152);
-          assert.strictEqual(format.duration, (154 * 1152) / 44100);
+          expect(format.numberOfSamples).toBe(154 * 1152);
+          expect(format.duration).toBe((154 * 1152) / 44100);
         });
       }
       for (const source of ['buffer', 'sized stream', 'unknown-size stream'] as const) {
@@ -564,11 +548,11 @@ describe('Parse MPEG', () => {
                   { mimeType: 'audio/mpeg', size: source === 'sized stream' ? data.length : undefined },
                   { duration: true }
                 );
-          assert.strictEqual(metadata.format.numberOfSamples, 153 * 1152);
-          assert.strictEqual(metadata.format.duration, (153 * 1152) / 44100);
+          expect(metadata.format.numberOfSamples).toBe(153 * 1152);
+          expect(metadata.format.duration).toBe((153 * 1152) / 44100);
           // The current ID3v1 reader needs a known total size.
           if (source !== 'unknown-size stream') {
-            assert.strictEqual(metadata.common.artist, 'Retained footer artist');
+            expect(metadata.common.artist).toBe('Retained footer artist');
           }
         });
       }
@@ -581,11 +565,11 @@ describe('Parse MPEG', () => {
         }
         const data = Buffer.concat([file.subarray(0, offset), file.subarray(tagEnd + 32600)]);
         const fast = await mm.parseBuffer(data, 'audio/mpeg');
-        assert.notStrictEqual(fast.format.codecProfile, 'CBR');
-        assert.isUndefined(fast.format.duration);
+        expect(fast.format.codecProfile).not.toBe('CBR');
+        expect(fast.format.duration).toBeUndefined();
         const scanned = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-        assert.strictEqual(scanned.format.numberOfSamples, 81 * 1152);
-        assert.strictEqual(scanned.format.codecProfile, 'VBR');
+        expect(scanned.format.numberOfSamples).toBe(81 * 1152);
+        expect(scanned.format.codecProfile).toBe('VBR');
       });
       it('preserves complete-frame metadata when the fourth frame is truncated', async () => {
         const file = fs.readFileSync(filename);
@@ -598,9 +582,9 @@ describe('Parse MPEG', () => {
         const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', {
           duration: true
         });
-        assert.strictEqual(format.numberOfSamples, 3 * 1152);
-        assert.strictEqual(format.sampleRate, 44100);
-        assert.strictEqual(format.duration, (3 * 1152) / 44100);
+        expect(format.numberOfSamples).toBe(3 * 1152);
+        expect(format.sampleRate).toBe(44100);
+        expect(format.duration).toBe((3 * 1152) / 44100);
       });
       for (const randomAccess of [false, true]) {
         it(`honors a short custom tokenizer read (random access=${randomAccess})`, async () => {
@@ -629,9 +613,9 @@ describe('Parse MPEG', () => {
               tokenizer.position > frameOffset && length > 32 ? ignore(length - 1) : ignore(length);
           }
           const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-          assert.strictEqual(format.numberOfSamples, 78 * 1152);
-          assert.strictEqual(format.bitrate, 128000);
-          assert.isFalse(closed, 'caller owns the tokenizer');
+          expect(format.numberOfSamples).toBe(78 * 1152);
+          expect(format.bitrate).toBe(128000);
+          expect(closed, 'caller owns the tokenizer').toBe(false);
         });
       }
       it('ignores the rate and channel mode of a truncated final frame', async () => {
@@ -644,10 +628,10 @@ describe('Parse MPEG', () => {
           const { format } = stream
             ? await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true })
             : await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-          assert.strictEqual(format.sampleRate, 44100);
-          assert.strictEqual(format.numberOfChannels, 1);
-          assert.strictEqual(format.bitrate, 128000);
-          assert.strictEqual(format.duration, (78 * 1152) / 44100);
+          expect(format.sampleRate).toBe(44100);
+          expect(format.numberOfChannels).toBe(1);
+          expect(format.bitrate).toBe(128000);
+          expect(format.duration).toBe((78 * 1152) / 44100);
         }
       });
       it('does not classify a truncated differing-bitrate frame as VBR', async () => {
@@ -656,20 +640,20 @@ describe('Parse MPEG', () => {
         // The complete two-second CBR portion is 32600 bytes; the next frame needs 731 bytes.
         const data = file.subarray(0, tagEnd + 32600 + 200);
         const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-        assert.strictEqual(format.numberOfSamples, 78 * 1152);
-        assert.strictEqual(format.codecProfile, 'CBR');
-        assert.strictEqual(format.bitrate, 128000);
+        expect(format.numberOfSamples).toBe(78 * 1152);
+        expect(format.codecProfile).toBe('CBR');
+        expect(format.bitrate).toBe(128000);
       });
     });
     describe('VBR read from Xing header', () => {
       const filePath = path.join(issueDir, 'mp3/id3v2-xheader.mp3');
 
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(filePath, 'audio/mpeg', { duration: false });
-          assert.strictEqual(format.duration, 0.4963265306122449);
+          expect(format.duration).toBe(0.4963265306122449);
         });
-      });
+      }
     });
 
     describe('FFmpeg Info/Xing encoder-tag false sync #2924', () => {
@@ -679,14 +663,14 @@ describe('Parse MPEG', () => {
       const filename = path.join(issueDir, 'mp3', 'ffmpeg-info-false-sync.mp3');
 
       function checkMetadata({ format, quality }: mm.IAudioMetadata) {
-        assert.strictEqual(format.container, 'MPEG');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-        assert.strictEqual(format.codecProfile, 'CBR');
-        assert.strictEqual(format.sampleRate, 44100);
-        assert.strictEqual(format.numberOfChannels, 1);
-        assert.strictEqual(format.bitrate, 128000);
-        assert.strictEqual(format.duration, (40 * 1152) / 44100);
-        assert.deepEqual(quality.warnings, [], 'encoder-tag bytes must not be parsed as audio headers');
+        expect(format.container).toBe('MPEG');
+        expect(format.codec).toBe('MPEG 1 Layer 3');
+        expect(format.codecProfile).toBe('CBR');
+        expect(format.sampleRate).toBe(44100);
+        expect(format.numberOfChannels).toBe(1);
+        expect(format.bitrate).toBe(128000);
+        expect(format.duration).toBe((40 * 1152) / 44100);
+        expect(quality.warnings, 'encoder-tag bytes must not be parsed as audio headers').toStrictEqual([]);
       }
 
       for (const duration of [false, true]) {
@@ -711,10 +695,10 @@ describe('Parse MPEG', () => {
               source === 'buffer'
                 ? await mm.parseBuffer(data, 'audio/mpeg', { duration: true })
                 : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true });
-            assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-            assert.strictEqual(format.sampleRate, 44100);
-            assert.strictEqual(format.duration, (40 * 1152) / 44100);
-            assert.deepEqual(quality.warnings, [{ message: 'Frame 1 corrupt: negative frameDataLeft' }]);
+            expect(format.codec).toBe('MPEG 1 Layer 3');
+            expect(format.sampleRate).toBe(44100);
+            expect(format.duration).toBe((40 * 1152) / 44100);
+            expect(quality.warnings).toStrictEqual([{ message: 'Frame 1 corrupt: negative frameDataLeft' }]);
           });
         }
         for (const sync of [0xf0, 0xf1, 0xf8, 0xf9]) {
@@ -732,8 +716,8 @@ describe('Parse MPEG', () => {
             // is http://gabriel.mp3-tech.org/mp3infotag.html (LAME tag CRC field).
             data.set([0xff, 0xfb, 0x90, 0xc0], encoder + 36);
             const actual = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-            assert.deepEqual(actual.format, expected.format);
-            assert.deepEqual(actual.quality.warnings, []);
+            expect(actual.format).toStrictEqual(expected.format);
+            expect(actual.quality.warnings).toStrictEqual([]);
           });
         }
       }
@@ -747,18 +731,18 @@ describe('Parse MPEG', () => {
 
       const metadata = await mm.parseStream(stream, { mimeType: 'audio/mpeg' }, { duration: true });
       // Changed expected result from 34.66 to 34.64, to 34,69 (strtok3@10.2.0) after updating strtok3
-      assert.approximately(metadata.format.duration!, 34.69, 5 / 1000);
+      expect(metadata.format.duration!).closeTo(34.69, 5 / 1000);
     });
   });
 
   it('It should be able to decode MPEG 2.5 Layer III', async () => {
     const filePath = path.join(issueDir, 'mp3', 'issue-347.mp3');
     const { format } = await mm.parseFile(filePath);
-    assert.strictEqual(format.container, 'MPEG', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG 2.5 Layer 3', 'format.codec');
-    assert.strictEqual(format.codecProfile, 'CBR', 'format.codec');
-    assert.deepEqual(format.numberOfChannels, 1, 'format.numberOfChannels');
-    assert.deepEqual(format.sampleRate, 8000, 'format.sampleRate');
-    assert.deepEqual(format.tagTypes, [], 'format.tagTypes');
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 2.5 Layer 3');
+    expect(format.codecProfile, 'format.codec').toBe('CBR');
+    expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(1);
+    expect(format.sampleRate, 'format.sampleRate').toStrictEqual(8000);
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
   });
 });

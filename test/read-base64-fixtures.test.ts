@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { assert, vi } from 'vitest';
 import { decodeBase64 } from '../lib/common/Base64.js';
 import { type IAudioMetadata, parseFile } from '../lib/index.js';
 import { VorbisPictureToken } from '../lib/ogg/vorbis/Vorbis.js';
@@ -68,9 +67,9 @@ describe('Real-world base64 artwork without custom recovery', () => {
       });
 
       const browserMetadata = await parseFile(filePath);
-      assert.deepEqual(hashes, fixture.hashes, 'complete decoded FLAC PICTURE blocks');
-      assert.deepEqual(browserMetadata, nodeMetadata, 'artwork, tags, format and warnings');
-      assert.isNotEmpty(browserMetadata.common.picture, 'artwork must not be silently dropped');
+      expect(hashes, 'complete decoded FLAC PICTURE blocks').toStrictEqual(fixture.hashes);
+      expect(browserMetadata, 'artwork, tags, format and warnings').toStrictEqual(nodeMetadata);
+      expect(browserMetadata.common.picture, 'artwork must not be silently dropped').not.toHaveLength(0);
     });
 
     it(`warns and finishes parsing when browser artwork is malformed in ${fixture.file}`, async () => {
@@ -96,16 +95,15 @@ describe('Real-world base64 artwork without custom recovery', () => {
 
       const actual = await parseFile(filePath, { duration: true });
 
-      assert.lengthOf(decode.mock.calls, fixture.hashes.length);
-      assert.deepEqual(
-        actual.quality.warnings.filter(entry => entry.message === warning),
+      expect(decode.mock.calls).toHaveLength(fixture.hashes.length);
+      expect(actual.quality.warnings.filter(entry => entry.message === warning)).toStrictEqual(
         fixture.hashes.map(() => ({ message: warning }))
       );
       const base64Pictures = Object.values(actual.native)
         .flat()
         .filter(tag => tag.id === 'METADATA_BLOCK_PICTURE' && typeof tag.value === 'string');
-      assert.isEmpty(base64Pictures, 'a skipped picture must not be kept as base64 text');
-      assert.deepEqual(withoutWarning(actual), expected);
+      expect(base64Pictures, 'a skipped picture must not be kept as base64 text').toHaveLength(0);
+      expect(withoutWarning(actual)).toStrictEqual(expected);
     });
   }
 });

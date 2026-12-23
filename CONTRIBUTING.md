@@ -80,6 +80,8 @@ the format or behavior being tested, then place the case next to related tests:
 | Public API behavior and shared policies | The existing `test/read-options.test.ts`, `test/read-mime.test.ts`, `test/read-parse-file.test.ts`, `test/read-async.test.ts`, `test/read-trackinfo.test.ts`, or `test/read-allocation-limits.test.ts` suite |
 
 Use nested `describe` groups for related chunks, frames or behaviors, with descriptive `it` names.
+Assert with `expect`; `describe`, `it`, `expect` and `vi` are globals and are not imported.
+Use `async`/`await`, and `for...of` or `it.each` to generate tests.
 Keep format variants and input adapters together, and reuse `Parsers` from `test/helpers/metadata-parsers.ts`
 when checking the same fixture across supported input APIs. Retain issue/PR references in comments
 or case names as context. Create a new test file when introducing a format or a distinct shared concern.

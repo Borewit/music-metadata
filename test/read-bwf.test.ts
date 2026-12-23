@@ -1,6 +1,4 @@
-import { rejects } from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import { assert } from 'vitest';
 import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
 import { BroadcastAudioExtensionChunk } from '../lib/wav/BwfChunk.js';
 import { riffChunk as chunk } from './helpers/wav.js';
@@ -43,12 +41,9 @@ describe('BWF loudness', () => {
         ? await parseStream(Readable.from([data], { objectMode: false }), 'audio/wav')
         : await parseBuffer(data, 'audio/wav');
       const tags = Object.fromEntries(metadata.native.exif.map(tag => [tag.id, tag.value]));
-      assert.deepEqual(
-        fields.map(field => tags[`bext.${field}`]),
-        [-2300, 700, -100, -1800, -2000]
-      );
-      assert.equal(metadata.common.title, 'Following title');
-      assert.isUndefined(metadata.common.replayGainTrackGain);
+      expect(fields.map(field => tags[`bext.${field}`])).toStrictEqual([-2300, 700, -100, -1800, -2000]);
+      expect(metadata.common.title).toBe('Following title');
+      expect(metadata.common.replayGainTrackGain).toBeUndefined();
     });
   }
 
@@ -57,12 +52,12 @@ describe('BWF loudness', () => {
       const data = header(version);
       const result = new BroadcastAudioExtensionChunk(data.length).get(data, 0);
       for (const field of fields) {
-        assert.notProperty(result, field);
+        expect(result).not.toHaveProperty(field);
       }
     });
     it(`accepts a short historical version ${version} base header`, async () => {
       const metadata = await parseBuffer(wave(header(version, [], 348)), 'audio/wav');
-      assert.equal(metadata.common.title, 'Following title');
+      expect(metadata.common.title).toBe('Following title');
     });
   }
 
@@ -71,7 +66,7 @@ describe('BWF loudness', () => {
       const data = header(2, new Array(5).fill(value));
       const result = new BroadcastAudioExtensionChunk(data.length).get(data, 0);
       for (const field of fields) {
-        assert.notProperty(result, field);
+        expect(result).not.toHaveProperty(field);
       }
     });
   }
@@ -79,24 +74,24 @@ describe('BWF loudness', () => {
   it('checks range independently and keeps valid boundary values', () => {
     const data = header(2, [-9999, -1, 9999, 0, -1]);
     const result = new BroadcastAudioExtensionChunk(data.length).get(data, 0);
-    assert.equal(result.loudnessValue, -9999);
-    assert.notProperty(result, 'loudnessRange');
-    assert.equal(result.maxTruePeakLevel, 9999);
-    assert.equal(result.maxMomentaryLoudness, 0);
-    assert.equal(result.maxShortTermLoudness, -1);
+    expect(result.loudnessValue).toBe(-9999);
+    expect(result).not.toHaveProperty('loudnessRange');
+    expect(result.maxTruePeakLevel).toBe(9999);
+    expect(result.maxMomentaryLoudness).toBe(0);
+    expect(result.maxShortTermLoudness).toBe(-1);
   });
 
   it('respects nonzero input and view offsets', () => {
     const data = Buffer.concat([Buffer.alloc(7), header(), Buffer.alloc(10)]).subarray(3);
     const result = new BroadcastAudioExtensionChunk(602).get(data, 4);
-    assert.equal(result.loudnessRange, 700);
-    assert.equal(result.maxShortTermLoudness, -2000);
+    expect(result.loudnessRange).toBe(700);
+    expect(result.maxShortTermLoudness).toBe(-2000);
   });
 
   for (const length of [0, 347, 348, 412, 420, 421]) {
     it(`rejects a ${length}-byte v2 header without consuming the next chunk`, async () => {
       const data = length >= 348 ? header(2, [], length) : Buffer.alloc(length);
-      await rejects(parseBuffer(wave(data), 'audio/wav'), UnexpectedFileContentError);
+      await expect(parseBuffer(wave(data), 'audio/wav')).rejects.toThrow(UnexpectedFileContentError);
     });
   }
 });
@@ -114,8 +109,8 @@ describe('BWF origination date', () => {
     const bext = header();
     bext.write(stored, 320, 'ascii');
     const { common, native } = await parseBuffer(wave(bext), 'audio/wav');
-    assert.equal(common.recordingDate, expected);
-    assert.isUndefined(common.date);
-    assert.deepInclude(native.exif, { id: 'bext.originationDate', value: stored });
+    expect(common.recordingDate).toBe(expected);
+    expect(common.date).toBeUndefined();
+    expect(native.exif).toContainEqual({ id: 'bext.originationDate', value: stored });
   });
 });

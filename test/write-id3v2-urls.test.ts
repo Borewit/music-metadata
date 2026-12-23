@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
 import { type IUrlTag, MediaFile, parseBuffer, parseFile, type TagPatch, updateBuffer } from '../lib/index.js';
 import { encodeFrame, type Frame, makeFrames } from '../lib/write/id3v2/frames.js';
 import { readSyncSafe as syncSafe } from './helpers/id3v2.js';

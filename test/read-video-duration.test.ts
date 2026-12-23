@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { assert, describe, it } from 'vitest';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
@@ -238,10 +237,10 @@ const tolerance = 0.0005;
 
 function checkDuration(actual: number | undefined, expected: number | undefined, message: string): void {
   if (expected === undefined) {
-    assert.isUndefined(actual, message);
+    expect(actual, message).toBeUndefined();
   } else {
-    assert.isNumber(actual, message);
-    assert.approximately(actual as number, expected, tolerance, message);
+    expect(actual, message).toBeTypeOf('number');
+    expect(actual as number, message).closeTo(expected, tolerance);
   }
 }
 
@@ -253,14 +252,14 @@ function checkFormat(format: mm.IFormat, sample: IVideoSample, withDuration: boo
   const audioTracks = sample.audioTracks ?? sample.tracks - 1;
   const [width, height] = sample.size ?? [32, 24];
 
-  assert.isTrue(format.hasVideo, 'format.hasVideo');
-  assert.strictEqual(format.hasAudio, audioTracks > 0, 'format.hasAudio');
-  assert.lengthOf(format.trackInfo, sample.tracks, 'format.trackInfo');
-  assert.lengthOf(video, 1, 'video tracks');
-  assert.lengthOf(audio, audioTracks, 'audio tracks');
-  assert.strictEqual(video[0].video?.pixelWidth, width, 'width of the video');
-  assert.strictEqual(video[0].video?.pixelHeight, height, 'height of the video');
-  assert.strictEqual(video[0].video?.rotation, sample.rotation, 'rotation of the video');
+  expect(format.hasVideo, 'format.hasVideo').toBe(true);
+  expect(format.hasAudio, 'format.hasAudio').toBe(audioTracks > 0);
+  expect(format.trackInfo, 'format.trackInfo').toHaveLength(sample.tracks);
+  expect(video, 'video tracks').toHaveLength(1);
+  expect(audio, 'audio tracks').toHaveLength(audioTracks);
+  expect(video[0].video?.pixelWidth, 'width of the video').toBe(width);
+  expect(video[0].video?.pixelHeight, 'height of the video').toBe(height);
+  expect(video[0].video?.rotation, 'rotation of the video').toBe(sample.rotation);
 
   checkDuration(format.duration, withDuration ? sample.duration : undefined, 'format.duration');
   checkDuration(

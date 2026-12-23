@@ -4,7 +4,6 @@ import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer, fromFile, fromStream } from 'strtok3';
 import { StringType, UINT32_BE } from 'token-types';
-import { assert, describe, expect, it } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import * as mm from '../lib/index.js';
 import { MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
@@ -85,10 +84,10 @@ describe('MPEG lookahead regressions', () => {
         const frame = makeFrame();
         const data = Buffer.concat([Buffer.alloc(offset), ...new Array(8).fill(frame)]);
         const metadata = await parse(data, source);
-        assert.equal(metadata.format.codec, 'MPEG 1 Layer 3');
-        assert.equal(metadata.format.numberOfSamples, 8 * 1152);
-        assert.equal(metadata.format.duration, (8 * 1152) / 44100);
-        assert.deepEqual(metadata.quality.warnings, []);
+        expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+        expect(metadata.format.numberOfSamples).toBe(8 * 1152);
+        expect(metadata.format.duration).toBe((8 * 1152) / 44100);
+        expect(metadata.quality.warnings).toStrictEqual([]);
       });
     }
   }
@@ -104,13 +103,13 @@ describe('MPEG lookahead regressions', () => {
         const data = Buffer.concat(new Array(6).fill(frame));
         for (const source of ['buffer', 'unknown-size stream'] as const) {
           const metadata = await parse(data, source);
-          assert.equal(metadata.format.duration, (123 * header.samplesPerFrame) / header.samplingRate);
-          assert.equal(metadata.format.tool, 'LAME 3.99r');
-          assert.equal(metadata.format.trackGain, 6.8);
-          assert.equal(metadata.format.albumGain, 6.8);
-          assert.equal(metadata.format.trackPeakLevel, 0.5);
-          assert.equal(metadata.format.numberOfChannels, header.numberOfChannels);
-          assert.deepEqual(metadata.quality.warnings, []);
+          expect(metadata.format.duration).toBe((123 * header.samplesPerFrame) / header.samplingRate);
+          expect(metadata.format.tool).toBe('LAME 3.99r');
+          expect(metadata.format.trackGain).toBe(6.8);
+          expect(metadata.format.albumGain).toBe(6.8);
+          expect(metadata.format.trackPeakLevel).toBe(0.5);
+          expect(metadata.format.numberOfChannels).toBe(header.numberOfChannels);
+          expect(metadata.quality.warnings).toStrictEqual([]);
         }
       });
     }
@@ -123,10 +122,10 @@ describe('MPEG lookahead regressions', () => {
       const partial = makeFrame(0xfb, 0, 0xa0).subarray(0, 200);
       const data = Buffer.concat([...new Array(6).fill(full), short, partial]);
       const { format } = await parse(data, source);
-      assert.equal(format.numberOfSamples, 7 * 1152);
-      assert.equal(format.duration, (7 * 1152) / 44100);
-      assert.equal(format.bitrate, ((data.length - partial.length) * 8) / format.duration!);
-      assert.equal(format.codecProfile, 'VBR');
+      expect(format.numberOfSamples).toBe(7 * 1152);
+      expect(format.duration).toBe((7 * 1152) / 44100);
+      expect(format.bitrate).toBe(((data.length - partial.length) * 8) / format.duration!);
+      expect(format.codecProfile).toBe('VBR');
     });
   }
 
@@ -151,10 +150,10 @@ describe('MPEG lookahead regressions', () => {
       };
 
       const { format, common } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-      assert.equal(format.duration, (123 * 1152) / 44100);
-      assert.equal(common.title, tagged ? 'Trailer title' : undefined);
-      assert.deepEqual(tailReads, tagged ? [-160, -128] : [-160]);
-      assert.equal(tokenizer.position, data.length);
+      expect(format.duration).toBe((123 * 1152) / 44100);
+      expect(common.title).toBe(tagged ? 'Trailer title' : undefined);
+      expect(tailReads).toStrictEqual(tagged ? [-160, -128] : [-160]);
+      expect(tokenizer.position).toBe(data.length);
     });
   }
 
@@ -171,8 +170,8 @@ describe('MPEG lookahead regressions', () => {
       };
     }
     const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-    assert.strictEqual(format.numberOfSamples, frames.length * 1152);
-    assert.isBelow(calls, frames.length / 10);
+    expect(format.numberOfSamples).toBe(frames.length * 1152);
+    expect(calls).toBeLessThan(frames.length / 10);
   });
 
   it('counts only the frames a short ignore has consumed', async () => {
@@ -183,7 +182,7 @@ describe('MPEG lookahead regressions', () => {
     const consumed = frames[4].length + frames[5].length + frames[6].length + 100;
     tokenizer.ignore = length => ignore(length > 10000 ? consumed : length);
     const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-    assert.strictEqual(format.numberOfSamples, 7 * 1152);
+    expect(format.numberOfSamples).toBe(7 * 1152);
   });
 
   for (const source of ['sized stream', 'unknown-size stream'] as const) {
@@ -197,7 +196,7 @@ describe('MPEG lookahead regressions', () => {
         footer
       ]);
       const { format } = await parse(data, source);
-      assert.strictEqual(format.numberOfSamples, 6 * 1152);
+      expect(format.numberOfSamples).toBe(6 * 1152);
     });
   }
 
@@ -206,12 +205,12 @@ describe('MPEG lookahead regressions', () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const loud = Array.from({ length: 200 }, () => makeFrame(0xfb, 0, 0xe0));
     const vbr = await mm.parseBuffer(Buffer.concat([...quiet, ...loud]), 'audio/mpeg');
-    assert.strictEqual(vbr.format.codecProfile, 'VBR');
-    assert.isUndefined(vbr.format.duration);
+    expect(vbr.format.codecProfile).toBe('VBR');
+    expect(vbr.format.duration).toBeUndefined();
 
     const cbr = await mm.parseBuffer(Buffer.concat([...loud, ...loud]), 'audio/mpeg');
-    assert.strictEqual(cbr.format.codecProfile, 'CBR');
-    assert.strictEqual(cbr.format.duration, (400 * 1152) / 44100);
+    expect(cbr.format.codecProfile).toBe('CBR');
+    expect(cbr.format.duration).toBe((400 * 1152) / 44100);
   });
 
   it.each([3, 400])('gives the average bitrate when the first of %i frames have different bitrates', async count => {
@@ -219,17 +218,17 @@ describe('MPEG lookahead regressions', () => {
       Array.from({ length: count }, (_, index) => makeFrame(0xfb, 0, index % 2 === 0 ? 0xe0 : 0x50))
     );
     const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-    assert.strictEqual(format.codecProfile, 'VBR');
-    assert.strictEqual(format.duration, (count * 1152) / 44100);
-    assert.approximately(format.bitrate!, (data.length * 8) / format.duration!, 0.001);
+    expect(format.codecProfile).toBe('VBR');
+    expect(format.duration).toBe((count * 1152) / 44100);
+    expect(format.bitrate!).closeTo((data.length * 8) / format.duration!, 0.001);
   });
 
   it('keeps the bitrate of a short stream when the incomplete last frame has another one', async () => {
     const data = Buffer.concat([makeFrame(), makeFrame(), makeFrame(0xfb, 0, 0xe0).subarray(0, 200)]);
     const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-    assert.strictEqual(format.numberOfSamples, 2 * 1152);
-    assert.strictEqual(format.bitrate, 128000);
-    assert.isUndefined(format.codecProfile);
+    expect(format.numberOfSamples).toBe(2 * 1152);
+    expect(format.bitrate).toBe(128000);
+    expect(format.codecProfile).toBeUndefined();
   });
 
   describe('after a re-sync at an invalid frame header', () => {
@@ -241,9 +240,9 @@ describe('MPEG lookahead regressions', () => {
       async options => {
         const data = Buffer.concat([makeFrame(0xfb, 0, 0xe0), invalid, makeFrame(), makeFrame()]);
         const { format } = await mm.parseBuffer(data, 'audio/mpeg', options);
-        assert.strictEqual(format.numberOfSamples, 2 * 1152);
-        assert.strictEqual(format.bitrate, 128000);
-        assert.isUndefined(format.codecProfile);
+        expect(format.numberOfSamples).toBe(2 * 1152);
+        expect(format.bitrate).toBe(128000);
+        expect(format.codecProfile).toBeUndefined();
       }
     );
 
@@ -267,8 +266,8 @@ describe('MPEG lookahead regressions', () => {
       const { format } = await mm.parseBuffer(Buffer.concat([...discarded, invalid, ...stream]), 'audio/mpeg', {
         duration: true
       });
-      assert.strictEqual(format.duration, (100 * 1152) / 44100);
-      assert.approximately(format.bitrate!, (Buffer.concat(stream).length * 8) / format.duration!, 0.001);
+      expect(format.duration).toBe((100 * 1152) / 44100);
+      expect(format.bitrate!).closeTo((Buffer.concat(stream).length * 8) / format.duration!, 0.001);
     });
   });
 
@@ -277,7 +276,7 @@ describe('MPEG lookahead regressions', () => {
     const audio = Buffer.concat(frames);
     const tagged = Buffer.concat([audio, Buffer.from('APETAGEX'), Buffer.alloc(50000)]);
     const { format } = await mm.parseBuffer(tagged, 'audio/mpeg', { duration: true });
-    assert.strictEqual(format.bitrate, (audio.length * 8) / format.duration!);
+    expect(format.bitrate).toBe((audio.length * 8) / format.duration!);
   });
 
   it('counts MPEG frames from a lookahead after a frame which reads as ADTS', async () => {
@@ -298,9 +297,9 @@ describe('MPEG lookahead regressions', () => {
     }
     const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
     // The frame which reads as ADTS is counted as a frame
-    assert.strictEqual(format.numberOfSamples, (count + 1) * 1152);
+    expect(format.numberOfSamples).toBe((count + 1) * 1152);
     // Not a read for each frame
-    assert.isBelow(reads, 100);
+    expect(reads).toBeLessThan(100);
   });
 
   describe('estimateCbrDuration', () => {
@@ -311,7 +310,7 @@ describe('MPEG lookahead regressions', () => {
 
     it('estimates the duration of a constant bitrate stream from the file size, without counting all frames', async () => {
       const counted = await mm.parseBuffer(cbr, 'audio/mpeg', { duration: true });
-      assert.strictEqual(counted.format.duration, (400 * 1152) / 44100);
+      expect(counted.format.duration).toBe((400 * 1152) / 44100);
 
       const tokenizer = fromBuffer(cbr);
       let calls = 0;
@@ -324,30 +323,30 @@ describe('MPEG lookahead regressions', () => {
       }
       const { format } = await mm.parseFromTokenizer(tokenizer, options);
       const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');
-      assert.strictEqual(format.codecProfile, 'CBR');
-      assert.strictEqual(format.duration, estimated.format.duration);
-      assert.strictEqual(format.duration, (410 * 1152) / 44100);
-      assert.isBelow(calls, 40);
+      expect(format.codecProfile).toBe('CBR');
+      expect(format.duration).toBe(estimated.format.duration);
+      expect(format.duration).toBe((410 * 1152) / 44100);
+      expect(calls).toBeLessThan(40);
     });
 
     it('counts all frames when the bitrate changes within the lookahead', async () => {
       const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
       const { format } = await mm.parseBuffer(Buffer.concat([...quiet, ...frames]), 'audio/mpeg', options);
-      assert.strictEqual(format.codecProfile, 'VBR');
-      assert.strictEqual(format.numberOfSamples, 412 * 1152);
+      expect(format.codecProfile).toBe('VBR');
+      expect(format.numberOfSamples).toBe(412 * 1152);
     });
 
     it('counts all frames when only the fourth frame has a different bitrate', async () => {
       const mixed = [...frames];
       mixed[3] = makeFrame(0xfb, 0, 0x10);
       const { format } = await mm.parseBuffer(Buffer.concat(mixed), 'audio/mpeg', options);
-      assert.strictEqual(format.codecProfile, 'VBR');
-      assert.strictEqual(format.numberOfSamples, 400 * 1152);
+      expect(format.codecProfile).toBe('VBR');
+      expect(format.numberOfSamples).toBe(400 * 1152);
     });
 
     it('counts all frames of a stream of unknown size, as there is no size to estimate from', async () => {
       const { format } = await mm.parseStream(Readable.from([cbr], { objectMode: false }), 'audio/mpeg', options);
-      assert.strictEqual(format.duration, (400 * 1152) / 44100);
+      expect(format.duration).toBe((400 * 1152) / 44100);
     });
 
     it('estimates the duration when the stream is re-synced after counting had started', async () => {
@@ -355,16 +354,16 @@ describe('MPEG lookahead regressions', () => {
       const junk = Buffer.alloc(frames[0].length, 0xff);
       const resynced = Buffer.concat([...quiet, junk, ...frames]);
       const counted = await mm.parseBuffer(resynced, 'audio/mpeg', { duration: true });
-      assert.isDefined(counted.format.duration);
+      expect(counted.format.duration).toBeDefined();
       const { format } = await mm.parseBuffer(resynced, 'audio/mpeg', options);
-      assert.strictEqual(format.codecProfile, 'CBR');
-      assert.strictEqual(format.duration, (400 * 1152) / 44100);
+      expect(format.codecProfile).toBe('CBR');
+      expect(format.duration).toBe((400 * 1152) / 44100);
     });
 
     it('changes nothing without the duration option', async () => {
       const without = await mm.parseBuffer(cbr, 'audio/mpeg', { estimateCbrDuration: true });
       const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');
-      assert.deepEqual(without.format, estimated.format);
+      expect(without.format).toStrictEqual(estimated.format);
     });
   });
 
@@ -372,8 +371,8 @@ describe('MPEG lookahead regressions', () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);
     const { format } = await mm.parseBuffer(Buffer.concat([...quiet, truncated]), 'audio/mpeg');
-    assert.strictEqual(format.codecProfile, 'CBR');
-    assert.isDefined(format.duration);
+    expect(format.codecProfile).toBe('CBR');
+    expect(format.duration).toBeDefined();
   });
 
   it('compares the bitrate of a frame which is cut off by the lookahead', async () => {
@@ -385,10 +384,10 @@ describe('MPEG lookahead regressions', () => {
       const frames = `${count} frames before the bitrate changes`;
       if (format.codecProfile === 'CBR') {
         // The change is beyond the lookahead: no frame of the higher bitrate starts in it.
-        assert.isAbove(count * quiet[0].length, 16 * 1024, frames);
+        expect(count * quiet[0].length, frames).toBeGreaterThan(16 * 1024);
       } else {
-        assert.strictEqual(format.codecProfile, 'VBR', frames);
-        assert.isUndefined(format.duration, frames);
+        expect(format.codecProfile, frames).toBe('VBR');
+        expect(format.duration, frames).toBeUndefined();
       }
     }
   });
@@ -398,8 +397,8 @@ describe('MPEG lookahead regressions', () => {
     const tokenizer = fromBuffer(Buffer.concat([...new Array(6).fill(frame), Buffer.alloc(200)]));
     const metadata = new MetadataCollector({ duration: true });
     await new MpegParser(metadata, tokenizer, { duration: true, skipPostHeaders: true }).parseAudioData();
-    assert.equal(metadata.format.numberOfSamples, 6 * 1152);
-    assert.equal(tokenizer.position, 6 * frame.length, 'junk must not expose a sync from the previous window');
+    expect(metadata.format.numberOfSamples).toBe(6 * 1152);
+    expect(tokenizer.position, 'junk must not expose a sync from the previous window').toBe(6 * frame.length);
   });
 
   it('does not mistake the end of a reused window for stream EOF', async () => {
@@ -408,9 +407,9 @@ describe('MPEG lookahead regressions', () => {
     // This looks like ID3v1 at the end of the initial window, not at physical EOF.
     data.write('TAG', 1024 - 128);
     const metadata = await parse(data, 'unknown-size stream');
-    assert.equal(metadata.format.numberOfSamples, 8 * 1152);
-    assert.equal(metadata.format.duration, (8 * 1152) / 44100);
-    assert.deepEqual(metadata.quality.warnings, []);
+    expect(metadata.format.numberOfSamples).toBe(8 * 1152);
+    expect(metadata.format.duration).toBe((8 * 1152) / 44100);
+    expect(metadata.quality.warnings).toStrictEqual([]);
   });
 
   it('checks the physical end of a short file with an overstated size', async () => {
@@ -426,8 +425,8 @@ describe('MPEG lookahead regressions', () => {
         tokenizer.setPosition(0);
         const metadata = new MetadataCollector({ duration });
         await new MpegParser(metadata, tokenizer, { duration }).parseAudioData();
-        assert.equal(metadata.format.numberOfSamples, 2 * 1152, `numberOfSamples (duration: ${duration})`);
-        assert.equal(metadata.format.duration, (2 * 1152) / 44100, `duration (duration: ${duration})`);
+        expect(metadata.format.numberOfSamples, `numberOfSamples (duration: ${duration})`).toBe(2 * 1152);
+        expect(metadata.format.duration, `duration (duration: ${duration})`).toBe((2 * 1152) / 44100);
       }
     } finally {
       await tokenizer.close();
@@ -449,9 +448,9 @@ describe('MPEG lookahead regressions', () => {
         tokenizer.setPosition(0);
         const metadata = new MetadataCollector({ duration });
         await new MpegParser(metadata, tokenizer, { duration }).parseAudioData();
-        assert.equal(metadata.format.numberOfSamples, 2 * 576, `numberOfSamples (duration: ${duration})`);
-        assert.equal(metadata.format.sampleRate, 8000, `sampleRate (duration: ${duration})`);
-        assert.equal(metadata.format.duration, 0.144, `duration (duration: ${duration})`);
+        expect(metadata.format.numberOfSamples, `numberOfSamples (duration: ${duration})`).toBe(2 * 576);
+        expect(metadata.format.sampleRate, `sampleRate (duration: ${duration})`).toBe(8000);
+        expect(metadata.format.duration, `duration (duration: ${duration})`).toBe(0.144);
       }
     } finally {
       await tokenizer.close();
@@ -469,7 +468,7 @@ describe('MPEG lookahead regressions', () => {
     try {
       const metadata = new MetadataCollector({ duration: true });
       await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
-      assert.isUndefined(metadata.format.duration);
+      expect(metadata.format.duration).toBeUndefined();
     } finally {
       await tokenizer.close();
       await rm(directory, { recursive: true, force: true });
@@ -487,8 +486,8 @@ describe('MPEG lookahead regressions', () => {
     try {
       const metadata = new MetadataCollector({ duration: true });
       await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
-      assert.equal(metadata.format.numberOfSamples, 6 * 1152);
-      assert.equal(metadata.format.duration, (6 * 1152) / 44100);
+      expect(metadata.format.numberOfSamples).toBe(6 * 1152);
+      expect(metadata.format.duration).toBe((6 * 1152) / 44100);
     } finally {
       await tokenizer.close();
       await rm(directory, { recursive: true });
@@ -516,8 +515,8 @@ describe('MPEG lookahead regressions', () => {
           timer = setTimeout(() => reject(new Error('Waited for live audio EOF')), 1000);
         })
       ]);
-      assert.equal(metadata.format.sampleRate, 44100);
-      assert.isFalse(stream.readableEnded);
+      expect(metadata.format.sampleRate).toBe(44100);
+      expect(stream.readableEnded).toBe(false);
     } finally {
       clearTimeout(timer);
       stream.destroy();
@@ -533,11 +532,11 @@ describe('MPEG frame reader', () => {
     const tokenizer = fromBuffer(data);
     const reader = new MpegFrameReader(tokenizer);
     await reader.refresh();
-    assert.isUndefined(reader.syncBuffer(), 'junk requires a new lookahead');
+    expect(reader.syncBuffer(), 'junk requires a new lookahead').toBeUndefined();
     tokenizer.setPosition(860);
-    assert.equal(reader.syncBuffer()?.length, 164);
+    expect(reader.syncBuffer()?.length).toBe(164);
     tokenizer.setPosition(900);
-    assert.isUndefined(reader.syncBuffer(), 'short tails require a fresh physical EOF check');
+    expect(reader.syncBuffer(), 'short tails require a fresh physical EOF check').toBeUndefined();
   });
 
   for (const prefix of [0, 77, 960, 1022]) {
@@ -552,11 +551,11 @@ describe('MPEG frame reader', () => {
         await expectedSource.ignore(prefix);
         const expected = await readXingHeader(expectedSource);
         const actual = await readXingHeader(reader);
-        assert.deepEqual(actual, expected);
-        assert.equal(tokenizer.position, expectedSource.position);
-        assert.equal(actual.lame?.extended?.track_gain?.adjustment, 6.8);
+        expect(actual).toStrictEqual(expected);
+        expect(tokenizer.position).toBe(expectedSource.position);
+        expect(actual.lame?.extended?.track_gain?.adjustment).toBe(6.8);
         reader.buffer.fill(0xff);
-        assert.deepEqual(actual.toc, expected.toc, 'TOC must not alias reusable lookahead');
+        expect(actual.toc, 'TOC must not alias reusable lookahead').toStrictEqual(expected.toc);
       });
     }
   }
@@ -568,7 +567,7 @@ describe('MPEG frame reader', () => {
     const reader = new MpegFrameReader(tokenizer);
     await reader.refresh();
     await tokenizer.ignore(10);
-    assert.equal(await reader.peekToken(UINT32_BE), 123); // Establish the source's token-length guard.
+    expect(await reader.peekToken(UINT32_BE)).toBe(123); // Establish the source's token-length guard.
     const read = tokenizer.readBuffer.bind(tokenizer);
     const ignore = tokenizer.ignore.bind(tokenizer);
     let consuming = false;
@@ -589,12 +588,12 @@ describe('MPEG frame reader', () => {
     tokenizer.peekBuffer = async (): Promise<number> => {
       throw new Error('Duplicate peek inside existing lookahead');
     };
-    assert.equal(await reader.peekToken(UINT32_BE), 123);
-    assert.equal(tokenizer.position, 10, 'peek never consumes');
-    assert.equal(await reader.readToken(UINT32_BE), 123);
+    expect(await reader.peekToken(UINT32_BE)).toBe(123);
+    expect(tokenizer.position, 'peek never consumes').toBe(10);
+    expect(await reader.readToken(UINT32_BE)).toBe(123);
     const bytes = new Uint8Array(3);
-    assert.equal(await reader.readBuffer(bytes), 3);
-    assert.equal(tokenizer.position, 17, 'cached reads consume bytes on the original stream');
+    expect(await reader.readBuffer(bytes)).toBe(3);
+    expect(tokenizer.position, 'cached reads consume bytes on the original stream').toBe(17);
     await tokenizer.close();
   });
 
@@ -616,7 +615,7 @@ describe('MPEG frame reader', () => {
       throw new Error('Transport failure');
     };
     await expect(reader.refresh()).rejects.toThrow(/Transport failure/);
-    assert.equal(reader.length, 0);
+    expect(reader.length).toBe(0);
     await expect(reader.peekToken(new StringType(4, 'ascii'))).rejects.toThrow(/Transport failure/);
   });
 
@@ -628,7 +627,7 @@ describe('MPEG frame reader', () => {
     tokenizer.fileInfo.size = 3;
     await expect(reader.peekToken(UINT32_BE)).rejects.toThrow(EndOfStreamError);
     await expect(reader.readToken(UINT32_BE)).rejects.toThrow(EndOfStreamError);
-    assert.equal(tokenizer.position, 0);
+    expect(tokenizer.position).toBe(0);
   });
 
   it('does not bypass a caller-supplied tokenizer allocation limit', async () => {
@@ -638,7 +637,7 @@ describe('MPEG frame reader', () => {
     await reader.peekToken(new StringType(3, 'ascii'));
     await expect(reader.peekToken(UINT32_BE)).rejects.toThrow(/maxBufferSize 3/);
     await expect(reader.readToken(UINT32_BE)).rejects.toThrow(/maxBufferSize 3/);
-    assert.equal(tokenizer.position, 0);
+    expect(tokenizer.position).toBe(0);
   });
 
   it('preserves buffer reads beyond an understated advertised size', async () => {
@@ -648,11 +647,11 @@ describe('MPEG frame reader', () => {
     await reader.refresh();
     tokenizer.fileInfo.size = 3;
     const buffer = new Uint8Array(4);
-    assert.equal(await reader.peekBuffer(buffer), 4);
-    assert.equal(tokenizer.position, 0);
-    assert.equal(await reader.readBuffer(buffer), 4);
-    assert.equal(tokenizer.position, 4);
-    assert.deepEqual(buffer, Uint8Array.of(0, 1, 2, 3));
+    expect(await reader.peekBuffer(buffer)).toBe(4);
+    expect(tokenizer.position).toBe(0);
+    expect(await reader.readBuffer(buffer)).toBe(4);
+    expect(tokenizer.position).toBe(4);
+    expect(buffer).toStrictEqual(Uint8Array.of(0, 1, 2, 3));
   });
 
   it('keeps cached extended LAME gains at token-relative offsets', async () => {
@@ -666,8 +665,8 @@ describe('MPEG frame reader', () => {
       throw new Error('Repeated Xing token read inside lookahead');
     };
     const second = await readXingHeader(reader);
-    assert.deepEqual(second, first);
-    assert.equal(second.lame?.extended?.track_gain?.adjustment, 6.8);
+    expect(second).toStrictEqual(first);
+    expect(second.lame?.extended?.track_gain?.adjustment).toBe(6.8);
     tokenizer.readToken = readToken;
   });
 });

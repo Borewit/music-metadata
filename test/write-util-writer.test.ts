@@ -4,7 +4,6 @@ import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { InvalidFileError, parseBuffer, updateBuffer, updateFile, WriteError } from 'music-metadata';
 import { fromBlob, fromBuffer, fromFile } from 'strtok3';
-import { describe, expect, it, vi } from 'vitest';
 import { updateBuffer as updateBrowserBuffer } from '../lib/core.js';
 import { writeBuffer } from '../lib/write/core/chunks.js';
 import * as browserSources from '../lib/write/core/source.browser.js';

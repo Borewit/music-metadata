@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assert } from 'vitest';
 
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import * as mm from '../lib/index.js';
@@ -22,15 +21,15 @@ describe('Observer updates during asynchronous parsing', () => {
     collector.setFormat('duration', undefined);
     collector.setFormat('duration', undefined);
 
-    assert.deepEqual(events, [
+    expect(events).toStrictEqual([
       { type: 'format', id: 'container', value: 'MP4' },
       { type: 'format', id: 'hasAudio', value: false },
       { type: 'format', id: 'hasAudio', value: true },
       { type: 'format', id: 'duration', value: 10 },
       { type: 'format', id: 'duration', value: undefined }
     ]);
-    assert.strictEqual(collector.format.hasAudio, true);
-    assert.strictEqual(collector.format.duration, undefined);
+    expect(collector.format.hasAudio).toBe(true);
+    expect(collector.format.duration).toBe(undefined);
   });
 
   it('should announce objects and arrays again after in-place changes', () => {
@@ -46,21 +45,25 @@ describe('Observer updates during asynchronous parsing', () => {
     chapters.push({ title: 'Next', start: 10 });
     collector.setFormat('chapters', chapters);
 
-    assert.deepEqual(
-      events.map(tag => tag.id),
-      ['creationTime', 'creationTime', 'chapters', 'chapters', 'chapters', 'chapters']
-    );
-    assert.strictEqual(collector.format.creationTime, creationTime);
-    assert.strictEqual(collector.format.chapters, chapters);
-    assert.strictEqual(collector.common.chapters, chapters);
+    expect(events.map(tag => tag.id)).toStrictEqual([
+      'creationTime',
+      'creationTime',
+      'chapters',
+      'chapters',
+      'chapters',
+      'chapters'
+    ]);
+    expect(collector.format.creationTime).toBe(creationTime);
+    expect(collector.format.chapters).toBe(chapters);
+    expect(collector.common.chapters).toBe(chapters);
   });
 
   it('should notify format observers after storing each value', () => {
     const events: IMetadataEventTag[] = [];
     const collector = new MetadataCollector({
       observer(event) {
-        assert.strictEqual(event.metadata, collector);
-        assert.strictEqual(Reflect.get(event.metadata.format, event.tag.id), event.tag.value);
+        expect(event.metadata).toBe(collector);
+        expect(Reflect.get(event.metadata.format, event.tag.id)).toBe(event.tag.value);
         events.push(event.tag);
       }
     });
@@ -76,7 +79,7 @@ describe('Observer updates during asynchronous parsing', () => {
     collector.setFormat('tagTypes', []);
     collector.setFormat('trackInfo', []);
 
-    assert.deepEqual(events, [
+    expect(events).toStrictEqual([
       { type: 'format', id: 'container', value: 'MP4' },
       { type: 'format', id: 'duration', value: 10 },
       { type: 'format', id: 'duration', value: undefined },
@@ -101,8 +104,8 @@ describe('Observer updates during asynchronous parsing', () => {
     await collector.addTag('vorbis', 'GENRE', 'Rock');
     await collector.addTag('vorbis', 'GENRE', 'Pop');
 
-    assert.deepEqual(collector.common.genres, ['Rock', 'Pop']);
-    assert.deepEqual(events, [
+    expect(collector.common.genres).toStrictEqual(['Rock', 'Pop']);
+    expect(events).toStrictEqual([
       { type: 'common', id: 'genres', value: 'Rock' },
       { type: 'common', id: 'genres', value: 'Pop' }
     ]);
@@ -120,8 +123,8 @@ describe('Observer updates during asynchronous parsing', () => {
     await collector.addTag('vorbis', 'COMMENT', comments);
     await collector.addTag('vorbis', 'COMMENT', comments);
 
-    assert.deepEqual(collector.common.comments, [comments, comments]);
-    assert.deepEqual(events, [
+    expect(collector.common.comments).toStrictEqual([comments, comments]);
+    expect(events).toStrictEqual([
       { type: 'common', id: 'comments', value: comments },
       { type: 'common', id: 'comments', value: comments }
     ]);
@@ -138,7 +141,7 @@ describe('Observer updates during asynchronous parsing', () => {
           const events: IMetadataEventTag[] = [];
           const collector = new MetadataCollector({
             observer(event) {
-              assert.deepEqual(event.tag.value, event.metadata.common[event.tag.id]);
+              expect(event.tag.value).toStrictEqual(event.metadata.common[event.tag.id]);
               events.push(event.tag);
             }
           });
@@ -150,8 +153,8 @@ describe('Observer updates during asynchronous parsing', () => {
           if (total !== undefined) {
             expected.push({ type: 'common', id: totalId, value: total });
           }
-          assert.deepEqual(events, expected);
-          assert.equal(collector.common[totalId], total);
+          expect(events).toStrictEqual(expected);
+          expect(collector.common[totalId]).toBe(total);
         });
       }
 
@@ -160,7 +163,7 @@ describe('Observer updates during asynchronous parsing', () => {
           const events: IMetadataEventTag[] = [];
           const collector = new MetadataCollector({
             observer(event) {
-              assert.deepEqual(event.tag.value, event.metadata.common[event.tag.id]);
+              expect(event.tag.value).toStrictEqual(event.metadata.common[event.tag.id]);
               events.push(event.tag);
             }
           });
@@ -185,9 +188,9 @@ describe('Observer updates during asynchronous parsing', () => {
                 { type: 'common', id: totalId, value: 10 },
                 { type: 'common', id: totalId, value: 12 }
               ];
-          assert.deepEqual(events, expected);
-          assert.equal(collector.common[id], 3);
-          assert.equal(collector.common[totalId], 12);
+          expect(events).toStrictEqual(expected);
+          expect(collector.common[id]).toBe(3);
+          expect(collector.common[totalId]).toBe(12);
         });
       }
 
@@ -195,7 +198,7 @@ describe('Observer updates during asynchronous parsing', () => {
         const events: IMetadataEventTag[] = [];
         const collector = new MetadataCollector({
           observer(event) {
-            assert.deepEqual(event.tag.value, event.metadata.common[event.tag.id]);
+            expect(event.tag.value).toStrictEqual(event.metadata.common[event.tag.id]);
             events.push(event.tag);
           }
         });
@@ -205,14 +208,14 @@ describe('Observer updates during asynchronous parsing', () => {
         await collector.postMap('vorbis', { id, value: '3' });
         await collector.postMap('vorbis', { id: totalId, value: '14' });
 
-        assert.deepEqual(events, [
+        expect(events).toStrictEqual([
           { type: 'common', id: totalId, value: 10 },
           { type: 'common', id: totalId, value: 12 },
           { type: 'common', id, value: 3 },
           { type: 'common', id: totalId, value: 14 }
         ]);
-        assert.equal(collector.common[id], 3);
-        assert.equal(collector.common[totalId], 14);
+        expect(collector.common[id]).toBe(3);
+        expect(collector.common[totalId]).toBe(14);
       });
     }
   });
@@ -272,16 +275,13 @@ describe('Observer updates during asynchronous parsing', () => {
             }
           }
         );
-        assert.deepEqual(titles, sample.titles);
-        assert.deepEqual(
-          beforeAudio,
-          sample.titles.map(() => true)
-        );
-        assert.deepEqual(metadata.format.tagTypes, sample.tagTypes);
-        assert.strictEqual(metadata.common.title, 'ID3 observer title');
+        expect(titles).toStrictEqual(sample.titles);
+        expect(beforeAudio).toStrictEqual(sample.titles.map(() => true));
+        expect(metadata.format.tagTypes).toStrictEqual(sample.tagTypes);
+        expect(metadata.common.title).toBe('ID3 observer title');
         if (sample.tagTypes.includes('exif')) {
           const expectedInfoTitle = sample.file === 'cest_info-id3-no-cset.wav' ? 'Mötley' : '“Mötley” – 10 €';
-          assert.deepEqual(mm.orderTags(metadata.native.exif).INAM, [expectedInfoTitle]);
+          expect(mm.orderTags(metadata.native.exif).INAM).toStrictEqual([expectedInfoTitle]);
         }
       });
     }
@@ -290,10 +290,10 @@ describe('Observer updates during asynchronous parsing', () => {
       it(`should warn about malformed ID3 and read the audio format: ${file}`, async () => {
         const source = await openSample(file);
         const { format, native, quality } = await mm.parseWebStream(source.stream, { mimeType: 'audio/wav' });
-        assert.isTrue(quality.warnings.some(({ message }) => /expected ID3-header/.test(message)));
-        assert.isUndefined(native['ID3v2.3']);
-        assert.strictEqual(format.sampleRate, 8000);
-        assert.isAbove(format.duration!, 0);
+        expect(quality.warnings.some(({ message }) => /expected ID3-header/.test(message))).toBe(true);
+        expect(native['ID3v2.3']).toBeUndefined();
+        expect(format.sampleRate).toBe(8000);
+        expect(format.duration!).toBeGreaterThan(0);
       });
     }
   });
@@ -312,7 +312,7 @@ describe('Observer updates during asynchronous parsing', () => {
       }
     });
 
-    assert.deepEqual(eventTags, [
+    expect(eventTags).toStrictEqual([
       {
         id: 'container',
         type: 'format',

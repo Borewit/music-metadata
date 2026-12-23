@@ -1,6 +1,5 @@
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
-import { describe, expect, it, vi } from 'vitest';
 import { detectImageType, detectMediaSignature, skipPostId3Zeros } from '../lib/common/MediaFileType.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBlob, parseBuffer, parseFromTokenizer, parseStream } from '../lib/index.js';

@@ -1,7 +1,5 @@
-import { rejects } from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
-import { assert, vi } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { FlacParser } from '../lib/flac/FlacParser.js';
 import { parseBuffer, parseStream, parseWebStream } from '../lib/index.js';
@@ -79,13 +77,13 @@ describe('FLAC metadata read-ahead', () => {
     const peek = vi.spyOn(tokenizer, 'peekBuffer');
     const collector = new MetadataCollector({});
     await new FlacParser(collector, tokenizer, {}).parseAudioData();
-    assert.lengthOf(peek.mock.calls, 1);
-    assert.strictEqual(peek.mock.calls[0][0].length, 4096);
-    assert.lengthOf(read.mock.calls, 0);
-    assert.strictEqual(tokenizer.position, input.length - 8192);
-    assert.strictEqual(collector.common.title, 'Buffered FLAC');
-    assert.deepEqual(collector.common.artists, ['One', 'Two']);
-    assert.strictEqual(collector.format.bitrate, 8192 * 8);
+    expect(peek.mock.calls).toHaveLength(1);
+    expect(peek.mock.calls[0][0].length).toBe(4096);
+    expect(read.mock.calls).toHaveLength(0);
+    expect(tokenizer.position).toBe(input.length - 8192);
+    expect(collector.common.title).toBe('Buffered FLAC');
+    expect(collector.common.artists).toStrictEqual(['One', 'Two']);
+    expect(collector.format.bitrate).toBe(8192 * 8);
   });
 
   it('matches buffer, Node stream and web stream metadata without read-ahead on streams', async () => {
@@ -99,11 +97,11 @@ describe('FLAC metadata read-ahead', () => {
         { mimeType: 'audio/flac', size },
         options
       );
-      assert.deepEqual(result.common, expected.common);
-      assert.deepEqual(result.native, expected.native);
-      assert.deepEqual(result.quality, expected.quality);
-      assert.strictEqual(result.format.duration, expected.format.duration);
-      assert.strictEqual(result.format.sampleRate, expected.format.sampleRate);
+      expect(result.common).toStrictEqual(expected.common);
+      expect(result.native).toStrictEqual(expected.native);
+      expect(result.quality).toStrictEqual(expected.quality);
+      expect(result.format.duration).toBe(expected.format.duration);
+      expect(result.format.sampleRate).toBe(expected.format.sampleRate);
     }
     const data = chunks();
     const webResult = await parseWebStream(
@@ -120,25 +118,25 @@ describe('FLAC metadata read-ahead', () => {
       'audio/flac',
       options
     );
-    assert.deepEqual(webResult.common, expected.common);
-    assert.deepEqual(webResult.native, expected.native);
-    assert.deepEqual(webResult.quality, expected.quality);
-    assert.strictEqual(webResult.format.duration, expected.format.duration);
+    expect(webResult.common).toStrictEqual(expected.common);
+    expect(webResult.native).toStrictEqual(expected.native);
+    expect(webResult.quality).toStrictEqual(expected.quality);
+    expect(webResult.format.duration).toBe(expected.format.duration);
     const tokenizer = await fromStream(Readable.from([input], { objectMode: false }), {
       fileInfo: { mimeType: 'audio/flac' }
     });
     const peek = vi.spyOn(tokenizer, 'peekBuffer');
     try {
       await new FlacParser(new MetadataCollector({}), tokenizer, {}).parseAudioData();
-      assert.lengthOf(peek.mock.calls, 0);
-      assert.strictEqual(tokenizer.position, input.length - 8192);
+      expect(peek.mock.calls).toHaveLength(0);
+      expect(tokenizer.position).toBe(input.length - 8192);
     } finally {
       await tokenizer.close();
     }
   });
 
   it('matches hinted and sniffed FLAC metadata', async () => {
-    assert.deepEqual(await parseBuffer(input), await parseBuffer(input, 'audio/flac'));
+    expect(await parseBuffer(input)).toStrictEqual(await parseBuffer(input, 'audio/flac'));
   });
 
   it('handles random-access input without an advertised size', async () => {
@@ -146,9 +144,9 @@ describe('FLAC metadata read-ahead', () => {
     delete tokenizer.fileInfo.size;
     const collector = new MetadataCollector({});
     await new FlacParser(collector, tokenizer, {}).parseAudioData();
-    assert.strictEqual(collector.common.title, 'Buffered FLAC');
-    assert.strictEqual(collector.format.duration, 1);
-    assert.strictEqual(tokenizer.position, input.length - 8192);
+    expect(collector.common.title).toBe('Buffered FLAC');
+    expect(collector.format.duration).toBe(1);
+    expect(tokenizer.position).toBe(input.length - 8192);
   });
 
   for (const offset of [4093, 4094, 4095, 4096, 4097]) {
@@ -158,9 +156,9 @@ describe('FLAC metadata read-ahead', () => {
         [BlockType.VORBIS_COMMENT, comments('TITLE=After boundary')]
       ]);
       const { tokenizer, result } = await metadata(data);
-      assert.strictEqual(result.common.title, 'After boundary');
-      assert.strictEqual(tokenizer.position, data.length - 8192);
-      assert.isEmpty(result.quality.warnings);
+      expect(result.common.title).toBe('After boundary');
+      expect(tokenizer.position).toBe(data.length - 8192);
+      expect(result.quality.warnings).toHaveLength(0);
     });
   }
 
@@ -173,13 +171,13 @@ describe('FLAC metadata read-ahead', () => {
       [BlockType.VORBIS_COMMENT, comments('TITLE=After large blocks')]
     ]);
     const { result, tokenizer } = await metadata(data);
-    assert.strictEqual(result.common.title, 'After large blocks');
-    assert.deepEqual(result.common.comments, [{ text: 'x'.repeat(70000) }]);
-    assert.deepEqual(
-      result.common.picture?.map(value => value.data),
-      [Buffer.alloc(256, 0xaa), Buffer.alloc(5000, 0xbb)]
-    );
-    assert.strictEqual(tokenizer.position, data.length - 8192);
+    expect(result.common.title).toBe('After large blocks');
+    expect(result.common.comments).toStrictEqual([{ text: 'x'.repeat(70000) }]);
+    expect(result.common.picture?.map(value => Buffer.from(value.data))).toStrictEqual([
+      Buffer.alloc(256, 0xaa),
+      Buffer.alloc(5000, 0xbb)
+    ]);
+    expect(tokenizer.position).toBe(data.length - 8192);
   });
 
   it('preserves unknown-block warnings and skips malformed pictures when requested', async () => {
@@ -189,9 +187,9 @@ describe('FLAC metadata read-ahead', () => {
       [BlockType.VORBIS_COMMENT, comments('TITLE=After skipped cover')]
     ]);
     const { result } = await metadata(data, { skipCovers: true });
-    assert.strictEqual(result.common.title, 'After skipped cover');
-    assert.isUndefined(result.common.picture);
-    assert.deepEqual(result.quality.warnings, [{ message: 'Unknown block type: 125' }]);
+    expect(result.common.title).toBe('After skipped cover');
+    expect(result.common.picture).toBeUndefined();
+    expect(result.quality.warnings).toStrictEqual([{ message: 'Unknown block type: 125' }]);
   });
 
   // Within and beyond the read-ahead window
@@ -210,12 +208,11 @@ describe('FLAC metadata read-ahead', () => {
         [BlockType.PICTURE, description]
       ]);
       const { result, tokenizer } = await metadata(data);
-      assert.strictEqual(result.common.title, 'After malformed covers');
-      assert.lengthOf(result.common.picture ?? [], 1);
-      assert.strictEqual(result.format.duration, 1);
-      assert.strictEqual(tokenizer.position, data.length - 8192);
-      assert.deepEqual(
-        result.quality.warnings.map(({ message }) => message.replace(/: .*/, '')),
+      expect(result.common.title).toBe('After malformed covers');
+      expect(result.common.picture ?? []).toHaveLength(1);
+      expect(result.format.duration).toBe(1);
+      expect(tokenizer.position).toBe(data.length - 8192);
+      expect(result.quality.warnings.map(({ message }) => message.replace(/: .*/, ''))).toStrictEqual(
         new Array(4).fill('Malformed FLAC picture skipped')
       );
     });
@@ -223,15 +220,15 @@ describe('FLAC metadata read-ahead', () => {
 
   it('still rejects a picture block which is cut off by the end of the file', async () => {
     const data = flac([[BlockType.PICTURE, picture()]], Buffer.alloc(0));
-    await rejects(metadata(data.subarray(0, data.length - 10)), EndOfStreamError);
+    await expect(metadata(data.subarray(0, data.length - 10))).rejects.toThrow(EndOfStreamError);
   });
 
   it('gives a reserved picture type as Other', async () => {
     const reserved = picture();
     reserved.writeUInt32BE(21, 0);
     const { result } = await metadata(flac([[BlockType.PICTURE, reserved]]));
-    assert.strictEqual(result.common.picture?.[0].type, 'Other');
-    assert.isEmpty(result.quality.warnings);
+    expect(result.common.picture?.[0].type).toBe('Other');
+    expect(result.quality.warnings).toHaveLength(0);
   });
 
   it('retains the STREAMINFO checksum after reusing the metadata buffer', async () => {
@@ -244,24 +241,23 @@ describe('FLAC metadata read-ahead', () => {
     const parser = new FlacParser(new MetadataCollector({}), fromBuffer(data), {});
     const process = vi.spyOn(parser, 'processsStreamInfo');
     await parser.parseAudioData();
-    assert.deepEqual(process.mock.calls[0][0].fileMD5, checksum);
+    expect(Buffer.from(process.mock.calls[0][0].fileMD5)).toStrictEqual(Buffer.from(checksum));
   });
 
   it('honors allocation limits both inside and outside the read-ahead window', async () => {
     for (const limit of [34, 64, 128]) {
       const tokenizer = fromBuffer(input);
       const peek = vi.spyOn(tokenizer, 'peekBuffer');
-      await rejects(
-        new FlacParser(new MetadataCollector({}), tokenizer, { maxMemoryAllocation: limit }).parseAudioData(),
-        /allocation limit/
-      );
-      assert.isAtMost(Math.max(...peek.mock.calls.map(([data]) => data.length)), limit);
+      await expect(
+        new FlacParser(new MetadataCollector({}), tokenizer, { maxMemoryAllocation: limit }).parseAudioData()
+      ).rejects.toThrow(/allocation limit/);
+      expect(Math.max(...peek.mock.calls.map(([data]) => data.length))).toBeLessThanOrEqual(limit);
     }
     const data = flac([]);
     const { result, tokenizer } = await metadata(data, { maxMemoryAllocation: 34 });
-    assert.strictEqual(result.format.duration, 1);
-    assert.strictEqual(tokenizer.position, 42);
-    await rejects(metadata(data, { maxMemoryAllocation: 33 }), /allocation limit/);
+    expect(result.format.duration).toBe(1);
+    expect(tokenizer.position).toBe(42);
+    await expect(metadata(data, { maxMemoryAllocation: 33 })).rejects.toThrow(/allocation limit/);
   });
 
   it('does not read past the advertised file size or invent bytes from an incomplete cache refill', async () => {
@@ -270,9 +266,11 @@ describe('FLAC metadata read-ahead', () => {
       const tokenizer = fromBuffer(data.subarray(0, length));
       tokenizer.fileInfo.size = data.length;
       const peek = vi.spyOn(tokenizer, 'peekBuffer');
-      await rejects(new FlacParser(new MetadataCollector({}), tokenizer, {}).parseAudioData(), EndOfStreamError);
+      await expect(new FlacParser(new MetadataCollector({}), tokenizer, {}).parseAudioData()).rejects.toThrow(
+        EndOfStreamError
+      );
       for (const [, options] of peek.mock.calls) {
-        assert.isAtMost((options?.position ?? 0) + (options?.length ?? 0), data.length);
+        expect((options?.position ?? 0) + (options?.length ?? 0)).toBeLessThanOrEqual(data.length);
       }
     }
   });
@@ -280,7 +278,9 @@ describe('FLAC metadata read-ahead', () => {
   it('propagates non-EOF I/O failures from read-ahead', async () => {
     const tokenizer = fromBuffer(input);
     vi.spyOn(tokenizer, 'peekBuffer').mockRejectedValue(new Error('FLAC read failed'));
-    await rejects(new FlacParser(new MetadataCollector({}), tokenizer, {}).parseAudioData(), /FLAC read failed/);
+    await expect(new FlacParser(new MetadataCollector({}), tokenizer, {}).parseAudioData()).rejects.toThrow(
+      /FLAC read failed/
+    );
   });
 
   it('retains leading ID3v2 and trailing ID3v1 tags without changing their priority', async () => {
@@ -294,21 +294,12 @@ describe('FLAC metadata read-ahead', () => {
     id3v1.write('Trailing album', 63);
     id3v1[127] = 255;
     const { format, native, common } = await parseBuffer(Buffer.concat([id3v2, input, id3v1]), 'audio/flac');
-    assert.deepEqual(format.tagTypes, ['ID3v2.4', 'vorbis', 'ID3v1']);
-    assert.strictEqual(common.title, 'Buffered FLAC');
-    assert.deepEqual(
-      native['ID3v2.4']?.filter(tag => tag.id === 'TIT2'),
-      [{ id: 'TIT2', value: 'Hi' }]
-    );
-    assert.strictEqual(common.album, 'Trailing album');
-    assert.deepEqual(
-      native.vorbis?.filter(tag => tag.id === 'TITLE'),
-      [{ id: 'TITLE', value: 'Buffered FLAC' }]
-    );
-    assert.deepEqual(
-      native.ID3v1?.filter(tag => tag.id === 'title'),
-      [{ id: 'title', value: 'Trailing title' }]
-    );
+    expect(format.tagTypes).toStrictEqual(['ID3v2.4', 'vorbis', 'ID3v1']);
+    expect(common.title).toBe('Buffered FLAC');
+    expect(native['ID3v2.4']?.filter(tag => tag.id === 'TIT2')).toStrictEqual([{ id: 'TIT2', value: 'Hi' }]);
+    expect(common.album).toBe('Trailing album');
+    expect(native.vorbis?.filter(tag => tag.id === 'TITLE')).toStrictEqual([{ id: 'TITLE', value: 'Buffered FLAC' }]);
+    expect(native.ID3v1?.filter(tag => tag.id === 'title')).toStrictEqual([{ id: 'title', value: 'Trailing title' }]);
   });
 
   it('retains APEv2 tags immediately before ID3v1 without changing their priority', async () => {
@@ -328,13 +319,10 @@ describe('FLAC metadata read-ahead', () => {
     id3v1.write('ID3 album', 63);
     id3v1[127] = 255;
     const { format, common, native } = await parseBuffer(Buffer.concat([input, item, footer, id3v1]), 'audio/flac');
-    assert.deepEqual(format.tagTypes, ['vorbis', 'APEv2', 'ID3v1']);
-    assert.strictEqual(common.album, 'Appended APE album');
-    assert.strictEqual(common.title, 'Buffered FLAC');
-    assert.deepEqual(native.APEv2, [{ id: 'Album', value: 'Appended APE album' }]);
-    assert.deepEqual(
-      native.ID3v1?.filter(tag => tag.id === 'album'),
-      [{ id: 'album', value: 'ID3 album' }]
-    );
+    expect(format.tagTypes).toStrictEqual(['vorbis', 'APEv2', 'ID3v1']);
+    expect(common.album).toBe('Appended APE album');
+    expect(common.title).toBe('Buffered FLAC');
+    expect(native.APEv2).toStrictEqual([{ id: 'Album', value: 'Appended APE album' }]);
+    expect(native.ID3v1?.filter(tag => tag.id === 'album')).toStrictEqual([{ id: 'album', value: 'ID3 album' }]);
   });
 });

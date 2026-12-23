@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { describe, expect, it } from 'vitest';
 import * as browserRoot from '../lib/core.js';
 import { updateBuffer } from '../lib/core.js';
 import {

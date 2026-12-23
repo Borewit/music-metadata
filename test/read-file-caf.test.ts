@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { EndOfStreamError } from 'strtok3';
-import { assert, expect } from 'vitest';
 import * as CafToken from '../lib/caf/CafToken.js';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
@@ -75,18 +74,18 @@ describe('Parse CAF (Core Audio File Format)', () => {
   }
 
   function checkFormat(format: mm.IFormat, expected: ICafFormat) {
-    assert.strictEqual(format.container, 'CAF', 'format.container');
-    assert.strictEqual(format.codec, expected.codec, 'format.codec');
-    assert.strictEqual(format.lossless, expected.lossless, 'format.lossless');
-    assert.strictEqual(format.sampleRate, expected.sampleRate, 'format.sampleRate');
-    assert.strictEqual(format.numberOfChannels, expected.numberOfChannels, 'format.numberOfChannels');
-    assert.strictEqual(format.bitsPerSample, expected.bitsPerSample, 'format.bitsPerSample');
-    assert.strictEqual(format.numberOfSamples, expected.numberOfSamples, 'format.numberOfSamples');
-    assert.approximately(format.duration!, expected.duration, 1e-9, 'format.duration');
-    assert.approximately(format.bitrate!, expected.bitrate, 1, 'format.bitrate');
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
-    assert.deepEqual(format.tagTypes, ['CAF'], 'format.tagTypes');
+    expect(format.container, 'format.container').toBe('CAF');
+    expect(format.codec, 'format.codec').toBe(expected.codec);
+    expect(format.lossless, 'format.lossless').toBe(expected.lossless);
+    expect(format.sampleRate, 'format.sampleRate').toBe(expected.sampleRate);
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(expected.numberOfChannels);
+    expect(format.bitsPerSample, 'format.bitsPerSample').toBe(expected.bitsPerSample);
+    expect(format.numberOfSamples, 'format.numberOfSamples').toBe(expected.numberOfSamples);
+    expect(format.duration!, 'format.duration').closeTo(expected.duration, 1e-9);
+    expect(format.bitrate!, 'format.bitrate').closeTo(expected.bitrate, 1);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['CAF']);
   }
 
   describe('LPCM', () => {
@@ -236,26 +235,26 @@ describe('Parse CAF (Core Audio File Format)', () => {
   describe('Packet Table chunk', () => {
     it('uses mNumberValidFrames for the duration', async () => {
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'alac.caf'));
-      assert.strictEqual(format.numberOfSamples, 4410, 'format.numberOfSamples');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4410);
     });
 
     it('falls back to the constant bitrate when the packet count is zero', async () => {
       // The packet table declares no packets, so the frame count follows from
       // mBytesPerPacket and mFramesPerPacket instead
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'pakt-zero-packets.caf'));
-      assert.strictEqual(format.numberOfSamples, 4480, 'format.numberOfSamples');
-      assert.approximately(format.duration!, 4480 / 22050, 1e-9, 'format.duration');
-      assert.approximately(format.bitrate!, 187425, 1, 'format.bitrate');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4480);
+      expect(format.duration!, 'format.duration').closeTo(4480 / 22050, 1e-9);
+      expect(format.bitrate!, 'format.bitrate').closeTo(187425, 1);
     });
 
     it('omits the duration when mNumberValidFrames is negative', async () => {
       // A variable bitrate format has no constant bitrate to fall back on
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'flac-negative-valid-frames.caf'));
-      assert.isUndefined(format.numberOfSamples, 'format.numberOfSamples');
-      assert.isUndefined(format.duration, 'format.duration');
-      assert.isUndefined(format.bitrate, 'format.bitrate');
-      assert.strictEqual(format.codec, 'FLAC', 'format.codec');
-      assert.strictEqual(format.lossless, true, 'format.lossless');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
+      expect(format.duration, 'format.duration').toBeUndefined();
+      expect(format.bitrate, 'format.bitrate').toBeUndefined();
+      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.lossless, 'format.lossless').toBe(true);
     });
 
     it('rejects a truncated variable length integer', async () => {
@@ -272,25 +271,25 @@ describe('Parse CAF (Core Audio File Format)', () => {
   describe('Information chunk', () => {
     it('maps the documented keys to common tags', async () => {
       const { common } = await mm.parseFile(path.join(cafSamplePath, 'info-tags.caf'));
-      assert.strictEqual(common.title, 'Fixture Piece');
-      assert.strictEqual(common.artist, 'Able Baker');
-      assert.strictEqual(common.album, 'The Book of Fixtures');
-      assert.deepEqual(common.trackNumber, 7);
-      assert.strictEqual(common.bpm, 120);
-      assert.strictEqual(common.key, 'Cm');
-      assert.strictEqual(common.year, 2004);
-      assert.strictEqual(common.date, '2004-06-01T12:00:00Z');
-      assert.deepEqual(common.composers, ['Charlie Delta']);
-      assert.deepEqual(common.lyricists, ['Echo Foxtrot']);
-      assert.deepEqual(common.genres, ['Jazz']);
-      assert.strictEqual(common.copyright, 'Copyright 2004 The CoolBandName');
-      assert.strictEqual(common.encoderSettings, 'Fixture Encoder v4.2');
-      assert.strictEqual(common.encodedBy, 'Fixture App v1.0');
+      expect(common.title).toBe('Fixture Piece');
+      expect(common.artist).toBe('Able Baker');
+      expect(common.album).toBe('The Book of Fixtures');
+      expect(common.trackNumber).toStrictEqual(7);
+      expect(common.bpm).toBe(120);
+      expect(common.key).toBe('Cm');
+      expect(common.year).toBe(2004);
+      expect(common.date).toBe('2004-06-01T12:00:00Z');
+      expect(common.composers).toStrictEqual(['Charlie Delta']);
+      expect(common.lyricists).toStrictEqual(['Echo Foxtrot']);
+      expect(common.genres).toStrictEqual(['Jazz']);
+      expect(common.copyright).toBe('Copyright 2004 The CoolBandName');
+      expect(common.encoderSettings).toBe('Fixture Encoder v4.2');
+      expect(common.encodedBy).toBe('Fixture App v1.0');
     });
 
     it('keeps a comma separated value intact', async () => {
       const { common } = await mm.parseFile(path.join(cafSamplePath, 'info-tags.caf'));
-      assert.deepEqual(common.comments, [{ text: 'first note, second note' }]);
+      expect(common.comments).toStrictEqual([{ text: 'first note, second note' }]);
     });
 
     it('splits comma separated values of list keys', async () => {
@@ -308,16 +307,16 @@ describe('Parse CAF (Core Audio File Format)', () => {
         chunkHeader('info', body.length),
         body
       );
-      assert.deepEqual(common.artists, ['Able Baker', 'Charlie Delta']);
-      assert.deepEqual(common.composers, ['Charlie Delta', 'Echo Foxtrot']);
-      assert.deepEqual(common.lyricists, ['Echo Foxtrot', 'Golf Hotel']);
-      assert.deepEqual(common.genres, ['Jazz', 'Rock']);
-      assert.strictEqual(common.title, 'Split Title');
+      expect(common.artists).toStrictEqual(['Able Baker', 'Charlie Delta']);
+      expect(common.composers).toStrictEqual(['Charlie Delta', 'Echo Foxtrot']);
+      expect(common.lyricists).toStrictEqual(['Echo Foxtrot', 'Golf Hotel']);
+      expect(common.genres).toStrictEqual(['Jazz', 'Rock']);
+      expect(common.title).toBe('Split Title');
       // Freeform text keeps its literal comma
-      assert.deepEqual(common.comments, [{ text: 'first note, second note' }]);
+      expect(common.comments).toStrictEqual([{ text: 'first note, second note' }]);
       const info = new Map(native.CAF.map(tag => [tag.id, tag.value]));
-      assert.strictEqual(info.get('artist'), 'Able Baker, Charlie Delta');
-      assert.strictEqual(info.get('composer'), 'Charlie Delta, Echo Foxtrot');
+      expect(info.get('artist')).toBe('Able Baker, Charlie Delta');
+      expect(info.get('composer')).toBe('Charlie Delta, Echo Foxtrot');
     });
 
     for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
@@ -338,13 +337,10 @@ describe('Parse CAF (Core Audio File Format)', () => {
           const metadata = stream
             ? await mm.parseStream(Readable.from([data], { objectMode: false }), cafMimeType)
             : await mm.parseBuffer(data, cafMimeType);
-          assert.deepEqual<mm.ITag[]>(
-            metadata.native.CAF,
-            entries.map(([id, value]) => ({ id, value }))
-          );
-          assert.strictEqual(metadata.common.title, 'Following title');
-          assert.sameMembers(Object.keys(metadata.common), ['title']);
-          assert.strictEqual(Object.getPrototypeOf(metadata.common), Object.prototype);
+          expect(metadata.native.CAF).toStrictEqual(entries.map(([id, value]) => ({ id, value })));
+          expect(metadata.common.title).toBe('Following title');
+          expect(Object.keys(metadata.common)).to.have.members(['title']);
+          expect(Object.getPrototypeOf(metadata.common)).toBe(Object.prototype);
         });
       }
     }
@@ -352,23 +348,23 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it('preserves every entry as a native tag', async () => {
       const { native, nativeTyped } = await mm.parseFile(path.join(cafSamplePath, 'info-tags.caf'));
       const entries = native.CAF;
-      assert.lengthOf(entries, 21);
+      expect(entries).toHaveLength(21);
 
       const info = nativeTyped.CAF;
-      assert.isDefined(info);
-      assert.deepEqual(info, mm.orderTags(entries));
-      assert.deepEqual(info.title, ['Fixture Piece']);
-      assert.deepEqual(info['nominal bit rate'], ['128 kbits']);
-      assert.deepEqual(info['channel layout'], ['5.1 Surround']);
+      expect(info).toBeDefined();
+      expect(info).toStrictEqual(mm.orderTags(entries));
+      expect(info.title).toStrictEqual(['Fixture Piece']);
+      expect(info['nominal bit rate']).toStrictEqual(['128 kbits']);
+      expect(info['channel layout']).toStrictEqual(['5.1 Surround']);
       // Undocumented keys Apple reserves, and ones written by third party tools
-      assert.deepEqual(info['.hidden reserved key'], ['reserved value']);
-      assert.deepEqual(info.ApplicationKey, ['application value']);
-      assert.deepEqual(info['approximate duration in seconds'], ['0.064']);
+      expect(info['.hidden reserved key']).toStrictEqual(['reserved value']);
+      expect(info.ApplicationKey).toStrictEqual(['application value']);
+      expect(info['approximate duration in seconds']).toStrictEqual(['0.064']);
     });
 
     it('reads a channel layout and an information chunk from the same file', async () => {
       const { native } = await mm.parseFile(path.join(cafSamplePath, 'mpeg4-aac-control.caf'));
-      assert.deepEqual(native.CAF, [
+      expect(native.CAF).toStrictEqual([
         { id: 'channelLayoutTag', value: 6619138 }, // kAudioChannelLayoutTag_Mono
         { id: 'channelLayoutBitmap', value: 0 },
         { id: 'encoder', value: 'Lavf63.1.102' }
@@ -379,7 +375,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
   describe('Channel Layout chunk', () => {
     it('reads the layout tag, bitmap and descriptions', async () => {
       const { native } = await mm.parseFile(path.join(cafSamplePath, 'chan-descriptions.caf'));
-      assert.deepEqual(native.CAF, [
+      expect(native.CAF).toStrictEqual([
         { id: 'channelLayoutTag', value: 1245190 }, // kAudioChannelLayoutTag_5_1
         { id: 'channelLayoutBitmap', value: 63 },
         {
@@ -411,7 +407,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
         chunkHeader('chan', body.length),
         body
       );
-      assert.deepEqual(native.CAF, [
+      expect(native.CAF).toStrictEqual([
         { id: 'channelLayoutTag', value: 0 },
         { id: 'channelLayoutBitmap', value: 0 },
         {
@@ -424,7 +420,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it('reads descriptions that outnumber the channel bitmap', async () => {
       // The bitmap covers 3 channels, the descriptions cover 4
       const { native, format } = await mm.parseFile(path.join(cafSamplePath, 'chan-bitmap-layout.caf'));
-      assert.deepEqual(native.CAF, [
+      expect(native.CAF).toStrictEqual([
         { id: 'channelLayoutTag', value: 65536 }, // kAudioChannelLayoutTag_Quadraphonic
         { id: 'channelLayoutBitmap', value: 7 },
         {
@@ -438,23 +434,23 @@ describe('Parse CAF (Core Audio File Format)', () => {
         }
       ]);
       // The channel count always comes from the audio description
-      assert.strictEqual(format.numberOfChannels, 4, 'format.numberOfChannels');
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(4);
     });
 
     it('omits the descriptions when the chunk declares none', async () => {
       // A mpeg4-aac-control sample has a channel layout without descriptions
       const { native } = await mm.parseFile(path.join(cafSamplePath, 'mpeg4-aac-control.caf'));
       const descriptions = native.CAF.find(tag => tag.id === 'channelLayoutDescriptions');
-      assert.isUndefined(descriptions, 'channelLayoutDescriptions');
+      expect(descriptions, 'channelLayoutDescriptions').toBeUndefined();
     });
   });
 
   describe('Audio Data chunk', () => {
     it('accepts a data chunk that runs to the end of the file', async () => {
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'data-unknown-size.caf'));
-      assert.strictEqual(format.numberOfSamples, 512, 'format.numberOfSamples');
-      assert.strictEqual(format.duration, 0.064, 'format.duration');
-      assert.approximately(format.bitrate!, 64000, 1, 'format.bitrate');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(512);
+      expect(format.duration, 'format.duration').toBe(0.064);
+      expect(format.bitrate!, 'format.bitrate').closeTo(64000, 1);
     });
 
     it('derives fixed-packet duration from an unknown-size stream', async () => {
@@ -464,16 +460,16 @@ describe('Parse CAF (Core Audio File Format)', () => {
         { mimeType: cafMimeType },
         { duration: true }
       );
-      assert.strictEqual(format.numberOfSamples, 512, 'format.numberOfSamples');
-      assert.strictEqual(format.duration, 0.064, 'format.duration');
-      assert.approximately(format.bitrate!, 64000, 1, 'format.bitrate');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(512);
+      expect(format.duration, 'format.duration').toBe(0.064);
+      expect(format.bitrate!, 'format.bitrate').closeTo(64000, 1);
     });
 
     it('does not scan an unknown-size stream unless duration is requested', async () => {
       const data = await readFile(path.join(cafSamplePath, 'data-unknown-size.caf'));
       const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), { mimeType: cafMimeType });
-      assert.isUndefined(format.numberOfSamples, 'format.numberOfSamples');
-      assert.isUndefined(format.duration, 'format.duration');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
+      expect(format.duration, 'format.duration').toBeUndefined();
     });
 
     for (const [file, packetTable, duration] of [
@@ -507,11 +503,11 @@ describe('Parse CAF (Core Audio File Format)', () => {
               timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
             })
           ]);
-          assert.strictEqual(metadata.format.container, 'CAF');
-          assert.strictEqual(metadata.format.sampleRate, file === 'data-unknown-size.caf' ? 8000 : 44100);
-          assert.strictEqual(metadata.format.duration, packetTable ? 0.1 : undefined);
-          assert.isUndefined(metadata.format.bitrate, 'no payload size is available');
-          assert.isFalse(stream.readableEnded, 'the source has not ended');
+          expect(metadata.format.container).toBe('CAF');
+          expect(metadata.format.sampleRate).toBe(file === 'data-unknown-size.caf' ? 8000 : 44100);
+          expect(metadata.format.duration).toBe(packetTable ? 0.1 : undefined);
+          expect(metadata.format.bitrate, 'no payload size is available').toBeUndefined();
+          expect(stream.readableEnded, 'the source has not ended').toBe(false);
         } finally {
           clearTimeout(timer);
           stream.destroy();
@@ -535,23 +531,23 @@ describe('Parse CAF (Core Audio File Format)', () => {
         { mimeType: cafMimeType },
         { duration: true }
       );
-      assert.strictEqual(format.numberOfSamples, 4, 'format.numberOfSamples');
-      assert.strictEqual(format.duration, 4 / 44100, 'format.duration');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4);
+      expect(format.duration, 'format.duration').toBe(4 / 44100);
     });
   });
 
   describe('Unknown chunks', () => {
     it('skips a uuid and a free chunk', async () => {
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'unknown-chunk.caf'));
-      assert.strictEqual(format.numberOfSamples, 512, 'format.numberOfSamples');
-      assert.strictEqual(format.duration, 0.064, 'format.duration');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(512);
+      expect(format.duration, 'format.duration').toBe(0.064);
     });
 
     it('skips the magic cookie of a FLAC file', async () => {
       const { format, native } = await mm.parseFile(path.join(cafSamplePath, 'flac-negative-valid-frames.caf'));
-      assert.strictEqual(format.codec, 'FLAC', 'format.codec');
+      expect(format.codec, 'format.codec').toBe('FLAC');
       // Everything after the skipped chunks is still read
-      assert.isDefined(native.CAF, 'native.CAF');
+      expect(native.CAF, 'native.CAF').toBeDefined();
     });
   });
 
@@ -572,30 +568,30 @@ describe('Parse CAF (Core Audio File Format)', () => {
 
     it('accepts a value that spans multiple bytes', () => {
       // 128 encodes as 0x81 0x00, the high-order bit marks the continuation
-      assert.strictEqual(CafToken.decodePacketTableEntries(new Uint8Array([0x81, 0x00]), bytesVariable, 1), 2);
+      expect(CafToken.decodePacketTableEntries(new Uint8Array([0x81, 0x00]), bytesVariable, 1)).toBe(2);
     });
 
     it('accepts a value that spans three bytes', () => {
-      assert.strictEqual(CafToken.decodePacketTableEntries(new Uint8Array([0x81, 0x80, 0x00]), bytesVariable, 1), 3);
+      expect(CafToken.decodePacketTableEntries(new Uint8Array([0x81, 0x80, 0x00]), bytesVariable, 1)).toBe(3);
     });
 
     it('counts one entry per packet', () => {
       const body = new Uint8Array([0x01, 0x81, 0x00]);
-      assert.strictEqual(CafToken.decodePacketTableEntries(body, bytesVariable, 2), 3);
+      expect(CafToken.decodePacketTableEntries(body, bytesVariable, 2)).toBe(3);
     });
 
     it('counts two entries per packet when both values are variable', () => {
       const body = new Uint8Array([0x81, 0x00, 0x02]);
-      assert.strictEqual(CafToken.decodePacketTableEntries(body, bothVariable, 1), 3);
+      expect(CafToken.decodePacketTableEntries(body, bothVariable, 1)).toBe(3);
     });
 
     it('ignores trailing space reserved by the chunk', () => {
       const body = new Uint8Array([0x01, 0xff, 0xff]);
-      assert.strictEqual(CafToken.decodePacketTableEntries(body, bytesVariable, 1), 1);
+      expect(CafToken.decodePacketTableEntries(body, bytesVariable, 1)).toBe(1);
     });
 
     it('reads no entries for a format with a constant packet size', () => {
-      assert.strictEqual(CafToken.decodePacketTableEntries(new Uint8Array(0), constant, 16), 0);
+      expect(CafToken.decodePacketTableEntries(new Uint8Array(0), constant, 16)).toBe(0);
     });
 
     it('rejects an entry that continues past the data section', () => {
@@ -631,21 +627,21 @@ describe('Parse CAF (Core Audio File Format)', () => {
 
     it('reports an unknown format ID as the codec', async () => {
       const { format } = await mm.parseBuffer(fileWithFormatId('zzzz'), { mimeType: cafMimeType });
-      assert.strictEqual(format.codec, 'zzzz', 'format.codec');
+      expect(format.codec, 'format.codec').toBe('zzzz');
     });
 
     it('does not claim losslessness for an unknown format ID', async () => {
       const { format } = await mm.parseBuffer(fileWithFormatId('zzzz'), { mimeType: cafMimeType });
-      assert.isUndefined(format.lossless, 'format.lossless');
+      expect(format.lossless, 'format.lossless').toBeUndefined();
     });
 
     it('still derives the remaining format fields', async () => {
       const { format } = await mm.parseBuffer(fileWithFormatId('zzzz'), { mimeType: cafMimeType });
-      assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-      assert.strictEqual(format.bitsPerSample, 24, 'format.bitsPerSample');
+      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+      expect(format.bitsPerSample, 'format.bitsPerSample').toBe(24);
       // 1024 frames per packet over 4096 bytes of 4 byte packets
-      assert.strictEqual(format.numberOfSamples, 1024 * 1024, 'format.numberOfSamples');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(1024 * 1024);
     });
   });
 
@@ -891,9 +887,9 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it('omits derived format fields when the description has no frame count', async () => {
       const file = Buffer.concat([fileHeader, chunkHeader('desc', 32), audioDescription]);
       const { format } = await mm.parseBuffer(new Uint8Array(file), { mimeType: cafMimeType });
-      assert.isUndefined(format.numberOfSamples, 'format.numberOfSamples');
-      assert.isUndefined(format.duration, 'format.duration');
-      assert.isUndefined(format.bitrate, 'format.bitrate');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
+      expect(format.duration, 'format.duration').toBeUndefined();
+      expect(format.bitrate, 'format.bitrate').toBeUndefined();
     });
 
     it('omits derived format fields for a non-positive sample rate', async () => {
@@ -901,9 +897,9 @@ describe('Parse CAF (Core Audio File Format)', () => {
       zeroRateDescription.writeDoubleBE(0, 0);
       const file = Buffer.concat([fileHeader, chunkHeader('desc', 32), zeroRateDescription]);
       const { format } = await mm.parseBuffer(new Uint8Array(file), { mimeType: cafMimeType });
-      assert.isUndefined(format.numberOfSamples, 'format.numberOfSamples');
-      assert.isUndefined(format.duration, 'format.duration');
-      assert.isUndefined(format.bitrate, 'format.bitrate');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
+      expect(format.duration, 'format.duration').toBeUndefined();
+      expect(format.bitrate, 'format.bitrate').toBeUndefined();
     });
 
     it('bounds decoded Information and Channel Layout entry allocations', () => {
@@ -942,13 +938,13 @@ describe('Parse CAF (Core Audio File Format)', () => {
           expect.stringContaining('Comma-separated value count 2 exceeds entry limit 1').asymmetricMatch(error.message)
       });
       const metadata = await mm.parseBuffer(file, { mimeType: cafMimeType }, { maxMetadataEntries: 2 });
-      assert.deepEqual(metadata.common[field], ['First', 'Second']);
+      expect(metadata.common[field]).toStrictEqual(['First', 'Second']);
     });
 
     it('reassembles a large Information chunk from a stream in bounded pieces', async () => {
       const value = 'x'.repeat(100000);
       const body = infoBody([['artist', value]]);
-      assert.isAbove(body.length, 64 * 1024, 'body larger than a single bounded read');
+      expect(body.length, 'body larger than a single bounded read').toBeGreaterThan(64 * 1024);
       const file = Buffer.concat([
         fileHeader,
         chunkHeader('desc', 32),
@@ -961,8 +957,8 @@ describe('Parse CAF (Core Audio File Format)', () => {
         { mimeType: cafMimeType },
         { maxMemoryAllocation: body.length }
       );
-      assert.strictEqual(common.artist, value);
-      assert.isUndefined(common.artists, 'a display credit is not an artist list');
+      expect(common.artist).toBe(value);
+      expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
     });
 
     it('rejects an oversized Information chunk from an unknown-length stream before reading its body', async () => {
@@ -1005,9 +1001,9 @@ describe('Parse CAF (Core Audio File Format)', () => {
         data
       ]);
       const { format } = await mm.parseStream(Readable.from([file], { objectMode: false }), { mimeType: cafMimeType });
-      assert.isUndefined(format.numberOfSamples, 'format.numberOfSamples');
-      assert.isUndefined(format.duration, 'format.duration');
-      assert.isUndefined(format.bitrate, 'format.bitrate');
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
+      expect(format.duration, 'format.duration').toBeUndefined();
+      expect(format.bitrate, 'format.bitrate').toBeUndefined();
     });
   });
 
@@ -1025,13 +1021,13 @@ describe('Parse CAF (Core Audio File Format)', () => {
 
     for (const file of files) {
       describe(file, () => {
-        Parsers.forEach(parser => {
+        for (const parser of Parsers) {
           it(parser.description, async () => {
             const { format } = await parser.parse(path.join(cafSamplePath, file), cafMimeType);
-            assert.strictEqual(format.container, 'CAF', 'format.container');
-            assert.isAbove(format.sampleRate!, 0, 'format.sampleRate');
+            expect(format.container, 'format.container').toBe('CAF');
+            expect(format.sampleRate!, 'format.sampleRate').toBeGreaterThan(0);
           });
-        });
+        }
       });
     }
   });

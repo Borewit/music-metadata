@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assert } from 'vitest';
 import { parseBuffer, TrackType } from '../lib/index.js';
 import { box } from './helpers/mp4-boxes.js';
 import { samplePath } from './helpers/util.js';
@@ -29,13 +28,13 @@ describe('OpenClaw integration: Matrix media duration', () => {
         { mimeType: 'audio/aiff', size: buffer.byteLength, path: fileName },
         { duration: true, skipCovers: true }
       );
-      assert.strictEqual(format.container, 'AIFF-C');
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfChannels, channels);
-      assert.strictEqual(common.title, `OpenClaw duration regression: ${name}`);
-      assert.isNumber(format.duration);
-      assert.isTrue(Number.isFinite(format.duration));
-      assert.strictEqual(Math.max(0, Math.round(format.duration! * 1000)), durationMs);
+      expect(format.container).toBe('AIFF-C');
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfChannels).toBe(channels);
+      expect(common.title).toBe(`OpenClaw duration regression: ${name}`);
+      expect(format.duration).toBeTypeOf('number');
+      expect(Number.isFinite(format.duration)).toBe(true);
+      expect(Math.max(0, Math.round(format.duration! * 1000))).toBe(durationMs);
     });
   }
 });
@@ -86,10 +85,10 @@ describe('OpenClaw integration: Matrix MP4 AAC duration', () => {
         { mimeType: 'audio/mp4', size: buffer.byteLength, path: 'clip.m4a' },
         { duration: true, skipCovers: true }
       );
-      assert.strictEqual(format.codec, 'MPEG-4/AAC');
-      assert.lengthOf(format.trackInfo, edits.length);
-      assert.strictEqual(Math.round((format.containerDuration ?? Number.NaN) * 1000), containerDurationMs);
-      assert.strictEqual(Math.round((format.duration ?? Number.NaN) * 1000), durationMs);
+      expect(format.codec).toBe('MPEG-4/AAC');
+      expect(format.trackInfo).toHaveLength(edits.length);
+      expect(Math.round((format.containerDuration ?? Number.NaN) * 1000)).toBe(containerDurationMs);
+      expect(Math.round((format.duration ?? Number.NaN) * 1000)).toBe(durationMs);
     }
   );
 });
@@ -98,7 +97,7 @@ function makeEbmlTimingFixture(docType: string): Buffer {
   function element(id: string, ...parts: Buffer[]): Buffer {
     const payload = Buffer.concat(parts);
     // All elements in this fixture fit in a one-byte EBML size.
-    assert.isBelow(payload.length, 127);
+    expect(payload.length).toBeLessThan(127);
     return Buffer.concat([Buffer.from(id, 'hex'), Buffer.of(0x80 | payload.length), payload]);
   }
 
@@ -134,8 +133,8 @@ describe('OpenClaw integration: Matrix EBML duration', () => {
       { mimeType, size: buffer.byteLength, path: fileName },
       { duration: true, skipCovers: true }
     );
-    assert.strictEqual(format.container, `EBML/${docType}`);
-    assert.strictEqual(format.duration, 0.04);
-    assert.strictEqual(format.containerDuration, 0.1);
+    expect(format.container).toBe(`EBML/${docType}`);
+    expect(format.duration).toBe(0.04);
+    expect(format.containerDuration).toBe(0.1);
   });
 });

@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import * as strtok from 'strtok3';
-import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { type ILyricsTag, LyricsContentType, TimestampFormat } from '../lib/core.js';
 import type { IGeneralEncapsulatedObject } from '../lib/id3v2/FrameParser.js';
@@ -41,15 +40,15 @@ describe('Extract metadata from ID3v2.3 header', () => {
                   : api === 'blob'
                     ? mm.parseBlob(blob)
                     : mm.parseFromTokenizer(tokenizer));
-          assert.strictEqual(metadata.common.date, date);
-          assert.strictEqual(metadata.common.year, Number(date.slice(0, 4)));
+          expect(metadata.common.date).toBe(date);
+          expect(metadata.common.year).toBe(Number(date.slice(0, 4)));
           if (name.includes('recording-')) {
-            assert.strictEqual(metadata.native['ID3v2.3'].length, name.includes('explicit') ? 4 : 3);
-            assert.deepEqual(metadata.nativeTyped['ID3v2.3'].TYER, ['2011']);
+            expect(metadata.native['ID3v2.3'].length).toBe(name.includes('explicit') ? 4 : 3);
+            expect(metadata.nativeTyped['ID3v2.3'].TYER).toStrictEqual(['2011']);
           }
           if (api === 'tokenizer') {
-            assert.isFalse(closed, 'caller retains tokenizer ownership');
-            assert.isAtLeast(tokenizer.position, 10);
+            expect(closed, 'caller retains tokenizer ownership').toBe(false);
+            expect(tokenizer.position).toBeGreaterThanOrEqual(10);
           }
         });
       }
@@ -231,12 +230,11 @@ describe('Extract metadata from ID3v2.3 header', () => {
         const header = Buffer.from([73, 68, 51, 3, 0, 0, 0, 0, body.length >> 7, body.length & 127]);
         const data = Buffer.concat([header, body, source.subarray(10 + sourceSize)]);
         const { common, native, quality } = await mm.parseBuffer(data, 'audio/mpeg');
-        assert.strictEqual(common.date, date);
+        expect(common.date).toBe(date);
         if (name.startsWith('undecodable')) {
-          assert.match(quality.warnings[0].message, /TDRC header has invalid string value/);
+          expect(quality.warnings[0].message).toMatch(/TDRC header has invalid string value/);
         }
-        assert.deepEqual<mm.ITag[]>(
-          native['ID3v2.3'],
+        expect(native['ID3v2.3']).toStrictEqual(
           frames
             .filter(([id]) => !name.startsWith('undecodable') || id !== 'TDRC')
             .map(([id, value]) =>
@@ -265,10 +263,10 @@ describe('Extract metadata from ID3v2.3 header', () => {
     const tokenizer = await strtok.fromFile(filePath);
     try {
       return await new ID3v2Parser(metadata, tokenizer, {}).parse().then(() => {
-        assert.strictEqual(33, metadata.native['ID3v2.3'].length);
+        expect(33).toBe(metadata.native['ID3v2.3'].length);
 
         const id3v23 = metadata.nativeTyped['ID3v2.3'];
-        assert.isDefined(id3v23.UFID, 'check if ID3v2.3-UFID is set');
+        expect(id3v23.UFID, 'check if ID3v2.3-UFID is set').toBeDefined();
       });
     } finally {
       await tokenizer.close();
@@ -279,59 +277,59 @@ describe('Extract metadata from ID3v2.3 header', () => {
     const filePath = path.join(samplePath, 'mp3/id3v2.3.mp3');
 
     function checkFormat(format) {
-      assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1'], 'format.type');
-      assert.strictEqual(format.duration, 0.7836734693877551, 'format.duration'); // FooBar says 0.732 seconds (32.727 samples)
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-      assert.strictEqual(format.bitrate, 128000, 'format.bitrate = 128 kbit/sec');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
-      assert.strictEqual(format.container, 'MPEG', 'format.container');
-      assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-      assert.strictEqual(format.tool, 'LAME 3.98r', 'format.tool');
-      assert.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
+      expect(format.tagTypes, 'format.type').toStrictEqual(['ID3v2.3', 'ID3v1']);
+      expect(format.duration, 'format.duration').toBe(0.7836734693877551); // FooBar says 0.732 seconds (32.727 samples)
+      expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+      expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
+      expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
+      expect(format.container, 'format.container').toBe('MPEG');
+      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.tool, 'format.tool').toBe('LAME 3.98r');
+      expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
     }
 
     function checkCommon(common) {
-      assert.strictEqual(common.title, 'Home', 'common.title');
-      assert.deepEqual(common.artists, ['Explosions In The Sky', 'Another', 'And Another'], 'common.artists');
-      assert.strictEqual(common.albumArtist, 'Soundtrack', 'common.albumartist');
-      assert.strictEqual(common.album, 'Friday Night Lights [Original Movie Soundtrack]', 'common.album');
-      assert.strictEqual(common.year, 2004, 'common.year');
-      assert.strictEqual(common.trackNumber, 5, 'common.track.no');
-      assert.strictEqual(common.trackTotal, undefined, 'common.track.of');
-      assert.strictEqual(common.discNumber, 1, 'common.disk.no');
-      assert.strictEqual(common.discTotal, 1, 'common.disk.of');
-      assert.strictEqual(common.genres[0], 'Soundtrack', 'common.genre');
-      assert.strictEqual(common.picture[0].format, 'image/jpeg', 'common.picture format');
-      assert.strictEqual(common.picture[0].data.length, 80938, 'common.picture length');
+      expect(common.title, 'common.title').toBe('Home');
+      expect(common.artists, 'common.artists').toStrictEqual(['Explosions In The Sky', 'Another', 'And Another']);
+      expect(common.albumArtist, 'common.albumartist').toBe('Soundtrack');
+      expect(common.album, 'common.album').toBe('Friday Night Lights [Original Movie Soundtrack]');
+      expect(common.year, 'common.year').toBe(2004);
+      expect(common.trackNumber, 'common.track.no').toBe(5);
+      expect(common.trackTotal, 'common.track.of').toBe(undefined);
+      expect(common.discNumber, 'common.disk.no').toBe(1);
+      expect(common.discTotal, 'common.disk.of').toBe(1);
+      expect(common.genres[0], 'common.genre').toBe('Soundtrack');
+      expect(common.picture[0].format, 'common.picture format').toBe('image/jpeg');
+      expect(common.picture[0].data.length, 'common.picture length').toBe(80938);
     }
 
     function checkID3v1(id3v11: mm.ITypedNativeTagDict<mm.IID3v1NativeTagMap>) {
-      assert.deepEqual(id3v11.title, ['Home'], 'id3v11.title');
-      assert.deepEqual(id3v11.album, ['Friday Night Lights [Original'], 'id3v11.album');
-      assert.deepEqual(id3v11.artist, ['Explosions In The Sky/Another/'], 'id3v11.artist');
-      assert.deepEqual(id3v11.genre, ['Soundtrack'], 'id3v11.genre');
-      assert.deepEqual(id3v11.track, [5], 'id3v11.track');
-      assert.deepEqual(id3v11.year, ['2004'], 'id3v11.year');
+      expect(id3v11.title, 'id3v11.title').toStrictEqual(['Home']);
+      expect(id3v11.album, 'id3v11.album').toStrictEqual(['Friday Night Lights [Original']);
+      expect(id3v11.artist, 'id3v11.artist').toStrictEqual(['Explosions In The Sky/Another/']);
+      expect(id3v11.genre, 'id3v11.genre').toStrictEqual(['Soundtrack']);
+      expect(id3v11.track, 'id3v11.track').toStrictEqual([5]);
+      expect(id3v11.year, 'id3v11.year').toStrictEqual(['2004']);
     }
 
     function checkID3v23(id3v23: mm.ITypedNativeTagDict<mm.IID3v23NativeTagMap>) {
-      assert.deepEqual(id3v23.TALB, ['Friday Night Lights [Original Movie Soundtrack]'], 'native: TALB');
-      assert.deepEqual(id3v23.TPE1, ['Explosions In The Sky', 'Another', 'And Another'], 'native: TPE1');
-      assert.deepEqual(id3v23.TPE2, ['Soundtrack'], 'native: TPE2');
-      assert.deepEqual(id3v23.TCOM, ['Explosions in the Sky'], 'native: TCOM');
-      assert.deepEqual(id3v23.TPOS, ['1/1'], 'native: TPOS');
-      assert.deepEqual(id3v23.TCON, ['Soundtrack'], 'native: TCON');
-      assert.deepEqual(id3v23.TIT2, ['Home'], 'native: TIT2');
-      assert.deepEqual(id3v23.TRCK, ['5'], 'native: TRCK');
-      assert.deepEqual(id3v23.TYER, ['2004'], 'native: TYER');
-      assert.deepEqual(id3v23['TXXX:PERFORMER'], ['Explosions In The Sky'], 'native: TXXX:PERFORMER');
-      assert.deepEqual(id3v23['TXXX:PERFORMER'], ['Explosions In The Sky'], 'native: TXXX:PERFORMER');
+      expect(id3v23.TALB, 'native: TALB').toStrictEqual(['Friday Night Lights [Original Movie Soundtrack]']);
+      expect(id3v23.TPE1, 'native: TPE1').toStrictEqual(['Explosions In The Sky', 'Another', 'And Another']);
+      expect(id3v23.TPE2, 'native: TPE2').toStrictEqual(['Soundtrack']);
+      expect(id3v23.TCOM, 'native: TCOM').toStrictEqual(['Explosions in the Sky']);
+      expect(id3v23.TPOS, 'native: TPOS').toStrictEqual(['1/1']);
+      expect(id3v23.TCON, 'native: TCON').toStrictEqual(['Soundtrack']);
+      expect(id3v23.TIT2, 'native: TIT2').toStrictEqual(['Home']);
+      expect(id3v23.TRCK, 'native: TRCK').toStrictEqual(['5']);
+      expect(id3v23.TYER, 'native: TYER').toStrictEqual(['2004']);
+      expect(id3v23['TXXX:PERFORMER'], 'native: TXXX:PERFORMER').toStrictEqual(['Explosions In The Sky']);
+      expect(id3v23['TXXX:PERFORMER'], 'native: TXXX:PERFORMER').toStrictEqual(['Explosions In The Sky']);
 
       const apic = id3v23.APIC[0] as IPicture;
-      assert.strictEqual(apic.format, 'image/jpeg', 'raw APIC format');
-      assert.strictEqual(apic.type, 'Cover (front)', 'raw APIC tagTypes');
-      assert.strictEqual(apic.description, '', 'raw APIC description');
-      assert.strictEqual(apic.data.length, 80938, 'raw APIC length');
+      expect(apic.format, 'raw APIC format').toBe('image/jpeg');
+      expect(apic.type, 'raw APIC tagTypes').toBe('Cover (front)');
+      expect(apic.description, 'raw APIC description').toBe('');
+      expect(apic.data.length, 'raw APIC length').toBe(80938);
     }
 
     const metadata = await mm.parseFile(filePath, { duration: true });
@@ -342,46 +340,45 @@ describe('Extract metadata from ID3v2.3 header', () => {
   });
 
   describe('corrupt header / tags', () => {
-    it("should decode corrupt ID3v2.3 header: 'Strawberry'", () => {
+    it("should decode corrupt ID3v2.3 header: 'Strawberry'", async () => {
       /**
        * Kept 25 frames from original MP3; concatenated copied last 128 bytes to restore ID3v1.0 header
        */
       const filePath = path.join(samplePath, 'mp3/04-Strawberry.mp3');
 
       function checkFormat(format: mm.IFormat) {
-        assert.strictEqual(format.duration, 247.84979591836733, 'format.duration');
-        assert.deepEqual(format.tagTypes, ['ID3v2.3'], 'format.tagTypes');
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-        assert.strictEqual(format.lossless, false, 'format.lossless');
-        assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-        assert.strictEqual(format.bitrate, 128000, 'format.bitrate = 128 bit/sec');
-        assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
+        expect(format.duration, 'format.duration').toBe(247.84979591836733);
+        expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.lossless, 'format.lossless').toBe(false);
+        expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+        expect(format.bitrate, 'format.bitrate = 128 bit/sec').toBe(128000);
+        expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
       }
 
       function checkCommon(common: mm.ICommonTagsResult) {
-        assert.strictEqual(common.title, 'Strawberry', 'common.title');
-        assert.strictEqual(common.artist, 'Union Youth', 'common.artist');
-        assert.strictEqual(common.album, 'The Royal Gene', 'common.album');
-        assert.strictEqual(common.albumArtist, undefined, 'common.albumartist');
-        assert.strictEqual(common.year, 2002, 'common.year');
-        assert.deepEqual(common.trackNumber, 4, 'common.track = 4/?');
-        assert.isUndefined(common.trackTotal, 'common.track.of = null');
-        assert.deepEqual(common.genres, ['Alternative'], 'common.genre');
-        assert.isUndefined(common.comments, 'common.comment');
+        expect(common.title, 'common.title').toBe('Strawberry');
+        expect(common.artist, 'common.artist').toBe('Union Youth');
+        expect(common.album, 'common.album').toBe('The Royal Gene');
+        expect(common.albumArtist, 'common.albumartist').toBe(undefined);
+        expect(common.year, 'common.year').toBe(2002);
+        expect(common.trackNumber, 'common.track = 4/?').toStrictEqual(4);
+        expect(common.trackTotal, 'common.track.of = null').toBeUndefined();
+        expect(common.genres, 'common.genre').toStrictEqual(['Alternative']);
+        expect(common.comments, 'common.comment').toBeUndefined();
       }
 
-      return mm.parseFile(filePath).then(result => {
-        checkFormat(result.format);
-        checkCommon(result.common);
-      });
+      const result = await mm.parseFile(filePath);
+      checkFormat(result.format);
+      checkCommon(result.common);
     });
 
     it('should decode PeakValue without data', async () => {
       const filePath = path.join(samplePath, 'mp3/issue_56.mp3');
 
       const metadata = await mm.parseFile(filePath, { duration: true });
-      assert.deepEqual(metadata.format.tagTypes, ['ID3v2.3', 'APEv2', 'ID3v1'], 'format.tagTypes'); // ToDo: has hale APEv2 tag header
+      expect(metadata.format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']); // ToDo: has hale APEv2 tag header
     });
 
     /**
@@ -439,9 +436,9 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
       const { common } = await mm.parseBuffer(buffer, { mimeType: 'audio/mpeg' });
 
-      assert.isDefined(common.picture, 'common.picture should be present');
-      assert.strictEqual(common.picture[0].format, 'image/jpeg', 'common.picture[0].format');
-      assert.deepEqual(common.picture[0].data, jpegMagic, 'common.picture[0].data (uncorrupted)');
+      expect(common.picture, 'common.picture should be present').toBeDefined();
+      expect(common.picture[0].format, 'common.picture[0].format').toBe('image/jpeg');
+      expect(common.picture[0].data, 'common.picture[0].data (uncorrupted)').toStrictEqual(jpegMagic);
     });
   });
 
@@ -455,13 +452,13 @@ describe('Extract metadata from ID3v2.3 header', () => {
     const filePath = path.join(samplePath, "mp3/Their - They're - Therapy - 1sec.mp3");
 
     const metadata = await mm.parseFile(filePath);
-    assert.isDefined(metadata.native['ID3v2.3'], 'Expect ID3v2.3 tag');
+    expect(metadata.native['ID3v2.3'], 'Expect ID3v2.3 tag').toBeDefined();
     const id3v23 = metadata.nativeTyped['ID3v2.3'];
     // It should not split the id3v23.TIT2 tag (containing '/')
-    assert.deepEqual(id3v23.TIT2, ["Their / They're / Therapy"], 'id3v23.TIT2');
+    expect(id3v23.TIT2, 'id3v23.TIT2').toStrictEqual(["Their / They're / Therapy"]);
     // The artist name is actually "Their / They're / There"
     // Specification: http://id3.org/id3v2.3.0#line-455
-    assert.deepEqual(id3v23.TPE1, ['Their', "They're", 'There'], 'id3v23.TPE1');
+    expect(id3v23.TPE1, 'id3v23.TPE1').toStrictEqual(['Their', "They're", 'There']);
   });
 
   describe('id3v23Separator option', () => {
@@ -486,20 +483,20 @@ describe('Extract metadata from ID3v2.3 header', () => {
     it("keeps each value whole with ''", async () => {
       const filePath = path.join(samplePath, "mp3/Their - They're - Therapy - 1sec.mp3");
       const metadata = await mm.parseFile(filePath, { id3v23Separator: '' });
-      assert.deepEqual(metadata.nativeTyped['ID3v2.3'].TPE1, ["Their / They're / There"], 'id3v23.TPE1');
-      assert.strictEqual(metadata.common.artist, "Their / They're / There", 'common.artist');
+      expect(metadata.nativeTyped['ID3v2.3'].TPE1, 'id3v23.TPE1').toStrictEqual(["Their / They're / There"]);
+      expect(metadata.common.artist, 'common.artist').toBe("Their / They're / There");
       const { common } = await mm.parseBuffer(id3v23Tag('AC/DC', 'AC/DC'), 'audio/mpeg', { id3v23Separator: '' });
-      assert.strictEqual(common.artist, 'AC/DC', 'common.artist');
-      assert.deepEqual(common.artists, ['AC/DC'], 'common.artists');
+      expect(common.artist, 'common.artist').toBe('AC/DC');
+      expect(common.artists, 'common.artists').toStrictEqual(['AC/DC']);
     });
 
     it('splits on the separator configured in the tagger', async () => {
       const data = id3v23Tag('A; B/C', 'A; B/C');
       const { common } = await mm.parseBuffer(data, 'audio/mpeg', { id3v23Separator: '; ' });
-      assert.deepEqual(common.artists, ['A', 'B/C'], 'common.artists');
-      assert.strictEqual(common.getArtist(), 'A, B/C', 'common.getArtist()');
+      expect(common.artists, 'common.artists').toStrictEqual(['A', 'B/C']);
+      expect(common.getArtist(), 'common.getArtist()').toBe('A, B/C');
       const byDefault = await mm.parseBuffer(data, 'audio/mpeg');
-      assert.deepEqual(byDefault.common.artists, ['A; B', 'C'], 'split on / by default');
+      expect(byDefault.common.artists, 'split on / by default').toStrictEqual(['A; B', 'C']);
     });
   });
 
@@ -512,14 +509,14 @@ describe('Extract metadata from ID3v2.3 header', () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-2724-id3v2.3.mp3');
     const { common } = await mm.parseFile(filePath);
 
-    assert.deepEqual(common.genres, ['Duo Cello/Piano'], 'common.genre must not be split on "/"');
+    expect(common.genres, 'common.genre must not be split on "/"').toStrictEqual(['Duo Cello/Piano']);
   });
 
   it('should retain nonstandard slash-separated IPLS credits', async () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-2724-id3v2.3-ipls-slash.mp3');
     const { native } = await mm.parseFile(filePath);
 
-    assert.deepEqual(mm.orderTags(native['ID3v2.3']).IPLS, [
+    expect(mm.orderTags(native['ID3v2.3']).IPLS).toStrictEqual([
       {
         producer: ['Roy Weisman'],
         engineer: ['James McCullagh', 'Jared Kvitka']
@@ -532,38 +529,32 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
     const { format, common, native, quality } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'MPEG', 'format.container');
-    assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-    assert.deepEqual(format.tagTypes, ['ID3v2.3'], 'format.tagTypes');
+    expect(format.container, 'format.container').toBe('MPEG');
+    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
 
     const id3v23 = mm.orderTags(native['ID3v2.3']);
-    assert.deepEqual(id3v23.TPE1, ['2 Unlimited2', 'Ray', 'Anita'], 'null separated id3v23.TPE1');
+    expect(id3v23.TPE1, 'null separated id3v23.TPE1').toStrictEqual(['2 Unlimited2', 'Ray', 'Anita']);
 
-    assert.deepEqual(common.artists, ['2 Unlimited2', 'Ray', 'Anita'], 'common.artists');
-    assert.isDefined(common.comments, 'common.comment');
-    assert.deepEqual(
-      common.comments,
-      [
-        {
-          descriptor: '',
-          language: 'eng',
-          text: '[DJSet]'
-        },
-        {
-          descriptor: '',
-          language: 'eng',
-          text: '[All]'
-        }
-      ],
-      'common.comment'
-    );
-    assert.deepEqual(common.genres, ['Dance', 'Classics'], 'common.genre');
+    expect(common.artists, 'common.artists').toStrictEqual(['2 Unlimited2', 'Ray', 'Anita']);
+    expect(common.comments, 'common.comment').toBeDefined();
+    expect(common.comments, 'common.comment').toStrictEqual([
+      {
+        descriptor: '',
+        language: 'eng',
+        text: '[DJSet]'
+      },
+      {
+        descriptor: '',
+        language: 'eng',
+        text: '[All]'
+      }
+    ]);
+    expect(common.genres, 'common.genre').toStrictEqual(['Dance', 'Classics']);
 
     ['TPE1', 'TCOM', 'TCON'].forEach(tag => {
-      assert.includeDeepMembers(
-        quality.warnings,
-        [{ message: `ID3v2.3 ${tag} uses non standard null-separator.` }],
-        `expect warning: null separator ID3v2.3 ${tag}`
+      expect(quality.warnings, `expect warning: null separator ID3v2.3 ${tag}`).toEqual(
+        expect.arrayContaining([{ message: `ID3v2.3 ${tag} uses non standard null-separator.` }])
       );
     });
   });
@@ -573,9 +564,9 @@ describe('Extract metadata from ID3v2.3 header', () => {
     it('TCON: Content type (genres)', async () => {
       const filePath = path.join(samplePath, 'mp3', 'tcon.mp3');
       const { format, common } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'MPEG', 'format.container');
-      assert.strictEqual(format.codec, 'MPEG 2 Layer 3', 'format.codec');
-      assert.deepStrictEqual(common.genres, ['Electronic', 'Pop-Folk'], 'common.genre');
+      expect(format.container, 'format.container').toBe('MPEG');
+      expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+      expect(common.genres, 'common.genre').toStrictEqual(['Electronic', 'Pop-Folk']);
     });
   });
 
@@ -585,8 +576,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const metadata = await mm.parseFile(path.join(samplePath, 'mp3/id3v2-lyrics.mp3'));
       const id3v23 = metadata.nativeTyped['ID3v2.3'];
       /* eslint-disable max-len */
-      assert.deepEqual(
-        id3v23.WCOM[0],
+      expect(id3v23.WCOM[0]).toStrictEqual(
         'http://www.amazon.com/Rotation-Cute-What-We-Aim/dp/B0018QCXAU%3FSubscriptionId%3D0R6CGKPJ3EKNPQBPYJR2%26tag%3Dsoftpointer-20%26linkCode%3Dxm2%26camp%3D2025%26creative%3D165953%26creativeASIN%3DB0018QCXAU'
       );
     });
@@ -596,7 +586,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       it('decoding #1', async () => {
         const metadata = await mm.parseFile(path.join(samplePath, 'mp3/bug-unkown encoding.mp3'));
         const id3v23 = metadata.nativeTyped['ID3v2.3'];
-        assert.deepEqual(id3v23.WXXX[0], {
+        expect(id3v23.WXXX[0]).toStrictEqual({
           description: 'Tempa at bleep',
           url: 'http://www.bleep.com/tempa'
         });
@@ -606,10 +596,10 @@ describe('Extract metadata from ID3v2.3 header', () => {
         const filePath = path.join(samplePath, 'mp3', 'issue-453.mp3');
 
         const metadata = await mm.parseFile(filePath);
-        assert.deepEqual(metadata.format.tagTypes, ['ID3v2.3', 'ID3v1']);
+        expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'ID3v1']);
 
         const id3 = metadata.nativeTyped['ID3v2.3'];
-        assert.deepEqual(id3.WXXX[0], {
+        expect(id3.WXXX[0]).toStrictEqual({
           description: 'あ',
           url: 'https://www.example.com'
         });
@@ -620,8 +610,8 @@ describe('Extract metadata from ID3v2.3 header', () => {
     it('4.5 MCDI: Music CD identifier', async () => {
       const metadata = await mm.parseFile(path.join(samplePath, 'mp3/04-Strawberry.mp3'));
       const id3v23 = metadata.nativeTyped['ID3v2.3'];
-      assert.instanceOf(id3v23.MCDI[0], Uint8Array, 'TOC bytes');
-      assert.equal(id3v23.MCDI[0].length, 804, 'TOC');
+      expect(id3v23.MCDI[0], 'TOC bytes').toBeInstanceOf(Uint8Array);
+      expect(id3v23.MCDI[0].length, 'TOC').toBe(804);
     });
 
     // https://id3.org/id3v2.3.0#Unsychronised_lyrics.2Ftext_transcription
@@ -642,21 +632,21 @@ describe('Extract metadata from ID3v2.3 header', () => {
       );
 
       const id3v23 = mm.orderTags(native['ID3v2.3']);
-      assert.isDefined(id3v23.USLT, 'Should contain ID3v2.3 USLT tag');
-      assert.strictEqual(id3v23.USLT.length, 1, 'id3v23.USLT.length');
+      expect(id3v23.USLT, 'Should contain ID3v2.3 USLT tag').toBeDefined();
+      expect(id3v23.USLT.length, 'id3v23.USLT.length').toBe(1);
       const uslt = id3v23.USLT[0] as ILyricsTag;
-      assert.strictEqual(uslt.descriptor, "Sinner's Prayer", 'id3v23.USLT.description');
-      assert.strictEqual(uslt.language, 'eng', 'id3v23.USLT.language');
-      assert.isDefined(uslt.text, 'id3v23.USLT.text');
-      assert.strictEqual(uslt.text, expectedLyricsText, 'id3v23.USLT.text');
+      expect(uslt.descriptor, 'id3v23.USLT.description').toBe("Sinner's Prayer");
+      expect(uslt.language, 'id3v23.USLT.language').toBe('eng');
+      expect(uslt.text, 'id3v23.USLT.text').toBeDefined();
+      expect(uslt.text, 'id3v23.USLT.text').toBe(expectedLyricsText);
 
       // Check mapping to common IDv2.3 tag
-      assert.isDefined(common.lyrics, 'Should map tag id3v23.USLT to common.lyrics');
+      expect(common.lyrics, 'Should map tag id3v23.USLT to common.lyrics').toBeDefined();
       const lyrics = common.lyrics[0];
-      assert.strictEqual(lyrics.descriptor, "Sinner's Prayer", 'common.lyrics.descriptor');
-      assert.strictEqual(lyrics.language, 'eng', 'common.lyrics.language');
-      assert.isDefined(lyrics.text, 'common.lyrics.text');
-      assert.strictEqual(lyrics.text, expectedLyricsText, 'common.lyrics.text');
+      expect(lyrics.descriptor, 'common.lyrics.descriptor').toBe("Sinner's Prayer");
+      expect(lyrics.language, 'common.lyrics.language').toBe('eng');
+      expect(lyrics.text, 'common.lyrics.text').toBeDefined();
+      expect(lyrics.text, 'common.lyrics.text').toBe(expectedLyricsText);
     });
 
     // Issue: https://github.com/Borewit/music-metadata/issues/2134
@@ -665,80 +655,66 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
       const { format, native } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'MPEG');
-      assert.strictEqual(format.codec, 'MPEG 1 Layer 3');
-      assert.isDefined(native['ID3v2.3'], 'Presence of ID3v2.3 tag header');
+      expect(format.container).toBe('MPEG');
+      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(native['ID3v2.3'], 'Presence of ID3v2.3 tag header').toBeDefined();
       const id3v23 = mm.orderTags(native['ID3v2.3']);
       const syltTags = id3v23.SYLT as ILyricsTag[];
-      assert.strictEqual(syltTags.length, 3, 'Number of SYLT tags');
+      expect(syltTags.length, 'Number of SYLT tags').toBe(3);
 
       [syltTags[0], syltTags[1]].forEach(sylt => {
-        assert.strictEqual(sylt.descriptor, 'captions', 'id3v23.sylt.descriptor');
-        assert.strictEqual(
-          sylt.timeStampFormat,
-          TimestampFormat.milliseconds,
-          'id3v23.sylt.timeStampFormat in milliseconds'
-        );
-        assert.strictEqual(sylt.language, 'eng', 'id3v23.sylt.language');
-        assert.strictEqual(sylt.contentType, LyricsContentType.text, 'id3v23.sylt.contentType');
-        assert.deepEqual(
-          sylt.syncText,
-          [
-            {
-              text: 'Check out your sash!',
-              timestamp: 9
-            }
-          ],
-          'id3v23.sylt.syncText'
-        );
+        expect(sylt.descriptor, 'id3v23.sylt.descriptor').toBe('captions');
+        expect(sylt.timeStampFormat, 'id3v23.sylt.timeStampFormat in milliseconds').toBe(TimestampFormat.milliseconds);
+        expect(sylt.language, 'id3v23.sylt.language').toBe('eng');
+        expect(sylt.contentType, 'id3v23.sylt.contentType').toBe(LyricsContentType.text);
+        expect(sylt.syncText, 'id3v23.sylt.syncText').toStrictEqual([
+          {
+            text: 'Check out your sash!',
+            timestamp: 9
+          }
+        ]);
       });
 
-      assert.strictEqual(syltTags[2].descriptor, 'lipsync', 'id3v23.sylt.descriptor');
-      assert.strictEqual(
-        syltTags[2].timeStampFormat,
-        TimestampFormat.milliseconds,
-        'id3v23.sylt.timeStampFormat in milliseconds'
+      expect(syltTags[2].descriptor, 'id3v23.sylt.descriptor').toBe('lipsync');
+      expect(syltTags[2].timeStampFormat, 'id3v23.sylt.timeStampFormat in milliseconds').toBe(
+        TimestampFormat.milliseconds
       );
-      assert.strictEqual(syltTags[2].language, 'eng', 'id3v23.sylt.language');
-      assert.strictEqual(syltTags[2].contentType, LyricsContentType.other, 'id3v23.sylt.contentType');
-      assert.deepEqual(
-        syltTags[2].syncText,
-        [
-          {
-            text: 'X',
-            timestamp: 0
-          },
-          {
-            text: 'F',
-            timestamp: 110
-          },
-          {
-            text: 'C',
-            timestamp: 280
-          },
-          {
-            text: 'F',
-            timestamp: 350
-          },
-          {
-            text: 'B',
-            timestamp: 560
-          },
-          {
-            text: 'C',
-            timestamp: 630
-          },
-          {
-            text: 'B',
-            timestamp: 980
-          },
-          {
-            text: 'X',
-            timestamp: 1120
-          }
-        ],
-        'id3v23.sylt.syncText'
-      );
+      expect(syltTags[2].language, 'id3v23.sylt.language').toBe('eng');
+      expect(syltTags[2].contentType, 'id3v23.sylt.contentType').toBe(LyricsContentType.other);
+      expect(syltTags[2].syncText, 'id3v23.sylt.syncText').toStrictEqual([
+        {
+          text: 'X',
+          timestamp: 0
+        },
+        {
+          text: 'F',
+          timestamp: 110
+        },
+        {
+          text: 'C',
+          timestamp: 280
+        },
+        {
+          text: 'F',
+          timestamp: 350
+        },
+        {
+          text: 'B',
+          timestamp: 560
+        },
+        {
+          text: 'C',
+          timestamp: 630
+        },
+        {
+          text: 'B',
+          timestamp: 980
+        },
+        {
+          text: 'X',
+          timestamp: 1120
+        }
+      ]);
     });
 
     describe('4.16 GEOB', async () => {
@@ -751,52 +727,52 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
         await mm.parseFile(filePath);
 
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.deepEqual(format.tagTypes, ['ID3v2.3'], 'format.tagTypes');
-        assert.strictEqual(common.title, 'test', 'common.title');
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
+        expect(common.title, 'common.title').toBe('test');
 
-        assert.isDefined(native['ID3v2.3'], 'Presence of ID3v2.3 tag header');
+        expect(native['ID3v2.3'], 'Presence of ID3v2.3 tag header').toBeDefined();
         const id3v2 = mm.orderTags(native['ID3v2.3']);
 
-        assert.isArray(id3v2.GEOB, 'id3v2.GEOB');
-        assert.strictEqual(id3v2.GEOB.length, 7, 'id3v2.GEOB.length');
+        expect(Array.isArray(id3v2.GEOB), 'id3v2.GEOB').toBe(true);
+        expect(id3v2.GEOB.length, 'id3v2.GEOB.length').toBe(7);
         id3v2.GEOB.forEach(geobObj => {
           const geob = geobObj as IGeneralEncapsulatedObject;
 
-          assert.strictEqual(geob.type, 'application/octet-stream', 'ID3v2.GEOB.type');
-          assert.strictEqual(geob.filename, '', 'ID3v2.GEOB.filename');
-          assert.isString(geob.description, 'ID3v2.GEOB.description');
+          expect(geob.type, 'ID3v2.GEOB.type').toBe('application/octet-stream');
+          expect(geob.filename, 'ID3v2.GEOB.filename').toBe('');
+          expect(geob.description, 'ID3v2.GEOB.description').toBeTypeOf('string');
 
           // For decoding Serato tags, see : https://github.com/Holzhaus/serato-tags
           switch (geob.description) {
             case 'Serato Overview':
-              assert.deepEqual(geob.data.subarray(0, 2), new Uint8Array([0x01, 0x05]), 'Serato Overview');
+              expect(geob.data.subarray(0, 2), 'Serato Overview').toStrictEqual(new Uint8Array([0x01, 0x05]));
               break;
 
             case 'Serato Analysis':
-              assert.deepEqual(geob.data[0], 2, 'Serato Analysis, major version');
-              assert.deepEqual(geob.data[1], 1, 'Serato Analysis, minor version');
+              expect(geob.data[0], 'Serato Analysis, major version').toStrictEqual(2);
+              expect(geob.data[1], 'Serato Analysis, minor version').toStrictEqual(1);
               break;
 
             case 'Serato Autotags':
             case 'Serato Markers2':
-              assert.deepEqual(geob.data.subarray(0, 2), new Uint8Array([0x01, 0x01]), geob.description);
+              expect(geob.data.subarray(0, 2), geob.description).toStrictEqual(new Uint8Array([0x01, 0x01]));
               break;
 
             case 'Serato Markers_':
-              assert.deepEqual(geob.data.subarray(0, 2), new Uint8Array([0x02, 0x05]), 'Serato Markers_');
+              expect(geob.data.subarray(0, 2), 'Serato Markers_').toStrictEqual(new Uint8Array([0x02, 0x05]));
               break;
 
             case 'Serato BeatGrid':
-              assert.deepEqual(geob.data.subarray(0, 2), new Uint8Array([0x01, 0x00]), geob.description);
+              expect(geob.data.subarray(0, 2), geob.description).toStrictEqual(new Uint8Array([0x01, 0x00]));
               break;
 
             case 'Serato Offsets_':
-              assert.deepEqual(geob.data.subarray(0, 2), new Uint8Array([0x01, 0x02]), geob.description);
+              expect(geob.data.subarray(0, 2), geob.description).toStrictEqual(new Uint8Array([0x01, 0x02]));
               break;
 
             default:
-              assert.fail(`Unexpected GEOB.description ${geob.description}`);
+              expect.fail(`Unexpected GEOB.description ${geob.description}`);
           }
         });
       });
@@ -817,18 +793,15 @@ describe('Extract metadata from ID3v2.3 header', () => {
         const filePath = path.join(samplePath, 'mp3', 'rating', testCaseFile.file);
         const { common } = await mm.parseFile(filePath);
         if (common.rating === undefined) {
-          assert.isUndefined(common.rating, `Expect no rating property to be present in: ${testCaseFile.file}`);
+          expect(common.rating, `Expect no rating property to be present in: ${testCaseFile.file}`).toBeUndefined();
         } else {
-          assert.isDefined(common.rating, `Expect rating property to be present in: ${testCaseFile.file}`);
-          assert.equal(
+          expect(common.rating, `Expect rating property to be present in: ${testCaseFile.file}`).toBeDefined();
+          expect(
             Math.round(common.rating[0].rating * 4 + 1),
-            testCaseFile.stars,
             `ID3v2.3 rating conversion in: ${testCaseFile.file}`
-          );
-          assert.equal(
-            mm.ratingToStars(common.rating[0].rating),
-            testCaseFile.stars,
-            `ID3v2.3 rating conversion in: ${testCaseFile.file}`
+          ).toBe(testCaseFile.stars);
+          expect(mm.ratingToStars(common.rating[0].rating), `ID3v2.3 rating conversion in: ${testCaseFile.file}`).toBe(
+            testCaseFile.stars
           );
         }
       }
@@ -838,21 +811,19 @@ describe('Extract metadata from ID3v2.3 header', () => {
       it('Handle empty TXXX', async () => {
         const { format, quality, common } = await mm.parseFile(path.join(samplePath, 'mp3', 'issue-471.mp3'));
 
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
-        assert.approximately(format.duration, 309.629387755102, 1 / 200, 'format.duration');
-        assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.strictEqual(format.bitrate, 128000, 'format.bitrate');
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.duration, 'format.duration').closeTo(309.629387755102, 1 / 200);
+        expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+        expect(format.bitrate, 'format.bitrate').toBe(128000);
 
-        assert.includeDeepMembers(
-          quality.warnings,
-          [{ message: 'id3v2.3 header has empty tag type=TXXX' }],
-          "quality.warnings includes: 'id3v2.3 header has empty tag type=TXXX'"
+        expect(quality.warnings, "quality.warnings includes: 'id3v2.3 header has empty tag type=TXXX'").toEqual(
+          expect.arrayContaining([{ message: 'id3v2.3 header has empty tag type=TXXX' }])
         );
 
-        assert.strictEqual(common.title, 'Between Worlds', 'common.title');
-        assert.strictEqual(common.artist, 'Roger Subirana', 'common.artist');
-        assert.strictEqual(common.album, 'XII', 'common.album');
+        expect(common.title, 'common.title').toBe('Between Worlds');
+        expect(common.artist, 'common.artist').toBe('Roger Subirana');
+        expect(common.album, 'common.album').toBe('XII');
       });
     });
 
@@ -861,14 +832,12 @@ describe('Extract metadata from ID3v2.3 header', () => {
         const filePath = path.join(samplePath, 'mp3', 'issue-691.mp3');
         const { format, quality } = await mm.parseFile(filePath);
 
-        assert.strictEqual(format.container, 'MPEG', 'format.container');
-        assert.strictEqual(format.codec, 'MPEG 1 Layer 3', 'format.codec');
+        expect(format.container, 'format.container').toBe('MPEG');
+        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
 
-        assert.deepEqual(
-          quality.warnings,
-          [{ message: 'id3v2.3 header has empty tag type=PRIV' }],
-          'only the empty PRIV frame should produce a warning, not padding'
-        );
+        expect(quality.warnings, 'only the empty PRIV frame should produce a warning, not padding').toStrictEqual([
+          { message: 'id3v2.3 header has empty tag type=PRIV' }
+        ]);
       });
     });
 
@@ -876,40 +845,40 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const filePath = path.join(samplePath, 'mp3', 'issue-795.mp3');
 
       const { native, quality, common } = await mm.parseFile(filePath);
-      assert.isDefined(native['ID3v2.3'], "native['ID3v2.3']");
+      expect(native['ID3v2.3'], "native['ID3v2.3']").toBeDefined();
       const ids = native['ID3v2.3'].map(tag => {
         return tag.id;
       });
-      assert.deepStrictEqual(
-        ids,
-        ['TP1\u0000', 'TP2\u0000', 'TAL\u0000', 'TEN\u0000', 'TIT2'],
-        'Decode id3v2.3 TAG names'
-      );
+      expect(ids, 'Decode id3v2.3 TAG names').toStrictEqual([
+        'TP1\u0000',
+        'TP2\u0000',
+        'TAL\u0000',
+        'TEN\u0000',
+        'TIT2'
+      ]);
 
-      assert.includeDeepMembers(
-        quality.warnings,
-        [
+      expect(quality.warnings, 'Warning invalid ID: TP1\u0000, TP2\u0000, TAL\u0000 & TEN\u0000').toEqual(
+        expect.arrayContaining([
           { message: 'Invalid ID3v2.3 frame-header-ID: TP1\u0000' },
           { message: 'Invalid ID3v2.3 frame-header-ID: TP2\u0000' },
           { message: 'Invalid ID3v2.3 frame-header-ID: TAL\u0000' },
           { message: 'Invalid ID3v2.3 frame-header-ID: TEN\u0000' }
-        ],
-        'Warning invalid ID: TP1\u0000, TP2\u0000, TAL\u0000 & TEN\u0000'
+        ])
       );
 
-      assert.strictEqual(common.title, 'FDP (Clean Edit)', 'common.title');
+      expect(common.title, 'common.title').toBe('FDP (Clean Edit)');
     });
 
     it('GRP1', async () => {
       const filePath = path.join(samplePath, 'mp3', 'herbal-tea-GRP1.mp3');
 
       const { native, common } = await mm.parseFile(filePath);
-      assert.isDefined(native['ID3v2.4'], 'Expect ID3v2.4 tag header to be present');
+      expect(native['ID3v2.4'], 'Expect ID3v2.4 tag header to be present').toBeDefined();
       const grp1Tags = native['ID3v2.4'].filter(tag => tag.id === 'GRP1');
-      assert.strictEqual(grp1Tags.length, 1, 'Expect ID3v2.4 GRP1 tag be present');
-      assert.strictEqual(grp1Tags[0].value, 'GRP1-Test', 'Expect ID3v2.4 GRP1 value');
+      expect(grp1Tags.length, 'Expect ID3v2.4 GRP1 tag be present').toBe(1);
+      expect(grp1Tags[0].value, 'Expect ID3v2.4 GRP1 value').toBe('GRP1-Test');
 
-      assert.deepStrictEqual(common.grouping, 'GRP1-Test', 'Mapping ID3v2.4 GRP1 => common.grouping');
+      expect(common.grouping, 'Mapping ID3v2.4 GRP1 => common.grouping').toStrictEqual('GRP1-Test');
     });
   });
 
@@ -921,19 +890,15 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const metadata = await mm.parseFile(filePath);
       const nativeTags = metadata.nativeTyped['ID3v2.3'];
 
-      assert.equal(nativeTags.UFID.length, 1);
+      expect(nativeTags.UFID.length).toBe(1);
 
-      assert.deepEqual(
-        nativeTags.UFID[0],
-        {
-          owner_identifier: 'http://musicbrainz.org',
-          identifier: new Uint8Array([
-            0x33, 0x66, 0x32, 0x33, 0x66, 0x32, 0x63, 0x66, 0x2d, 0x32, 0x61, 0x34, 0x36, 0x2d, 0x34, 0x38, 0x65, 0x63,
-            0x2d, 0x38, 0x36, 0x33, 0x65, 0x2d, 0x36, 0x65, 0x63, 0x34, 0x33, 0x31, 0x62, 0x35, 0x66, 0x65, 0x63, 0x61
-          ])
-        },
-        'UFID'
-      );
+      expect(nativeTags.UFID[0], 'UFID').toStrictEqual({
+        owner_identifier: 'http://musicbrainz.org',
+        identifier: new Uint8Array([
+          0x33, 0x66, 0x32, 0x33, 0x66, 0x32, 0x63, 0x66, 0x2d, 0x32, 0x61, 0x34, 0x36, 0x2d, 0x34, 0x38, 0x65, 0x63,
+          0x2d, 0x38, 0x36, 0x33, 0x65, 0x2d, 0x36, 0x65, 0x63, 0x34, 0x33, 0x31, 0x62, 0x35, 0x66, 0x65, 0x63, 0x61
+        ])
+      });
     });
   });
 });

@@ -3,7 +3,6 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { EbmlIterator, getElementPath, ParseAction } from '../lib/ebml/EbmlIterator.js';
 import type { IElementType } from '../lib/ebml/types.js';
 import * as mm from '../lib/index.js';
@@ -18,14 +17,14 @@ describe('Matroska formats', () => {
 
   function verifyTrackSolidGround(common: mm.ICommonTagsResult) {
     // Common mapped EBML tags
-    assert.strictEqual(common.title, 'Solid Ground', 'common.title');
-    assert.strictEqual(common.artist, 'Poxfil', 'common.artist');
-    assert.strictEqual(common.artistSort, 'Poxfil', 'common.artistsort');
-    assert.deepEqual(common.labels, ['blocSonic'], 'common.label');
-    assert.strictEqual(common.mbReleaseId, 'abf39f57-0b01-4b51-9c1e-b21e8ada5091', 'common.musicbrainz_albumid');
-    assert.deepEqual(common.mbArtistId, ['ee315b01-df5e-451e-8cd6-90a9f1faaf51'], 'common.musicbrainz_artistid');
-    assert.strictEqual(common.mbRecordingId, '209dbf50-509d-4ac3-aec5-e96da99dfdd9', 'common.musicbrainz_recordingid');
-    assert.deepEqual(common.trackNumber, 2, 'common.track');
+    expect(common.title, 'common.title').toBe('Solid Ground');
+    expect(common.artist, 'common.artist').toBe('Poxfil');
+    expect(common.artistSort, 'common.artistsort').toBe('Poxfil');
+    expect(common.labels, 'common.label').toStrictEqual(['blocSonic']);
+    expect(common.mbReleaseId, 'common.musicbrainz_albumid').toBe('abf39f57-0b01-4b51-9c1e-b21e8ada5091');
+    expect(common.mbArtistId, 'common.musicbrainz_artistid').toStrictEqual(['ee315b01-df5e-451e-8cd6-90a9f1faaf51']);
+    expect(common.mbRecordingId, 'common.musicbrainz_recordingid').toBe('209dbf50-509d-4ac3-aec5-e96da99dfdd9');
+    expect(common.trackNumber, 'common.track').toStrictEqual(2);
   }
 
   describe('Matroska audio (.mka)', () => {
@@ -35,13 +34,13 @@ describe('Matroska formats', () => {
       const { format } = await mm.parseFile(mkaPath, { duration: false });
 
       // format chunk information
-      assert.strictEqual(format.container, 'EBML/matroska', 'format.container');
-      assert.strictEqual(format.codec, 'ALAC', 'format.codec');
-      assert.approximately(format.duration!, 196608 / 41000, 1 / 100000, 'format.duration');
-      assert.strictEqual(format.sampleRate, 41000, 'format.sampleRate');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('EBML/matroska');
+      expect(format.codec, 'format.codec').toBe('ALAC');
+      expect(format.duration!, 'format.duration').closeTo(196608 / 41000, 1 / 100000);
+      expect(format.sampleRate, 'format.sampleRate').toBe(41000);
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
 
     async function parsePoxfile(options?: mm.IOptions) {
@@ -50,13 +49,13 @@ describe('Matroska formats', () => {
       const { format, common } = await mm.parseFile(mkaPath, options);
 
       // format chunk information
-      assert.strictEqual(format.container, 'EBML/matroska', 'format.container');
-      assert.strictEqual(format.codec, 'AAC', 'format.codec');
-      assert.approximately(format.duration!, 221184 / 44100, 1 / 100000, 'format.duration');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('EBML/matroska');
+      expect(format.codec, 'format.codec').toBe('AAC');
+      expect(format.duration!, 'format.duration').closeTo(221184 / 44100, 1 / 100000);
+      expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
       verifyTrackSolidGround(common);
     }
@@ -77,19 +76,19 @@ describe('Matroska formats', () => {
       const { format, common } = await mm.parseFile(webmPath, { duration: false });
 
       // format chunk information
-      assert.strictEqual(format.container, 'EBML/webm', 'format.container');
-      assert.strictEqual(format.codec, 'VORBIS', 'format.codec');
-      assert.approximately(format.duration!, 7.143, 1 / 100000, 'format.duration');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isTrue(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('EBML/webm');
+      expect(format.codec, 'format.codec').toBe('VORBIS');
+      expect(format.duration!, 'format.duration').closeTo(7.143, 1 / 100000);
+      expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(true);
 
       // common metadata
-      assert.strictEqual(common.title, 'Big Buck Bunny', 'common.title');
-      assert.isDefined(common.picture, 'common.picture');
-      assert.strictEqual(common.picture[0].format, 'image/jpeg', 'common.picture[0].format');
-      assert.strictEqual(common.picture[0].description, 'Poster', 'common.picture[0].description');
-      assert.strictEqual(common.picture[0].name, 'Big buck bunny poster.jpg', 'common.picture[0].name');
+      expect(common.title, 'common.title').toBe('Big Buck Bunny');
+      expect(common.picture, 'common.picture').toBeDefined();
+      expect(common.picture[0].format, 'common.picture[0].format').toBe('image/jpeg');
+      expect(common.picture[0].description, 'common.picture[0].description').toBe('Poster');
+      expect(common.picture[0].name, 'common.picture[0].name').toBe('Big buck bunny poster.jpg');
     });
 
     it('parse: "02 - Poxfil - Solid Ground (5 sec).opus.webm"', async () => {
@@ -98,43 +97,43 @@ describe('Matroska formats', () => {
       const { format, common } = await mm.parseFile(webmPath, { duration: false });
 
       // format chunk information
-      assert.strictEqual(format.container, 'EBML/webm', 'format.container');
-      assert.strictEqual(format.codec, 'OPUS', 'format.codec');
-      assert.approximately(format.duration!, 5.006509896, 1 / 100000, 'format.duration');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('EBML/webm');
+      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.duration!, 'format.duration').closeTo(5.006509896, 1 / 100000);
+      expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
-      assert.strictEqual(common.title, 'Solid Ground', 'common.title');
-      assert.strictEqual(common.artist, 'Poxfil', 'common.artist');
-      assert.deepStrictEqual(common.trackNumber, 2, 'common.track');
-      assert.strictEqual(common.encodedBy, 'Max 0.8b', 'common.encodersettings');
-      assert.strictEqual(common.encoderSettings, '--bitrate 96 --vbr', 'common.encodersettings');
+      expect(common.title, 'common.title').toBe('Solid Ground');
+      expect(common.artist, 'common.artist').toBe('Poxfil');
+      expect(common.trackNumber, 'common.track').toStrictEqual(2);
+      expect(common.encodedBy, 'common.encodersettings').toBe('Max 0.8b');
+      expect(common.encoderSettings, 'common.encodersettings').toBe('--bitrate 96 --vbr');
     });
 
     it('should parse "My Baby Boy.webm"', async () => {
       const filePath = path.join(matroskaSamplePath, 'My Baby Boy.webm');
 
       const { format, common } = await mm.parseFile(filePath);
-      assert.strictEqual(format.container, 'EBML/webm', 'format.container');
-      assert.strictEqual(format.codec, 'OPUS', 'format.codec');
-      assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasVideo');
+      expect(format.container, 'format.container').toBe('EBML/webm');
+      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.hasAudio, 'format.hasAudio').toBe(true);
+      expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
-      assert.strictEqual(common.title, 'My Baby Boy', 'common.title');
-      assert.strictEqual(common.artist, 'theAngelcy', 'common.artist');
-      assert.strictEqual(common.albumArtist, 'theAngelcy', 'common.albumartist');
-      assert.deepStrictEqual(common.trackNumber, 2, 'common.track');
-      assert.deepStrictEqual(common.discNumber, 1, 'common.disk');
-      assert.deepStrictEqual(common.genres, ['Folk'], 'common.genre');
-      assert.strictEqual(common.encodedBy, 'opusenc from opus-tools 0.2', 'common.encodersettings');
-      assert.strictEqual(common.encoderSettings, '--bitrate 96 --vbr', 'common.encodersettings');
+      expect(common.title, 'common.title').toBe('My Baby Boy');
+      expect(common.artist, 'common.artist').toBe('theAngelcy');
+      expect(common.albumArtist, 'common.albumartist').toBe('theAngelcy');
+      expect(common.trackNumber, 'common.track').toStrictEqual(2);
+      expect(common.discNumber, 'common.disk').toStrictEqual(1);
+      expect(common.genres, 'common.genre').toStrictEqual(['Folk']);
+      expect(common.encodedBy, 'common.encodersettings').toBe('opusenc from opus-tools 0.2');
+      expect(common.encoderSettings, 'common.encodersettings').toBe('--bitrate 96 --vbr');
     });
 
     it('shoud ignore trailing null characters', async () => {
       const webmPath = path.join(matroskaSamplePath, 'fixture-null.webm');
       const { format } = await mm.parseFile(webmPath, { duration: false });
-      assert.strictEqual(format.container, 'EBML/webm', 'format.container');
+      expect(format.container, 'format.container').toBe('EBML/webm');
     });
   });
 
@@ -151,36 +150,36 @@ describe('Matroska formats', () => {
       const all = await parse(sample, {});
       const { format, common, position } = await parse(sample, { skipPostHeaders: true });
 
-      assert.strictEqual(all.position, 2068227, 'position without the option: the end of the file');
-      assert.strictEqual(position, 6233, 'position: the start of the first Cluster');
-      assert.strictEqual(format.container, 'EBML/matroska', 'format.container');
-      assert.strictEqual(format.codec, 'AAC', 'format.codec');
-      assert.strictEqual(format.duration, all.format.duration, 'format.duration');
-      assert.strictEqual(format.hasVideo, true, 'format.hasVideo');
-      assert.lengthOf(format.trackInfo, 11, 'format.trackInfo');
-      assert.strictEqual(all.common.title, 'Elephant Dreams', 'common.title without the option');
-      assert.isUndefined(common.title, 'common.title: the tags behind the Clusters are skipped');
-      assert.isUndefined(format.bitrate, 'format.bitrate');
+      expect(all.position, 'position without the option: the end of the file').toBe(2068227);
+      expect(position, 'position: the start of the first Cluster').toBe(6233);
+      expect(format.container, 'format.container').toBe('EBML/matroska');
+      expect(format.codec, 'format.codec').toBe('AAC');
+      expect(format.duration, 'format.duration').toBe(all.format.duration);
+      expect(format.hasVideo, 'format.hasVideo').toBe(true);
+      expect(format.trackInfo, 'format.trackInfo').toHaveLength(11);
+      expect(all.common.title, 'common.title without the option').toBe('Elephant Dreams');
+      expect(common.title, 'common.title: the tags behind the Clusters are skipped').toBeUndefined();
+      expect(format.bitrate, 'format.bitrate').toBeUndefined();
     });
 
     it('reads the tags in front of the Clusters', async () => {
       const { common, position } = await parse('ffmpeg-flat-tags.webm', { skipPostHeaders: true });
-      assert.strictEqual(position, 585, 'position');
-      assert.strictEqual(common.title, 'Song', 'common.title');
-      assert.strictEqual(common.artist, 'Band', 'common.artist');
+      expect(position, 'position').toBe(585);
+      expect(common.title, 'common.title').toBe('Song');
+      expect(common.artist, 'common.artist').toBe('Band');
     });
 
     it('reads the Clusters when these are needed for the duration', async () => {
       const sample = 'no-duration.webm';
       const withoutDuration = await parse(sample, { skipPostHeaders: true });
-      assert.strictEqual(withoutDuration.position, 158, 'position without `duration`');
-      assert.isUndefined(withoutDuration.format.duration, 'format.duration without `duration`');
+      expect(withoutDuration.position, 'position without `duration`').toBe(158);
+      expect(withoutDuration.format.duration, 'format.duration without `duration`').toBeUndefined();
 
       const all = await parse(sample, { duration: true });
       const withDuration = await parse(sample, { skipPostHeaders: true, duration: true });
-      assert.strictEqual(withDuration.position, 163658, 'position with `duration`');
-      assert.isDefined(withDuration.format.duration, 'format.duration with `duration`');
-      assert.strictEqual(withDuration.format.duration, all.format.duration, 'format.duration with `duration`');
+      expect(withDuration.position, 'position with `duration`').toBe(163658);
+      expect(withDuration.format.duration, 'format.duration with `duration`').toBeDefined();
+      expect(withDuration.format.duration, 'format.duration with `duration`').toBe(all.format.duration);
     });
   });
 
@@ -191,16 +190,16 @@ describe('Matroska formats', () => {
 
       const { format, common } = await mm.parseFile(mkvPath, options);
 
-      assert.deepEqual(format.container, 'EBML/matroska', 'format.container');
-      assert.deepEqual(format.tagTypes, ['matroska'], 'format.tagTypes');
+      expect(format.container, 'format.container').toStrictEqual('EBML/matroska');
+      expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['matroska']);
 
-      assert.deepEqual(format.codec, 'AAC', 'format.codec');
-      assert.approximately(format.duration!, 3.417, 1 / 100000, 'format.duration');
-      assert.strictEqual(format.sampleRate, 48000, 'format.sampleRate');
-      assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
+      expect(format.codec, 'format.codec').toStrictEqual('AAC');
+      expect(format.duration!, 'format.duration').closeTo(3.417, 1 / 100000);
+      expect(format.sampleRate, 'format.sampleRate').toBe(48000);
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
 
-      assert.deepEqual(common.title, 'Elephant Dreams', 'common.title');
-      assert.deepEqual(common.album, 'Matroska Test Files - Wave 1', 'common.album');
+      expect(common.title, 'common.title').toStrictEqual('Elephant Dreams');
+      expect(common.album, 'common.album').toStrictEqual('Matroska Test Files - Wave 1');
     }
 
     it('parse: "matroska-test-w1-test5-short.mkv"', () => {
@@ -217,18 +216,16 @@ describe('Matroska formats', () => {
       const bitrate = (tags?: mm.ITag[]) => tags?.find(tag => tag.id === 'album:BPS')?.value;
 
       // Each of the 11 tracks holds the statistics the muxer wrote for it
-      assert.deepEqual(
+      expect(
         format.trackInfo.map(track => bitrate(track.tags)),
-        ['8008580', '191776', '0', '109', '116', '113', '99', '106', '25515', '94', '4'],
         'bitrate tag of each track'
-      );
-      assert.strictEqual(format.trackInfo[0].type, mm.TrackType.video, 'type of the first track');
+      ).toStrictEqual(['8008580', '191776', '0', '109', '116', '113', '99', '106', '25515', '94', '4']);
+      expect(format.trackInfo[0].type, 'type of the first track').toBe(mm.TrackType.video);
       // Of those, only the tags of the selected audio track are tags of the file
-      assert.deepEqual(
+      expect(
         native.matroska.filter(tag => tag.id === 'album:BPS'),
-        [{ id: 'album:BPS', value: '191776' }],
         'bitrate tags of the file'
-      );
+      ).toStrictEqual([{ id: 'album:BPS', value: '191776' }]);
     });
   });
 
@@ -302,12 +299,12 @@ describe('Matroska formats', () => {
         );
         const info = element('1549a966', float('4489', 3000));
         const format = await parseElements(info, ...(tagsFirst ? [tags, tracks] : [tracks, tags]));
-        assert.include(format.trackInfo[0], { duration: 2, bitrate: 800000 });
-        assert.strictEqual(format.trackInfo[0].video.frameRate, 25);
-        assert.include(format.trackInfo[1], { duration: 1.5, bitrate: 64000 });
-        assert.isUndefined(format.trackInfo[1].audio.numberOfSamples);
-        assert.strictEqual(format.containerDuration, 3);
-        assert.isNumber(format.overallBitrate);
+        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 800000 });
+        expect(format.trackInfo[0].video.frameRate).toBe(25);
+        expect(format.trackInfo[1]).toMatchObject({ duration: 1.5, bitrate: 64000 });
+        expect(format.trackInfo[1].audio.numberOfSamples).toBeUndefined();
+        expect(format.containerDuration).toBe(3);
+        expect(format.overallBitrate).toBeTypeOf('number');
       });
     }
 
@@ -329,10 +326,10 @@ describe('Matroska formats', () => {
         )
       );
       for (const track of format.trackInfo) {
-        assert.isUndefined(track.duration);
-        assert.isUndefined(track.bitrate);
+        expect(track.duration).toBeUndefined();
+        expect(track.bitrate).toBeUndefined();
       }
-      assert.isUndefined(format.overallBitrate);
+      expect(format.overallBitrate).toBeUndefined();
     });
 
     describe('bitrate without statistics', () => {
@@ -344,29 +341,29 @@ describe('Matroska formats', () => {
         const format = await parseElements(info, element('1654ae6b', audio(1)), cluster, cluster);
         // The payload of two clusters, in 2 seconds
         const bitrate = element('a3', new Uint8Array(997)).length * 8;
-        assert.strictEqual(format.bitrate, bitrate);
-        assert.strictEqual(format.trackInfo[0].bitrate, bitrate);
+        expect(format.bitrate).toBe(bitrate);
+        expect(format.trackInfo[0].bitrate).toBe(bitrate);
       });
 
       it('is unknown when the clusters hold several tracks', async () => {
         const format = await parseElements(info, element('1654ae6b', audio(1), audio(2)), cluster);
-        assert.isUndefined(format.bitrate);
-        assert.isUndefined(format.trackInfo[0].bitrate);
+        expect(format.bitrate).toBeUndefined();
+        expect(format.trackInfo[0].bitrate).toBeUndefined();
       });
 
       it('is unknown when a track is ignored', async () => {
         const incomplete = element('ae', uint('d7', 2), uint('83', mm.TrackType.video));
         const format = await parseElements(info, element('1654ae6b', audio(1), incomplete), cluster);
-        assert.lengthOf(format.trackInfo, 1);
-        assert.isUndefined(format.bitrate);
+        expect(format.trackInfo).toHaveLength(1);
+        expect(format.bitrate).toBeUndefined();
       });
 
       it('is unknown when the file ends between two clusters', async () => {
         const segment = element('18538067', info, element('1654ae6b', audio(1)), cluster, cluster);
         const data = Buffer.concat([element('1a45dfa3', text('4282', 'matroska')), segment]);
         const { format } = await mm.parseBuffer(data.subarray(0, -cluster.length), 'video/x-matroska');
-        assert.strictEqual(format.duration, 2);
-        assert.isUndefined(format.bitrate);
+        expect(format.duration).toBe(2);
+        expect(format.bitrate).toBeUndefined();
       });
 
       it('replaces a bitrate of zero from the statistics', async () => {
@@ -377,13 +374,13 @@ describe('Matroska formats', () => {
           element('1254c367', statistics(uid, { DURATION: '00:00:02.000', NUMBER_OF_BYTES: '0' })),
           cluster
         );
-        assert.isAbove(format.bitrate!, 0);
-        assert.strictEqual(format.trackInfo[0].bitrate, format.bitrate);
+        expect(format.bitrate!).toBeGreaterThan(0);
+        expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
       });
 
       it('is unknown when a cluster is cut off', async () => {
         const format = await parseElements(info, element('1654ae6b', audio(1)), cluster.subarray(0, -10));
-        assert.isUndefined(format.bitrate);
+        expect(format.bitrate).toBeUndefined();
       });
     });
 
@@ -396,11 +393,11 @@ describe('Matroska formats', () => {
           statistics(Uint8Array.from([2]), { DURATION: '00:00:03.000', BPS: '900000' })
         )
       );
-      assert.lengthOf(format.trackInfo, 1);
-      assert.isUndefined(format.trackInfo[0].duration);
-      assert.isUndefined(format.trackInfo[0].bitrate);
-      assert.isUndefined(format.containerDuration);
-      assert.isUndefined(format.overallBitrate);
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0].duration).toBeUndefined();
+      expect(format.trackInfo[0].bitrate).toBeUndefined();
+      expect(format.containerDuration).toBeUndefined();
+      expect(format.overallBitrate).toBeUndefined();
     });
 
     it('merges separate statistics tags for the same UID without overriding default frame rate', async () => {
@@ -418,15 +415,15 @@ describe('Matroska formats', () => {
           statistics(uid, { number_of_bytes: '200000', number_of_frames: '60' })
         )
       );
-      assert.include(format.trackInfo[0], { duration: 2, bitrate: 800000 });
-      assert.strictEqual(format.trackInfo[0].video.frameRate, 25);
-      assert.strictEqual(format.containerDuration, 2);
+      expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 800000 });
+      expect(format.trackInfo[0].video.frameRate).toBe(25);
+      expect(format.containerDuration).toBe(2);
     });
 
     it('applies audio defaults when optional elements are absent', async () => {
       const format = await parse(track(1, mm.TrackType.audio, element('e1')));
-      assert.lengthOf(format.trackInfo, 1);
-      assert.include(format.trackInfo[0], {
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0]).toMatchObject({
         id: 1,
         type: mm.TrackType.audio,
         language: 'eng',
@@ -435,23 +432,23 @@ describe('Matroska formats', () => {
         flagLacing: true,
         flagForced: false
       });
-      assert.deepEqual(format.trackInfo[0].audio, { samplingFrequency: 8000, channels: 1 });
-      assert.strictEqual(format.sampleRate, 8000);
-      assert.strictEqual(format.numberOfChannels, 1);
+      expect(format.trackInfo[0].audio).toStrictEqual({ samplingFrequency: 8000, channels: 1 });
+      expect(format.sampleRate).toBe(8000);
+      expect(format.numberOfChannels).toBe(1);
     });
 
     it('prefers IETF language tags and retains forced subtitle flags', async () => {
       const format = await parse(
         track(3, mm.TrackType.subtitle, text('22b59c', 'eng'), text('22b59d', 'en-GB'), uint('55aa', 1), uint('88', 0))
       );
-      assert.include(format.trackInfo[0], {
+      expect(format.trackInfo[0]).toMatchObject({
         type: mm.TrackType.subtitle,
         language: 'en-GB',
         flagForced: true,
         flagDefault: false
       });
-      assert.isUndefined(format.trackInfo[0].audio);
-      assert.isFalse(format.hasAudio);
+      expect(format.trackInfo[0].audio).toBeUndefined();
+      expect(format.hasAudio).toBe(false);
     });
 
     it('prefers enabled default audio over a lower-numbered non-default track', async () => {
@@ -464,18 +461,18 @@ describe('Matroska formats', () => {
         track(1, mm.TrackType.audio, uint('88', 0), element('e1', uint('9f', 2))),
         track(2, mm.TrackType.audio, uint('b9', 0), element('e1', uint('9f', 6)))
       );
-      assert.lengthOf(format.trackInfo, 3);
-      assert.strictEqual(format.sampleRate, 48000);
-      assert.strictEqual(format.numberOfChannels, 3);
-      assert.strictEqual(format.bitsPerSample, 24);
-      assert.deepEqual(format.trackInfo[0].audio, {
+      expect(format.trackInfo).toHaveLength(3);
+      expect(format.sampleRate).toBe(48000);
+      expect(format.numberOfChannels).toBe(3);
+      expect(format.bitsPerSample).toBe(24);
+      expect(format.trackInfo[0].audio).toStrictEqual({
         samplingFrequency: 22050,
         outputSamplingFrequency: 48000,
         channels: 3,
         bitDepth: 24
       });
-      assert.isFalse(format.trackInfo[1].flagDefault);
-      assert.isFalse(format.trackInfo[2].flagEnabled);
+      expect(format.trackInfo[1].flagDefault).toBe(false);
+      expect(format.trackInfo[2].flagEnabled).toBe(false);
     });
   });
 
@@ -486,16 +483,16 @@ describe('Matroska formats', () => {
 
     it('Parse stream', async () => {
       const { format } = await mm.parseFile(mkvPath);
-      assert.strictEqual(format.container, 'EBML/webm', 'format.container');
-      assert.strictEqual(format.codec, 'OPUS', 'format.codec');
-      assert.strictEqual(format.numberOfChannels, 1, 'format.numberOfChannels');
+      expect(format.container, 'format.container').toBe('EBML/webm');
+      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
     });
 
     it('Parse stream with `mkvUseIndex` flag', async () => {
       const { format } = await mm.parseFile(mkvPath, { mkvUseIndex: true });
-      assert.strictEqual(format.container, 'EBML/webm', 'format.container');
-      assert.strictEqual(format.codec, 'OPUS', 'format.codec');
-      assert.strictEqual(format.numberOfChannels, 1, 'format.numberOfChannels');
+      expect(format.container, 'format.container').toBe('EBML/webm');
+      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
     });
   });
 
@@ -520,11 +517,11 @@ describe('Matroska formats', () => {
             mkvUseIndex,
             duration: true
           });
-          assert.strictEqual(actual.format.container, expected.format.container);
-          assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
-          assert.deepEqual(actual.common, expected.common);
-          assert.isNumber(actual.format.duration);
-          assert.approximately(actual.format.duration, 25.5, 0.1);
+          expect(actual.format.container).toBe(expected.format.container);
+          expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+          expect(actual.common).toStrictEqual(expected.common);
+          expect(actual.format.duration).toBeTypeOf('number');
+          expect(actual.format.duration).closeTo(25.5, 0.1);
         });
       }
     }
@@ -557,11 +554,11 @@ describe('Matroska formats', () => {
         }
       };
       const close = tokenizer.close.bind(tokenizer);
-      tokenizer.close = async () => assert.fail('parser must not close caller-owned input');
+      tokenizer.close = async () => expect.fail('parser must not close caller-owned input');
       try {
         const result = await mm.parseFromTokenizer(tokenizer);
-        assert.strictEqual(result.format.container, 'EBML/webm');
-        assert.isUndefined(result.format.duration);
+        expect(result.format.container).toBe('EBML/webm');
+        expect(result.format.duration).toBeUndefined();
       } finally {
         await close();
       }
@@ -571,8 +568,8 @@ describe('Matroska formats', () => {
   it('Handle Matroska file without duration', async () => {
     const filePath = path.join(matroskaSamplePath, 'no-duration.webm');
     const { format } = await mm.parseFile(filePath);
-    assert.strictEqual(format.container, 'EBML/webm', 'format.container');
-    assert.isUndefined(format.duration, 'format.duration');
+    expect(format.container, 'format.container').toBe('EBML/webm');
+    expect(format.duration, 'format.duration').toBeUndefined();
   });
 
   describe('Indexed streams', () => {
@@ -651,7 +648,7 @@ describe('Matroska formats', () => {
       const tracksAt = seekHead(0, 0).length + cluster.length;
       const segment = element('18538067', seekHead(tracksAt, tracksAt + tracks.length), cluster, tracks, cues);
       const { format } = await parseFromTokenizer(fromBuffer(Buffer.concat([header, segment])), { mkvUseIndex: true });
-      assert.isTrue(format.hasVideo, 'format.hasVideo');
+      expect(format.hasVideo, 'format.hasVideo').toBe(true);
     });
 
     it('combines the entries of two SeekHead elements', async () => {
@@ -689,7 +686,7 @@ describe('Matroska formats', () => {
         cluster
       );
       const { format } = await parseFromTokenizer(fromBuffer(Buffer.concat([header, segment])), { mkvUseIndex: true });
-      assert.isTrue(format.hasVideo, 'format.hasVideo');
+      expect(format.hasVideo, 'format.hasVideo').toBe(true);
     });
 
     it('ignores SeekHead elements beyond the maximum of two', async () => {
@@ -717,16 +714,16 @@ describe('Matroska formats', () => {
         tags('ARTIST', 'Indexed artist')
       );
       const { common } = await parseFromTokenizer(fromBuffer(Buffer.concat([header, segment])), { mkvUseIndex: true });
-      assert.strictEqual(common.title, 'Unindexed title');
-      assert.strictEqual(common.artist, 'Indexed artist');
+      expect(common.title).toBe('Unindexed title');
+      expect(common.artist).toBe('Indexed artist');
     });
 
     it('resolves index positions relative to the Segment when SeekHead is not its first child', async () => {
       const { tokenizer } = await streamSample(true, true);
       try {
         const { common } = await parseFromTokenizer(tokenizer, { mkvUseIndex: true });
-        assert.strictEqual(common.artist, 'Indexed artist');
-        assert.isUndefined(common.title);
+        expect(common.artist).toBe('Indexed artist');
+        expect(common.title).toBeUndefined();
       } finally {
         await tokenizer.close();
       }
@@ -749,14 +746,14 @@ describe('Matroska formats', () => {
         return ignore(length);
       };
       tokenizer.peekNumber = token => {
-        assert.isFalse(skipStarted && !skipFinished, 'must finish the indexed skip before reading another header');
+        expect(skipStarted && !skipFinished, 'must finish the indexed skip before reading another header').toBe(false);
         return peekNumber(token);
       };
       try {
         const { common } = await parseFromTokenizer(tokenizer, { mkvUseIndex: true });
-        assert.isTrue(skipFinished, 'must exercise the indexed skip');
-        assert.strictEqual(common.artist, 'Indexed artist');
-        assert.isUndefined(common.title, 'unindexed metadata remains skipped');
+        expect(skipFinished, 'must exercise the indexed skip').toBe(true);
+        expect(common.artist).toBe('Indexed artist');
+        expect(common.title, 'unindexed metadata remains skipped').toBeUndefined();
       } finally {
         await tokenizer.close();
       }
@@ -777,7 +774,7 @@ describe('Matroska formats', () => {
         };
         try {
           await expect(parseFromTokenizer(tokenizer, { mkvUseIndex: true })).rejects.toThrowError(error);
-          assert.isTrue(skipAttempted, 'must exercise the indexed skip');
+          expect(skipAttempted, 'must exercise the indexed skip').toBe(true);
         } finally {
           await tokenizer.close();
         }
@@ -792,8 +789,8 @@ describe('Matroska formats', () => {
         const { tokenizer } = await streamSample(withIndex);
         try {
           const { common } = await parseFromTokenizer(tokenizer, { mkvUseIndex });
-          assert.strictEqual(common.artist, 'Indexed artist');
-          assert.strictEqual(common.title, 'Unindexed title');
+          expect(common.artist).toBe('Indexed artist');
+          expect(common.title).toBe('Unindexed title');
         } finally {
           await tokenizer.close();
         }
@@ -868,19 +865,21 @@ describe('Matroska formats', () => {
           onElement: async event => {
             if (event.id === 0xaa) {
               const value: boolean = event.value;
-              assert.isTrue(value);
+              expect(value).toBe(true);
             }
           }
         });
         const entry = tree.segment.tracks.entries[0];
-        assert.isTrue(entry.codecDecodeAll);
-        assert.strictEqual(entry.maxCache, 5);
-        assert.deepEqual(entry.trackOverlay, [3, 4]);
-        assert.deepEqual(entry.codecInfoUrl, ['first', 'second']);
-        assert.deepEqual(entry.contentEncodings.contentEncoding, [
+        expect(entry.codecDecodeAll).toBe(true);
+        expect(entry.maxCache).toBe(5);
+        expect(entry.trackOverlay).toStrictEqual([3, 4]);
+        expect(entry.codecInfoUrl).toStrictEqual(['first', 'second']);
+        expect(entry.contentEncodings.contentEncoding).toStrictEqual([
           { scope: 3, contentCompression: { contentCompAlgo: 2 }, contentEncryption: { contentSigAlgo: 1 } }
         ]);
-        assert.deepEqual(tree.segment.attachments.attachedFiles[0].uid, Buffer.from('fedcba9876543210', 'hex'));
+        expect(Buffer.from(tree.segment.attachments.attachedFiles[0].uid)).toStrictEqual(
+          Buffer.from('fedcba9876543210', 'hex')
+        );
       });
 
       it('decodes chapter display siblings, cue cardinality and signed DateUTC', async () => {
@@ -909,13 +908,13 @@ describe('Matroska formats', () => {
         const tree = await new EbmlIterator(fromBuffer(data)).iterate(matroskaDtd, data.length, {
           startNext: () => ParseAction.ReadNext
         });
-        assert.strictEqual(tree.segment.info.dateUTC, -1);
+        expect(tree.segment.info.dateUTC).toBe(-1);
         const chapter = tree.segment.chapters.editionEntry[0].chapterAtom[0];
-        assert.strictEqual(chapter.timeEnd, 2);
-        assert.isTrue(chapter.enabled);
-        assert.deepEqual(chapter.display, [{ string: 'First', language: ['eng', 'nld'] }, { string: 'Second' }]);
-        assert.lengthOf(chapter.track.trackUID, 2);
-        assert.deepEqual(tree.segment.cues.cuePoint, [
+        expect(chapter.timeEnd).toBe(2);
+        expect(chapter.enabled).toBe(true);
+        expect(chapter.display).toStrictEqual([{ string: 'First', language: ['eng', 'nld'] }, { string: 'Second' }]);
+        expect(chapter.track.trackUID).toHaveLength(2);
+        expect(tree.segment.cues.cuePoint).toStrictEqual([
           { cueTime: 5, positions: [{ track: 1 }, { track: 2 }] },
           { cueTime: 6 }
         ]);
@@ -933,14 +932,14 @@ describe('Matroska formats', () => {
               return ParseAction.ReadNext;
             }
           });
-          assert.strictEqual(tree.segment.info.title, 'Title without duration');
-          assert.include(paths, 'segment/info/title');
+          expect(tree.segment.info.title).toBe('Title without duration');
+          expect(paths).toContain('segment/info/title');
         };
         await Promise.all([parse(), parse()]);
         await parse();
-        assert.strictEqual(JSON.stringify(matroskaDtd), before);
+        expect(JSON.stringify(matroskaDtd)).toBe(before);
         const metadata = await parseBuffer(data, { mimeType: 'video/x-matroska' });
-        assert.strictEqual(metadata.common.title, 'Title without duration');
+        expect(metadata.common.title).toBe('Title without duration');
       });
 
       it('ignores incomplete domain objects and accepts empty containers', async () => {
@@ -950,9 +949,9 @@ describe('Matroska formats', () => {
           element('1941a469', element('61a7'))
         );
         const { format, common, quality } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
-        assert.isEmpty(format.trackInfo);
-        assert.isUndefined(common.picture);
-        assert.lengthOf(quality.warnings, 2);
+        expect(format.trackInfo).toHaveLength(0);
+        expect(common.picture).toBeUndefined();
+        expect(quality.warnings).toHaveLength(2);
       });
     });
 
@@ -982,15 +981,15 @@ describe('Matroska formats', () => {
           onElement: async event => {
             if (event.id === 0x61a7) {
               files++;
-              assert.strictEqual(event.value.name, 'cover.png');
-              assert.deepEqual(event.value.data, Uint8Array.of(1, 2, 3));
+              expect(event.value.name).toBe('cover.png');
+              expect(event.value.data).toStrictEqual(Uint8Array.of(1, 2, 3));
             } else if (event.id === 0x1941a469 || event.id === 0x18538067) {
-              assert.deepEqual(event.value, {}, 'ancestors must not retain completed subtrees');
+              expect(event.value, 'ancestors must not retain completed subtrees').toStrictEqual({});
             }
           }
         });
-        assert.strictEqual(files, 2);
-        assert.deepEqual(tree, {});
+        expect(files).toBe(2);
+        expect(tree).toStrictEqual({});
       });
 
       for (const stream of [false, true]) {
@@ -1008,11 +1007,15 @@ describe('Matroska formats', () => {
             tokenizer.fileInfo.mimeType = 'video/x-matroska';
             try {
               const { common, format } = await parseFromTokenizer(tokenizer);
-              assert.strictEqual(common.title, 'After attachments');
-              assert.strictEqual(format.codec, 'AAC');
-              assert.lengthOf(common.picture, 1);
-              assert.deepInclude(common.picture[0], { name: 'cover.png', format: 'image/png', description: 'Cover' });
-              assert.deepEqual(common.picture[0].data, payload);
+              expect(common.title).toBe('After attachments');
+              expect(format.codec).toBe('AAC');
+              expect(common.picture).toHaveLength(1);
+              expect(common.picture[0]).toMatchObject({
+                name: 'cover.png',
+                format: 'image/png',
+                description: 'Cover'
+              });
+              expect(common.picture[0].data).toStrictEqual(payload);
             } finally {
               await tokenizer.close();
             }
@@ -1045,10 +1048,10 @@ describe('Matroska formats', () => {
             };
             tokenizer.readBuffer = (buffer, options) => {
               const position = options?.position ?? tokenizer.position;
-              assert.isFalse(
+              expect(
                 !draining && position < start + payload.length && position + (options?.length ?? buffer.length) > start,
                 'must not decode FileData (stream draining is allowed)'
-              );
+              ).toBe(false);
               return read(buffer, options);
             };
             try {
@@ -1056,10 +1059,10 @@ describe('Matroska formats', () => {
                 skipCovers: true,
                 maxMemoryAllocation: 64
               });
-              assert.isTrue(skippedPayload);
-              assert.strictEqual(common.title, 'Still readable');
-              assert.isUndefined(common.picture);
-              assert.isFalse(native.matroska.some(tag => tag.id === 'picture'));
+              expect(skippedPayload).toBe(true);
+              expect(common.title).toBe('Still readable');
+              expect(common.picture).toBeUndefined();
+              expect(native.matroska.some(tag => tag.id === 'picture')).toBe(false);
             } finally {
               await tokenizer.close();
             }
@@ -1075,8 +1078,8 @@ describe('Matroska formats', () => {
           tokenizer.fileInfo.mimeType = 'video/x-matroska';
           try {
             const { common } = await parseFromTokenizer(tokenizer, { maxMemoryAllocation: 64 });
-            assert.strictEqual(common.title, 'After non-image');
-            assert.isUndefined(common.picture);
+            expect(common.title).toBe('After non-image');
+            expect(common.picture).toBeUndefined();
           } finally {
             await tokenizer.close();
           }
@@ -1108,10 +1111,9 @@ describe('Matroska formats', () => {
           )
         );
         const { common, quality } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
-        assert.lengthOf(common.picture, 1);
-        assert.deepEqual(common.picture[0].data, Uint8Array.of(1, 2, 3));
-        assert.include(
-          quality.warnings.map(warning => warning.message),
+        expect(common.picture).toHaveLength(1);
+        expect(common.picture[0].data).toStrictEqual(Uint8Array.of(1, 2, 3));
+        expect(quality.warnings.map(warning => warning.message)).toContain(
           'Ignoring incomplete Matroska image attachment'
         );
       });
@@ -1142,11 +1144,11 @@ describe('Matroska formats', () => {
           );
           const { format } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
           const video = format.trackInfo[0].video;
-          assert.strictEqual(video.flagInterlaced, expected);
+          expect(video.flagInterlaced).toBe(expected);
           if (expected === undefined) {
-            assert.notProperty(video, 'flagInterlaced');
+            expect(video).not.toHaveProperty('flagInterlaced');
           }
-          assert.deepEqual(video.colourSpace, Uint8Array.of(1, 2, 3, 4));
+          expect(video.colourSpace).toStrictEqual(Uint8Array.of(1, 2, 3, 4));
         });
       }
 
@@ -1167,11 +1169,8 @@ describe('Matroska formats', () => {
           titleTag('Second Tags')
         );
         const { common, format } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
-        assert.strictEqual(common.title, 'Second Tags');
-        assert.deepEqual(
-          format.trackInfo.map(track => track.bitrate),
-          [128000, 128000]
-        );
+        expect(common.title).toBe('Second Tags');
+        expect(format.trackInfo.map(track => track.bitrate)).toStrictEqual([128000, 128000]);
       });
     });
   });
@@ -1179,11 +1178,11 @@ describe('Matroska formats', () => {
   it('maps the flat tag names written by ffmpeg', async () => {
     const { common } = await mm.parseFile(path.join(matroskaSamplePath, 'ffmpeg-flat-tags.webm'), { duration: false });
 
-    assert.strictEqual(common.album, 'Album', 'common.album');
-    assert.strictEqual(common.albumArtist, 'Various', 'common.albumartist');
-    assert.strictEqual(common.date, '2021-03-04', 'common.date');
-    assert.deepEqual(common.composers, ['Writer'], 'common.composer');
-    assert.strictEqual(common.discNumber, 2, 'common.disk.no');
+    expect(common.album, 'common.album').toBe('Album');
+    expect(common.albumArtist, 'common.albumartist').toBe('Various');
+    expect(common.date, 'common.date').toBe('2021-03-04');
+    expect(common.composers, 'common.composer').toStrictEqual(['Writer']);
+    expect(common.discNumber, 'common.disk.no').toBe(2);
   });
 
   describe('Cluster timing duration recovery', () => {
@@ -1281,43 +1280,43 @@ describe('Matroska formats', () => {
       for (const durationFirst of [true, false]) {
         const children = [element('a1', block(1, 0)), uint('9b', 20000)];
         const format = await parse(sample(element('a0', ...(durationFirst ? children.reverse() : children))));
-        assert.strictEqual(format.duration, 20);
-        assert.strictEqual(format.trackInfo[0].duration, 20);
+        expect(format.duration).toBe(20);
+        expect(format.trackInfo[0].duration).toBe(20);
       }
     });
 
     it('does not scan by default or when duration is explicitly disabled', async () => {
       for (const options of [{}, { duration: false }]) {
         const format = await parse(sample(group(0, 20000)), options);
-        assert.isUndefined(format.duration);
-        assert.isUndefined(format.trackInfo[0].duration);
+        expect(format.duration).toBeUndefined();
+        expect(format.trackInfo[0].duration).toBeUndefined();
       }
     });
 
     it('leaves duration unknown without blocks or without a final-frame estimate', async () => {
       for (const data of [sample(), sample(simple(0)), sample(simple(1000))]) {
-        assert.isUndefined((await parse(data)).duration);
+        expect((await parse(data)).duration).toBeUndefined();
       }
     });
 
     it('estimates the final block duration from timestamp deltas, including BlockGroups', async () => {
       const format = await parse(sample(simple(0), group(20), simple(40)));
-      assert.strictEqual(format.duration, 0.06);
+      expect(format.duration).toBe(0.06);
     });
 
     it('applies the final minimum delta rather than retaining an early overestimate', async () => {
       const format = await parse(sample(simple(0), simple(1000), simple(1020)));
-      assert.strictEqual(format.duration, 1.04);
+      expect(format.duration).toBe(1.04);
     });
 
     it('handles signed relative timestamps and resets timing for each Cluster', async () => {
       const format = await parse(
         document(element('1654ae6b', track()), cluster(1000, group(-20, 20)), cluster(2000, group(-20, 20)))
       );
-      assert.strictEqual(format.duration, 2);
-      assert.isUndefined(
+      expect(format.duration).toBe(2);
+      expect(
         (await parse(document(element('1654ae6b', track()), cluster(1000), element('1f43b675', group(0, 20))))).duration
-      );
+      ).toBeUndefined();
     });
 
     it('keeps DefaultDuration in nanoseconds with a non-default TimestampScale', async () => {
@@ -1328,14 +1327,14 @@ describe('Matroska formats', () => {
           cluster(0, simple(10))
         )
       );
-      assert.strictEqual(format.duration, 0.04);
+      expect(format.duration).toBe(0.04);
     });
 
     it('prefers explicit whole-block duration to the track frame duration', async () => {
       const format = await parse(
         document(element('1654ae6b', track(1, uint('23e383', 20000000))), cluster(0, group(10, 100)))
       );
-      assert.strictEqual(format.duration, 0.11);
+      expect(format.duration).toBe(0.11);
     });
 
     for (const [name, flags, laceData] of [
@@ -1347,9 +1346,9 @@ describe('Matroska formats', () => {
         const header = element('1654ae6b', track(1, uint('23e383', 20000000)));
         const payload = element('a1', block(1, 0, flags, laceData));
         const estimated = await parse(document(header, cluster(0, element('a3', block(1, 0, flags, laceData)))));
-        assert.strictEqual(estimated.duration, 0.06);
+        expect(estimated.duration).toBe(0.06);
         const explicit = await parse(document(header, cluster(0, element('a0', payload, uint('9b', 50)))));
-        assert.strictEqual(explicit.duration, 0.05);
+        expect(explicit.duration).toBe(0.05);
       });
     }
 
@@ -1358,7 +1357,7 @@ describe('Matroska formats', () => {
         const format = await parse(
           document(element('1654ae6b', track(id, uint('23e383', 20000000))), cluster(0, simple(0, id), simple(20, id)))
         );
-        assert.strictEqual(format.duration, 0.04);
+        expect(format.duration).toBe(0.04);
       }
     });
 
@@ -1369,22 +1368,22 @@ describe('Matroska formats', () => {
           cluster(0, simple(0, 1), simple(1000, 1), simple(0, 2), simple(20, 2), simple(0, 3), simple(2000, 3))
         )
       );
-      assert.strictEqual(format.duration, 0.04);
-      assert.strictEqual(format.trackInfo[0].duration, 2);
-      assert.strictEqual(format.containerDuration, 4);
+      expect(format.duration).toBe(0.04);
+      expect(format.trackInfo[0].duration).toBe(2);
+      expect(format.containerDuration).toBe(4);
     });
 
     it('does not replace Segment Info or selected-track statistics duration', async () => {
       const tracks = element('1654ae6b', track(1, uint('73c5', 1)));
       const blocks = cluster(0, group(0, 20));
       const known = await parse(document(element('1549a966', float('4489', 5000)), tracks, blocks));
-      assert.strictEqual(known.duration, 5);
-      assert.isUndefined(known.trackInfo[0].duration);
+      expect(known.duration).toBe(5);
+      expect(known.trackInfo[0].duration).toBeUndefined();
       for (const tagsFirst of [true, false]) {
         const tags = statistics('00:00:03.000');
         const format = await parse(document(tracks, ...(tagsFirst ? [tags, blocks] : [blocks, tags])));
-        assert.strictEqual(format.duration, 3);
-        assert.strictEqual(format.trackInfo[0].duration, 3);
+        expect(format.duration).toBe(3);
+        expect(format.trackInfo[0].duration).toBe(3);
       }
     });
 
@@ -1398,8 +1397,8 @@ describe('Matroska formats', () => {
           element('1f43b675', Buffer.from([0]))
         )
       );
-      assert.strictEqual(format.duration, 1.12);
-      assert.isUndefined(format.trackInfo[0].duration);
+      expect(format.duration).toBe(1.12);
+      expect(format.trackInfo[0].duration).toBeUndefined();
     });
 
     it('bounds deferred timing and distinct nanosecond endpoint adjustments', async () => {
@@ -1424,8 +1423,8 @@ describe('Matroska formats', () => {
       const format = await parse(
         document(element('1654ae6b', track()), cluster(1000, group(0, 20)), element('1f43b675', group(0, 20)))
       );
-      assert.isUndefined(format.duration);
-      assert.isUndefined(format.trackInfo[0].duration);
+      expect(format.duration).toBeUndefined();
+      expect(format.trackInfo[0].duration).toBeUndefined();
     });
 
     for (const input of ['buffer', 'known-size stream', 'unknown-size stream']) {
@@ -1442,8 +1441,8 @@ describe('Matroska formats', () => {
         tokenizer.fileInfo.mimeType = 'audio/webm';
         try {
           const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-          assert.isUndefined(format.duration);
-          assert.isUndefined(format.trackInfo[0].duration);
+          expect(format.duration).toBeUndefined();
+          expect(format.trackInfo[0].duration).toBeUndefined();
         } finally {
           await tokenizer.close();
         }
@@ -1463,8 +1462,8 @@ describe('Matroska formats', () => {
           tokenizer.fileInfo.mimeType = 'audio/webm';
           try {
             const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-            assert.strictEqual(format.duration, trailing === '' ? 0.02 : undefined);
-            assert.strictEqual(format.trackInfo[0].duration, trailing === '' ? 0.02 : undefined);
+            expect(format.duration).toBe(trailing === '' ? 0.02 : undefined);
+            expect(format.trackInfo[0].duration).toBe(trailing === '' ? 0.02 : undefined);
           } finally {
             await tokenizer.close();
           }
@@ -1486,8 +1485,8 @@ describe('Matroska formats', () => {
           tokenizer.fileInfo.mimeType = 'audio/webm';
           try {
             const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-            assert.isUndefined(format.duration);
-            assert.isUndefined(format.trackInfo[0].duration);
+            expect(format.duration).toBeUndefined();
+            expect(format.trackInfo[0].duration).toBeUndefined();
           } finally {
             await tokenizer.close();
           }
@@ -1512,11 +1511,11 @@ describe('Matroska formats', () => {
             });
             try {
               const { format, common } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-              assert.strictEqual(common.title, 'Before truncated block');
-              assert.strictEqual(format.codec, 'OPUS');
-              assert.lengthOf(format.trackInfo, 1);
-              assert.isUndefined(format.duration);
-              assert.isUndefined(format.trackInfo[0].duration);
+              expect(common.title).toBe('Before truncated block');
+              expect(format.codec).toBe('OPUS');
+              expect(format.trackInfo).toHaveLength(1);
+              expect(format.duration).toBeUndefined();
+              expect(format.trackInfo[0].duration).toBeUndefined();
             } finally {
               await tokenizer.close();
             }
@@ -1534,8 +1533,8 @@ describe('Matroska formats', () => {
         });
         try {
           const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-          assert.isUndefined(format.duration);
-          assert.isUndefined(format.trackInfo[0].duration);
+          expect(format.duration).toBeUndefined();
+          expect(format.trackInfo[0].duration).toBeUndefined();
         } finally {
           await tokenizer.close();
         }
@@ -1546,7 +1545,7 @@ describe('Matroska formats', () => {
       const format = await parse(
         document(element('1654ae6b', track(1, uint('73c5', 1))), statistics('00:99:01'), cluster(0, group(0, 20)))
       );
-      assert.strictEqual(format.duration, 0.02);
+      expect(format.duration).toBe(0.02);
     });
 
     it('applies TrackTimestampScale, CodecDelay and positive DiscardPadding', async () => {
@@ -1558,13 +1557,13 @@ describe('Matroska formats', () => {
           cluster(100, group(0, 20, element('75a2', padding)))
         )
       );
-      assert.strictEqual(format.duration, 0.125);
+      expect(format.duration).toBe(0.125);
     });
 
     it('ignores negative DiscardPadding at the start instead of extending the end', async () => {
       const padding = Buffer.alloc(4);
       padding.writeInt32BE(-5000000);
-      assert.strictEqual((await parse(sample(group(0, 20, element('75a2', padding))))).duration, 0.02);
+      expect((await parse(sample(group(0, 20, element('75a2', padding))))).duration).toBe(0.02);
     });
 
     it('ignores malformed, truncated and unknown-track block headers', async () => {
@@ -1578,7 +1577,7 @@ describe('Matroska formats', () => {
         Buffer.from([1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0])
       ];
       const format = await parse(sample(...invalid.map(payload => element('a3', payload)), group(0, 20)));
-      assert.strictEqual(format.duration, 0.02);
+      expect(format.duration).toBe(0.02);
     });
 
     for (const stream of [false, true]) {
@@ -1611,8 +1610,8 @@ describe('Matroska formats', () => {
                   ...(infoFirst ? [] : [info])
                 )
               );
-              assert.strictEqual(format.duration, 0.315);
-              assert.strictEqual(format.trackInfo[0].duration, 0.315);
+              expect(format.duration).toBe(0.315);
+              expect(format.trackInfo[0].duration).toBe(0.315);
             }
           }
         }
@@ -1627,7 +1626,7 @@ describe('Matroska formats', () => {
             element('1549a966', uint('2ad7b1', 2000000))
           )
         );
-        assert.strictEqual(format.duration, 0.28);
+        expect(format.duration).toBe(0.28);
         const estimated = await parseInput(
           document(
             element('1654ae6b', track()),
@@ -1635,7 +1634,7 @@ describe('Matroska formats', () => {
             element('1549a966', uint('2ad7b1', 2000000))
           )
         );
-        assert.strictEqual(estimated.format.duration, 0.24);
+        expect(estimated.format.duration).toBe(0.24);
       });
 
       it(`re-evaluates endpoints with nanosecond padding when TimestampScale arrives late (stream=${stream})`, async () => {
@@ -1648,7 +1647,7 @@ describe('Matroska formats', () => {
             element('1549a966', uint('2ad7b1', 2000000))
           )
         );
-        assert.strictEqual(format.duration, 0.045);
+        expect(format.duration).toBe(0.045);
       });
 
       it(`does not publish partial scans after late authoritative duration metadata (stream=${stream})`, async () => {
@@ -1662,8 +1661,8 @@ describe('Matroska formats', () => {
               cluster(1000, group(0, 20))
             )
           );
-          assert.strictEqual(format.duration, 5);
-          assert.isUndefined(format.trackInfo[1].duration);
+          expect(format.duration).toBe(5);
+          expect(format.trackInfo[1].duration).toBeUndefined();
         }
       });
 
@@ -1684,8 +1683,8 @@ describe('Matroska formats', () => {
         ]);
         for (const duration of [false, true]) {
           const result = await parseInput(data, { duration });
-          assert.strictEqual(result.format.duration, duration ? 0.06 : undefined);
-          assert.strictEqual(result.common.title, 'After clusters');
+          expect(result.format.duration).toBe(duration ? 0.06 : undefined);
+          expect(result.common.title).toBe('After clusters');
         }
       });
 
@@ -1700,8 +1699,8 @@ describe('Matroska formats', () => {
         tokenizer.fileInfo.mimeType = 'audio/webm';
         try {
           const result = await mm.parseFromTokenizer(tokenizer, { duration: true, mkvUseIndex: true });
-          assert.strictEqual(result.format.duration, 0.06);
-          assert.strictEqual(result.common.title, 'After clusters');
+          expect(result.format.duration).toBe(0.06);
+          expect(result.common.title).toBe('After clusters');
         } finally {
           await tokenizer.close();
         }
@@ -1721,7 +1720,7 @@ describe('Matroska formats', () => {
         let skipped = 0;
         tokenizer.readBuffer = (buffer, options) => {
           if (!draining) {
-            assert.isAtMost(options?.length ?? buffer.length, 64, 'no encoded block allocation');
+            expect(options?.length ?? buffer.length, 'no encoded block allocation').toBeLessThanOrEqual(64);
           }
           return read(buffer, options);
         };
@@ -1742,8 +1741,8 @@ describe('Matroska formats', () => {
             maxMemoryAllocation: 64,
             maxMetadataEntries: 4
           });
-          assert.strictEqual(result.format.duration, 0.4);
-          assert.strictEqual(skipped, 20);
+          expect(result.format.duration).toBe(0.4);
+          expect(skipped).toBe(20);
         } finally {
           await tokenizer.close();
         }

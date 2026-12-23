@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, describe, expect, it } from 'vitest';
 import * as mm from '../lib/index.js';
 import { crc } from '../lib/ogg/OggCrc.js';
 import { samplePath } from './helpers/util.js';
@@ -52,20 +51,20 @@ describe('Chained Ogg files', () => {
       const { format: single, common: tags } = await parse(data, { duration: true });
       const chained = Buffer.concat([data, withSerial(data, 1), withSerial(data, 2)]);
       const { common, format, quality } = await parse(chained, { duration: true });
-      assert.approximately(format.duration!, single.duration! * 3, 1e-9);
-      assert.strictEqual(format.numberOfSamples, single.numberOfSamples! * 3);
-      assert.strictEqual(format.codec, single.codec);
-      assert.deepEqual(quality.warnings, []);
-      assert.lengthOf(format.trackInfo, 1);
-      assert.strictEqual(format.trackInfo[0].duration, format.duration);
-      assert.strictEqual(format.containerDuration, format.duration);
-      assert.deepEqual(common, tags, 'tags of the first link, once');
+      expect(format.duration!).closeTo(single.duration! * 3, 1e-9);
+      expect(format.numberOfSamples).toBe(single.numberOfSamples! * 3);
+      expect(format.codec).toBe(single.codec);
+      expect(quality.warnings).toStrictEqual([]);
+      expect(format.trackInfo).toHaveLength(1);
+      expect(format.trackInfo[0].duration).toBe(format.duration);
+      expect(format.containerDuration).toBe(format.duration);
+      expect(common, 'tags of the first link, once').toStrictEqual(tags);
 
       const stream = await mm.parseStream(Readable.from([chained], { objectMode: false }), 'audio/ogg', {
         duration: true
       });
-      assert.strictEqual(stream.format.duration, format.duration);
-      assert.strictEqual(stream.format.bitrate, format.bitrate);
+      expect(stream.format.duration).toBe(format.duration);
+      expect(stream.format.bitrate).toBe(format.bitrate);
     });
   });
 
@@ -74,18 +73,18 @@ describe('Chained Ogg files', () => {
       const data = await sample(name);
       const single = await parse(data, { duration: true });
       const chained = await parse(Buffer.concat([data, withSerial(data, 1)]), { duration: true });
-      assert.approximately(chained.format.bitrate!, single.format.bitrate!, 0.001, name);
-      assert.approximately(chained.format.trackInfo[0].bitrate!, single.format.trackInfo[0].bitrate!, 0.001, name);
+      expect(chained.format.bitrate!, name).closeTo(single.format.bitrate!, 0.001);
+      expect(chained.format.trackInfo[0].bitrate!, name).closeTo(single.format.trackInfo[0].bitrate!, 0.001);
     }
   });
 
   it('ends the last chapter with the first link', async () => {
     const data = await sample('chapters.opus');
     const { common, format } = await parse(data, { duration: true, includeChapters: true });
-    assert.isNotEmpty(common.chapters);
+    expect(common.chapters).not.toHaveLength(0);
     const chained = await parse(Buffer.concat([data, withSerial(data, 1)]), { duration: true, includeChapters: true });
-    assert.deepEqual(chained.common.chapters, common.chapters);
-    assert.approximately(chained.format.duration!, format.duration! * 2, 1e-9);
+    expect(chained.common.chapters).toStrictEqual(common.chapters);
+    expect(chained.format.duration!).closeTo(format.duration! * 2, 1e-9);
   });
 
   it('keeps the first link when a page of another has an unknown serial number', async () => {
@@ -94,15 +93,15 @@ describe('Chained Ogg files', () => {
     const second = 27 + invalid[26] + invalid.subarray(27, 27 + invalid[26]).reduce((sum, lace) => sum + lace, 0);
     invalid.writeUInt32LE(99, second + 14);
     const { format, quality } = await parse(Buffer.concat([data, invalid]), { duration: true });
-    assert.strictEqual(format.duration, (await parse(data)).format.duration);
-    assert.isNotEmpty(quality.warnings);
+    expect(format.duration).toBe((await parse(data)).format.duration);
+    expect(quality.warnings).not.toHaveLength(0);
   });
 
   it('warns that only the first link is read without the duration option', async () => {
     const data = await sample('generated-vorbis.ogg');
     const { format, quality } = await parse(Buffer.concat([data, withSerial(data, 1)]));
-    assert.strictEqual(format.duration, (await parse(data)).format.duration);
-    assert.deepEqual(quality.warnings, [
+    expect(format.duration).toBe((await parse(data)).format.duration);
+    expect(quality.warnings).toStrictEqual([
       { message: 'Chained Ogg file: without the duration option, only the first part is read' }
     ]);
   });
@@ -112,9 +111,8 @@ describe('Chained Ogg files', () => {
     const invalid = withSerial(data, 1);
     invalid.write('unknown', 28);
     const { format, quality } = await parse(Buffer.concat([data, invalid]), { duration: true });
-    assert.strictEqual(format.duration, (await parse(data)).format.duration);
-    assert.include(
-      quality.warnings.map(({ message }) => message),
+    expect(format.duration).toBe((await parse(data)).format.duration);
+    expect(quality.warnings.map(({ message }) => message)).toContain(
       'Chained Ogg file: the duration is incomplete, as a part could not be read'
     );
   });
@@ -125,8 +123,8 @@ describe('Chained Ogg files', () => {
     const chained = await parse(Buffer.concat([data, withSerial(await sample('generated-vorbis.ogg'), 1)]), {
       duration: true
     });
-    assert.strictEqual(chained.format.duration, format.duration);
-    assert.deepInclude(chained.quality.warnings, { message: 'Chained Ogg file: only the first part is read' });
+    expect(chained.format.duration).toBe(format.duration);
+    expect(chained.quality.warnings).toContainEqual({ message: 'Chained Ogg file: only the first part is read' });
   });
 
   it('gives no number of samples when the links differ in codec', async () => {
@@ -136,8 +134,8 @@ describe('Chained Ogg files', () => {
       [vorbis, opus].map(async data => (await parse(data, { duration: true })).format.duration!)
     );
     const { format } = await parse(Buffer.concat([vorbis, withSerial(opus, 1)]), { duration: true });
-    assert.isUndefined(format.numberOfSamples);
-    assert.approximately(format.duration!, durations[0] + durations[1], 1e-9);
+    expect(format.numberOfSamples).toBeUndefined();
+    expect(format.duration!).closeTo(durations[0] + durations[1], 1e-9);
   });
 
   it.each([
@@ -167,13 +165,12 @@ describe('Chained Ogg files', () => {
     const reported: string[] = [];
     const observer: NonNullable<mm.IOptions['observer']> = ({ tag }) => reported.push(tag.id);
     const { common, format } = await parse(chained, { duration: true, observer });
-    assert.isUndefined(common.lyrics);
-    assert.notInclude(reported, 'lyrics');
-    assert.approximately(format.duration!, (await parse(data)).format.duration! * 2, 1e-9);
+    expect(common.lyrics).toBeUndefined();
+    expect(reported).not.toContain('lyrics');
+    expect(format.duration!).closeTo((await parse(data)).format.duration! * 2, 1e-9);
 
     const limited = await parse(chained, { duration: true, maxMetadataEntries: 4 });
-    assert.include(
-      limited.quality.warnings.map(({ message }) => message),
+    expect(limited.quality.warnings.map(({ message }) => message)).toContain(
       'Chained Ogg file: the duration is incomplete, as a part could not be read'
     );
   });
@@ -184,9 +181,8 @@ describe('Chained Ogg files', () => {
     const damaged = withSerial(data, 1);
     damaged[damaged.indexOf('fLaC')] = 0xff;
     const { format, quality } = await parse(Buffer.concat([data, damaged]), { duration: true });
-    assert.strictEqual(format.duration, single.duration);
-    assert.include(
-      quality.warnings.map(({ message }) => message),
+    expect(format.duration).toBe(single.duration);
+    expect(quality.warnings.map(({ message }) => message)).toContain(
       'Chained Ogg file: the duration is incomplete, as a part could not be read'
     );
   });
@@ -198,14 +194,14 @@ describe('Chained Ogg files', () => {
     const headers = Buffer.from(data.subarray(0, audio));
     headers[pageOffsets(headers).at(-1)! + 5] |= 4; // Last page
     const empty = withSerial(headers, 1);
-    assert.strictEqual((await parse(empty, { duration: true })).format.duration, 0);
+    expect((await parse(empty, { duration: true })).format.duration).toBe(0);
     for (const links of [
       [empty, data],
       [data, empty]
     ]) {
       const { format } = await parse(Buffer.concat(links), { duration: true });
-      assert.strictEqual(format.duration, single.duration);
-      assert.strictEqual(format.numberOfSamples, single.numberOfSamples);
+      expect(format.duration).toBe(single.duration);
+      expect(format.numberOfSamples).toBe(single.numberOfSamples);
     }
   });
 
@@ -214,8 +210,8 @@ describe('Chained Ogg files', () => {
     const { format: single } = await parse(data, { duration: true });
     const headers = withSerial(data, 1).subarray(0, 150);
     const { format } = await parse(Buffer.concat([data, headers]), { duration: true });
-    assert.strictEqual(format.duration, single.duration);
-    assert.strictEqual(format.numberOfSamples, single.numberOfSamples);
+    expect(format.duration).toBe(single.duration);
+    expect(format.numberOfSamples).toBe(single.numberOfSamples);
   });
 
   it('adds up the samples of Opus links which differ in input sample rate', async () => {
@@ -224,15 +220,15 @@ describe('Chained Ogg files', () => {
     const other = Buffer.from(data);
     other.writeUInt32LE(single.sampleRate === 44100 ? 48000 : 44100, other.indexOf('OpusHead') + 12);
     const { format } = await parse(Buffer.concat([data, withSerial(other, 1)]), { duration: true });
-    assert.strictEqual(format.duration, single.duration! * 2);
-    assert.strictEqual(format.numberOfSamples, single.numberOfSamples! * 2);
-    assert.strictEqual(format.trackInfo[0].audio!.numberOfSamples, format.numberOfSamples);
+    expect(format.duration).toBe(single.duration! * 2);
+    expect(format.numberOfSamples).toBe(single.numberOfSamples! * 2);
+    expect(format.trackInfo[0].audio!.numberOfSamples).toBe(format.numberOfSamples);
   });
 
   it('ignores other content after the last page', async () => {
     const data = await sample('generated-vorbis.ogg');
     const { quality } = await parse(Buffer.concat([data, Buffer.alloc(100)]), { duration: true });
-    assert.deepEqual(quality.warnings, []);
+    expect(quality.warnings).toStrictEqual([]);
   });
 });
 
@@ -240,12 +236,12 @@ describe('Bitrate of Ogg Vorbis', () => {
   it('is the average with the duration option, and nominal without', async () => {
     const data = await sample('nirvana-2sec.vorbis.ogg');
     const nominal = await parse(data);
-    assert.strictEqual(nominal.format.bitrate, 64000);
+    expect(nominal.format.bitrate).toBe(64000);
     const { format } = await parse(data, { duration: true });
     // ffprobe: 14499 bytes of audio packets. The pages add up to 2% of framing.
     const packets = (14499 * 8) / format.duration!;
-    assert.isAbove(format.bitrate!, packets);
-    assert.isBelow(format.bitrate!, packets * 1.02);
-    assert.strictEqual(format.trackInfo[0].bitrate, format.bitrate);
+    expect(format.bitrate!).toBeGreaterThan(packets);
+    expect(format.bitrate!).toBeLessThan(packets * 1.02);
+    expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
   });
 });

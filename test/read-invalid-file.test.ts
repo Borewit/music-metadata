@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { expect } from 'vitest';
 import { CouldNotDetermineFileTypeError, parseFile, UnsupportedFileTypeError } from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 

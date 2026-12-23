@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { parseBuffer } from '../lib/index.js';
 import { updateBuffer } from '../lib/write/index.js';
 import { completePatch } from './helpers/common-tags.js';

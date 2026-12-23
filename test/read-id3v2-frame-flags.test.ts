@@ -1,5 +1,4 @@
 import { deflateSync } from 'node:zlib';
-import { afterEach, assert, describe, it, vi } from 'vitest';
 import { type IOptions, parseBuffer, updateBuffer } from '../lib/index.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
 
@@ -42,7 +41,7 @@ function mp3(major: Major, ...frames: Buffer[]): Buffer {
 
 async function parse(data: Buffer, options?: IOptions) {
   const { common, quality } = await parseBuffer(data, 'audio/mpeg', options);
-  assert.strictEqual(common.title, 'Title');
+  expect(common.title).toBe('Title');
   return { common, warnings: quality.warnings.map(warning => warning.message) };
 }
 
@@ -57,22 +56,22 @@ describe('ID3v2 frame format flags', () => {
       it('reads a frame with a group identifier', async () => {
         const data = mp3(major, frame(major, 'TPE1', Buffer.concat([group, text('Artist')]), flag[major].grouping));
         const { common, warnings } = await parse(data);
-        assert.strictEqual(common.artist, 'Artist');
-        assert.isEmpty(warnings);
+        expect(common.artist).toBe('Artist');
+        expect(warnings).toHaveLength(0);
       });
 
       it('reads a compressed frame', async () => {
         const { common, warnings } = await parse(mp3(major, compressed(major, 'TPE1', text('Artist'))));
-        assert.strictEqual(common.artist, 'Artist');
-        assert.isEmpty(warnings);
+        expect(common.artist).toBe('Artist');
+        expect(warnings).toHaveLength(0);
       });
 
       it('reads a compressed picture which takes several chunks', async () => {
         const image = Buffer.alloc(300_000, 0xd8);
         const picture = Buffer.concat([Buffer.from('\0image/jpeg\0\x03\0', 'latin1'), image]);
         const { common } = await parse(mp3(major, compressed(major, 'APIC', picture)));
-        assert.lengthOf(common.picture ?? [], 1);
-        assert.isTrue(image.equals(common.picture?.[0].data as Uint8Array));
+        expect(common.picture ?? []).toHaveLength(1);
+        expect(image.equals(common.picture?.[0].data as Uint8Array)).toBe(true);
       });
 
       it('reads a compressed frame with a group identifier', async () => {
@@ -84,23 +83,23 @@ describe('ID3v2 frame format flags', () => {
             ? flag[3].compression | flag[3].grouping
             : flag[4].compression | flag[4].grouping | flag[4].dataLength;
         const data = mp3(major, frame(major, 'TPE1', Buffer.concat([...info, deflateSync(body)]), flags));
-        assert.strictEqual((await parse(data)).common.artist, 'Artist');
+        expect((await parse(data)).common.artist).toBe('Artist');
       });
 
       it('skips an encrypted frame with a warning', async () => {
         const data = mp3(major, frame(major, 'TPE1', Buffer.from('\x80secret', 'latin1'), flag[major].encryption));
         const { common, warnings } = await parse(data);
-        assert.isUndefined(common.artist);
-        assert.deepEqual(warnings, ['Encrypted ID3v2 frame TPE1 skipped']);
+        expect(common.artist).toBeUndefined();
+        expect(warnings).toStrictEqual(['Encrypted ID3v2 frame TPE1 skipped']);
       });
 
       it('skips a compressed frame with invalid data with a warning', async () => {
         const damaged = compressed(major, 'TPE1', text('Artist'));
         damaged.fill(0xaa, 14);
         const { common, warnings } = await parse(mp3(major, damaged));
-        assert.isUndefined(common.artist);
-        assert.lengthOf(warnings, 1);
-        assert.match(warnings[0], /^Compressed ID3v2 frame TPE1 skipped: /);
+        expect(common.artist).toBeUndefined();
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatch(/^Compressed ID3v2 frame TPE1 skipped: /);
       });
 
       it('limits the decompressed length of all frames of a tag', async () => {
@@ -108,13 +107,13 @@ describe('ID3v2 frame format flags', () => {
         const inflate = vi.spyOn(globalThis, 'DecompressionStream');
         const data = mp3(major, large('TPE1'), large('TALB'), compressed(major, 'TCOM', text('Composer')));
         const { common, warnings } = await parse(data, { maxMemoryAllocation: 100_000 });
-        assert.lengthOf(common.artist ?? '', 60_000);
-        assert.isUndefined(common.album);
-        assert.deepEqual(warnings, [
+        expect(common.artist ?? '').toHaveLength(60_000);
+        expect(common.album).toBeUndefined();
+        expect(warnings).toStrictEqual([
           'Compressed ID3v2 frame TALB skipped: decompressed data exceeds allocation limit',
           'Compressed ID3v2 frame TCOM skipped: decompressed data exceeds allocation limit'
         ]);
-        assert.lengthOf(inflate.mock.calls, 2, 'nothing is decompressed beyond the limit');
+        expect(inflate.mock.calls, 'nothing is decompressed beyond the limit').toHaveLength(2);
       });
 
       it('counts a damaged frame towards the limit', async () => {
@@ -122,26 +121,26 @@ describe('ID3v2 frame format flags', () => {
         damaged[damaged.length - 1] ^= 0xff; // Checksum
         const data = mp3(major, damaged, compressed(major, 'TALB', text('Album')));
         const { common, warnings } = await parse(data, { maxMemoryAllocation: 70_000 });
-        assert.isUndefined(common.artist);
-        assert.isUndefined(common.album);
-        assert.lengthOf(warnings, 2);
-        assert.strictEqual((await parse(data)).common.album, 'Album');
+        expect(common.artist).toBeUndefined();
+        expect(common.album).toBeUndefined();
+        expect(warnings).toHaveLength(2);
+        expect((await parse(data)).common.album).toBe('Album');
       });
 
       it('does not decompress a picture with skipCovers', async () => {
         const inflate = vi.spyOn(globalThis, 'DecompressionStream');
         const picture = Buffer.from('\0image/jpeg\0\x03\0\xff\xd8\xff', 'latin1');
         const { common, warnings } = await parse(mp3(major, compressed(major, 'APIC', picture)), { skipCovers: true });
-        assert.isUndefined(common.picture);
-        assert.isEmpty(warnings);
-        assert.lengthOf(inflate.mock.calls, 0);
+        expect(common.picture).toBeUndefined();
+        expect(warnings).toHaveLength(0);
+        expect(inflate.mock.calls).toHaveLength(0);
       });
 
       it('skips a compressed frame when the runtime cannot decompress', async () => {
         vi.stubGlobal('DecompressionStream', undefined);
         const { common, warnings } = await parse(mp3(major, compressed(major, 'TPE1', text('Artist'))));
-        assert.isUndefined(common.artist);
-        assert.deepEqual(warnings, ['Compressed ID3v2 frame TPE1 skipped: this runtime cannot decompress']);
+        expect(common.artist).toBeUndefined();
+        expect(warnings).toStrictEqual(['Compressed ID3v2 frame TPE1 skipped: this runtime cannot decompress']);
       });
 
       it('reads the flags of the frames of a chapter', async () => {
@@ -153,11 +152,10 @@ describe('ID3v2 frame format flags', () => {
           compressed(major, 'TIT3', text('Skipped'))
         ]);
         const { format, quality } = await parseBuffer(mp3(major, frame(major, 'CHAP', chapter)), 'audio/mpeg');
-        assert.strictEqual(format.chapters?.[0].title, 'Chapter');
-        assert.deepEqual(
-          quality.warnings.map(warning => warning.message),
-          ['Compressed or encrypted embedded ID3v2 frame TIT3 skipped']
-        );
+        expect(format.chapters?.[0].title).toBe('Chapter');
+        expect(quality.warnings.map(warning => warning.message)).toStrictEqual([
+          'Compressed or encrypted embedded ID3v2 frame TIT3 skipped'
+        ]);
       });
 
       it('writes the fields of flagged frames when the tag is replaced', async () => {
@@ -168,8 +166,8 @@ describe('ID3v2 frame format flags', () => {
         );
         const { common } = await parseBuffer(data, 'audio/mpeg');
         const written = await parseBuffer(await updateBuffer(data, common, { replaceId3: true }), 'audio/mpeg');
-        assert.strictEqual(written.common.artist, 'Artist');
-        assert.strictEqual(written.common.album, 'Album');
+        expect(written.common.artist).toBe('Artist');
+        expect(written.common.album).toBe('Album');
       });
     });
   }
@@ -178,6 +176,6 @@ describe('ID3v2 frame format flags', () => {
     const body = Buffer.concat([Buffer.of(0), Buffer.from('ÿ\0Artist', 'latin1')]);
     const flags = flag[4].grouping | flag[4].unsynchronisation | flag[4].dataLength;
     const data = mp3(4, frame(4, 'TPE1', Buffer.concat([group, size(4, body.length - 1), body]), flags));
-    assert.strictEqual((await parse(data)).common.artist, 'ÿArtist');
+    expect((await parse(data)).common.artist).toBe('ÿArtist');
   });
 });

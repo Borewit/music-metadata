@@ -1,21 +1,18 @@
 import { textDecode } from '@borewit/text-codec';
-import { assert } from 'vitest';
 import { FourCcToken } from '../lib/common/FourCC.js';
 import * as util from '../lib/common/Util.js';
 import { dbToRatio, ratioToDb, toRatio } from '../lib/common/Util.js';
 import { FieldDecodingError } from '../lib/ParseError.js';
 
-const t = assert;
-
 describe('shared utility functionality', () => {
   describe('decodeUintBE', () => {
     for (let length = 1; length <= 6; length++) {
       it(`decodes ${length}-byte unsigned integers`, () => {
-        assert.strictEqual(util.decodeUintBE(new Uint8Array(length)), 0);
-        assert.strictEqual(util.decodeUintBE(new Uint8Array(length).fill(0xff)), 256 ** length - 1);
+        expect(util.decodeUintBE(new Uint8Array(length))).toBe(0);
+        expect(util.decodeUintBE(new Uint8Array(length).fill(0xff))).toBe(256 ** length - 1);
         const bytes = Uint8Array.from([1, 2, 3, 4, 5, 6].slice(0, length));
         const expected = Number(BigInt(`0x${'010203040506'.slice(0, length * 2)}`));
-        assert.strictEqual(util.decodeUintBE(bytes), expected);
+        expect(util.decodeUintBE(bytes)).toBe(expected);
       });
     }
 
@@ -23,8 +20,8 @@ describe('shared utility functionality', () => {
       it(`decodes safe ${length}-byte integers with leading zeroes`, () => {
         const bytes = new Uint8Array(length);
         bytes.set([0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff], length - 7);
-        assert.strictEqual(util.decodeUintBE(bytes), Number.MAX_SAFE_INTEGER);
-        assert.strictEqual(util.decodeUintBE(new Uint8Array(length)), 0);
+        expect(util.decodeUintBE(bytes)).toBe(Number.MAX_SAFE_INTEGER);
+        expect(util.decodeUintBE(new Uint8Array(length))).toBe(0);
       });
 
       it(`rejects unsafe ${length}-byte integers`, () => {
@@ -32,39 +29,39 @@ describe('shared utility functionality', () => {
         bytes[length - 7] = 0x20;
         for (const lowByte of [0, 1]) {
           bytes[length - 1] = lowByte;
-          assert.throws(() => util.decodeUintBE(bytes), FieldDecodingError, 'Number.MAX_SAFE_INTEGER');
+          expect(() => util.decodeUintBE(bytes)).to.throw(FieldDecodingError, 'Number.MAX_SAFE_INTEGER');
         }
-        assert.throws(() => util.decodeUintBE(new Uint8Array(length).fill(0xff)), FieldDecodingError);
+        expect(() => util.decodeUintBE(new Uint8Array(length).fill(0xff))).toThrow(FieldDecodingError);
       });
     }
 
     it('rejects empty input', () => {
-      assert.throws(() => util.decodeUintBE(new Uint8Array()), FieldDecodingError, 'empty Uint8Array');
+      expect(() => util.decodeUintBE(new Uint8Array())).to.throw(FieldDecodingError, 'empty Uint8Array');
     });
 
     it('reads only the subarray without modifying the backing bytes', () => {
       const bytes = Uint8Array.from([0xff, 0x12, 0x34, 0x56, 0xff]);
-      assert.strictEqual(util.decodeUintBE(bytes.subarray(1, 4)), 0x123456);
-      assert.deepEqual([...bytes], [0xff, 0x12, 0x34, 0x56, 0xff]);
+      expect(util.decodeUintBE(bytes.subarray(1, 4))).toBe(0x123456);
+      expect([...bytes]).toStrictEqual([0xff, 0x12, 0x34, 0x56, 0xff]);
     });
   });
 
   describe('uint8ArrayToHex', () => {
     it('formats empty input as an empty string', () => {
-      assert.strictEqual(util.uint8ArrayToHex(new Uint8Array()), '');
+      expect(util.uint8ArrayToHex(new Uint8Array())).toBe('');
     });
 
     it('formats every byte as two lowercase hexadecimal digits', () => {
       const bytes = Uint8Array.from({ length: 256 }, (_, index) => index);
       const digits = '0123456789abcdef';
       const expected = [...digits].flatMap(high => [...digits].map(low => high + low)).join('');
-      assert.strictEqual(util.uint8ArrayToHex(bytes), expected);
+      expect(util.uint8ArrayToHex(bytes)).toBe(expected);
     });
 
     it('formats only the subarray without modifying the backing bytes', () => {
       const bytes = Uint8Array.from([0xff, 0, 0x0a, 0x80, 0xff, 0xff]);
-      assert.strictEqual(util.uint8ArrayToHex(bytes.subarray(1, 5)), '000a80ff');
-      assert.deepEqual([...bytes], [0xff, 0, 0x0a, 0x80, 0xff, 0xff]);
+      expect(util.uint8ArrayToHex(bytes.subarray(1, 5))).toBe('000a80ff');
+      expect([...bytes]).toStrictEqual([0xff, 0, 0x0a, 0x80, 0xff, 0xff]);
     });
   });
 
@@ -74,8 +71,8 @@ describe('shared utility functionality', () => {
       const values = util.splitText('||First||||Second||', '||', 'credits', (count, context) => {
         reservations.push([count, context]);
       });
-      assert.deepEqual(values, ['First', 'Second']);
-      assert.deepEqual(reservations, [[2, 'credits']]);
+      expect(values).toStrictEqual(['First', 'Second']);
+      expect(reservations).toStrictEqual([[2, 'credits']]);
     });
 
     for (const text of ['', '||', '||First||||Second||']) {
@@ -91,8 +88,8 @@ describe('shared utility functionality', () => {
           },
           { keepEmpty: true }
         );
-        assert.deepEqual(values, expected);
-        assert.deepEqual(reservations, [[expected.length, 'credits']]);
+        expect(values).toStrictEqual(expected);
+        expect(reservations).toStrictEqual([[expected.length, 'credits']]);
       });
     }
 
@@ -100,13 +97,13 @@ describe('shared utility functionality', () => {
       it(`reserves one empty result for ${JSON.stringify(text)} by default`, () => {
         const reservations: number[] = [];
         const values = util.splitText(text, '||', 'credits', count => reservations.push(count));
-        assert.deepEqual(values, ['']);
-        assert.deepEqual(reservations, [1]);
+        expect(values).toStrictEqual(['']);
+        expect(reservations).toStrictEqual([1]);
       });
     }
 
     it('rejects an empty separator instead of looping indefinitely', () => {
-      assert.throws(() => util.splitText('value', '', 'test', () => undefined), RangeError);
+      expect(() => util.splitText('value', '', 'test', () => undefined)).toThrow(RangeError);
     });
   });
 
@@ -115,27 +112,27 @@ describe('shared utility functionality', () => {
 
     it('should find terminator in ascii encoded string', () => {
       const buf = Uint8Array.from([0xff, 0xff, 0xff, 0x00]);
-      t.equal(findZero(buf, 'ascii'), 3);
+      expect(findZero(buf, 'ascii')).toBe(3);
     });
 
     it('find terminator in middle of ascii encoded string', () => {
       const buf = Uint8Array.from([0xff, 0xff, 0x00, 0xff, 0xff]);
-      t.equal(findZero(buf, 'ascii'), 2);
+      expect(findZero(buf, 'ascii')).toBe(2);
     });
 
     it('return offset to end if nothing is found', () => {
       const buf = Uint8Array.from([0xff, 0xff, 0xff, 0xff, 0xff]);
-      t.equal(findZero(buf, 'ascii'), buf.length);
+      expect(findZero(buf, 'ascii')).toBe(buf.length);
     });
 
     it('find terminator in utf16le encoded string', () => {
       const buf = Uint8Array.from([0x68, 0x00, 0x65, 0x00, 0x6c, 0x00, 0x6c, 0x00, 0x6f, 0x00, 0x00, 0x00]);
-      t.equal(findZero(buf, 'utf-16le'), 10);
+      expect(findZero(buf, 'utf-16le')).toBe(10);
     });
 
     it('find terminator in utf16be encoded string', () => {
       const buf = Uint8Array.from([0x00, 0x68, 0x00, 0x65, 0x00, 0x6c, 0x00, 0x6c, 0x00, 0x00]);
-      t.equal(findZero(buf, 'utf-16be'), 8);
+      expect(findZero(buf, 'utf-16be')).toBe(8);
     });
   });
 
@@ -148,7 +145,7 @@ describe('shared utility functionality', () => {
         for (let offset = 0; offset < 8; ++offset) {
           for (let length = 1; length <= 8 - offset; ++length) {
             const expected = Number.parseInt(bits.slice(offset, offset + length), 2);
-            t.strictEqual(util.getBitAllignedNumber(buf, 1, offset, length), expected);
+            expect(util.getBitAllignedNumber(buf, 1, offset, length)).toBe(expected);
           }
         }
       }
@@ -162,7 +159,7 @@ describe('shared utility functionality', () => {
           for (const length of [1, 7, 8, 9, 11, 16, 20, 24, 32]) {
             const start = byteOffset * 8 + bitOffset;
             const expected = Number.parseInt(bits.slice(start, start + length), 2) | 0;
-            t.strictEqual(util.getBitAllignedNumber(buf, byteOffset, bitOffset, length), expected);
+            expect(util.getBitAllignedNumber(buf, byteOffset, bitOffset, length)).toBe(expected);
           }
         }
       }
@@ -190,7 +187,7 @@ describe('shared utility functionality', () => {
         }
       ];
       tests.forEach(test => {
-        t.strictEqual(util.stripNulls(test.str), test.expected);
+        expect(util.stripNulls(test.str)).toBe(test.expected);
       });
     });
   });
@@ -199,29 +196,29 @@ describe('shared utility functionality', () => {
     it('should be able to encode FourCC token', () => {
       const buffer = new Uint8Array(4);
       FourCcToken.put(buffer, 0, 'abcd');
-      t.deepEqual(textDecode(buffer, 'latin1'), 'abcd');
+      expect(textDecode(buffer, 'latin1')).toStrictEqual('abcd');
     });
   });
 
   it('a2hex', () => {
-    t.equal(util.a2hex('\x00\x01ABC\x02'), '00 01 41 42 43 02');
+    expect(util.a2hex('\x00\x01ABC\x02')).toBe('00 01 41 42 43 02');
   });
 
   describe('ReplayGain ratio conversions', () => {
     it('Convert ratio to dB', () => {
-      assert.approximately(ratioToDb(0.99914551), -0.00371259, 0.000000005);
+      expect(ratioToDb(0.99914551)).closeTo(-0.00371259, 0.000000005);
     });
 
     it('Convert dB to ratio', () => {
-      assert.approximately(dbToRatio(-7.03), 0.1981527, 0.000000005);
+      expect(dbToRatio(-7.03)).closeTo(0.1981527, 0.000000005);
     });
 
     it('Convert dB string value to IRatio', () => {
-      assert.deepEqual(toRatio('-7.03 dB'), {
+      expect(toRatio('-7.03 dB')).toStrictEqual({
         dB: -7.03,
         ratio: 0.1981527025805098
       });
-      assert.isUndefined(toRatio('xxx'));
+      expect(toRatio('xxx')).toBeUndefined();
     });
 
     for (const value of [
@@ -238,16 +235,16 @@ describe('shared utility functionality', () => {
       '1 dB garbage'
     ]) {
       it(`rejects invalid ReplayGain ${JSON.stringify(value)}`, () => {
-        assert.isUndefined(toRatio(value));
+        expect(toRatio(value)).toBeUndefined();
       });
     }
 
     it('preserves zero dB, silent peaks and ratios above one', () => {
-      assert.deepEqual(toRatio('0 dB'), { dB: 0, ratio: 1 });
-      assert.deepEqual(toRatio('0'), { dB: Number.NEGATIVE_INFINITY, ratio: 0 });
-      assert.deepEqual(toRatio('1.25'), { dB: 10 * Math.log10(1.25), ratio: 1.25 });
-      assert.deepEqual(toRatio(' \t-3.00\tDB\n'), { dB: -3, ratio: 10 ** (-3 / 10) });
-      assert.deepEqual(toRatio('+1.e-1'), { dB: -10, ratio: 0.1 });
+      expect(toRatio('0 dB')).toStrictEqual({ dB: 0, ratio: 1 });
+      expect(toRatio('0')).toStrictEqual({ dB: Number.NEGATIVE_INFINITY, ratio: 0 });
+      expect(toRatio('1.25')).toStrictEqual({ dB: 10 * Math.log10(1.25), ratio: 1.25 });
+      expect(toRatio(' \t-3.00\tDB\n')).toStrictEqual({ dB: -3, ratio: 10 ** (-3 / 10) });
+      expect(toRatio('+1.e-1')).toStrictEqual({ dB: -10, ratio: 0.1 });
     });
   });
 });

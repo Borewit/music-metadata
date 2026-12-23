@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import type { IFormat } from '../lib/index.js';
 import * as mm from '../lib/index.js';
@@ -26,10 +25,10 @@ describe('Parse ADTS/AAC', () => {
           timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
         })
       ]);
-      assert.strictEqual(format.codec, 'AAC');
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.isUndefined(format.duration);
-      assert.isFalse(stream.readableEnded);
+      expect(format.codec).toBe('AAC');
+      expect(format.sampleRate).toBe(44100);
+      expect(format.duration).toBeUndefined();
+      expect(stream.readableEnded).toBe(false);
     } finally {
       clearTimeout(timer);
       stream.destroy();
@@ -41,9 +40,9 @@ describe('Parse ADTS/AAC', () => {
     for (const parser of Parsers) {
       it(`counts the 12-byte final frame (${parser.description})`, async () => {
         const { format, common } = await parser.parse(filename, 'audio/aac', { duration: true });
-        assert.strictEqual(common.title, 'ADTS short final frame');
-        assert.strictEqual(format.numberOfSamples, 88 * 1024);
-        assert.strictEqual(format.duration, (88 * 1024) / 44100);
+        expect(common.title).toBe('ADTS short final frame');
+        expect(format.numberOfSamples).toBe(88 * 1024);
+        expect(format.duration).toBe((88 * 1024) / 44100);
       });
     }
     for (const source of ['buffer', 'stream', 'advertised stream']) {
@@ -62,8 +61,8 @@ describe('Parse ADTS/AAC', () => {
                   },
                   { duration: true }
                 );
-          assert.strictEqual(format.numberOfSamples, 87 * 1024);
-          assert.strictEqual(format.duration, (87 * 1024) / 44100);
+          expect(format.numberOfSamples).toBe(87 * 1024);
+          expect(format.duration).toBe((87 * 1024) / 44100);
         });
       }
     }
@@ -74,14 +73,14 @@ describe('Parse ADTS/AAC', () => {
       // Move the truncated final frame to 48 kHz; only complete frames may set the rate.
       data[partialFrame + 2] = (data[partialFrame + 2] & 0xc3) | (3 << 2);
       const { format } = await mm.parseBuffer(data, 'audio/aac', { duration: true });
-      assert.strictEqual(format.sampleRate, 44100);
-      assert.strictEqual(format.numberOfSamples, 87 * 1024);
-      assert.strictEqual(format.duration, (87 * 1024) / 44100);
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfSamples).toBe(87 * 1024);
+      expect(format.duration).toBe((87 * 1024) / 44100);
     });
     it('retains the default three-frame fast path', async () => {
       const { format } = await mm.parseFile(filename);
-      assert.isUndefined(format.duration);
-      assert.strictEqual(format.codecProfile, 'AAC LC');
+      expect(format.duration).toBeUndefined();
+      expect(format.codecProfile).toBe('AAC LC');
     });
     for (const frames of [1, 2, 3]) {
       it(`provides duration for a short ${frames}-frame clip`, async () => {
@@ -91,8 +90,8 @@ describe('Parse ADTS/AAC', () => {
           end += ((file[end + 3] & 3) << 11) | (file[end + 4] << 3) | (file[end + 5] >> 5);
         }
         const { format } = await mm.parseBuffer(file.subarray(0, end), 'audio/aac', { duration: true });
-        assert.strictEqual(format.numberOfSamples, frames * 1024);
-        assert.strictEqual(format.duration, (frames * 1024) / 44100);
+        expect(format.numberOfSamples).toBe(frames * 1024);
+        expect(format.duration).toBe((frames * 1024) / 44100);
       });
     }
     it('retains an ADTS sync byte across the lookahead boundary', async () => {
@@ -100,7 +99,7 @@ describe('Parse ADTS/AAC', () => {
       const tagEnd = 10 + file[9];
       const data = Buffer.concat([file.subarray(0, tagEnd), Buffer.alloc(1023), file.subarray(tagEnd)]);
       const { format } = await mm.parseBuffer(data, 'audio/aac', { duration: true });
-      assert.strictEqual(format.numberOfSamples, 88 * 1024);
+      expect(format.numberOfSamples).toBe(88 * 1024);
     });
     it('counts the frames of a long stream in lookaheads, not one read per frame', async () => {
       const file = await readFile(filename);
@@ -118,9 +117,9 @@ describe('Parse ADTS/AAC', () => {
       }
       const metadata = new MetadataCollector();
       await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
-      assert.strictEqual(metadata.format.numberOfSamples, copies * 88 * 1024);
-      assert.strictEqual(metadata.format.sampleRate, 44100);
-      assert.isBelow(reads, (copies * 88) / 10, 'reads');
+      expect(metadata.format.numberOfSamples).toBe(copies * 88 * 1024);
+      expect(metadata.format.sampleRate).toBe(44100);
+      expect(reads, 'reads').toBeLessThan((copies * 88) / 10);
     });
     for (const source of ['buffer', 'stream']) {
       it(`excludes a partial frame reported by a custom ${source} tokenizer`, async () => {
@@ -138,11 +137,11 @@ describe('Parse ADTS/AAC', () => {
           tokenizer.ignore = async length => (tokenizer.position + length > data.length ? 0 : ignore(length));
         }
         const close = tokenizer.close.bind(tokenizer);
-        tokenizer.close = async () => assert.fail('parser must not close a caller-owned tokenizer');
+        tokenizer.close = async () => expect.fail('parser must not close a caller-owned tokenizer');
         try {
           const metadata = new MetadataCollector();
           await new MpegParser(metadata, tokenizer, { duration: true }).parseAudioData();
-          assert.strictEqual(metadata.format.numberOfSamples, 87 * 1024);
+          expect(metadata.format.numberOfSamples).toBe(87 * 1024);
         } finally {
           await close();
         }
@@ -178,27 +177,27 @@ describe('Parse ADTS/AAC', () => {
         const { format, common, native } = await parser.parse(id3v1File, 'audio/aac', {
           duration: true
         });
-        assert.deepEqual(format.tagTypes, ['ID3v1']);
-        assert.strictEqual(format.numberOfSamples, 14 * 1024);
-        assert.strictEqual(common.title, 'ADTS ID3v1 title');
-        assert.strictEqual(common.artist, 'ADTS ID3v1 artist');
-        assert.strictEqual(common.album, 'ADTS ID3v1 album');
-        assert.deepEqual(common.comments, [{ text: 'ID3v1 comment' }]);
-        assert.strictEqual(common.year, 2026);
-        assert.strictEqual(common.trackNumber, 5);
-        assert.isUndefined(common.genres, 'an unknown ID3v1 genre must stay undefined');
-        assert.isDefined(native.ID3v1);
+        expect(format.tagTypes).toStrictEqual(['ID3v1']);
+        expect(format.numberOfSamples).toBe(14 * 1024);
+        expect(common.title).toBe('ADTS ID3v1 title');
+        expect(common.artist).toBe('ADTS ID3v1 artist');
+        expect(common.album).toBe('ADTS ID3v1 album');
+        expect(common.comments).toStrictEqual([{ text: 'ID3v1 comment' }]);
+        expect(common.year).toBe(2026);
+        expect(common.trackNumber).toBe(5);
+        expect(common.genres, 'an unknown ID3v1 genre must stay undefined').toBeUndefined();
+        expect(native.ID3v1).toBeDefined();
       });
 
       it(`keeps the ID3v1 tag after a leading ID3v2.3 duration scan (${parser.description})`, async () => {
         const { format, common, native } = await parser.parse(id3v23File, 'audio/aac', {
           duration: true
         });
-        assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1']);
-        assert.strictEqual(common.title, 'Legacy AAC title');
-        assert.deepEqual(common.comments, [{ text: 'Legacy side tag' }]);
-        assert.deepEqual(common.trackNumber, 3);
-        assert.deepEqual(native.ID3v1, [
+        expect(format.tagTypes).toStrictEqual(['ID3v2.3', 'ID3v1']);
+        expect(common.title).toBe('Legacy AAC title');
+        expect(common.comments).toStrictEqual([{ text: 'Legacy side tag' }]);
+        expect(common.trackNumber).toStrictEqual(3);
+        expect(native.ID3v1).toStrictEqual([
           { id: 'title', value: 'Legacy AAC title' },
           { id: 'artist', value: 'AAC writer fixture' },
           { id: 'album', value: 'Writer round-trip' },
@@ -213,7 +212,7 @@ describe('Parse ADTS/AAC', () => {
   it('should treat reserved sampling-frequency indices as unknown', () => {
     for (const thirdByte of [0x74, 0x78, 0x7c]) {
       const header = new AdtsFrameHeader(Uint8Array.of(0xff, 0xf1, thirdByte, 0x80));
-      assert.isNull(header.samplingRate);
+      expect(header.samplingRate).toBeNull();
     }
   });
 
@@ -227,39 +226,39 @@ describe('Parse ADTS/AAC', () => {
     bitrate: number,
     samples: number
   ) {
-    assert.strictEqual(format.container, dataFormat, 'format.container');
-    assert.strictEqual(format.codec, codec, 'format.codec');
-    assert.strictEqual(format.codecProfile!, codecProfile, 'format.codecProfile');
-    assert.strictEqual(format.lossless, false, 'format.lossless');
-    assert.strictEqual(format.sampleRate, sampleRate, 'format.sampleRate');
-    assert.strictEqual(format.numberOfChannels, channels, 'format.numberOfChannels');
-    assert.approximately(format.bitrate!, bitrate, 500, 'format.bitrate');
-    assert.strictEqual(format.numberOfSamples, samples, `format.numberOfSamples = ${samples} samples`);
-    assert.approximately(format.duration!, samples / sampleRate, 0.1, 'format.duration');
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe(dataFormat);
+    expect(format.codec, 'format.codec').toBe(codec);
+    expect(format.codecProfile!, 'format.codecProfile').toBe(codecProfile);
+    expect(format.lossless, 'format.lossless').toBe(false);
+    expect(format.sampleRate, 'format.sampleRate').toBe(sampleRate);
+    expect(format.numberOfChannels, 'format.numberOfChannels').toBe(channels);
+    expect(format.bitrate!, 'format.bitrate').closeTo(bitrate, 500);
+    expect(format.numberOfSamples, `format.numberOfSamples = ${samples} samples`).toBe(samples);
+    expect(format.duration!, 'format.duration').closeTo(samples / sampleRate, 0.1);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
   }
 
   describe('parse: adts-mpeg4.aac AAC-LC, 16.0 kHz, 2 channels, 3 kBit', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(path.join(aacSamplePath, 'adts-mpeg4.aac'), 'audio/aac', {
           duration: true
         });
         checkFormat(format, 'ADTS/MPEG-4', 'AAC', 'AAC LC', 16000, 1, 20399, 257024);
       });
-    });
+    }
   });
 
   describe('parse: adts-mpeg4-2.aac: AAC-LC, 44.1 kHz, 2 channels', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(path.join(aacSamplePath, 'adts-mpeg4-2.aac'), 'audio/aac', {
           duration: true
         });
         checkFormat(format, 'ADTS/MPEG-4', 'AAC', 'AAC LC', 44100, 2, 128000, 14336);
       });
-    });
+    }
   });
 
   describe('parse: adts-sf-escape.aac: explicit sampling-frequency index (15)', () => {
@@ -267,16 +266,16 @@ describe('Parse ADTS/AAC', () => {
     // not encoded in the fixed header and cannot be derived from the lookup table.
     // It must surface as an unknown rate, never as a bogus negative value that
     // propagates into a negative bitrate (issue #2644).
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(path.join(aacSamplePath, 'adts-sf-escape.aac'), 'audio/aac', {
           duration: true
         });
-        assert.strictEqual(format.container, 'ADTS/MPEG-4', 'format.container');
-        assert.strictEqual(format.codec, 'AAC', 'format.codec');
-        assert.isUndefined(format.sampleRate, 'format.sampleRate should be unknown');
-        assert.isUndefined(format.bitrate, 'format.bitrate cannot be calculated without a sampling rate');
+        expect(format.container, 'format.container').toBe('ADTS/MPEG-4');
+        expect(format.codec, 'format.codec').toBe('AAC');
+        expect(format.sampleRate, 'format.sampleRate should be unknown').toBeUndefined();
+        expect(format.bitrate, 'format.bitrate cannot be calculated without a sampling rate').toBeUndefined();
       });
-    });
+    }
   });
 });

@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
 import type { Picture } from '../lib/index.js';
 import { InvalidFileError, InvalidPatchError, MediaFile, parseFile, updateFile } from '../lib/index.js';
 import { applyVorbisPatch } from '../lib/write/mapping/vorbis.js';

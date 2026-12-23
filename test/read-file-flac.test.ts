@@ -1,11 +1,9 @@
-import { rejects } from 'node:assert/strict';
 import fs from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
-import { assert, expect } from 'vitest';
 import {
   BlockStreamInfo,
   flacChannelCount,
@@ -96,11 +94,11 @@ describe('Parse FLAC Vorbis comment', () => {
 
   it('decodes STREAMINFO block sizes in samples at a nonzero offset', () => {
     const data = fs.readFileSync(path.join(samplePath, "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac"));
-    assert.equal(data.toString('ascii', 0, 4), 'fLaC');
-    assert.equal(data[4] & 0x7f, 0, 'first metadata block is STREAMINFO');
+    expect(data.toString('ascii', 0, 4)).toBe('fLaC');
+    expect(data[4] & 0x7f, 'first metadata block is STREAMINFO').toBe(0);
     const info = BlockStreamInfo.get(data, 8);
-    assert.equal(info.minimumBlockSize, 4096);
-    assert.equal(info.maximumBlockSize, 4096);
+    expect(info.minimumBlockSize).toBe(4096);
+    expect(info.maximumBlockSize).toBe(4096);
   });
 
   describe('issue #2651: map Vorbis UNSYNCEDLYRICS to common lyrics', () => {
@@ -112,8 +110,8 @@ describe('Parse FLAC Vorbis comment', () => {
       it(parser.description, async () => {
         const { common, native } = await parser.parse(filePath, 'audio/flac');
 
-        assert.deepEqual(mm.orderTags(native.vorbis).UNSYNCEDLYRICS, [text]);
-        assert.deepEqual(common.lyrics, [
+        expect(mm.orderTags(native.vorbis).UNSYNCEDLYRICS).toStrictEqual([text]);
+        expect(common.lyrics).toStrictEqual([
           {
             contentType: LyricsContentType.lyrics,
             timeStampFormat: TimestampFormat.notSynchronized,
@@ -139,21 +137,21 @@ describe('Parse FLAC Vorbis comment', () => {
       for (const parser of Parsers) {
         it(`${name} (${parser.description})`, async () => {
           const { common, native, format } = await parser.parse(path.join(samplePath, name), 'audio/flac');
-          assert.strictEqual(common.date, date);
-          assert.strictEqual(common.year, Number(date.slice(0, 4)));
-          assert.isAbove(format.duration ?? 0, 0);
-          assert.isTrue(format.hasAudio);
+          expect(common.date).toBe(date);
+          expect(common.year).toBe(Number(date.slice(0, 4)));
+          expect(format.duration ?? 0).toBeGreaterThan(0);
+          expect(format.hasAudio).toBe(true);
           const tags = mm.orderTags(native.vorbis);
-          assert.isDefined(tags.DISCOGS_RELEASED, 'native alias remains available');
+          expect(tags.DISCOGS_RELEASED, 'native alias remains available').toBeDefined();
           if (name.includes('standard-')) {
-            assert.deepEqual(tags.DATE, ['2009-10-05']);
-            assert.deepEqual(tags.DISCOGS_RELEASED, ['2009']);
+            expect(tags.DATE).toStrictEqual(['2009-10-05']);
+            expect(tags.DISCOGS_RELEASED).toStrictEqual(['2009']);
           }
           if (name.includes('empty')) {
-            assert.deepEqual(tags.DATE, ['', '   ']);
+            expect(tags.DATE).toStrictEqual(['', '   ']);
           }
           if (name.includes('duplicate')) {
-            assert.deepEqual(tags.DATE, ['2009-10-05', '2010-02-03']);
+            expect(tags.DATE).toStrictEqual(['2009-10-05', '2010-02-03']);
           }
         });
       }
@@ -161,111 +159,109 @@ describe('Parse FLAC Vorbis comment', () => {
   });
 
   function checkFormat(format: mm.IFormat) {
-    assert.strictEqual(format.container, 'FLAC', 'format.container');
-    assert.strictEqual(format.codec, 'FLAC', 'format.codec');
-    assert.deepEqual(format.tagTypes, ['vorbis'], 'format.tagTypes');
-    assert.strictEqual(format.duration, 271.7733333333333, 'format.duration');
-    assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
-    assert.strictEqual(format.bitsPerSample, 16, 'format.bitsPerSample = 16 bit');
-    assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('FLAC');
+    expect(format.codec, 'format.codec').toBe('FLAC');
+    expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
+    expect(format.duration, 'format.duration').toBe(271.7733333333333);
+    expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
+    expect(format.bitsPerSample, 'format.bitsPerSample = 16 bit').toBe(16);
+    expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
   }
 
   function checkCommon(common: mm.ICommonTagsResult) {
-    assert.strictEqual(common.title, 'Brian Eno', 'common.title');
-    assert.strictEqual(common.artist, 'MGMT', 'common.artists');
-    assert.isUndefined(common.artists, 'a display credit is not an artist list');
-    assert.strictEqual(common.albumArtist, undefined, 'common.albumartist');
-    assert.strictEqual(common.album, 'Congratulations', 'common.album');
-    assert.strictEqual(common.year, 2010, 'common.year');
-    assert.deepEqual(common.trackNumber, 7, 'common.track');
-    assert.deepEqual(common.discNumber, undefined, 'common.disk');
-    assert.deepEqual(common.genres, ['Alt. Rock'], 'genres');
-    assert.strictEqual(common.picture![0].format, 'image/jpeg', 'common.picture format');
-    assert.strictEqual(common.picture![0].data.length, 175668, 'common.picture length');
+    expect(common.title, 'common.title').toBe('Brian Eno');
+    expect(common.artist, 'common.artists').toBe('MGMT');
+    expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+    expect(common.albumArtist, 'common.albumartist').toBe(undefined);
+    expect(common.album, 'common.album').toBe('Congratulations');
+    expect(common.year, 'common.year').toBe(2010);
+    expect(common.trackNumber, 'common.track').toStrictEqual(7);
+    expect(common.discNumber, 'common.disk').toStrictEqual(undefined);
+    expect(common.genres, 'genres').toStrictEqual(['Alt. Rock']);
+    expect(common.picture![0].format, 'common.picture format').toBe('image/jpeg');
+    expect(common.picture![0].data.length, 'common.picture length').toBe(175668);
   }
 
   function checkNative(vorbis: mm.INativeTagDict) {
     // Compare expectedCommonTags with result.common
-    assert.deepEqual(vorbis.TITLE, ['Brian Eno'], 'vorbis.TITLE');
-    assert.deepEqual(vorbis.ARTIST, ['MGMT'], 'vorbis.ARTIST');
-    assert.deepEqual(vorbis.DATE, ['2010'], 'vorbis.DATE');
-    assert.deepEqual(vorbis.TRACKNUMBER, ['07'], 'vorbis.TRACKNUMBER');
-    assert.deepEqual(vorbis.GENRE, ['Alt. Rock'], 'vorbis.GENRE');
-    assert.deepEqual(vorbis.COMMENT, ['EAC-Secure Mode=should ignore equal sign'], 'vorbis.COMMENT');
+    expect(vorbis.TITLE, 'vorbis.TITLE').toStrictEqual(['Brian Eno']);
+    expect(vorbis.ARTIST, 'vorbis.ARTIST').toStrictEqual(['MGMT']);
+    expect(vorbis.DATE, 'vorbis.DATE').toStrictEqual(['2010']);
+    expect(vorbis.TRACKNUMBER, 'vorbis.TRACKNUMBER').toStrictEqual(['07']);
+    expect(vorbis.GENRE, 'vorbis.GENRE').toStrictEqual(['Alt. Rock']);
+    expect(vorbis.COMMENT, 'vorbis.COMMENT').toStrictEqual(['EAC-Secure Mode=should ignore equal sign']);
     const pic = vorbis.METADATA_BLOCK_PICTURE[0] as IVorbisPicture;
 
-    assert.strictEqual(pic.type, 'Cover (front)', 'raw METADATA_BLOCK_PICTUREtype');
-    assert.strictEqual(pic.format, 'image/jpeg', 'raw METADATA_BLOCK_PICTURE format');
-    assert.strictEqual(pic.description, '', 'raw METADATA_BLOCK_PICTURE description');
-    assert.strictEqual(pic.width, 450, 'raw METADATA_BLOCK_PICTURE width');
-    assert.strictEqual(pic.height, 450, 'raw METADATA_BLOCK_PICTURE height');
-    assert.strictEqual(pic.colour_depth, 24, 'raw METADATA_BLOCK_PICTURE colour depth');
-    assert.strictEqual(pic.indexed_color, 0, 'raw METADATA_BLOCK_PICTURE indexed_color');
-    assert.strictEqual(pic.data.length, 175668, 'raw METADATA_BLOCK_PICTURE length');
+    expect(pic.type, 'raw METADATA_BLOCK_PICTUREtype').toBe('Cover (front)');
+    expect(pic.format, 'raw METADATA_BLOCK_PICTURE format').toBe('image/jpeg');
+    expect(pic.description, 'raw METADATA_BLOCK_PICTURE description').toBe('');
+    expect(pic.width, 'raw METADATA_BLOCK_PICTURE width').toBe(450);
+    expect(pic.height, 'raw METADATA_BLOCK_PICTURE height').toBe(450);
+    expect(pic.colour_depth, 'raw METADATA_BLOCK_PICTURE colour depth').toBe(24);
+    expect(pic.indexed_color, 'raw METADATA_BLOCK_PICTURE indexed_color').toBe(0);
+    expect(pic.data.length, 'raw METADATA_BLOCK_PICTURE length').toBe(175668);
   }
 
   describe('decode flac.flac', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format, common, native } = await parser.parse(path.join(samplePath, 'flac/flac.flac'), 'audio/flac');
         checkFormat(format);
         checkCommon(common);
         checkNative(mm.orderTags(native.vorbis));
       });
-    });
+    }
   });
 
   it('should support multiple album artists (separate Vorbis tags)', async () => {
     const filePath = path.join(samplePath, 'flac/flac-multiple-album-artists-tags.flac');
     const { common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(common.albumArtist, 'Album Artist One', 'common.albumartist');
-    assert.deepEqual(common.albumArtists, ['Album Artist One', 'Album Artist Two'], 'common.albumartists');
+    expect(common.albumArtist, 'common.albumartist').toBe('Album Artist One');
+    expect(common.albumArtists, 'common.albumartists').toStrictEqual(['Album Artist One', 'Album Artist Two']);
   });
 
   describe('should be able to recognize a ID3v2 tag header prefixing a FLAC file', () => {
     const filePath = path.join(samplePath, 'flac/a kind of magic.flac');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(filePath, 'audio/flac');
-        assert.deepEqual(
-          format.tagTypes,
-          ['ID3v2.3', 'vorbis', 'ID3v1'],
-          'File has 3 tag types: "vorbis", "ID3v2.3" & "ID3v1"'
-        );
+        expect(format.tagTypes, 'File has 3 tag types: "vorbis", "ID3v2.3" & "ID3v1"').toStrictEqual([
+          'ID3v2.3',
+          'vorbis',
+          'ID3v1'
+        ]);
       });
-    });
+    }
   });
 
   describe('should be able to determine the bit-rate', () => {
     const filePath = path.join(samplePath, 'flac/04 Long Drive.flac');
 
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(filePath, 'audio/flac');
-        assert.approximately(496000, format.bitrate!, 500);
+        expect(496000).closeTo(format.bitrate!, 500);
       });
-    });
+    }
   });
 
   describe('handle corrupt FLAC data', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-flac-'));
         const filePath = path.join(directory, 'zeroes.flac');
         try {
           await writeFile(filePath, new Uint8Array(10 * 1024));
-          await rejects(parser.parse(filePath, 'audio/flac'), {
-            message: /^FourCC contains invalid characters:/
-          });
+          await expect(parser.parse(filePath, 'audio/flac')).rejects.toThrow(/^FourCC contains invalid characters:/);
         } finally {
           await rm(directory, { recursive: true, force: true });
         }
       });
-    });
+    }
   });
 
   /**
@@ -277,21 +273,21 @@ describe('Parse FLAC Vorbis comment', () => {
     const metadata = await mm.parseFile(filePath);
     const { format, common } = metadata;
 
-    assert.strictEqual(format.container, 'FLAC');
-    assert.deepEqual(format.tagTypes, ['vorbis']);
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.container).toBe('FLAC');
+    expect(format.tagTypes).toStrictEqual(['vorbis']);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
     const vorbis = mm.orderTags(metadata.native.vorbis);
-    assert.isDefined(vorbis.METADATA_BLOCK_PICTURE, 'expect a Vorbis METADATA_BLOCK_PICTURE tag');
-    assert.deepEqual(vorbis.METADATA_BLOCK_PICTURE.length, 2, 'expect 2 Vorbis METADATA_BLOCK_PICTURE tags');
+    expect(vorbis.METADATA_BLOCK_PICTURE, 'expect a Vorbis METADATA_BLOCK_PICTURE tag').toBeDefined();
+    expect(vorbis.METADATA_BLOCK_PICTURE.length, 'expect 2 Vorbis METADATA_BLOCK_PICTURE tags').toStrictEqual(2);
 
-    assert.isDefined(common.picture, 'common.picture');
-    assert.deepEqual(common.picture.length, 2, 'common.picture.length');
-    assert.deepEqual(common.picture[0].format, 'image/jpeg', 'ommon.picture[0].format');
-    assert.deepEqual(common.picture[0].data.length, 107402, 'ommon.picture[0].data.length');
-    assert.deepEqual(common.picture[1].format, 'image/jpeg', 'ommon.picture[1].format');
-    assert.deepEqual(common.picture[1].data.length, 215889, 'ommon.picture[1].data.length');
+    expect(common.picture, 'common.picture').toBeDefined();
+    expect(common.picture.length, 'common.picture.length').toStrictEqual(2);
+    expect(common.picture[0].format, 'ommon.picture[0].format').toStrictEqual('image/jpeg');
+    expect(common.picture[0].data.length, 'ommon.picture[0].data.length').toStrictEqual(107402);
+    expect(common.picture[1].format, 'ommon.picture[1].format').toStrictEqual('image/jpeg');
+    expect(common.picture[1].data.length, 'ommon.picture[1].data.length').toStrictEqual(215889);
   });
 
   it('Handle FLAC with undefined duration (number of samples == 0)', async () => {
@@ -299,7 +295,7 @@ describe('Parse FLAC Vorbis comment', () => {
 
     const { format } = await mm.parseFile(filePath);
 
-    assert.isUndefined(format.duration, 'format.duration');
+    expect(format.duration, 'format.duration').toBeUndefined();
   });
 
   it('Recovers duration via frame scan when totalSamples is zero (duration: true)', async () => {
@@ -307,10 +303,10 @@ describe('Parse FLAC Vorbis comment', () => {
 
     const { format } = await mm.parseFile(filePath, { duration: true });
 
-    assert.isNumber(format.duration, 'format.duration');
-    assert.strictEqual(format.numberOfSamples, 220500);
-    assert.strictEqual(format.duration, 5);
-    assert.strictEqual(format.bitrate, (8 * (fs.statSync(filePath).size - 8288)) / format.duration);
+    expect(format.duration, 'format.duration').toBeTypeOf('number');
+    expect(format.numberOfSamples).toBe(220500);
+    expect(format.duration).toBe(5);
+    expect(format.bitrate).toBe((8 * (fs.statSync(filePath).size - 8288)) / format.duration);
   });
 
   describe('parseFlacFrameHeader', () => {
@@ -319,53 +315,53 @@ describe('Parse FLAC Vorbis comment', () => {
     it('parses a valid fixed-blocksize FLAC frame header (frame 0)', () => {
       const header = parseFlacFrameHeader(data, 8288);
 
-      assert.strictEqual(header.blockingStrategy, false);
-      assert.strictEqual(header.blockSize, 4608);
-      assert.strictEqual(header.sampleRate, 44100);
-      assert.strictEqual(header.channelAssignment, 0);
-      assert.strictEqual(header.sampleSizeBits, 4);
-      assert.strictEqual(header.number, 0);
-      assert.strictEqual(header.crc8Position, 8293);
-      assert.strictEqual(header.storedCrc8, data[8293]);
-      assert.strictEqual(header.headerBytes, 6);
+      expect(header.blockingStrategy).toBe(false);
+      expect(header.blockSize).toBe(4608);
+      expect(header.sampleRate).toBe(44100);
+      expect(header.channelAssignment).toBe(0);
+      expect(header.sampleSizeBits).toBe(4);
+      expect(header.number).toBe(0);
+      expect(header.crc8Position).toBe(8293);
+      expect(header.storedCrc8).toBe(data[8293]);
+      expect(header.headerBytes).toBe(6);
     });
 
     it('parses a valid fixed-blocksize FLAC frame header (frame 1)', () => {
       const header = parseFlacFrameHeader(data, 9605);
 
-      assert.strictEqual(header.blockingStrategy, false);
-      assert.strictEqual(header.blockSize, 4608);
-      assert.strictEqual(header.sampleRate, 44100);
-      assert.strictEqual(header.channelAssignment, 0);
-      assert.strictEqual(header.sampleSizeBits, 4);
-      assert.strictEqual(header.number, 1);
+      expect(header.blockingStrategy).toBe(false);
+      expect(header.blockSize).toBe(4608);
+      expect(header.sampleRate).toBe(44100);
+      expect(header.channelAssignment).toBe(0);
+      expect(header.sampleSizeBits).toBe(4);
+      expect(header.number).toBe(1);
     });
 
     it('parses the last valid FLAC frame header (frame 47)', () => {
       const header = parseFlacFrameHeader(data, 69564);
 
-      assert.strictEqual(header.blockingStrategy, false);
-      assert.strictEqual(header.number, 47);
-      assert.strictEqual(header.blockSize, 3924);
+      expect(header.blockingStrategy).toBe(false);
+      expect(header.number).toBe(47);
+      expect(header.blockSize).toBe(3924);
     });
 
     it('throws on invalid sync byte', () => {
-      assert.throws(() => parseFlacFrameHeader(data, 8287));
+      expect(() => parseFlacFrameHeader(data, 8287)).toThrow();
     });
 
     it('throws on reserved bit set in byte 1', () => {
       const buf = new Uint8Array([0xff, 0xfa, 0x59, 0x08, 0x00]);
-      assert.throws(() => parseFlacFrameHeader(buf, 0));
+      expect(() => parseFlacFrameHeader(buf, 0)).toThrow();
     });
 
     it('throws on reserved block size bits (0x00)', () => {
       const buf = new Uint8Array([0xff, 0xf8, 0x00, 0x08, 0x00]);
-      assert.throws(() => parseFlacFrameHeader(buf, 0));
+      expect(() => parseFlacFrameHeader(buf, 0)).toThrow();
     });
 
     it('throws on reserved sample size bit', () => {
       const buf = new Uint8Array([0xff, 0xf8, 0x59, 0x09, 0x00]);
-      assert.throws(() => parseFlacFrameHeader(buf, 0));
+      expect(() => parseFlacFrameHeader(buf, 0)).toThrow();
     });
   });
 
@@ -375,9 +371,9 @@ describe('Parse FLAC Vorbis comment', () => {
     it.each([8288, 9605, 69564])('validates the stored CRC-8 at offset %i', offset => {
       const header = parseFlacFrameHeader(data, offset);
       const bytes = data.subarray(offset, offset + header.headerBytes);
-      assert.isTrue(validateFlacFrameCrc8(bytes, header.crc8Position - offset, header.storedCrc8));
-      assert.isFalse(validateFlacFrameCrc8(bytes, header.crc8Position - offset, header.storedCrc8 ^ 1));
-      assert.isFalse(validateFlacFrameCrc8(bytes, header.crc8Position, header.storedCrc8));
+      expect(validateFlacFrameCrc8(bytes, header.crc8Position - offset, header.storedCrc8)).toBe(true);
+      expect(validateFlacFrameCrc8(bytes, header.crc8Position - offset, header.storedCrc8 ^ 1)).toBe(false);
+      expect(validateFlacFrameCrc8(bytes, header.crc8Position, header.storedCrc8)).toBe(false);
     });
 
     it('computes CRC-8 correctly for a single byte', () => {
@@ -393,8 +389,8 @@ describe('Parse FLAC Vorbis comment', () => {
       // Buffer: [data byte, CRC byte], CRC computed over bytes [0, 1)
       const dataByte = 0x42;
       const buf = new Uint8Array([dataByte, table[dataByte]]);
-      assert.strictEqual(validateFlacFrameCrc8(buf, 1, buf[1]), true);
-      assert.strictEqual(validateFlacFrameCrc8(buf, 1, (buf[1] + 1) & 0xff), false);
+      expect(validateFlacFrameCrc8(buf, 1, buf[1])).toBe(true);
+      expect(validateFlacFrameCrc8(buf, 1, (buf[1] + 1) & 0xff)).toBe(false);
     });
 
     it('computes CRC-8 over multiple bytes', () => {
@@ -412,8 +408,8 @@ describe('Parse FLAC Vorbis comment', () => {
         crc = table[crc ^ b];
       }
       const buf = new Uint8Array([...dataBytes, crc]);
-      assert.strictEqual(validateFlacFrameCrc8(buf, 3, buf[3]), true);
-      assert.strictEqual(validateFlacFrameCrc8(buf, 3, (buf[3] + 1) & 0xff), false);
+      expect(validateFlacFrameCrc8(buf, 3, buf[3])).toBe(true);
+      expect(validateFlacFrameCrc8(buf, 3, (buf[3] + 1) & 0xff)).toBe(false);
     });
   });
 
@@ -434,7 +430,7 @@ describe('Parse FLAC Vorbis comment', () => {
       [15, 1],
       [255, 1]
     ])('channel assignment %i returns %i channels', (assignment, expected) => {
-      assert.strictEqual(flacChannelCount(assignment), expected);
+      expect(flacChannelCount(assignment)).toBe(expected);
     });
   });
 
@@ -509,12 +505,12 @@ describe('Parse FLAC Vorbis comment', () => {
     ] as const)('decodes block-size code %i as %i samples', (code, size, extension) => {
       const buf = frameHeader([0xff, 0xf8, (code << 4) | 9, 0x08, 0, ...extension]);
       const header = parseFlacFrameHeader(Buffer.concat([buf, Buffer.from([0xab, 0xcd])]), 0);
-      assert.strictEqual(header.blockSize, size);
-      assert.strictEqual(header.sampleRate, 44100);
-      assert.strictEqual(header.crc8Position, 5 + extension.length);
-      assert.strictEqual(header.headerBytes, buf.length);
-      assert.strictEqual(header.storedCrc8, buf[buf.length - 1]);
-      assert.isTrue(validateFlacFrameCrc8(buf, header.crc8Position, header.storedCrc8));
+      expect(header.blockSize).toBe(size);
+      expect(header.sampleRate).toBe(44100);
+      expect(header.crc8Position).toBe(5 + extension.length);
+      expect(header.headerBytes).toBe(buf.length);
+      expect(header.storedCrc8).toBe(buf[buf.length - 1]);
+      expect(validateFlacFrameCrc8(buf, header.crc8Position, header.storedCrc8)).toBe(true);
     });
 
     it.each([
@@ -524,12 +520,12 @@ describe('Parse FLAC Vorbis comment', () => {
     ] as const)('decodes sample-rate extension %i as %i Hz without consuming CRC', (code, rate, extension) => {
       const buf = frameHeader([0xff, 0xf8, 0xc0 | code, 0x08, 0, ...extension]);
       const header = parseFlacFrameHeader(Buffer.concat([buf, Buffer.from([0xab, 0xcd])]), 0);
-      assert.strictEqual(header.blockSize, 4096);
-      assert.strictEqual(header.sampleRate, rate);
-      assert.strictEqual(header.crc8Position, 5 + extension.length);
-      assert.strictEqual(header.storedCrc8, buf[buf.length - 1]);
-      assert.strictEqual(header.headerBytes, buf.length);
-      assert.isTrue(validateFlacFrameCrc8(buf, header.crc8Position, header.storedCrc8));
+      expect(header.blockSize).toBe(4096);
+      expect(header.sampleRate).toBe(rate);
+      expect(header.crc8Position).toBe(5 + extension.length);
+      expect(header.storedCrc8).toBe(buf[buf.length - 1]);
+      expect(header.headerBytes).toBe(buf.length);
+      expect(validateFlacFrameCrc8(buf, header.crc8Position, header.storedCrc8)).toBe(true);
     });
 
     it.each([
@@ -538,12 +534,12 @@ describe('Parse FLAC Vorbis comment', () => {
     ])('preserves variable-blocksize coded sample number %i', number => {
       const buf = frameHeader([0xff, 0xf9, 0xc9, 0x08, ...codedNumber(number)]);
       const header = parseFlacFrameHeader(buf, 0);
-      assert.isTrue(header.blockingStrategy);
-      assert.strictEqual(header.number, number);
-      assert.strictEqual(header.blockSize, 4096);
-      assert.strictEqual(header.headerBytes, buf.length);
-      assert.strictEqual(header.crc8Position, buf.length - 1);
-      assert.strictEqual(header.storedCrc8, buf[buf.length - 1]);
+      expect(header.blockingStrategy).toBe(true);
+      expect(header.number).toBe(number);
+      expect(header.blockSize).toBe(4096);
+      expect(header.headerBytes).toBe(buf.length);
+      expect(header.crc8Position).toBe(buf.length - 1);
+      expect(header.storedCrc8).toBe(buf[buf.length - 1]);
     });
 
     it('rejects invalid, truncated, and CRC-less headers', () => {
@@ -560,7 +556,7 @@ describe('Parse FLAC Vorbis comment', () => {
         [0xff, 0xf8, 0x79, 0x08, 0, 0xff, 0xff, 0], // Forbidden block size 65536.
         [0xff, 0xf8, 0xc9, 0x08, ...codedNumber(0x80000000), 0] // Fixed frame number >31 bits.
       ]) {
-        assert.throws(() => parseFlacFrameHeader(Uint8Array.from(bytes), 0), UnexpectedFileContentError);
+        expect(() => parseFlacFrameHeader(Uint8Array.from(bytes), 0)).toThrow(UnexpectedFileContentError);
       }
       for (const bytes of [
         [0xff, 0xf8, 0xc9, 0x08, 0],
@@ -569,13 +565,13 @@ describe('Parse FLAC Vorbis comment', () => {
       ]) {
         const buf = frameHeader(bytes);
         for (let end = 0; end < buf.length; ++end) {
-          assert.throws(() => parseFlacFrameHeader(buf.subarray(0, end), 0), UnexpectedFileContentError);
+          expect(() => parseFlacFrameHeader(buf.subarray(0, end), 0)).toThrow(UnexpectedFileContentError);
         }
-        assert.strictEqual(parseFlacFrameHeader(buf, 0).headerBytes, buf.length);
+        expect(parseFlacFrameHeader(buf, 0).headerBytes).toBe(buf.length);
       }
       const valid = frameHeader([0xff, 0xf8, 0xc9, 0x08, 0]);
       for (const offset of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, valid.length]) {
-        assert.throws(() => parseFlacFrameHeader(valid, offset), UnexpectedFileContentError);
+        expect(() => parseFlacFrameHeader(valid, offset)).toThrow(UnexpectedFileContentError);
       }
     });
   });
@@ -595,10 +591,10 @@ describe('Parse FLAC Vorbis comment', () => {
           const { format, common } = await parser.parse(filePath, 'audio/flac', {
             duration: true
           });
-          assert.strictEqual(format.numberOfSamples, 220500);
-          assert.strictEqual(format.duration, 5);
-          assert.strictEqual(common.title, 'Recovered FLAC duration');
-          assert.include(format.tagTypes, 'ID3v1');
+          expect(format.numberOfSamples).toBe(220500);
+          expect(format.duration).toBe(5);
+          expect(common.title).toBe('Recovered FLAC duration');
+          expect(format.tagTypes).toContain('ID3v1');
         } finally {
           await rm(directory, { recursive: true, force: true });
         }
@@ -613,13 +609,13 @@ describe('Parse FLAC Vorbis comment', () => {
       });
       const originalRead = tokenizer.readBuffer.bind(tokenizer);
       tokenizer.readBuffer = (buffer, options) => {
-        assert.isBelow(tokenizer.position, 42, 'audio payload must remain unread');
+        expect(tokenizer.position, 'audio payload must remain unread').toBeLessThan(42);
         return originalRead(buffer, options);
       };
       try {
         const { format } = await mm.parseFromTokenizer(tokenizer, { duration: totalSamples > 0 });
-        assert.strictEqual(format.duration, totalSamples ? 1 : undefined);
-        assert.strictEqual(tokenizer.position, 42);
+        expect(format.duration).toBe(totalSamples ? 1 : undefined);
+        expect(tokenizer.position).toBe(42);
       } finally {
         await tokenizer.close();
       }
@@ -636,8 +632,8 @@ describe('Parse FLAC Vorbis comment', () => {
         Buffer.from([0xff, 0xf9, 0xc9, 0x08, 0xfe, 0x80])
       ]);
       const { format } = await mm.parseBuffer(syntheticFlac(audio, 100, 4096), 'audio/flac', { duration: true });
-      assert.strictEqual(format.numberOfSamples, 4196);
-      assert.strictEqual(format.duration, 4196 / 44100);
+      expect(format.numberOfSamples).toBe(4196);
+      expect(format.duration).toBe(4196 / 44100);
     });
 
     it('counts the short final fixed-block frame exactly', async () => {
@@ -646,8 +642,8 @@ describe('Parse FLAC Vorbis comment', () => {
         frameHeader([0xff, 0xf8, 0x69, 0x08, 1, 99])
       ]);
       const { format } = await mm.parseBuffer(syntheticFlac(audio), 'audio/flac', { duration: true });
-      assert.strictEqual(format.numberOfSamples, 4196);
-      assert.strictEqual(format.duration, 4196 / 44100);
+      expect(format.numberOfSamples).toBe(4196);
+      expect(format.duration).toBe(4196 / 44100);
     });
 
     it('ignores CRC-valid headers with duplicate, decreasing, or mixed-strategy coded numbers', async () => {
@@ -659,7 +655,7 @@ describe('Parse FLAC Vorbis comment', () => {
         frameHeader([0xff, 0xf8, 0xc9, 0x08, 0])
       ]);
       const { format } = await mm.parseBuffer(syntheticFlac(audio), 'audio/flac', { duration: true });
-      assert.strictEqual(format.numberOfSamples, 4196);
+      expect(format.numberOfSamples).toBe(4196);
     });
 
     it('ignores a CRC-valid frame-0 header embedded in the final verbatim subframe', async () => {
@@ -667,8 +663,8 @@ describe('Parse FLAC Vorbis comment', () => {
       frameHeader([0xff, 0xf8, 0xc9, 0x08, 0]).copy(samples, 20);
       const input = syntheticFlac(Buffer.concat([verbatimFrame(0), verbatimFrame(1, samples)]));
       const { format } = await mm.parseBuffer(input, 'audio/flac', { duration: true });
-      assert.strictEqual(format.numberOfSamples, 8192);
-      assert.strictEqual(format.duration, 8192 / 44100);
+      expect(format.numberOfSamples).toBe(8192);
+      expect(format.duration).toBe(8192 / 44100);
     });
 
     it.each(Array.from({ length: 15 }, (_, i) => i + 1))(
@@ -682,12 +678,12 @@ describe('Parse FLAC Vorbis comment', () => {
         const tokenizer = fromBuffer(input);
         const originalRead = tokenizer.readBuffer.bind(tokenizer);
         tokenizer.readBuffer = (buffer, options) => {
-          assert.isAtMost(buffer.length, 64 * 1024);
+          expect(buffer.length).toBeLessThanOrEqual(64 * 1024);
           return originalRead(buffer, options);
         };
         const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
-        assert.strictEqual(format.numberOfSamples, 0xfffffffff + 4096);
-        assert.strictEqual(tokenizer.position, input.length);
+        expect(format.numberOfSamples).toBe(0xfffffffff + 4096);
+        expect(tokenizer.position).toBe(input.length);
       }
     );
 
@@ -701,7 +697,7 @@ describe('Parse FLAC Vorbis comment', () => {
         const originalRead = tokenizer.readBuffer.bind(tokenizer);
         tokenizer.readBuffer = (buffer, options) => {
           if (options?.mayBeLess) {
-            assert.isAtMost(buffer.length, 34);
+            expect(buffer.length).toBeLessThanOrEqual(34);
           }
           return originalRead(
             buffer,
@@ -710,8 +706,8 @@ describe('Parse FLAC Vorbis comment', () => {
         };
         try {
           const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true, maxMemoryAllocation: 34 });
-          assert.strictEqual(format.numberOfSamples, 8192);
-          assert.strictEqual(tokenizer.position, input.length);
+          expect(format.numberOfSamples).toBe(8192);
+          expect(tokenizer.position).toBe(input.length);
         } finally {
           await tokenizer.close();
         }
@@ -720,8 +716,8 @@ describe('Parse FLAC Vorbis comment', () => {
 
     it('does not recover duration without valid frame headers', async () => {
       const { format } = await mm.parseBuffer(syntheticFlac(Buffer.alloc(30)), 'audio/flac', { duration: true });
-      assert.isUndefined(format.duration);
-      assert.isUndefined(format.numberOfSamples);
+      expect(format.duration).toBeUndefined();
+      expect(format.numberOfSamples).toBeUndefined();
     });
   });
 
@@ -732,64 +728,63 @@ describe('Parse FLAC Vorbis comment', () => {
     );
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'FLAC', 'format.container');
-    assert.strictEqual(format.codec, 'FLAC', 'format.codec');
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.container, 'format.container').toBe('FLAC');
+    expect(format.codec, 'format.codec').toBe('FLAC');
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
-    assert.strictEqual(common.albumArtist, 'Various Artists', 'common.albumartist');
+    expect(common.albumArtist, 'common.albumartist').toBe('Various Artists');
   });
 
   it('RATING mapping', async () => {
     const filePath = path.join(samplePath, 'flac', 'rating', 'testcase.flac');
     const { common } = await mm.parseFile(filePath);
 
-    assert.isDefined(common.rating, 'Expect rating property to be present');
-    assert.equal(common.rating[0].rating, 0.8, 'Vorbis tag rating score of 80%');
-    assert.equal(mm.ratingToStars(common.rating[0].rating), 4, 'Vorbis tag rating conversion');
+    expect(common.rating, 'Expect rating property to be present').toBeDefined();
+    expect(common.rating[0].rating, 'Vorbis tag rating score of 80%').toBe(0.8);
+    expect(mm.ratingToStars(common.rating[0].rating), 'Vorbis tag rating conversion').toBe(4);
   });
 
   it('Should decode LRC lyrics', async () => {
     const filePath = path.join(flacFilePath, 'Dance In The Game - ZAQ - LRC.flac');
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
-    assert.isArray(common.lyrics, 'common.lyrics');
-    assert.strictEqual(common.lyrics!.length, 1, 'common.lyrics.length');
+    expect(Array.isArray(common.lyrics), 'common.lyrics').toBe(true);
+    expect(common.lyrics!.length, 'common.lyrics.length').toBe(1);
     const lrcLyrics = common.lyrics![0];
-    assert.strictEqual(lrcLyrics.contentType, LyricsContentType.lyrics, 'lrcLyrics.contentType');
-    assert.strictEqual(lrcLyrics.timeStampFormat, TimestampFormat.milliseconds, 'lrcLyrics.timeStampFormat');
-    assert.isArray(lrcLyrics.syncText, 'lrcLyrics.syncText');
-    assert.strictEqual(lrcLyrics.syncText.length, 39, 'lrcLyrics.syncText.length');
-    assert.strictEqual(lrcLyrics.syncText[0].timestamp, 0, 'syncText[0].timestamp, decode [00:00.00]');
-    assert.strictEqual(lrcLyrics.syncText[0].text, '作词 : ZAQ', 'lrcLyrics.syncText[0].text');
-    assert.strictEqual(lrcLyrics.syncText[1].timestamp, 300, 'syncText[1].timestamp, decode [00:00.30]');
-    assert.strictEqual(lrcLyrics.syncText[1].text, '作曲 : ZAQ', 'lrcLyrics.syncText[1].text');
-    assert.strictEqual(lrcLyrics.syncText[3].timestamp, 920, 'syncText[3].timestamp, decode [00:00.920]');
-    assert.strictEqual(lrcLyrics.syncText[3].text, '歪んだ憂いが飛び交う中で失い失い', 'lrcLyrics.syncText[3].text');
-    assert.strictEqual(lrcLyrics.syncText[4].timestamp, 6240, 'syncText[4].timestamp, decode [00:06.240]');
-    assert.strictEqual(lrcLyrics.syncText[4].text, '膝をつく道化', 'syncText[4].text');
-    assert.strictEqual(lrcLyrics.syncText[7].timestamp, 24395, 'syncText[7].timestamp, decode [00:24.395]');
-    assert.strictEqual(lrcLyrics.syncText[7].text, '昨日の自分に興味なんかない', 'syncText[7].text');
+    expect(lrcLyrics.contentType, 'lrcLyrics.contentType').toBe(LyricsContentType.lyrics);
+    expect(lrcLyrics.timeStampFormat, 'lrcLyrics.timeStampFormat').toBe(TimestampFormat.milliseconds);
+    expect(Array.isArray(lrcLyrics.syncText), 'lrcLyrics.syncText').toBe(true);
+    expect(lrcLyrics.syncText.length, 'lrcLyrics.syncText.length').toBe(39);
+    expect(lrcLyrics.syncText[0].timestamp, 'syncText[0].timestamp, decode [00:00.00]').toBe(0);
+    expect(lrcLyrics.syncText[0].text, 'lrcLyrics.syncText[0].text').toBe('作词 : ZAQ');
+    expect(lrcLyrics.syncText[1].timestamp, 'syncText[1].timestamp, decode [00:00.30]').toBe(300);
+    expect(lrcLyrics.syncText[1].text, 'lrcLyrics.syncText[1].text').toBe('作曲 : ZAQ');
+    expect(lrcLyrics.syncText[3].timestamp, 'syncText[3].timestamp, decode [00:00.920]').toBe(920);
+    expect(lrcLyrics.syncText[3].text, 'lrcLyrics.syncText[3].text').toBe('歪んだ憂いが飛び交う中で失い失い');
+    expect(lrcLyrics.syncText[4].timestamp, 'syncText[4].timestamp, decode [00:06.240]').toBe(6240);
+    expect(lrcLyrics.syncText[4].text, 'syncText[4].text').toBe('膝をつく道化');
+    expect(lrcLyrics.syncText[7].timestamp, 'syncText[7].timestamp, decode [00:24.395]').toBe(24395);
+    expect(lrcLyrics.syncText[7].text, 'syncText[7].text').toBe('昨日の自分に興味なんかない');
 
-    assert.isArray(common.lyrics, 'common.lyrics');
+    expect(Array.isArray(common.lyrics), 'common.lyrics').toBe(true);
   });
 
   it('Should decode unsynced lyrics', async () => {
     const filePath = path.join(flacFilePath, '01. Make It Out Alive.flac');
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'FLAC', 'format.container');
-    assert.strictEqual(format.codec, 'FLAC', 'format.codec');
+    expect(format.container, 'format.container').toBe('FLAC');
+    expect(format.codec, 'format.codec').toBe('FLAC');
 
-    assert.isArray(common.lyrics, 'common.lyrics');
-    assert.isNotEmpty(common.lyrics, 'common.lyrics');
+    expect(Array.isArray(common.lyrics), 'common.lyrics').toBe(true);
+    expect(common.lyrics, 'common.lyrics').not.toHaveLength(0);
 
     const unsyncedLyrics = common.lyrics![0].text;
-    assert.strictEqual(
-      unsyncedLyrics,
+    expect(unsyncedLyrics, 'common.lyrics[0].text').toBe(
       'Run away, run away, run away\r\n' +
         "You don't know who to run from\r\n" +
         "Nowhere to go, don't wanna go, nowhere to go\r\n" +
@@ -833,8 +828,7 @@ describe('Parse FLAC Vorbis comment', () => {
         'Whoa (oh, yeah), whoa (oh, yeah)\r\n' +
         'We gotta make it out alive\r\n' +
         'Whoa (oh, yeah), whoa (oh, yeah)\r\n' +
-        'We gotta make it out alive',
-      'common.lyrics[0].text'
+        'We gotta make it out alive'
     );
   });
 
@@ -842,24 +836,24 @@ describe('Parse FLAC Vorbis comment', () => {
     const filePath = path.join(flacFilePath, 'Lavf.flac');
     const { format, native } = await mm.parseFile(filePath);
 
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
-    assert.strictEqual(format.container, 'FLAC');
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
+    expect(format.container).toBe('FLAC');
 
     const vorbis = mm.orderTags(native.vorbis);
-    assert.deepEqual(vorbis.ENCODER, ['Lavf62.3.100']);
-    assert.strictEqual(format.tool, 'Lavf62.3.100');
+    expect(vorbis.ENCODER).toStrictEqual(['Lavf62.3.100']);
+    expect(format.tool).toBe('Lavf62.3.100');
   });
 
   it('Should decode the vendor from the VORBIS-COMMENT tag header', async () => {
     const filePath = path.join(flacFilePath, 'libFLAC.flac');
     const { format } = await mm.parseFile(filePath);
 
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
-    assert.strictEqual(format.container, 'FLAC');
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
+    expect(format.container).toBe('FLAC');
 
-    assert.strictEqual(format.tool, 'reference libFLAC 1.4.2 20221022');
+    expect(format.tool).toBe('reference libFLAC 1.4.2 20221022');
   });
 
   describe('Concurrent picture parsing', () => {
@@ -867,11 +861,10 @@ describe('Parse FLAC Vorbis comment', () => {
       const files = [path.join(samplePath, 'flac/flac.flac'), path.join(samplePath, 'flac/flac-bug.flac')];
 
       return Promise.all<void>(
-        files.map(file => {
-          return mm.parseFile(file).then(result => {
-            const data = fs.readFileSync(`${file}.jpg`);
-            assert.deepEqual(result.common.picture![0].data, data, 'check picture');
-          });
+        files.map(async file => {
+          const result = await mm.parseFile(file);
+          const data = fs.readFileSync(`${file}.jpg`);
+          expect(Buffer.from(result.common.picture![0].data), 'check picture').toStrictEqual(data);
         })
       );
     });
@@ -883,121 +876,103 @@ describe('Parse FLAC Vorbis comment', () => {
       const filePath = path.join(samplePath, filename);
 
       function checkFormat(format) {
-        assert.deepEqual(format.duration, 271.7733333333333, 'format.duration');
-        assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
-        assert.deepEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
-        assert.deepEqual(format.numberOfChannels, 2, 'format.numberOfChannels');
+        expect(format.duration, 'format.duration').toStrictEqual(271.7733333333333);
+        expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
+        expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
+        expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
       }
 
       function checkCommonTags(common) {
         // Compare expectedCommonTags with result.common
-        assert.deepEqual(common.title, 'Brian Eno', 'common.tagtitle');
-        assert.deepEqual(common.artist, 'MGMT', 'common.artist');
-        assert.deepEqual(common.artists, ['MGMT'], 'stored ARTISTS list');
-        assert.deepEqual(common.albumArtist, 'MGMT', 'common.albumartist');
-        assert.deepEqual(common.album, 'Oracular Spectacular / Congratulations', 'common.album');
-        assert.deepEqual(common.trackNumber, 7, 'common.track');
-        assert.deepEqual(common.discNumber, 2, 'common.disk');
-        assert.deepEqual(common.discSubtitle, ['Cogratulations'], 'common.discsubtitle');
-        assert.deepEqual(common.date, '2011-09-11', 'common.date');
-        assert.deepEqual(common.year, 2011, 'common.year');
-        assert.deepEqual(common.releaseCountry, 'XE', 'common.releasecountry');
-        assert.deepEqual(common.asin, 'B0055U9LNC', 'common.asin');
-        assert.deepEqual(common.barcode, '886979357723', 'common.barcode');
-        assert.deepEqual(common.labels, ['Sony Music'], 'common.label');
-        assert.deepEqual(common.catalogNumber, ['88697935772'], 'common.catalognumber');
-        assert.deepEqual(common.originalYear, 2011, 'common.originalyear');
-        assert.deepEqual(common.originalDate, '2011-09-11', 'common.originaldate');
-        assert.deepEqual(common.releaseStatus, 'official', 'common.releasestatus');
-        assert.deepEqual(common.releaseType, ['album', 'compilation'], 'common.releasetype');
-        assert.deepEqual(
-          common.comments,
-          [
-            {
-              text: 'EAC-Secure Mode'
-            }
-          ],
-          'common.comment'
+        expect(common.title, 'common.tagtitle').toStrictEqual('Brian Eno');
+        expect(common.artist, 'common.artist').toStrictEqual('MGMT');
+        expect(common.artists, 'stored ARTISTS list').toStrictEqual(['MGMT']);
+        expect(common.albumArtist, 'common.albumartist').toStrictEqual('MGMT');
+        expect(common.album, 'common.album').toStrictEqual('Oracular Spectacular / Congratulations');
+        expect(common.trackNumber, 'common.track').toStrictEqual(7);
+        expect(common.discNumber, 'common.disk').toStrictEqual(2);
+        expect(common.discSubtitle, 'common.discsubtitle').toStrictEqual(['Cogratulations']);
+        expect(common.date, 'common.date').toStrictEqual('2011-09-11');
+        expect(common.year, 'common.year').toStrictEqual(2011);
+        expect(common.releaseCountry, 'common.releasecountry').toStrictEqual('XE');
+        expect(common.asin, 'common.asin').toStrictEqual('B0055U9LNC');
+        expect(common.barcode, 'common.barcode').toStrictEqual('886979357723');
+        expect(common.labels, 'common.label').toStrictEqual(['Sony Music']);
+        expect(common.catalogNumber, 'common.catalognumber').toStrictEqual(['88697935772']);
+        expect(common.originalYear, 'common.originalyear').toStrictEqual(2011);
+        expect(common.originalDate, 'common.originaldate').toStrictEqual('2011-09-11');
+        expect(common.releaseStatus, 'common.releasestatus').toStrictEqual('official');
+        expect(common.releaseType, 'common.releasetype').toStrictEqual(['album', 'compilation']);
+        expect(common.comments, 'common.comment').toStrictEqual([
+          {
+            text: 'EAC-Secure Mode'
+          }
+        ]);
+        expect(common.genres, 'common.genre').toStrictEqual(['Alt. Rock']);
+        expect(common.mbReleaseId, 'common.musicbrainz_albumid').toStrictEqual('6032dfc4-8880-4fea-b1c0-aaee52e1113c');
+        expect(common.mbRecordingId, 'common.musicbrainz_recordingid').toStrictEqual(
+          'b0c1d984-ba93-4167-880a-ac02255bf9e7'
         );
-        assert.deepEqual(common.genres, ['Alt. Rock'], 'common.genre');
-        assert.deepEqual(common.mbReleaseId, '6032dfc4-8880-4fea-b1c0-aaee52e1113c', 'common.musicbrainz_albumid');
-        assert.deepEqual(
-          common.mbRecordingId,
-          'b0c1d984-ba93-4167-880a-ac02255bf9e7',
-          'common.musicbrainz_recordingid'
+        expect(common.mbAlbumArtistId, 'common.musicbrainz_albumartistid').toStrictEqual([
+          'c485632c-b784-4ee9-8ea1-c5fb365681fc'
+        ]);
+        expect(common.mbArtistId, 'common.musicbrainz_artistid').toStrictEqual([
+          'c485632c-b784-4ee9-8ea1-c5fb365681fc'
+        ]);
+        expect(common.mbReleaseGroupId, 'common.musicbrainz_releasegroupid').toStrictEqual(
+          '9a3237f4-c2a5-467f-9a8e-fe1d247ff520'
         );
-        assert.deepEqual(
-          common.mbAlbumArtistId,
-          ['c485632c-b784-4ee9-8ea1-c5fb365681fc'],
-          'common.musicbrainz_albumartistid'
+        expect(common.mbReleaseTrackId, 'common.musicbrainz_trackid').toStrictEqual(
+          '0f53f7a3-89df-4069-9357-d04252239b6d'
         );
-        assert.deepEqual(common.mbArtistId, ['c485632c-b784-4ee9-8ea1-c5fb365681fc'], 'common.musicbrainz_artistid');
-        assert.deepEqual(
-          common.mbReleaseGroupId,
-          '9a3237f4-c2a5-467f-9a8e-fe1d247ff520',
-          'common.musicbrainz_releasegroupid'
-        );
-        assert.deepEqual(common.mbReleaseTrackId, '0f53f7a3-89df-4069-9357-d04252239b6d', 'common.musicbrainz_trackid');
 
-        assert.isDefined(common.picture, 'common.picture');
-        assert.deepEqual(common.picture[0].format, 'image/jpeg', 'picture format');
-        assert.deepEqual(common.picture[0].data.length, 175668, 'picture length');
+        expect(common.picture, 'common.picture').toBeDefined();
+        expect(common.picture[0].format, 'picture format').toStrictEqual('image/jpeg');
+        expect(common.picture[0].data.length, 'picture length').toStrictEqual(175668);
       }
 
       function checkNativeTags(vorbis) {
         // Compare expectedCommonTags with result.vorbis
-        assert.deepEqual(vorbis.TITLE, ['Brian Eno'], 'vorbis: .TITLE');
-        assert.deepEqual(vorbis.ARTIST, ['MGMT'], 'vorbis: artist');
-        assert.deepEqual(vorbis.ARTISTS, ['MGMT'], 'vorbis: artist');
-        assert.deepEqual(vorbis.ALBUMARTIST, ['MGMT'], 'vorbis: albumartist');
-        assert.deepEqual(vorbis.ALBUM, ['Oracular Spectacular / Congratulations'], 'vorbis: album');
-        assert.deepEqual(vorbis.TRACKNUMBER, ['7'], 'vorbis: TRACK');
-        assert.deepEqual(vorbis.TRACKTOTAL, ['9'], 'vorbis: TRACKTOTAL');
-        assert.deepEqual(vorbis.DISCNUMBER, ['2'], 'vorbis: DISCNUMBER');
-        assert.deepEqual(vorbis.DISCTOTAL, ['2'], 'vorbis: DISCTOTAL');
-        assert.deepEqual(vorbis.DISCSUBTITLE, ['Cogratulations'], 'vorbis: DISCSUBTITLE');
-        assert.deepEqual(vorbis.DATE, ['2011-09-11'], 'vorbis: DATE');
-        assert.deepEqual(vorbis.RELEASECOUNTRY, ['XE'], 'vorbis: RELEASECOUNTRY');
-        assert.deepEqual(vorbis.ASIN, ['B0055U9LNC'], 'vorbis: ASIN');
-        assert.deepEqual(vorbis.BARCODE, ['886979357723'], 'vorbis: BARCODE');
-        assert.deepEqual(vorbis.LABEL, ['Sony Music'], 'vorbis: LABEL');
-        assert.deepEqual(vorbis.CATALOGNUMBER, ['88697935772'], 'vorbis: CATALOGNUMBER');
-        assert.deepEqual(vorbis.ORIGINALYEAR, ['2011'], 'vorbis: ORIGINALYEAR');
-        assert.deepEqual(vorbis.ORIGINALDATE, ['2011-09-11'], 'vorbis: ORIGINALDATE');
-        assert.deepEqual(vorbis.RELEASESTATUS, ['official'], 'vorbis: RELEASESTATUS');
-        assert.deepEqual(vorbis.RELEASETYPE, ['album', 'compilation'], 'vorbis: RELEASETYPE');
-        assert.deepEqual(vorbis.COMMENT, ['EAC-Secure Mode'], 'vorbis: COMMENT');
-        assert.deepEqual(vorbis.GENRE, ['Alt. Rock'], 'vorbis: GENRE');
-        assert.deepEqual(
-          vorbis.MUSICBRAINZ_ALBUMID,
-          ['6032dfc4-8880-4fea-b1c0-aaee52e1113c'],
-          'vorbis: MUSICBRAINZ_ALBUMID'
-        );
-        assert.deepEqual(
-          vorbis.MUSICBRAINZ_TRACKID,
-          ['b0c1d984-ba93-4167-880a-ac02255bf9e7'],
-          'vorbis: MUSICBRAINZ_RECORDINGID'
-        );
-        assert.deepEqual(
-          vorbis.MUSICBRAINZ_ALBUMARTISTID,
-          ['c485632c-b784-4ee9-8ea1-c5fb365681fc'],
-          'vorbis: MUSICBRAINZ_ALBUMARTISTID'
-        );
-        assert.deepEqual(
-          vorbis.MUSICBRAINZ_ARTISTID,
-          ['c485632c-b784-4ee9-8ea1-c5fb365681fc'],
-          'vorbis: MUSICBRAINZ_ARTISTID'
-        );
-        assert.deepEqual(
-          vorbis.MUSICBRAINZ_RELEASEGROUPID,
-          ['9a3237f4-c2a5-467f-9a8e-fe1d247ff520'],
-          'vorbis: MUSICBRAINZ_RELEASEGROUPID'
-        );
-        assert.deepEqual(
-          vorbis.MUSICBRAINZ_RELEASETRACKID,
-          ['0f53f7a3-89df-4069-9357-d04252239b6d'],
-          'vorbis: MUSICBRAINZ_RELEASETRACKID'
-        );
+        expect(vorbis.TITLE, 'vorbis: .TITLE').toStrictEqual(['Brian Eno']);
+        expect(vorbis.ARTIST, 'vorbis: artist').toStrictEqual(['MGMT']);
+        expect(vorbis.ARTISTS, 'vorbis: artist').toStrictEqual(['MGMT']);
+        expect(vorbis.ALBUMARTIST, 'vorbis: albumartist').toStrictEqual(['MGMT']);
+        expect(vorbis.ALBUM, 'vorbis: album').toStrictEqual(['Oracular Spectacular / Congratulations']);
+        expect(vorbis.TRACKNUMBER, 'vorbis: TRACK').toStrictEqual(['7']);
+        expect(vorbis.TRACKTOTAL, 'vorbis: TRACKTOTAL').toStrictEqual(['9']);
+        expect(vorbis.DISCNUMBER, 'vorbis: DISCNUMBER').toStrictEqual(['2']);
+        expect(vorbis.DISCTOTAL, 'vorbis: DISCTOTAL').toStrictEqual(['2']);
+        expect(vorbis.DISCSUBTITLE, 'vorbis: DISCSUBTITLE').toStrictEqual(['Cogratulations']);
+        expect(vorbis.DATE, 'vorbis: DATE').toStrictEqual(['2011-09-11']);
+        expect(vorbis.RELEASECOUNTRY, 'vorbis: RELEASECOUNTRY').toStrictEqual(['XE']);
+        expect(vorbis.ASIN, 'vorbis: ASIN').toStrictEqual(['B0055U9LNC']);
+        expect(vorbis.BARCODE, 'vorbis: BARCODE').toStrictEqual(['886979357723']);
+        expect(vorbis.LABEL, 'vorbis: LABEL').toStrictEqual(['Sony Music']);
+        expect(vorbis.CATALOGNUMBER, 'vorbis: CATALOGNUMBER').toStrictEqual(['88697935772']);
+        expect(vorbis.ORIGINALYEAR, 'vorbis: ORIGINALYEAR').toStrictEqual(['2011']);
+        expect(vorbis.ORIGINALDATE, 'vorbis: ORIGINALDATE').toStrictEqual(['2011-09-11']);
+        expect(vorbis.RELEASESTATUS, 'vorbis: RELEASESTATUS').toStrictEqual(['official']);
+        expect(vorbis.RELEASETYPE, 'vorbis: RELEASETYPE').toStrictEqual(['album', 'compilation']);
+        expect(vorbis.COMMENT, 'vorbis: COMMENT').toStrictEqual(['EAC-Secure Mode']);
+        expect(vorbis.GENRE, 'vorbis: GENRE').toStrictEqual(['Alt. Rock']);
+        expect(vorbis.MUSICBRAINZ_ALBUMID, 'vorbis: MUSICBRAINZ_ALBUMID').toStrictEqual([
+          '6032dfc4-8880-4fea-b1c0-aaee52e1113c'
+        ]);
+        expect(vorbis.MUSICBRAINZ_TRACKID, 'vorbis: MUSICBRAINZ_RECORDINGID').toStrictEqual([
+          'b0c1d984-ba93-4167-880a-ac02255bf9e7'
+        ]);
+        expect(vorbis.MUSICBRAINZ_ALBUMARTISTID, 'vorbis: MUSICBRAINZ_ALBUMARTISTID').toStrictEqual([
+          'c485632c-b784-4ee9-8ea1-c5fb365681fc'
+        ]);
+        expect(vorbis.MUSICBRAINZ_ARTISTID, 'vorbis: MUSICBRAINZ_ARTISTID').toStrictEqual([
+          'c485632c-b784-4ee9-8ea1-c5fb365681fc'
+        ]);
+        expect(vorbis.MUSICBRAINZ_RELEASEGROUPID, 'vorbis: MUSICBRAINZ_RELEASEGROUPID').toStrictEqual([
+          '9a3237f4-c2a5-467f-9a8e-fe1d247ff520'
+        ]);
+        expect(vorbis.MUSICBRAINZ_RELEASETRACKID, 'vorbis: MUSICBRAINZ_RELEASETRACKID').toStrictEqual([
+          '0f53f7a3-89df-4069-9357-d04252239b6d'
+        ]);
 
         // assert.deepEqual(common.picture[ 0 ].format, 'jpg', 'picture format')
         // i.deepEqual(common.picture[ 0 ].data.length, 175668, 'picture length')
@@ -1005,10 +980,10 @@ describe('Parse FLAC Vorbis comment', () => {
 
       // Run with default options
       const metadata = await mm.parseFile(filePath);
-      assert.isDefined(metadata, 'metadata');
-      assert.isDefined(metadata.common, 'should include common tags');
-      assert.isDefined(metadata.native, 'metadata.common');
-      assert.isDefined(metadata.native.vorbis, 'should include native Vorbis tags');
+      expect(metadata, 'metadata').toBeDefined();
+      expect(metadata.common, 'should include common tags').toBeDefined();
+      expect(metadata.native, 'metadata.common').toBeDefined();
+      expect(metadata.native.vorbis, 'should include native Vorbis tags').toBeDefined();
       checkFormat(metadata.format);
       checkNativeTags(mm.orderTags(metadata.native.vorbis));
       checkCommonTags(metadata.common);
@@ -1020,16 +995,14 @@ describe('Parse FLAC Vorbis comment', () => {
 
     it('should decode replaygain tags from FLAC/Vorbis', async () => {
       return mm.parseFile(filePath).then(metadata => {
-        assert.deepEqual(
-          metadata.common.replayGainTrackGain,
-          { dB: -7.03, ratio: 0.1981527025805098 },
-          'replaygain_track_gain.ratio'
-        );
-        assert.deepEqual(
-          metadata.common.replayGainTrackPeak,
-          { dB: -0.0037125893296365503, ratio: 0.99914551 },
-          'replaygain_track_peak.ratio = -0.00371259 dB'
-        );
+        expect(metadata.common.replayGainTrackGain, 'replaygain_track_gain.ratio').toStrictEqual({
+          dB: -7.03,
+          ratio: 0.1981527025805098
+        });
+        expect(metadata.common.replayGainTrackPeak, 'replaygain_track_peak.ratio = -0.00371259 dB').toStrictEqual({
+          dB: -0.0037125893296365503,
+          ratio: 0.99914551
+        });
       });
     });
   });
@@ -1049,28 +1022,27 @@ describe('Public FLAC structural tokens', () => {
       }
       offset += header.length;
     }
-    assert.fail('FLAC fixture must contain a picture block');
+    expect.fail('FLAC fixture must contain a picture block');
   }
 
   it('exports shared tokens without writer serializers', () => {
-    assert.equal(tokens.BlockHeader, flacTokens.BlockHeader);
-    assert.notProperty(tokens, 'encodePicture');
-    assert.notProperty(tokens, 'serializeVorbisComment');
+    expect(tokens.BlockHeader).toBe(flacTokens.BlockHeader);
+    expect(tokens).not.toHaveProperty('encodePicture');
+    expect(tokens).not.toHaveProperty('serializeVorbisComment');
   });
 
   it('reads real FLAC block headers and rejects truncated ranges', () => {
     const data = fs.readFileSync(path.join(samplePath, "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac"));
-    assert.deepEqual(tokens.BlockHeader.get(data, 4), { lastBlock: false, type: 0, length: 34 });
-    assert.throws(() => tokens.BlockHeader.get(new Uint8Array(3), 0), RangeError);
-    assert.throws(
-      () => tokens.BlockHeader.put(new Uint8Array(4), 0, { lastBlock: true, type: 0, length: 0x1000000 }),
+    expect(tokens.BlockHeader.get(data, 4)).toStrictEqual({ lastBlock: false, type: 0, length: 34 });
+    expect(() => tokens.BlockHeader.get(new Uint8Array(3), 0)).toThrow(RangeError);
+    expect(() => tokens.BlockHeader.put(new Uint8Array(4), 0, { lastBlock: true, type: 0, length: 0x1000000 })).toThrow(
       RangeError
     );
-    assert.equal(tokens.pictureTypeToNumber('Cover (front)'), 3);
-    assert.equal(tokens.normalizePictureMimeType('JPEG'), 'image/jpeg');
+    expect(tokens.pictureTypeToNumber('Cover (front)')).toBe(3);
+    expect(tokens.normalizePictureMimeType('JPEG')).toBe('image/jpeg');
     const header = new Uint8Array(4);
     tokens.BlockHeader.put(header, 0, { lastBlock: true, type: tokens.BlockType.VORBIS_COMMENT, length: 34 });
-    assert.deepEqual(header, Uint8Array.of(0x84, 0x00, 0x00, 0x22));
+    expect(header).toStrictEqual(Uint8Array.of(0x84, 0x00, 0x00, 0x22));
   });
 
   it('round-trips block headers at nonzero offsets without modifying surrounding bytes', () => {
@@ -1078,11 +1050,11 @@ describe('Public FLAC structural tokens', () => {
       for (const length of [0, 34, 0xffffff]) {
         const header = { lastBlock, type: tokens.BlockType.PICTURE, length };
         const data = new Uint8Array(6).fill(0xaa);
-        assert.equal(tokens.BlockHeader.put(data, 1, header), 5);
-        assert.deepEqual(tokens.BlockHeader.get(data, 1), header);
-        assert.equal(data[1], lastBlock ? 0x86 : 0x06);
-        assert.equal(data[0], 0xaa);
-        assert.equal(data[5], 0xaa);
+        expect(tokens.BlockHeader.put(data, 1, header)).toBe(5);
+        expect(tokens.BlockHeader.get(data, 1)).toStrictEqual(header);
+        expect(data[1]).toBe(lastBlock ? 0x86 : 0x06);
+        expect(data[0]).toBe(0xaa);
+        expect(data[5]).toBe(0xaa);
       }
     }
   });
@@ -1090,18 +1062,17 @@ describe('Public FLAC structural tokens', () => {
   it('preserves reserved block types and rejects invalid types before modifying the header', () => {
     const data = new Uint8Array(6).fill(0xaa);
     for (const type of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, 127, 128, 129, 255]) {
-      assert.throws(
-        () => tokens.BlockHeader.put(data, 1, { lastBlock: false, type, length: 0 }),
+      expect(() => tokens.BlockHeader.put(data, 1, { lastBlock: false, type, length: 0 })).to.throw(
         RangeError,
         'block type'
       );
-      assert.deepEqual(data, new Uint8Array(6).fill(0xaa));
+      expect(data).toStrictEqual(new Uint8Array(6).fill(0xaa));
     }
     for (const type of [0, 1, 2, 3, 4, 5, 6, 7, 126]) {
       const header = { lastBlock: true, type, length: 34 };
-      assert.equal(tokens.BlockHeader.put(data, 1, header), 5);
-      assert.deepEqual(tokens.BlockHeader.get(data, 1), header);
-      assert.equal(data[1], 0x80 | type);
+      expect(tokens.BlockHeader.put(data, 1, header)).toBe(5);
+      expect(tokens.BlockHeader.get(data, 1)).toStrictEqual(header);
+      expect(data[1]).toBe(0x80 | type);
     }
   });
 
@@ -1116,16 +1087,15 @@ describe('Public FLAC structural tokens', () => {
         const filePath = path.join(directory, 'truncated-picture.flac');
         await writeFile(filePath, data);
         const parsed = await parser.parse(filePath, 'audio/flac');
-        assert.isUndefined(parsed.common.picture);
-        assert.equal(parsed.format.sampleRate, 44100);
-        assert.lengthOf(parsed.quality.warnings, 1);
-        assert.match(
-          parsed.quality.warnings[0].message,
+        expect(parsed.common.picture).toBeUndefined();
+        expect(parsed.format.sampleRate).toBe(44100);
+        expect(parsed.quality.warnings).toHaveLength(1);
+        expect(parsed.quality.warnings[0].message).toMatch(
           /^Malformed FLAC picture skipped: Cannot read 4294967295 byte\(s\)/
         );
         const skipped = await parser.parse(filePath, 'audio/flac', { skipCovers: true });
-        assert.isUndefined(skipped.common.picture);
-        assert.equal(skipped.format.sampleRate, 44100);
+        expect(skipped.common.picture).toBeUndefined();
+        expect(skipped.format.sampleRate).toBe(44100);
       } finally {
         await rm(directory, { recursive: true, force: true });
       }
@@ -1134,9 +1104,12 @@ describe('Public FLAC structural tokens', () => {
 
   it('retains the default picture token error behavior outside the native FLAC parser', () => {
     const data = new Uint8Array(31);
-    assert.throws(() => new VorbisPictureToken(data.length).get(data, 0), RangeError, 'Cannot read');
-    assert.throws(() => VorbisPictureToken.fromBuffer(data), RangeError, 'Cannot read');
-    assert.throws(() => VorbisPictureToken.fromBase64(Buffer.from(data).toString('base64')), RangeError, 'Cannot read');
+    expect(() => new VorbisPictureToken(data.length).get(data, 0)).to.throw(RangeError, 'Cannot read');
+    expect(() => VorbisPictureToken.fromBuffer(data)).to.throw(RangeError, 'Cannot read');
+    expect(() => VorbisPictureToken.fromBase64(Buffer.from(data).toString('base64'))).to.throw(
+      RangeError,
+      'Cannot read'
+    );
   });
 
   it('uses the selected error factory when the description-length prefix is truncated', () => {
@@ -1144,11 +1117,11 @@ describe('Public FLAC structural tokens', () => {
       const picture = Buffer.alloc(32 + remaining);
       picture.writeUInt32BE(24, 4);
       picture.fill(0x61, 8, 32);
-      assert.throws(() => tokens.decodePicture(picture), RangeError, 'Cannot read 4 byte(s) at offset 32');
+      expect(() => tokens.decodePicture(picture)).to.throw(RangeError, 'Cannot read 4 byte(s) at offset 32');
       const error = new SyntaxError('Truncated description-length prefix');
-      assert.throws(() => tokens.decodePicture(picture, 0, { createError: () => error }), error);
+      expect(() => tokens.decodePicture(picture, 0, { createError: () => error })).toThrow(error);
       const prefixed = Buffer.concat([Buffer.from([0xaa]), picture]);
-      assert.throws(() => tokens.decodePicture(prefixed, 1, { createError: () => error }), error);
+      expect(() => tokens.decodePicture(prefixed, 1, { createError: () => error })).toThrow(error);
     }
   });
 
@@ -1156,23 +1129,23 @@ describe('Public FLAC structural tokens', () => {
     const data = new Uint8Array(8).fill(0xaa);
     const header = { lastBlock: false, type: tokens.BlockType.PADDING, length: 0 };
     for (const offset of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, 5]) {
-      assert.throws(() => tokens.BlockHeader.get(data, offset), RangeError);
-      assert.throws(() => tokens.BlockHeader.put(data, offset, header), RangeError);
+      expect(() => tokens.BlockHeader.get(data, offset)).toThrow(RangeError);
+      expect(() => tokens.BlockHeader.put(data, offset, header)).toThrow(RangeError);
     }
     for (const length of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 0x1000000]) {
-      assert.throws(() => tokens.BlockHeader.put(data, 1, { ...header, length }), RangeError);
+      expect(() => tokens.BlockHeader.put(data, 1, { ...header, length })).toThrow(RangeError);
     }
-    assert.deepEqual(data, new Uint8Array(8).fill(0xaa));
+    expect(data).toStrictEqual(new Uint8Array(8).fill(0xaa));
   });
 
   it('maps picture types and normalizes known MIME aliases while preserving other formats', () => {
-    assert.equal(tokens.pictureTypeToNumber(undefined), 0);
-    assert.equal(tokens.pictureTypeToNumber('Unknown picture type'), 0);
+    expect(tokens.pictureTypeToNumber(undefined)).toBe(0);
+    expect(tokens.pictureTypeToNumber('Unknown picture type')).toBe(0);
     for (const [index, type] of tokens.PICTURE_TYPES.entries()) {
-      assert.equal(tokens.pictureTypeToNumber(type), index);
-      assert.equal(tokens.attachedPictureType(index), type);
+      expect(tokens.pictureTypeToNumber(type)).toBe(index);
+      expect(tokens.attachedPictureType(index)).toBe(type);
     }
-    assert.isUndefined(tokens.attachedPictureType(0xffffffff));
+    expect(tokens.attachedPictureType(0xffffffff)).toBeUndefined();
     for (const [format, expected] of [
       ['jpg', 'image/jpeg'],
       ['JPEG', 'image/jpeg'],
@@ -1180,7 +1153,7 @@ describe('Public FLAC structural tokens', () => {
       ['image/webp', 'image/webp'],
       ['Custom', 'Custom']
     ]) {
-      assert.equal(tokens.normalizePictureMimeType(format), expected);
+      expect(tokens.normalizePictureMimeType(format)).toBe(expected);
     }
   });
 
@@ -1188,37 +1161,33 @@ describe('Public FLAC structural tokens', () => {
     const picture = readPictureBlock();
     const data = Buffer.concat([Buffer.from([0xaa]), picture]);
     const parsed = tokens.decodePicture(data, 1, { requireExactData: true });
-    assert.equal(parsed.typeId, 3);
-    assert.equal(parsed.type, 'Cover (front)');
-    assert.equal(parsed.format, 'image/jpeg');
-    assert.equal(parsed.description, '');
-    assert.equal(parsed.width, 450);
-    assert.equal(parsed.height, 450);
-    assert.equal(parsed.colourDepth, 24);
-    assert.equal(parsed.colour_depth, parsed.colourDepth);
-    assert.equal(parsed.colours, 0);
-    assert.equal(parsed.indexed_color, parsed.colours);
-    assert.equal(parsed.data.length, 175668);
+    expect(parsed.typeId).toBe(3);
+    expect(parsed.type).toBe('Cover (front)');
+    expect(parsed.format).toBe('image/jpeg');
+    expect(parsed.description).toBe('');
+    expect(parsed.width).toBe(450);
+    expect(parsed.height).toBe(450);
+    expect(parsed.colourDepth).toBe(24);
+    expect(parsed.colour_depth).toBe(parsed.colourDepth);
+    expect(parsed.colours).toBe(0);
+    expect(parsed.indexed_color).toBe(parsed.colours);
+    expect(parsed.data.length).toBe(175668);
     const original = parsed.data.slice();
     data.fill(0);
-    assert.deepEqual(parsed.data, original);
+    expect(parsed.data).toStrictEqual(original);
   });
 
   it('allows trailing picture bytes by default but rejects them in exact mode with the chosen error', () => {
     const picture = readPictureBlock();
     const trailing = Buffer.concat([picture, Buffer.from([0xaa])]);
-    assert.deepEqual(tokens.decodePicture(trailing), tokens.decodePicture(picture));
-    assert.throws(
-      () => tokens.decodePicture(trailing, 0, { requireExactData: true }),
+    expect(tokens.decodePicture(trailing)).toStrictEqual(tokens.decodePicture(picture));
+    expect(() => tokens.decodePicture(trailing, 0, { requireExactData: true })).to.throw(
       RangeError,
       '1 trailing byte(s)'
     );
-    assert.throws(
-      () =>
-        tokens.decodePicture(trailing, 0, { requireExactData: true, createError: message => new SyntaxError(message) }),
-      SyntaxError,
-      '1 trailing byte(s)'
-    );
+    expect(() =>
+      tokens.decodePicture(trailing, 0, { requireExactData: true, createError: message => new SyntaxError(message) })
+    ).to.throw(SyntaxError, '1 trailing byte(s)');
   });
 
   it('rejects invalid picture offsets, truncated structures and forged field lengths', () => {
@@ -1226,17 +1195,16 @@ describe('Public FLAC structural tokens', () => {
     const descriptionOffset = 8 + picture.readUInt32BE(4);
     const propertiesOffset = descriptionOffset + 4 + picture.readUInt32BE(descriptionOffset);
     for (const offset of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, picture.length]) {
-      assert.throws(() => tokens.decodePicture(picture, offset), RangeError);
+      expect(() => tokens.decodePicture(picture, offset)).toThrow(RangeError);
     }
     for (const length of [0, 31, propertiesOffset + 19, picture.length - 1]) {
-      assert.throws(() => tokens.decodePicture(picture.subarray(0, length)), RangeError);
+      expect(() => tokens.decodePicture(picture.subarray(0, length))).toThrow(RangeError);
     }
     for (const offset of [4, descriptionOffset, propertiesOffset + 16]) {
       const forged = Buffer.from(picture);
       forged.writeUInt32BE(0xffffffff, offset);
-      assert.throws(() => tokens.decodePicture(forged), RangeError, 'Cannot read');
-      assert.throws(
-        () => tokens.decodePicture(forged, 0, { createError: message => new SyntaxError(message) }),
+      expect(() => tokens.decodePicture(forged)).to.throw(RangeError, 'Cannot read');
+      expect(() => tokens.decodePicture(forged, 0, { createError: message => new SyntaxError(message) })).to.throw(
         SyntaxError,
         'Cannot read'
       );
@@ -1251,29 +1219,29 @@ describe('Artist display credit and artist list', () => {
 
   it('keeps a single display credit out of the artist list', async () => {
     const common = await read({ ARTIST: ['A feat. B'], ALBUMARTIST: ['C feat. D'] });
-    assert.strictEqual(common.artist, 'A feat. B');
-    assert.isUndefined(common.artists);
-    assert.strictEqual(common.albumArtist, 'C feat. D');
-    assert.isUndefined(common.albumArtists);
+    expect(common.artist).toBe('A feat. B');
+    expect(common.artists).toBeUndefined();
+    expect(common.albumArtist).toBe('C feat. D');
+    expect(common.albumArtists).toBeUndefined();
   });
 
   it('reads repeated artist values as individual names, including the first', async () => {
     const common = await read({ ARTIST: ['A', 'B'], ALBUMARTIST: ['C', 'D'] });
-    assert.strictEqual(common.artist, 'A');
-    assert.deepEqual(common.artists, ['A', 'B']);
-    assert.strictEqual(common.albumArtist, 'C');
-    assert.deepEqual(common.albumArtists, ['C', 'D']);
+    expect(common.artist).toBe('A');
+    expect(common.artists).toStrictEqual(['A', 'B']);
+    expect(common.albumArtist).toBe('C');
+    expect(common.albumArtists).toStrictEqual(['C', 'D']);
   });
 
   it('keeps a stored list next to the display credit', async () => {
     const common = await read({ ARTIST: ['A feat. B'], ARTISTS: ['A', 'B'] });
-    assert.strictEqual(common.artist, 'A feat. B');
-    assert.deepEqual(common.artists, ['A', 'B']);
+    expect(common.artist).toBe('A feat. B');
+    expect(common.artists).toStrictEqual(['A', 'B']);
   });
 
   it('builds a display credit from a stored list', async () => {
     const common = await read({ ARTISTS: ['A', 'B'] });
-    assert.strictEqual(common.artist, 'A & B');
-    assert.deepEqual(common.artists, ['A', 'B']);
+    expect(common.artist).toBe('A & B');
+    expect(common.artists).toStrictEqual(['A', 'B']);
   });
 });

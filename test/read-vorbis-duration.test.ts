@@ -1,5 +1,4 @@
 import { fromBuffer } from 'strtok3';
-import { assert, describe, it, vi } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBuffer } from '../lib/index.js';
 import { crc } from '../lib/ogg/OggCrc.js';
@@ -78,17 +77,17 @@ describe('Vorbis duration tail lookup', () => {
   it('takes the duration from the final page without reading the pages in between one by one', async () => {
     const expected = await parseSequential(data, true);
     const { metadata, readCount, position, lastReadPosition } = await parseWithReadCount(data);
-    assert.strictEqual(metadata.format.duration, 48);
-    assert.strictEqual(metadata.format.numberOfSamples, 48 * sampleRate);
-    assert.isBelow(readCount, 20, 'do not read remaining pages individually');
-    assert.isBelow(position, data.length, 'stop after the first audio page');
-    assert.isAbove(lastReadPosition, data.length / 2, 'do not look for another link after the final page');
-    assert.isEmpty(metadata.quality.warnings);
+    expect(metadata.format.duration).toBe(48);
+    expect(metadata.format.numberOfSamples).toBe(48 * sampleRate);
+    expect(readCount, 'do not read remaining pages individually').toBeLessThan(20);
+    expect(position, 'stop after the first audio page').toBeLessThan(data.length);
+    expect(lastReadPosition, 'do not look for another link after the final page').toBeGreaterThan(data.length / 2);
+    expect(metadata.quality.warnings).toHaveLength(0);
 
     const actual = await parseBuffer(data, 'audio/ogg', { duration: true });
-    assert.deepEqual(actual.format, expected.format);
-    assert.deepEqual(actual.common, expected.common);
-    assert.strictEqual(actual.common.title, 'Tail lookup');
+    expect(actual.format).toStrictEqual(expected.format);
+    expect(actual.common).toStrictEqual(expected.common);
+    expect(actual.common.title).toBe('Tail lookup');
   });
 
   it('does not count a setup header of several pages for the bitrate', async () => {
@@ -119,18 +118,18 @@ describe('Vorbis duration tail lookup', () => {
       })
     ]);
     const { metadata, position } = await parseWithReadCount(split);
-    assert.isBelow(position, split.length, 'the final page is looked up');
-    assert.strictEqual(metadata.format.duration, 48);
+    expect(position, 'the final page is looked up').toBeLessThan(split.length);
+    expect(metadata.format.duration).toBe(48);
     const audioBytes = audioPages.reduce((sum, { length }) => sum + length, 0);
-    assert.strictEqual(metadata.format.bitrate, (audioBytes * 8) / 48);
-    assert.strictEqual((await parseSequential(split)).format.bitrate, metadata.format.bitrate);
+    expect(metadata.format.bitrate).toBe((audioBytes * 8) / 48);
+    expect((await parseSequential(split)).format.bitrate).toBe(metadata.format.bitrate);
   });
 
   it('gives the same result for a sequential stream', async () => {
     const { format, quality } = await parseSequential(data);
-    assert.strictEqual(format.duration, 48);
-    assert.strictEqual(format.numberOfSamples, 48 * sampleRate);
-    assert.isEmpty(quality.warnings);
+    expect(format.duration).toBe(48);
+    expect(format.numberOfSamples).toBe(48 * sampleRate);
+    expect(quality.warnings).toHaveLength(0);
   });
 
   it('does not look up the tail when the duration is not requested', async () => {
@@ -138,7 +137,7 @@ describe('Vorbis duration tail lookup', () => {
     const peek = vi.spyOn(tokenizer, 'peekBuffer');
     const metadata = new MetadataCollector({});
     await new OggParser(metadata, tokenizer, {}).parse();
-    assert.isFalse(peek.mock.calls.some(([, options]) => (options?.position ?? 0) > data.length / 2));
+    expect(peek.mock.calls.some(([, options]) => (options?.position ?? 0) > data.length / 2)).toBe(false);
   });
 
   for (const fault of [
@@ -176,10 +175,10 @@ describe('Vorbis duration tail lookup', () => {
       const input = Buffer.concat(pages);
       const expected = await parseSequential(input);
       const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
-      assert.strictEqual(actual.format.duration, expected.format.duration);
-      assert.strictEqual(actual.format.numberOfSamples, expected.format.numberOfSamples);
-      assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
-      assert.deepEqual(actual.quality.warnings, expected.quality.warnings);
+      expect(actual.format.duration).toBe(expected.format.duration);
+      expect(actual.format.numberOfSamples).toBe(expected.format.numberOfSamples);
+      expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+      expect(actual.quality.warnings).toStrictEqual(expected.quality.warnings);
     });
   }
 
@@ -187,8 +186,8 @@ describe('Vorbis duration tail lookup', () => {
     const input = Buffer.concat([...vorbisPages(), page(2, 99, 4, 99 * sampleRate, [audio(40)])]);
     const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    assert.deepEqual(actual.format.trackInfo, expected.format.trackInfo);
-    assert.strictEqual(actual.format.duration, 48);
+    expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+    expect(actual.format.duration).toBe(48);
   });
 
   it('takes the duration from the final page once every other logical stream has ended', async () => {
@@ -203,12 +202,12 @@ describe('Vorbis duration tail lookup', () => {
     ]);
     const expected = await parseSequential(input, true);
     const { metadata, readCount } = await parseWithReadCount(input);
-    assert.strictEqual(metadata.format.duration, 48);
-    assert.isBelow(readCount, 20, 'do not read remaining pages individually');
+    expect(metadata.format.duration).toBe(48);
+    expect(readCount, 'do not read remaining pages individually').toBeLessThan(20);
 
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    assert.deepEqual(actual.format, expected.format);
-    assert.deepEqual(actual.quality.warnings, expected.quality.warnings);
+    expect(actual.format).toStrictEqual(expected.format);
+    expect(actual.quality.warnings).toStrictEqual(expected.quality.warnings);
   });
 
   it('reads the pages one by one while another logical stream continues', async () => {
@@ -217,8 +216,8 @@ describe('Vorbis duration tail lookup', () => {
     skeleton.write('fishead\0');
     const input = Buffer.concat([identificationPage, page(2, 0, 2, 0, [skeleton]), ...rest]);
     const { metadata, readCount } = await parseWithReadCount(input);
-    assert.strictEqual(metadata.format.duration, 48);
-    assert.isAbove(readCount, 40, 'the open stream may own any later page');
+    expect(metadata.format.duration).toBe(48);
+    expect(readCount, 'the open stream may own any later page').toBeGreaterThan(40);
   });
 
   it('takes the duration from the final page, without looking for an earlier same-serial EOS', async () => {
@@ -226,7 +225,7 @@ describe('Vorbis duration tail lookup', () => {
     pages[10] = page(1, 10, 4, 9 * sampleRate, [audio()]);
     const input = Buffer.concat(pages);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    assert.strictEqual(actual.format.duration, 48);
+    expect(actual.format.duration).toBe(48);
   });
 
   it('attempts an invalid tail only once before scanning sequentially', async () => {
@@ -236,17 +235,14 @@ describe('Vorbis duration tail lookup', () => {
     const peek = vi.spyOn(tokenizer, 'peekBuffer');
     const metadata = new MetadataCollector({});
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
-    assert.lengthOf(
-      peek.mock.calls.filter(([buffer]) => buffer.length > 10000),
-      1
-    );
-    assert.strictEqual(metadata.format.duration, 48);
+    expect(peek.mock.calls.filter(([buffer]) => buffer.length > 10000)).toHaveLength(1);
+    expect(metadata.format.duration).toBe(48);
   });
 
   it('scans sequentially when the tail does not fit the allocation limit', async () => {
     const { metadata, largestRead, position } = await parseWithReadCount(data, { maxMemoryAllocation: 8192 });
-    assert.strictEqual(metadata.format.duration, 48);
-    assert.strictEqual(position, data.length);
-    assert.isAtMost(largestRead, 8192);
+    expect(metadata.format.duration).toBe(48);
+    expect(position).toBe(data.length);
+    expect(largestRead).toBeLessThanOrEqual(8192);
   });
 });

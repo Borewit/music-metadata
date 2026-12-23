@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromFile, type ITokenizer } from 'strtok3';
-import { describe, expect, it } from 'vitest';
 import { parseBlob, parseBuffer, parseFile, parseFromTokenizer, parseStream, parseWebStream } from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 

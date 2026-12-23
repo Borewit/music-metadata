@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { BufferSizeError, EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
 import * as Token from 'token-types';
-import { assert, expect } from 'vitest';
+import { expect } from 'vitest';
 import {
   getMaxMetadataEntries,
   getTokenizerOptions,
@@ -141,8 +141,8 @@ if (process.argv[2] === '--dsdiff-allocation-worker') {
 
 describe('Shared metadata allocation limits', () => {
   it('defaults to 64 MiB and permits the exact limit', () => {
-    assert.doesNotThrow(() => validateAllocation(64 * 1024 * 1024, {}));
-    assert.throws(() => validateAllocation(64 * 1024 * 1024 + 1, {}), UnexpectedFileContentError, 'allocation limit');
+    expect(() => validateAllocation(64 * 1024 * 1024, {})).not.toThrow();
+    expect(() => validateAllocation(64 * 1024 * 1024 + 1, {})).to.throw(UnexpectedFileContentError, 'allocation limit');
   });
 
   it('does not account for collected metadata bytes or record counts', async () => {
@@ -152,9 +152,9 @@ describe('Shared metadata allocation limits', () => {
       collector.addStreamInfo({ id: index });
       await collector.addTag('ID3v2.4', 'GEOB', { data: new Uint8Array(1024) });
     }
-    assert.lengthOf(collector.quality.warnings, 3);
-    assert.lengthOf(collector.format.trackInfo, 3);
-    assert.lengthOf(collector.native['ID3v2.4'], 3);
+    expect(collector.quality.warnings).toHaveLength(3);
+    expect(collector.format.trackInfo).toHaveLength(3);
+    expect(collector.native['ID3v2.4']).toHaveLength(3);
   });
 
   describe('Entries of all lists together', () => {
@@ -200,7 +200,7 @@ describe('Shared metadata allocation limits', () => {
 
     it('limits the tags of repeated FLAC Vorbis comments', async () => {
       const half = await mm.parseBuffer(flac(4, emptyComments(50_000), 2), 'audio/flac');
-      assert.lengthOf(half.native.vorbis, 100_000);
+      expect(half.native.vorbis).toHaveLength(100_000);
       await expect(mm.parseBuffer(flac(4, emptyComments(50_001), 2), 'audio/flac')).rejects.toThrow(
         'Total metadata entry count exceeds limit 100000'
       );
@@ -210,15 +210,15 @@ describe('Shared metadata allocation limits', () => {
       const raised = await mm.parseBuffer(flac(4, emptyComments(50_001), 2), 'audio/flac', {
         maxMetadataEntries: 150_000
       });
-      assert.lengthOf(raised.native.vorbis, 100_002);
+      expect(raised.native.vorbis).toHaveLength(100_002);
       const lowered = await mm.parseBuffer(flac(4, emptyComments(2), 3), 'audio/flac', { maxMetadataEntries: 2 });
-      assert.lengthOf(lowered.native.vorbis, 6);
+      expect(lowered.native.vorbis).toHaveLength(6);
     });
 
     it('accepts a nested list at the limit', async () => {
       const lyrics = new MetadataCollector();
       await lyrics.addTag('vorbis', 'LYRICS', repeat(Buffer.from('[00:01]a\n'), 100_000).toString().trimEnd());
-      assert.lengthOf(lyrics.common.lyrics?.[0].syncText ?? [], 100_000);
+      expect(lyrics.common.lyrics?.[0].syncText ?? []).toHaveLength(100_000);
       const syncText = new Array(100_000).fill({ text: 'a', timestamp: 0 });
       const collector = new MetadataCollector();
       await collector.addTag('ID3v2.3', 'SYLT', { syncText });
@@ -305,7 +305,7 @@ describe('Shared metadata allocation limits', () => {
       const inner = Buffer.concat([Buffer.from('i\0'), Buffer.alloc(16), frame('IPLS', people)]);
       const outer = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), frame('CHAP', inner)]);
       const chapter = new FrameParser(3, new MetadataCollector()).readData(outer, 'CHAP', true) as Chapter;
-      assert.strictEqual((chapter.frames.get('CHAP') as Chapter).label, 'i');
+      expect((chapter.frames.get('CHAP') as Chapter).label).toBe('i');
     });
 
     it('counts the embedded frames of each frame which a parser reads apart', () => {
@@ -315,7 +315,7 @@ describe('Shared metadata allocation limits', () => {
       const chapter = Buffer.concat([Buffer.from('c\0'), Buffer.alloc(16), embedded]);
       const parser = new FrameParser(3, new MetadataCollector());
       for (let n = 0; n < 2; n++) {
-        assert.strictEqual((parser.readData(chapter, 'CHAP', true) as Chapter).label, 'c');
+        expect((parser.readData(chapter, 'CHAP', true) as Chapter).label).toBe('c');
       }
     });
 
@@ -333,28 +333,28 @@ describe('Shared metadata allocation limits', () => {
       const collector = new MetadataCollector();
       const value = new Array(100_000).fill('');
       collector.addNativeTag('matroska', 'track:ALBUM', value);
-      assert.throws(() => collector.addNativeTag('matroska', 'track:ALBUM', 'a'), 'Total metadata entry count');
+      expect(() => collector.addNativeTag('matroska', 'track:ALBUM', 'a')).toThrow('Total metadata entry count');
     });
 
     it('shares the total between the tags of the file and the tags of a track', () => {
       const collector = new MetadataCollector();
       collector.addNativeTag('matroska', 'track:ALBUM', new Array(50_000).fill(''));
       collector.reserveTagValue(new Array(50_000).fill(''));
-      assert.throws(() => collector.reserveTagValue('a'), 'Total metadata entry count');
+      expect(() => collector.reserveTagValue('a')).toThrow('Total metadata entry count');
     });
 
     it('shares the total between the logical streams of an Ogg file', () => {
       const parent = new MetadataCollector();
       new OggStreamMetadata(parent).addNativeTag('vorbis', 'TITLE', new Array(100_000).fill(''));
-      assert.lengthOf(parent.native.vorbis, 1);
+      expect(parent.native.vorbis).toHaveLength(1);
       const other = new OggStreamMetadata(parent);
-      assert.throws(() => other.addNativeTag('vorbis', 'TITLE', 'a'), 'Total metadata entry count');
+      expect(() => other.addNativeTag('vorbis', 'TITLE', 'a')).toThrow('Total metadata entry count');
     });
 
     it('limits the number of tracks', () => {
       const collector = new MetadataCollector();
       collector.format.trackInfo.length = 100_000;
-      assert.throws(() => collector.addStreamInfo({}), 'Track count exceeds limit 100000');
+      expect(() => collector.addStreamInfo({})).toThrow('Track count exceeds limit 100000');
     });
 
     it('limits the frames of successive ID3v2 tags before they are merged', async () => {
@@ -384,38 +384,38 @@ describe('Shared metadata allocation limits', () => {
     ] as const) {
       it(`keeps at most 1000 warnings of a ${name} file, and says so`, async () => {
         const { warnings } = (await mm.parseBuffer(data, mimeType)).quality;
-        assert.lengthOf(warnings, 1_001);
-        assert.strictEqual(warnings[1_000].message, 'Warning limit of 1000 exceeded, further warnings are omitted');
+        expect(warnings).toHaveLength(1_001);
+        expect(warnings[1_000].message).toBe('Warning limit of 1000 exceeded, further warnings are omitted');
       });
     }
 
     it('keeps the number of warnings given by maxWarnings', async () => {
       const options = { maxWarnings: 3 };
       const { warnings } = (await mm.parseBuffer(riff, 'audio/wav', options)).quality;
-      assert.lengthOf(warnings, 4);
-      assert.strictEqual(warnings[3].message, 'Warning limit of 3 exceeded, further warnings are omitted');
-      assert.lengthOf((await mm.parseBuffer(riff, 'audio/wav', { maxWarnings: 5_000 })).quality.warnings, 5_000);
+      expect(warnings).toHaveLength(4);
+      expect(warnings[3].message).toBe('Warning limit of 3 exceeded, further warnings are omitted');
+      expect((await mm.parseBuffer(riff, 'audio/wav', { maxWarnings: 5_000 })).quality.warnings).toHaveLength(5_000);
     });
 
     it('adds no warning of the limit when the limit is met, not exceeded', () => {
       const collector = new MetadataCollector({ maxWarnings: 2 });
       collector.addWarning('First');
       collector.addWarning('Second');
-      assert.deepEqual(collector.quality.warnings, [{ message: 'First' }, { message: 'Second' }]);
+      expect(collector.quality.warnings).toStrictEqual([{ message: 'First' }, { message: 'Second' }]);
     });
   });
 
   it('parses lyrics with default limits when collector options are omitted', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('vorbis', 'LYRICS', '[00:00.00]First');
-    assert.deepEqual(collector.common.lyrics?.[0].syncText, [{ timestamp: 0, text: 'First' }]);
+    expect(collector.common.lyrics?.[0].syncText).toStrictEqual([{ timestamp: 0, text: 'First' }]);
   });
 
   it('limits decoded lyric lines per tag rather than across the collector', async () => {
     const collector = new MetadataCollector({ maxMetadataEntries: 2 });
     await collector.addTag('vorbis', 'LYRICS', '[00:00.00]First\n[00:01.00]Second');
     await collector.addTag('vorbis', 'LYRICS', '[00:02.00]Third\n[00:03.00]Fourth');
-    assert.lengthOf(collector.common.lyrics, 2);
+    expect(collector.common.lyrics).toHaveLength(2);
     await expect(collector.addTag('vorbis', 'LYRICS', '[00:00.00]A\n[00:01.00]B\n[00:02.00]C')).rejects.toThrowError({
       asymmetricMatch: (error: Error) =>
         error instanceof UnexpectedFileContentError &&
@@ -424,9 +424,9 @@ describe('Shared metadata allocation limits', () => {
   });
 
   it('defaults to 100000 entries independently of the byte-buffer limit', () => {
-    assert.strictEqual(getMaxMetadataEntries({}), 100_000);
-    assert.strictEqual(getMaxMetadataEntries({ maxMemoryAllocation: 1 }), 100_000);
-    assert.strictEqual(getMaxMetadataEntries({ maxMetadataEntries: 200_000 }), 200_000);
+    expect(getMaxMetadataEntries({})).toBe(100_000);
+    expect(getMaxMetadataEntries({ maxMemoryAllocation: 1 })).toBe(100_000);
+    expect(getMaxMetadataEntries({ maxMetadataEntries: 200_000 })).toBe(200_000);
   });
 
   for (const maxMetadataEntries of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
@@ -442,7 +442,7 @@ describe('Shared metadata allocation limits', () => {
   for (const size of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
     it(`rejects invalid allocation size ${size} before asking the tokenizer to read`, async () => {
       const tokenizer = fromBuffer(new Uint8Array(0));
-      tokenizer.readToken = async () => assert.fail('must validate before allocation');
+      tokenizer.readToken = async () => expect.fail('must validate before allocation');
       await expect(readToken(tokenizer, new Token.Uint8ArrayType(size), {})).rejects.toThrowError({
         asymmetricMatch: (error: Error) =>
           error instanceof UnexpectedFileContentError &&
@@ -483,7 +483,7 @@ describe('Shared metadata allocation limits', () => {
 
   it('checks remaining input at an explicit position before allocating', async () => {
     const tokenizer = fromBuffer(new Uint8Array(128));
-    tokenizer.readBuffer = async () => assert.fail('must reject before allocation');
+    tokenizer.readBuffer = async () => expect.fail('must reject before allocation');
     await expect(readBuffer(tokenizer, 100, {}, 32)).rejects.toThrowError(EndOfStreamError);
   });
 
@@ -496,17 +496,16 @@ describe('Shared metadata allocation limits', () => {
       });
       const originalRead = tokenizer.readBuffer.bind(tokenizer);
       tokenizer.readBuffer = (buffer, options) => {
-        assert.isAtMost(buffer.length, 64 * 1024);
+        expect(buffer.length).toBeLessThanOrEqual(64 * 1024);
         return originalRead(buffer, options);
       };
       try {
-        assert.strictEqual(
+        expect(
           await readToken(tokenizer, new Token.StringType(payload.length, 'utf-8'), {
             maxMemoryAllocation: payload.length
-          }),
-          `${'a'.repeat(65535)}€a`
-        );
-        assert.strictEqual(await tokenizer.readNumber(Token.UINT8), 42);
+          })
+        ).toBe(`${'a'.repeat(65535)}€a`);
+        expect(await tokenizer.readNumber(Token.UINT8)).toBe(42);
       } finally {
         await tokenizer.close();
       }
@@ -517,7 +516,7 @@ describe('Shared metadata allocation limits', () => {
     const tokenizer = await fromStream(Readable.from([Buffer.alloc(1)], { objectMode: false }));
     const originalRead = tokenizer.readBuffer.bind(tokenizer);
     tokenizer.readBuffer = (buffer, options) => {
-      assert.isAtMost(buffer.length, 64 * 1024);
+      expect(buffer.length).toBeLessThanOrEqual(64 * 1024);
       return originalRead(buffer, options);
     };
     try {
@@ -562,7 +561,7 @@ describe('Shared metadata allocation limits', () => {
       });
       const originalRead = tokenizer.readBuffer.bind(tokenizer);
       tokenizer.readBuffer = (buffer, options) => {
-        assert.isAtMost(buffer.length, 64, 'no oversized allocation may reach the tokenizer');
+        expect(buffer.length, 'no oversized allocation may reach the tokenizer').toBeLessThanOrEqual(64);
         return originalRead(buffer, options);
       };
       try {
@@ -596,7 +595,7 @@ describe('Shared metadata allocation limits', () => {
         expect.stringContaining('allocation limit 64').asymmetricMatch(error.message)
     });
     const metadata = await mm.parseBuffer(sample, 'audio/aiff', { maxMemoryAllocation: 100 });
-    assert.strictEqual(metadata.common.title, 'a'.repeat(100));
+    expect(metadata.common.title).toBe('a'.repeat(100));
   });
 
   it('bounds a WavPack metadata sub-block by its enclosing block', async () => {
@@ -693,13 +692,13 @@ describe('Shared metadata allocation limits', () => {
       const tokenizer = fromBuffer(png);
       const peek = tokenizer.peekBuffer.bind(tokenizer);
       tokenizer.peekBuffer = async (buffer, options) => {
-        assert.isAtMost(buffer.length, 2);
+        expect(buffer.length).toBeLessThanOrEqual(2);
         return peek(buffer, options);
       };
       await expect(parseFromTokenizer(tokenizer, { maxMemoryAllocation: 2 })).rejects.toThrowError(
         CouldNotDetermineFileTypeError
       );
-      assert.strictEqual(tokenizer.position, 0);
+      expect(tokenizer.position).toBe(0);
       await expect(parseFromTokenizer(fromBuffer(png), { maxMemoryAllocation: 8 })).rejects.toThrowError({
         asymmetricMatch: (error: Error) =>
           error instanceof UnsupportedFileTypeError &&
@@ -711,8 +710,8 @@ describe('Shared metadata allocation limits', () => {
       for (const options of [undefined, { maxMemoryAllocation: 2 }]) {
         const metadata = new MetadataCollector(options);
         await metadata.addTag('ID3v2.3', 'APIC', { data: png, format: '' });
-        assert.strictEqual(metadata.common.picture?.[0].format, 'image/png');
-        assert.strictEqual(metadata.common.picture?.[0].data, png);
+        expect(metadata.common.picture?.[0].format).toBe('image/png');
+        expect(metadata.common.picture?.[0].data).toBe(png);
       }
     });
   });
@@ -732,9 +731,9 @@ describe('Shared metadata allocation limits', () => {
         args.push(String(limit));
       }
       const child = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 10000 });
-      assert.isUndefined(child.error, child.error?.message);
-      assert.isNull(child.signal, `Worker terminated by ${child.signal}: ${child.stderr}`);
-      assert.strictEqual(child.status, 0, child.stderr);
+      expect(child.error, child.error?.message).toBeUndefined();
+      expect(child.signal, `Worker terminated by ${child.signal}: ${child.stderr}`).toBeNull();
+      expect(child.status, child.stderr).toBe(0);
       return JSON.parse(child.stdout.trim()) as WorkerResult;
     }
 
@@ -755,40 +754,40 @@ describe('Shared metadata allocation limits', () => {
     for (const size of [2n * 1024n ** 3n, 4n * 1024n ** 3n]) {
       it(`rejects the original ID3 allocation sink of ${size} bytes using only the tokenizer cap`, () => {
         const result = regression('tokenizer', size);
-        assert.strictEqual(result.error, 'BufferSizeError');
-        assert.strictEqual(result.requestedSize, Number(size));
-        assert.strictEqual(result.maxBufferSize, 64 * 1024 * 1024);
-        assert.isAtMost(result.largestAllocation, 64 * 1024, 'no oversized allocation was attempted');
+        expect(result.error).toBe('BufferSizeError');
+        expect(result.requestedSize).toBe(Number(size));
+        expect(result.maxBufferSize).toBe(64 * 1024 * 1024);
+        expect(result.largestAllocation, 'no oversized allocation was attempted').toBeLessThanOrEqual(64 * 1024);
       });
 
       it(`detects the unsafe ${size}-byte allocation when the tokenizer cap is disabled`, () => {
         const result = regression('uncapped-tokenizer', size);
-        assert.strictEqual(result.error, 'OversizedAllocationError');
-        assert.strictEqual(result.largestAllocation, Number(size));
+        expect(result.error).toBe('OversizedAllocationError');
+        expect(result.largestAllocation).toBe(Number(size));
       });
 
       for (const mode of ['buffer', 'file', 'blob', 'stream', 'advertised-stream', 'web-stream', 'BYOB-web-stream']) {
         it(`rejects the ${size}-byte advisory payload through ${mode} before attempting an oversized allocation`, () => {
           const result = regression(mode, size);
-          assert.strictEqual(result.error, 'UnexpectedFileContentError');
-          assert.isAtMost(result.largestAllocation, 64 * 1024, 'no oversized allocation was attempted');
+          expect(result.error).toBe('UnexpectedFileContentError');
+          expect(result.largestAllocation, 'no oversized allocation was attempted').toBeLessThanOrEqual(64 * 1024);
         });
       }
     }
 
     it('rejects the advisory 64-bit size at the original sink before attempting an allocation', () => {
       const result = regression('tokenizer', 0x7fffffffffffffffn);
-      assert.strictEqual(result.error, 'RangeError');
-      assert.include(result.message, 'non-negative safe integer');
-      assert.isAtMost(result.largestAllocation, 64 * 1024);
+      expect(result.error).toBe('RangeError');
+      expect(result.message).toContain('non-negative safe integer');
+      expect(result.largestAllocation).toBeLessThanOrEqual(64 * 1024);
     });
 
     it('uses the configured music-metadata limit for the tokenizer safety net', () => {
       const result = regression('tokenizer', 1024n * 1024n, 64 * 1024);
-      assert.strictEqual(result.error, 'BufferSizeError');
-      assert.strictEqual(result.requestedSize, 1024 * 1024);
-      assert.strictEqual(result.maxBufferSize, 64 * 1024);
-      assert.isAtMost(result.largestAllocation, 64 * 1024);
+      expect(result.error).toBe('BufferSizeError');
+      expect(result.requestedSize).toBe(1024 * 1024);
+      expect(result.maxBufferSize).toBe(64 * 1024);
+      expect(result.largestAllocation).toBeLessThanOrEqual(64 * 1024);
     });
 
     it('raises the tokenizer limit once for successive legitimate reads and peeks', async () => {
@@ -796,8 +795,8 @@ describe('Shared metadata allocation limits', () => {
       const tokenizer = fromBuffer(payload, getTokenizerOptions({ maxMemoryAllocation: 64 }));
       await expect(tokenizer.readToken(new Token.Uint8ArrayType(65))).rejects.toThrowError(BufferSizeError);
       const raised = fromBuffer(payload, getTokenizerOptions({ maxMemoryAllocation: 128 }));
-      assert.deepEqual(await raised.peekToken(new Token.Uint8ArrayType(128)), payload);
-      assert.deepEqual(await raised.readToken(new Token.Uint8ArrayType(128)), payload);
+      expect(await raised.peekToken(new Token.Uint8ArrayType(128))).toStrictEqual(payload);
+      expect(await raised.readToken(new Token.Uint8ArrayType(128))).toStrictEqual(payload);
     });
 
     it('caps distant stream peeks, including with mayBeLess enabled', async () => {
@@ -810,7 +809,7 @@ describe('Shared metadata allocation limits', () => {
         await expect(tokenizer.peekBuffer(new Uint8Array(1), { position: 64, mayBeLess: true })).rejects.toThrowError(
           BufferSizeError
         );
-        assert.strictEqual(tokenizer.position, 0);
+        expect(tokenizer.position).toBe(0);
       } finally {
         await tokenizer.close();
       }
@@ -842,7 +841,7 @@ describe('Shared metadata allocation limits', () => {
           error instanceof RangeError &&
           expect.stringContaining('maxMemoryAllocation must be a positive safe integer').asymmetricMatch(error.message)
       });
-      assert.isFalse(stream.locked);
+      expect(stream.locked).toBe(false);
     });
 
     it('rejects invalid limits before opening a file', async () => {

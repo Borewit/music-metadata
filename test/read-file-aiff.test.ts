@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert, expect } from 'vitest';
 import { AiffContentError } from '../lib/aiff/AiffToken.js';
 import * as mm from '../lib/index.js';
 import { UnexpectedFileContentError } from '../lib/index.js';
@@ -54,42 +53,42 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
   ) {
     const lossless = compressionType === 'PCM';
     const dataFormat = lossless ? 'AIFF' : 'AIFF-C';
-    assert.isDefined(format.sampleRate, 'format.sampleRate should be defined');
+    expect(format.sampleRate, 'format.sampleRate should be defined').toBeDefined();
     const duration = samples / format.sampleRate;
-    assert.strictEqual(format.container, dataFormat, `format.container = '${dataFormat}'`);
-    assert.strictEqual(format.lossless, lossless, `format.lossless = ${lossless}`);
-    assert.strictEqual(format.sampleRate, sampleRate, `format.sampleRate = ${sampleRate} kHz`);
-    assert.strictEqual(format.bitsPerSample, bitsPerSample, `format.bitsPerSample = ${bitsPerSample} bit`);
-    assert.strictEqual(format.numberOfChannels, channels, `format.numberOfChannels = ${channels} channels`);
-    assert.strictEqual(format.numberOfSamples, samples, `format.numberOfSamples = ${samples} samples`);
-    assert.strictEqual(format.duration, duration, `format.duration = ${duration} sec.`);
-    assert.strictEqual(format.codec, compressionType, `format.codec = ${compressionType}`);
-    assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasVideo');
+    expect(format.container, `format.container = '${dataFormat}'`).toBe(dataFormat);
+    expect(format.lossless, `format.lossless = ${lossless}`).toBe(lossless);
+    expect(format.sampleRate, `format.sampleRate = ${sampleRate} kHz`).toBe(sampleRate);
+    expect(format.bitsPerSample, `format.bitsPerSample = ${bitsPerSample} bit`).toBe(bitsPerSample);
+    expect(format.numberOfChannels, `format.numberOfChannels = ${channels} channels`).toBe(channels);
+    expect(format.numberOfSamples, `format.numberOfSamples = ${samples} samples`).toBe(samples);
+    expect(format.duration, `format.duration = ${duration} sec.`).toBe(duration);
+    expect(format.codec, `format.codec = ${compressionType}`).toBe(compressionType);
+    expect(format.hasAudio, 'format.hasAudio').toBe(true);
+    expect(format.hasVideo, 'format.hasVideo').toBe(false);
   }
 
   describe('Parse AIFF', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         // AIFF file, AIFF file, stereo 8-bit data
         // Source: http://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Samples.html
         const { format } = await parser.parse(path.join(aiffSamplePath, 'M1F1-int8-AFsp.aif'), 'audio/aiff');
         checkFormat(format, 'PCM', 8000, 2, 8, 23493);
-        assert.approximately(format.bitrate!, 128000, 1e-6);
+        expect(format.bitrate!).closeTo(128000, 1e-6);
       });
-    });
+    }
   });
 
   describe('Parse AIFF-C', () => {
-    Parsers.forEach(parser => {
+    for (const parser of Parsers) {
       it(parser.description, async () => {
         // AIFF-C file, stereo A-law data (compression type: alaw)
         // Source: http://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Samples.html
         const { format } = await parser.parse(path.join(aiffSamplePath, 'M1F1-AlawC-AFsp.aif'), 'audio/aiff');
         checkFormat(format, 'Alaw 2:1', 8000, 2, 16, 23493);
-        assert.approximately(format.bitrate!, 128000, 1e-6);
+        expect(format.bitrate!).closeTo(128000, 1e-6);
       });
-    });
+    }
 
     // Issue: https://github.com/Borewit/music-metadata/issues/1211
     it('Uncompressed AIFC', async () => {
@@ -97,65 +96,65 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
       const { format } = await mm.parseFile(filePath);
 
-      assert.strictEqual(format.container, 'AIFF-C', 'format.container');
-      assert.strictEqual(format.codec, '32-bit floating point IEEE 32-bit float', 'format.codec');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
+      expect(format.container, 'format.container').toBe('AIFF-C');
+      expect(format.codec, 'format.codec').toBe('32-bit floating point IEEE 32-bit float');
+      expect(format.sampleRate, 'format.sampleRate').toBe(44100);
     });
   });
 
   describe('Parse perverse Files', () => {
     describe('AIFF-C file (9 samples) with an odd length intermediate chunk', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(path.join(aiffSamplePath, 'Pmiscck.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
-      });
+      }
     });
 
     describe('AIFF-C file with 0 samples (no SSND chunk)', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(path.join(aiffSamplePath, 'Pnossnd.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 0);
         });
-      });
+      }
     });
 
     describe('AIFF-C file (9 samples), SSND chunk has a 5 byte offset to the data and trailing junk in the SSND chunk', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(path.join(aiffSamplePath, 'Poffset.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
-      });
+      }
     });
 
     describe('AIFF-C file (9 samples) with SSND chunk ahead of the COMM chunk', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(path.join(aiffSamplePath, 'Porder.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
-      });
+      }
     });
 
     describe('AIFF-C file (9 samples) with trailing junk after the FORM chunk', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(path.join(aiffSamplePath, 'Ptjunk.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
-      });
+      }
     });
 
     describe('AIFF-C file (9 samples) with COMM chunk declaring 92 bytes (1 byte longer than actual file length), SSND with 9 bytes, missing trailing fill byte', () => {
-      Parsers.forEach(parser => {
+      for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format } = await parser.parse(path.join(aiffSamplePath, 'Fnonull.aif'), 'audio/aiff');
           checkFormat(format, ULAW, 8000, 1, 16, 9);
         });
-      });
+      }
     });
   });
 
@@ -165,14 +164,14 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'AIFF', 'format.container');
-    assert.strictEqual(format.codec, 'PCM', 'format.codec');
+    expect(format.container, 'format.container').toBe('AIFF');
+    expect(format.codec, 'format.codec').toBe('PCM');
 
-    assert.strictEqual(common.album, 'Hdtracks 2020 Hi-Res Sampler', 'common.album');
-    assert.strictEqual(common.artist, 'Chris Jones', 'common.artists');
-    assert.isUndefined(common.artists, 'a display credit is not an artist list');
-    assert.strictEqual(common.encoderSettings, 'Lavf58.29.100', 'common.encodersettings');
-    assert.strictEqual(common.year, 2020, 'common.year');
+    expect(common.album, 'common.album').toBe('Hdtracks 2020 Hi-Res Sampler');
+    expect(common.artist, 'common.artists').toBe('Chris Jones');
+    expect(common.artists, 'a display credit is not an artist list').toBeUndefined();
+    expect(common.encoderSettings, 'common.encodersettings').toBe('Lavf58.29.100');
+    expect(common.year, 'common.year').toBe(2020);
   });
 
   it('text chunks', async () => {
@@ -180,14 +179,14 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
 
     const { format, common } = await mm.parseFile(filePath);
 
-    assert.strictEqual(format.container, 'AIFF-C', 'format.container');
-    assert.strictEqual(format.codec, 'Alaw 2:1', 'format.codec');
+    expect(format.container, 'format.container').toBe('AIFF-C');
+    expect(format.codec, 'format.codec').toBe('Alaw 2:1');
 
-    assert.deepStrictEqual(
-      common.comments,
-      [{ text: 'AFspdate: 2003-01-30 03:28:34 UTC' }, { text: 'user: kabal@CAPELLA' }, { text: 'program: CopyAudio' }],
-      'common.comment'
-    );
+    expect(common.comments, 'common.comment').toStrictEqual([
+      { text: 'AFspdate: 2003-01-30 03:28:34 UTC' },
+      { text: 'user: kabal@CAPELLA' },
+      { text: 'program: CopyAudio' }
+    ]);
   });
 
   it('Protect against CWE-835 with 0 chunk length', async () => {
@@ -233,7 +232,7 @@ describe('AIFF sound-data bitrate', () => {
         }
       }
     });
-    assert.strictEqual(duration, 0.001);
+    expect(duration).toBe(0.001);
   });
 
   it('omits timing fields that overflow at extreme finite rates', async () => {
@@ -241,13 +240,13 @@ describe('AIFF sound-data bitrate', () => {
     const rateOffset = data.indexOf('COMM') + 16;
     data.set(Buffer.from('3c018000000000000000', 'hex'), rateOffset); // 2^-1022 Hz
     const slow = await mm.parseBuffer(data, 'audio/aiff');
-    assert.isUndefined(slow.format.duration);
-    assert.isUndefined(slow.format.bitrate);
+    expect(slow.format.duration).toBeUndefined();
+    expect(slow.format.bitrate).toBeUndefined();
 
     data.set(Buffer.from('43fe8000000000000000', 'hex'), rateOffset); // 2^1023 Hz
     const fast = await mm.parseBuffer(data, 'audio/aiff');
-    assert.strictEqual(fast.format.duration, 8 / 2 ** 1023);
-    assert.isUndefined(fast.format.bitrate);
+    expect(fast.format.duration).toBe(8 / 2 ** 1023);
+    expect(fast.format.bitrate).toBeUndefined();
   });
 
   it('rejects text chunks that exceed the decoded-value allocation limit', async () => {
@@ -276,9 +275,9 @@ describe('AIFF sound-data bitrate', () => {
         const data = sample();
         data.set(Buffer.from(encoded, 'hex'), data.indexOf('COMM') + 16);
         const { format } = await parse(data);
-        assert.strictEqual(format.sampleRate, rate);
-        assert.strictEqual(format.duration, 8 / rate);
-        assert.strictEqual(format.bitrate, 128 / (8 / rate));
+        expect(format.sampleRate).toBe(rate);
+        expect(format.duration).toBe(8 / rate);
+        expect(format.bitrate).toBe(128 / (8 / rate));
       });
     }
 
@@ -286,28 +285,28 @@ describe('AIFF sound-data bitrate', () => {
       const data = sample();
       data.set(Buffer.from('7fff8000000000000000', 'hex'), data.indexOf('COMM') + 16);
       const { format } = await parse(data);
-      assert.strictEqual(format.numberOfSamples, 8);
-      assert.isUndefined(format.sampleRate);
-      assert.isUndefined(format.duration);
-      assert.isUndefined(format.bitrate);
+      expect(format.numberOfSamples).toBe(8);
+      expect(format.sampleRate).toBeUndefined();
+      expect(format.duration).toBeUndefined();
+      expect(format.bitrate).toBeUndefined();
     });
 
     for (const soundFirst of [false, true]) {
       for (const offset of [0, 5]) {
         it(`excludes the SSND header and ${offset} alignment bytes, soundFirst=${soundFirst} (${source})`, async () => {
           const { format, common } = await parse(sample({ soundFirst, offset }));
-          assert.strictEqual(format.bitrate, 128000);
-          assert.strictEqual(format.duration, 0.001);
-          assert.strictEqual(format.numberOfSamples, 8);
-          assert.strictEqual(common.title, 'Title', 'the following chunk remains aligned');
+          expect(format.bitrate).toBe(128000);
+          expect(format.duration).toBe(0.001);
+          expect(format.numberOfSamples).toBe(8);
+          expect(common.title, 'the following chunk remains aligned').toBe('Title');
         });
       }
     }
 
     it(`does not derive a bitrate from zero-duration audio (${source})`, async () => {
       const { format } = await parse(sample({ frames: 0, soundBytes: 0 }));
-      assert.strictEqual(format.duration, 0);
-      assert.isUndefined(format.bitrate);
+      expect(format.duration).toBe(0);
+      expect(format.bitrate).toBeUndefined();
     });
 
     it(`rejects an alignment offset beyond the sound-data chunk (${source})`, async () => {
@@ -360,11 +359,11 @@ describe('AIFC duration regression', () => {
         const { format } = await parser.parse(path.join(samplePath, 'aiff', sample.name), 'audio/aiff', {
           duration: true
         });
-        assert.strictEqual(format.codec, sample.codec ?? 'IMA4 ADPCM');
-        assert.strictEqual(format.numberOfChannels, sample.channels);
-        assert.strictEqual(format.numberOfSamples, sample.frames);
-        assert.strictEqual(format.duration, sample.frames / 44100);
-        assert.strictEqual(format.bitrate, (8 * sample.bytes) / (sample.frames / 44100));
+        expect(format.codec).toBe(sample.codec ?? 'IMA4 ADPCM');
+        expect(format.numberOfChannels).toBe(sample.channels);
+        expect(format.numberOfSamples).toBe(sample.frames);
+        expect(format.duration).toBe(sample.frames / 44100);
+        expect(format.bitrate).toBe((8 * sample.bytes) / (sample.frames / 44100));
       });
     }
   }
@@ -382,10 +381,10 @@ describe('AIFC duration regression', () => {
       const input = Buffer.from(data);
       input.set(Buffer.from(encoded, 'hex'), input.indexOf('COMM') + 16);
       const { format } = await mm.parseBuffer(input, 'audio/aiff');
-      assert.strictEqual(format.numberOfSamples, 28224);
-      assert.isUndefined(format.sampleRate);
-      assert.isUndefined(format.duration);
-      assert.isUndefined(format.bitrate);
+      expect(format.numberOfSamples).toBe(28224);
+      expect(format.sampleRate).toBeUndefined();
+      expect(format.duration).toBeUndefined();
+      expect(format.bitrate).toBeUndefined();
     });
   }
 
@@ -406,7 +405,7 @@ describe('AIFC duration regression', () => {
         input.writeUInt32BE(442, common + 2);
       }
       const { format } = await mm.parseBuffer(input, 'audio/aiff');
-      assert.strictEqual(format.numberOfSamples, field === 'frames' ? 0 : field === 'packet count' ? 442 : 441);
+      expect(format.numberOfSamples).toBe(field === 'frames' ? 0 : field === 'packet count' ? 442 : 441);
     });
   }
 
@@ -414,8 +413,8 @@ describe('AIFC duration regression', () => {
     const input = Buffer.from(data);
     input.write('JUNK', input.indexOf('SSND'));
     const { format } = await mm.parseBuffer(input, 'audio/aiff');
-    assert.strictEqual(format.numberOfSamples, 441);
-    assert.strictEqual(format.duration, 0.01);
+    expect(format.numberOfSamples).toBe(441);
+    expect(format.duration).toBe(0.01);
   });
 
   it('does not expand a physically truncated unknown-size stream', async () => {
@@ -424,8 +423,8 @@ describe('AIFC duration regression', () => {
       Readable.from([data.subarray(0, sound + 8 + 34)], { objectMode: false }),
       'audio/aiff'
     );
-    assert.strictEqual(format.numberOfSamples, 441);
-    assert.strictEqual(format.duration, 0.01);
+    expect(format.numberOfSamples).toBe(441);
+    expect(format.duration).toBe(0.01);
   });
 
   it('preserves caller-owned tokenizer position and lifetime', async () => {
@@ -433,12 +432,12 @@ describe('AIFC duration regression', () => {
     const tokenizer = fromBuffer(input, { fileInfo: { mimeType: 'audio/aiff' } });
     try {
       const { format } = await mm.parseFromTokenizer(tokenizer);
-      assert.strictEqual(format.numberOfSamples, 28224);
-      assert.strictEqual(format.duration, 0.64);
-      assert.strictEqual(tokenizer.position, data.length);
+      expect(format.numberOfSamples).toBe(28224);
+      expect(format.duration).toBe(0.64);
+      expect(tokenizer.position).toBe(data.length);
       const tail = Buffer.alloc(8);
       await tokenizer.readBuffer(tail);
-      assert.strictEqual(tail.toString(), 'trailing');
+      expect(tail.toString()).toBe('trailing');
     } finally {
       await tokenizer.close();
     }
