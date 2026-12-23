@@ -138,6 +138,52 @@ describe('Matroska formats', () => {
     });
   });
 
+  describe('skipPostHeaders', () => {
+    async function parse(sample: string, options: mm.IOptions) {
+      const tokenizer = fromBuffer(await readFile(path.join(matroskaSamplePath, sample)));
+      const metadata = await parseFromTokenizer(tokenizer, options);
+      return { ...metadata, position: tokenizer.position };
+    }
+
+    it('stops at the first Cluster, once the tracks are read', async () => {
+      // 2 MB, with the tags behind the Clusters
+      const sample = 'matroska-test-w1-test5-short.mkv';
+      const all = await parse(sample, {});
+      const { format, common, position } = await parse(sample, { skipPostHeaders: true });
+
+      assert.strictEqual(all.position, 2068227, 'position without the option: the end of the file');
+      assert.strictEqual(position, 6233, 'position: the start of the first Cluster');
+      assert.strictEqual(format.container, 'EBML/matroska', 'format.container');
+      assert.strictEqual(format.codec, 'AAC', 'format.codec');
+      assert.strictEqual(format.duration, all.format.duration, 'format.duration');
+      assert.strictEqual(format.hasVideo, true, 'format.hasVideo');
+      assert.lengthOf(format.trackInfo, 11, 'format.trackInfo');
+      assert.strictEqual(all.common.title, 'Elephant Dreams', 'common.title without the option');
+      assert.isUndefined(common.title, 'common.title: the tags behind the Clusters are skipped');
+      assert.isUndefined(format.bitrate, 'format.bitrate');
+    });
+
+    it('reads the tags in front of the Clusters', async () => {
+      const { common, position } = await parse('ffmpeg-flat-tags.webm', { skipPostHeaders: true });
+      assert.strictEqual(position, 585, 'position');
+      assert.strictEqual(common.title, 'Song', 'common.title');
+      assert.strictEqual(common.artist, 'Band', 'common.artist');
+    });
+
+    it('reads the Clusters when these are needed for the duration', async () => {
+      const sample = 'no-duration.webm';
+      const withoutDuration = await parse(sample, { skipPostHeaders: true });
+      assert.strictEqual(withoutDuration.position, 158, 'position without `duration`');
+      assert.isUndefined(withoutDuration.format.duration, 'format.duration without `duration`');
+
+      const all = await parse(sample, { duration: true });
+      const withDuration = await parse(sample, { skipPostHeaders: true, duration: true });
+      assert.strictEqual(withDuration.position, 163658, 'position with `duration`');
+      assert.isDefined(withDuration.format.duration, 'format.duration with `duration`');
+      assert.strictEqual(withDuration.format.duration, all.format.duration, 'format.duration with `duration`');
+    });
+  });
+
   // https://github.com/Borewit/music-metadata/issues/384
   describe('Multiple audio tracks', () => {
     async function parse(options?: mm.IOptions) {

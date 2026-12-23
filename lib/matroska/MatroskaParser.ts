@@ -181,6 +181,11 @@ export class MatroskaParser extends BasicParser {
                   : undefined
               ) === undefined;
             this.skippedClusterTiming ||= !this.flagScanClusterTiming;
+            if (this.options.skipPostHeaders && this.tracksRead && !this.flagScanClusterTiming) {
+              // What follows the tracks is not asked for: stop at the first Cluster
+              this.clusterBytes = undefined;
+              return ParseAction.TerminateParsing;
+            }
             if (this.flagScanClusterTiming || element.length === -1) {
               return ParseAction.ReadNext;
             }
