@@ -15,13 +15,13 @@ import { samplePath } from './helpers/util.js';
 const preSkip = 312;
 const sampleRate = 48000;
 
-function identification(): Buffer {
+function identification(inputSampleRate = sampleRate): Buffer {
   const data = Buffer.alloc(19);
   data.write('OpusHead');
   data[8] = 1;
   data[9] = 2;
   data.writeUInt16LE(preSkip, 10);
-  data.writeUInt32LE(sampleRate, 12);
+  data.writeUInt32LE(inputSampleRate, 12);
   return data;
 }
 
@@ -314,6 +314,14 @@ describe('Opus duration tail lookup', () => {
     expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
     expect(actual.format.trackInfo[0].duration).toBe(48);
     expect(actual.format.trackInfo[1].duration).toBe(58);
+  });
+
+  it('reads the duration when the header leaves the input sample rate unspecified', async () => {
+    const input = Buffer.concat([page(1, 0, 2, 0, identification(0)), ...opusPages().slice(1)]);
+    for (const metadata of [await parseBuffer(input, 'audio/ogg', { duration: true }), await parseSequential(input)]) {
+      expect(metadata.format.duration).toBe(48);
+      expect(metadata.format.numberOfSamples).toBe(48 * sampleRate);
+    }
   });
 
   it('takes the final page only for the stream it belongs to', async () => {
