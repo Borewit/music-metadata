@@ -311,7 +311,7 @@ export class EbmlIterator {
 
     // Calculate VINT_WIDTH
     while ((msb & mask) === 0) {
-      if (oc > maxLength) {
+      if (oc >= maxLength) {
         throw new EbmlContentError('VINT value exceeding maximum size');
       }
       ++oc;
@@ -366,8 +366,6 @@ export class EbmlIterator {
       case 4:
         return this.tokenizer.readNumber(Float32_BE);
       case 8:
-        return this.tokenizer.readNumber(Float64_BE);
-      case 10:
         return this.tokenizer.readNumber(Float64_BE);
       default:
         throw new EbmlContentError(`Invalid IEEE-754 float length: ${e.len}`);

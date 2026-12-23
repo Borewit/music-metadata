@@ -8,7 +8,7 @@ import { assert, expect } from 'vitest';
 
 import { EbmlContentError, EbmlIterator, ParseAction } from '../lib/ebml/EbmlIterator.js';
 import { DataType, type IElementType } from '../lib/ebml/types.js';
-import { parseFile, parseStream, parseWebStream } from '../lib/index.js';
+import { type IOptions, parseFile, parseStream, parseWebStream } from '../lib/index.js';
 
 const listener = {
   startNext: () => ParseAction.ReadNext,
@@ -98,6 +98,60 @@ describe('EBML random-access header reads', () => {
     assert.deepEqual(tree.leaf, new Uint8Array([5, 6, 7, 8]));
     assert.strictEqual(tokenizer.position, sample.length);
   });
+});
+
+describe('EBML element widths', () => {
+  const inputs: {
+    name: string;
+    tokenizer: (sample: Uint8Array) => ITokenizer | Promise<ITokenizer>;
+    options?: IOptions;
+  }[] = [
+    { name: 'buffer', tokenizer: sample => fromBuffer(sample) },
+    // Below 12 bytes the ID and the size are read one by one, as on a stream
+    {
+      name: 'buffer, maxMemoryAllocation 8',
+      tokenizer: sample => fromBuffer(sample),
+      options: { maxMemoryAllocation: 8 }
+    },
+    { name: 'stream', tokenizer: sample => fromStream(Readable.from([sample], { objectMode: false })) }
+  ];
+
+  for (const { name, tokenizer, options } of inputs) {
+    const parse = async (hex: string, type: DataType) => {
+      const sample = Buffer.from(hex, 'hex');
+      return new EbmlIterator(await tokenizer(sample), options).iterate(leafDtd(type), sample.length, listener);
+    };
+
+    it(`reads a four-byte ID and an eight-byte size (${name})`, async () => {
+      // An unknown element with a four-byte ID and an eight-byte size of 0, followed by the leaf
+      const tree = await parse('1f43b6750100000000000000' + '81812a', DataType.uint);
+      assert.strictEqual(tree.leaf, 42);
+    });
+
+    it(`rejects a five-byte ID (${name})`, async () => {
+      await expect(parse('0800000000' + '80' + '81812a', DataType.uint)).rejects.toThrow(
+        'VINT value exceeding maximum size'
+      );
+    });
+
+    it(`rejects a nine-byte size (${name})`, async () => {
+      await expect(parse('81' + '008000000000000000' + '81812a', DataType.uint)).rejects.toThrow(
+        'VINT value exceeding maximum size'
+      );
+    });
+
+    it(`reads a float of 4 and of 8 bytes (${name})`, async () => {
+      assert.strictEqual((await parse('81843fc00000', DataType.float)).leaf, 1.5);
+      assert.strictEqual((await parse('81883ff8000000000000', DataType.float)).leaf, 1.5);
+    });
+
+    it(`rejects a float of 10 bytes (${name})`, async () => {
+      // RFC 8794, section 7.3: a float is 0, 4 or 8 bytes
+      await expect(parse('818a00000000000000000000' + '82812a', DataType.float)).rejects.toThrow(
+        'Invalid IEEE-754 float length: 10'
+      );
+    });
+  }
 });
 
 describe('EBML physical EOF while skipping', () => {
