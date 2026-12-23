@@ -676,6 +676,25 @@ export class ExtendedStreamPropertiesObjectState extends State<IExtendedStreamPr
 }
 
 /**
+ * 4.6 Language List Object (optional, 0 or 1)
+ * Holds the language tags (RFC 1766, such as `en-us`) which a stream refers to by index.
+ */
+export class LanguageListObjectState extends State<string[]> {
+  public static guid = AsfGuid.LanguageListObject;
+
+  public get(buf: Uint8Array, off: number): string[] {
+    const cursor = new ByteCursor(buf, off, this.len, 'Language List Object');
+    const count = cursor.read(Token.UINT16_LE);
+    const languages: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const length = cursor.read(Token.UINT8);
+      languages.push(parseUnicodeAttr(cursor.bytes(length, 'Language List entry exceeds payload')));
+    }
+    return languages;
+  }
+}
+
+/**
  * 4.7  Metadata Object (optional, 0 or 1)
  * Ref: http://drang.s4.xrea.com/program/tips/id3tag/wmp/04_objects_in_the_asf_header_extension_object.html#4_7
  */

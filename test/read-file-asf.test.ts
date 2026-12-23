@@ -708,6 +708,52 @@ describe('Parse ASF', () => {
       });
     }
 
+    function languageList(...languages: string[]): Uint8Array {
+      const entries = languages.map(language => {
+        const text = Buffer.from(`${language}\0`, 'utf16le');
+        return Buffer.concat([Uint8Array.of(text.length), text]);
+      });
+      const count = new Uint8Array(2);
+      new DataView(count.buffer).setUint16(0, languages.length, true);
+      return object(AsfGuid.LanguageListObject, Buffer.concat([count, ...entries]));
+    }
+
+    function withLanguage(extended: Uint8Array, index: number): Uint8Array {
+      new DataView(extended.buffer, extended.byteOffset).setUint16(HeaderObjectToken.len + 50, index, true);
+      return extended;
+    }
+
+    for (const listFirst of [true, false]) {
+      it(`reads the language of a stream from the language list (list first=${listFirst})`, async () => {
+        const list = languageList('en-us', 'nl');
+        const streams = [withLanguage(extendedStream(1), 1), withLanguage(extendedStream(2), 0)];
+        const children = Buffer.concat(listFirst ? [list, ...streams] : [...streams, list]);
+        const { format, common } = await mm.parseBuffer(
+          asf(extension(children), audioStream(1), audioStream(2), audioStream(3)),
+          asfMimeType
+        );
+        expect(format.trackInfo.map(track => track.language)).toStrictEqual(['nl', 'en-us', undefined]);
+        expect(common.language).toBeUndefined();
+      });
+    }
+
+    it('leaves the language unset when the stream refers to no entry of the language list', async () => {
+      const children = Buffer.concat([languageList('en-us'), withLanguage(extendedStream(1), 4)]);
+      const { format } = await mm.parseBuffer(asf(extension(children), audioStream(1)), asfMimeType);
+      expect(format.trackInfo[0].language).toBeUndefined();
+    });
+
+    for (const [problem, offset, value, message] of [
+      ['an entry which exceeds the object', 2, 200, 'Language List entry exceeds payload'],
+      ['more entries than the object holds', 0, 2, 'Truncated Language List Object']
+    ] as const) {
+      it(`rejects a language list with ${problem}`, async () => {
+        const list = languageList('en-us');
+        list[HeaderObjectToken.len + offset] = value;
+        await expect(mm.parseBuffer(asf(extension(list), audioStream(1)), asfMimeType)).rejects.toThrow(message);
+      });
+    }
+
     it('prefers explicit stream bitrate records over extended stream estimates', async () => {
       const payload = new Uint8Array(8);
       const view = new DataView(payload.buffer);
@@ -971,6 +1017,7 @@ describe('Parse ASF', () => {
       expect(format.bitrate!, 'format.bitrate').closeTo(128639, 1);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
+      expect(format.trackInfo[0].language, 'language of the audio stream').toBe('en-us');
     });
 
     /**
