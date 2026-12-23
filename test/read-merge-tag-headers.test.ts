@@ -10,7 +10,7 @@ describe('Merge tag headers', () => {
    * issue_77_empty_tag.mp3 (metadata of: 'Like Spinning Plates (Live)'):
    * Has an empty ID3v2.3 tag and a ID3v1 tag.
    */
-  it('should ignore empty tag headers', async () => {
+  it('ignores empty tag headers', async () => {
     const metadata = await mm.parseFile(path.join(issueDir, 'mp3/issue_77_empty_tag.mp3'));
     expect(metadata.common.title).toBe('Like Spinning Plates (Live)');
     expect(metadata.common.album).toBe('I Might Be Wrong');
@@ -25,7 +25,7 @@ describe('Merge tag headers', () => {
      * - Album is set in ID3v1 but not in ID3v2.4
      * - Artist in ID3v1 is different than in ID3v2.4
      */
-    it('should merge multiple headers information when true', async () => {
+    it('merges multiple headers information when true', async () => {
       const metadata = await mm.parseFile(testSample);
       const id3v24 = metadata.native['ID3v2.4'];
       const id3v11 = metadata.native.ID3v1;

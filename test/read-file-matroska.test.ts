@@ -111,7 +111,7 @@ describe('Matroska formats', () => {
       expect(common.encoderSettings, 'common.encodersettings').toBe('--bitrate 96 --vbr');
     });
 
-    it('should parse "My Baby Boy.webm"', async () => {
+    it('parses "My Baby Boy.webm"', async () => {
       const filePath = path.join(matroskaSamplePath, 'My Baby Boy.webm');
 
       const { format, common } = await mm.parseFile(filePath);
@@ -481,14 +481,14 @@ describe('Matroska formats', () => {
   describe('Parse Matroska Stream', () => {
     const mkvPath = path.join(matroskaSamplePath, 'stream.weba');
 
-    it('Parse stream', async () => {
+    it('parses a stream', async () => {
       const { format } = await mm.parseFile(mkvPath);
       expect(format.container, 'format.container').toBe('EBML/webm');
       expect(format.codec, 'format.codec').toBe('OPUS');
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
     });
 
-    it('Parse stream with `mkvUseIndex` flag', async () => {
+    it('parses a stream with the `mkvUseIndex` flag', async () => {
       const { format } = await mm.parseFile(mkvPath, { mkvUseIndex: true });
       expect(format.container, 'format.container').toBe('EBML/webm');
       expect(format.codec, 'format.codec').toBe('OPUS');
@@ -496,12 +496,12 @@ describe('Matroska formats', () => {
     });
   });
 
-  describe('Handle corrupt Matroska file', () => {
+  describe('Corrupt Matroska file', () => {
     const mkvPath = path.join(matroskaSamplePath, 'corrupt.mkv');
 
     // Ensure similar issue (CVE-2022-36313) as found in file-type, does not occur here
     // https://nvd.nist.gov/vuln/detail/CVE-2022-36313
-    it('Be able to hande CVE-2022-36313 sample', async () => {
+    it('rejects the CVE-2022-36313 sample', async () => {
       await expect(mm.parseFile(mkvPath)).rejects.toThrowError(mm.UnexpectedFileContentError);
     });
   });
@@ -565,7 +565,7 @@ describe('Matroska formats', () => {
     });
   });
 
-  it('Handle Matroska file without duration', async () => {
+  it('handles a Matroska file without duration', async () => {
     const filePath = path.join(matroskaSamplePath, 'no-duration.webm');
     const { format } = await mm.parseFile(filePath);
     expect(format.container, 'format.container').toBe('EBML/webm');

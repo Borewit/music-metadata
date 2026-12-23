@@ -208,7 +208,7 @@ describe('Parse RIFF/WAVE audio format', () => {
    * Looks like RIFF/WAV not fully supported yet in MusicBrainz Picard: https://tickets.metabrainz.org/browse/PICARD-653?jql=text%20~%20%22RIFF%22.
    * This file has been fixed with Mp3Tag to have a valid ID3v2.3 tag
    */
-  it('should parse LIST-INFO (EXIF)', async () => {
+  it('parses LIST-INFO (EXIF)', async () => {
     const filename = "wav/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].wav";
     const filePath = path.join(samplePath, filename);
 
@@ -238,7 +238,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   // Issue https://github.com/Borewit/music-metadata/issues/75
-  it('should be able to handle complex nested chunk structures', async () => {
+  it('handles complex nested chunk structures', async () => {
     const filePath = path.join(samplePath, 'wav/issue_75.wav');
 
     const metadata = await mm.parseFile(filePath);
@@ -248,7 +248,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     expect(metadata.common.date, 'common.date').toBeUndefined();
   });
 
-  it('should map RIFF tags to common', async () => {
+  it('maps RIFF tags to common', async () => {
     // Metadata edited with Adobe Audition CC 2018.1
     const filePath = path.join(samplePath, 'wav/riff_adobe_audition.wav');
 
@@ -297,7 +297,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     expect(common.media).toStrictEqual('CD');
   });
 
-  it('should handle be able to handle odd chunk & padding', async () => {
+  it('handles an odd chunk & padding', async () => {
     const filePath = path.join(samplePath, 'wav/issue-161.wav');
 
     const metadata = await mm.parseFile(filePath, { duration: true });
@@ -454,7 +454,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       });
     }
 
-    it('should warn and omit INFO values for an unsupported code page', async () => {
+    it('warns and omits INFO values for an unsupported code page', async () => {
       const metadata = await mm.parseFile(path.join(wavSamples, 'cest_unsupported1251.wav'));
       expect(metadata.common.title).toBeUndefined();
       expect(metadata.native.exif).toBeUndefined();
@@ -465,7 +465,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(metadata.format.duration).toBe(0.1);
     });
 
-    it('should reject a CSET chunk declaring fewer than 8 bytes', async () => {
+    it('rejects a CSET chunk declaring fewer than 8 bytes', async () => {
       try {
         await mm.parseFile(path.join(wavSamples, 'cest_truncated-cset.wav'));
         expect.fail('Expected an invalid CSET error');
@@ -475,7 +475,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       }
     });
 
-    it('should tolerate a truncated CSET payload', async () => {
+    it('tolerates a truncated CSET payload', async () => {
       const riff = Buffer.concat([
         Buffer.from('RIFF', 'ascii'),
         Buffer.from([20, 0, 0, 0]), // Declared RIFF size includes the complete CSET payload.
@@ -490,7 +490,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   describe('non-PCM', () => {
-    it('should parse Microsoft 4-bit ADPCM encoded', async () => {
+    it('parses Microsoft 4-bit ADPCM encoded', async () => {
       const filePath = path.join(samplePath, 'wav/issue-92.wav');
 
       const metadata = await mm.parseFile(filePath, { duration: true });
@@ -505,7 +505,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(metadata.format.duration!, "file's duration is 3'31\"").toBe(format.numberOfSamples! / format.sampleRate!);
     });
 
-    it('should parse A-law encoded (wFormatTag=0x0006)', async () => {
+    it('parses A-law encoded (wFormatTag=0x0006)', async () => {
       const filePath = path.join(wavSamples, 'alaw.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
@@ -517,7 +517,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(format.bitrate, 'format.bitrate = 705600 bits/s').toBe(705600);
     });
 
-    it('should parse μ-law encoded (wFormatTag=0x0007)', async () => {
+    it('parses μ-law encoded (wFormatTag=0x0007)', async () => {
       const filePath = path.join(wavSamples, 'mulaw.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
@@ -529,7 +529,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(format.bitrate, 'format.bitrate = 705600 bits/s').toBe(705600);
     });
 
-    it('should parse IMA/DVI ADPCM encoded (wFormatTag=0x0011)', async () => {
+    it('parses IMA/DVI ADPCM encoded (wFormatTag=0x0011)', async () => {
       const filePath = path.join(wavSamples, 'dvi_adpcm.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
@@ -541,7 +541,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(format.bitrate, 'format.bitrate = 128000 bits/s').toBe(128000);
     });
 
-    it('should parse GSM 06.10 encoded (wFormatTag=0x0031)', async () => {
+    it('parses GSM 06.10 encoded (wFormatTag=0x0031)', async () => {
       const filePath = path.join(wavSamples, 'gsm610.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
@@ -556,7 +556,7 @@ describe('Parse RIFF/WAVE audio format', () => {
      * FFmpeg's libmp3lame in WAV container leaves nAvgBytesPerSec=0;
      * the parser falls back to dataSize × 8 / duration
      */
-    it('should parse MPEG Layer 3 encoded (wFormatTag=0x0055)', async () => {
+    it('parses MPEG Layer 3 encoded (wFormatTag=0x0055)', async () => {
       const filePath = path.join(wavSamples, 'mpeglayer3.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
@@ -613,7 +613,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       return riff;
     }
 
-    it('should resolve 24-bit PCM from the SubFormat GUID', async () => {
+    it('resolves 24-bit PCM from the SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm24-extensible.wav'));
       expect(format.container, 'format.container').toBe('WAVE');
       expect(format.codec, 'format.codec').toBe('PCM');
@@ -625,24 +625,24 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(format.duration).toBe(0.1);
     });
 
-    it('should use wValidBitsPerSample for extensible PCM bit depth', async () => {
+    it('uses wValidBitsPerSample for extensible PCM bit depth', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm20-in24-extensible.wav'));
       expect(format.codec, 'format.codec').toBe('PCM');
       expect(format.lossless).toBe(true);
       expect(format.bitsPerSample).toBe(20);
     });
 
-    it('should keep the container bit depth when wValidBitsPerSample is zero', async () => {
+    it('keeps the container bit depth when wValidBitsPerSample is zero', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, true, 0, 24), { mimeType: 'audio/wav' });
       expect(format.bitsPerSample).toBe(24);
     });
 
-    it('should keep the container bit depth when wValidBitsPerSample exceeds it', async () => {
+    it('keeps the container bit depth when wValidBitsPerSample exceeds it', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, true, 32, 24), { mimeType: 'audio/wav' });
       expect(format.bitsPerSample).toBe(24);
     });
 
-    it('should resolve IEEE float from the SubFormat GUID', async () => {
+    it('resolves IEEE float from the SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'f32-extensible.wav'));
       expect(format.codec, 'format.codec').toBe('IEEE_FLOAT');
       expect(format.lossless).toBe(true);
@@ -651,19 +651,19 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(format.duration).toBe(0.1);
     });
 
-    it('should resolve a lossy SubFormat GUID', async () => {
+    it('resolves a lossy SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'alaw-extensible.wav'));
       expect(format.codec, 'format.codec').toBe('ALAW');
       expect(format.lossless).toBe(false);
     });
 
-    it('should fall back when cbSize is too small for a SubFormat GUID', async () => {
+    it('falls back when cbSize is too small for a SubFormat GUID', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(0, true), { mimeType: 'audio/wav' });
       expect(format.codec, 'format.codec').toBe('non-PCM (65534)');
       expect(format.lossless).toBe(false);
     });
 
-    it('should fall back for a non-standard SubFormat GUID', async () => {
+    it('falls back for a non-standard SubFormat GUID', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, false), { mimeType: 'audio/wav' });
       expect(format.codec, 'format.codec').toBe('non-PCM (65534)');
       expect(format.lossless).toBe(false);
@@ -671,7 +671,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   describe('fact chunk', () => {
-    it('should not mark uncompressed IEEE float lossy', async () => {
+    it('does not mark uncompressed IEEE float lossy', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'f32-fact.wav'));
       expect(format.codec, 'format.codec').toBe('IEEE_FLOAT');
       expect(format.lossless).toBe(true);
@@ -679,7 +679,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(format.duration).toBe(0.1);
     });
 
-    it('should not mark PCM lossy', async () => {
+    it('does not mark PCM lossy', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm16-fact.wav'));
       expect(format.codec, 'format.codec').toBe('PCM');
       expect(format.lossless).toBe(true);
@@ -688,7 +688,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   describe('FLAC in WAVE', () => {
-    it('should report FLAC as lossless', async () => {
+    it('reports FLAC as lossless', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'flac-in-wav.wav'));
       expect(format.container, 'format.container').toBe('WAVE');
       expect(format.codec, 'format.codec').toBe('FLAC');
@@ -698,7 +698,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     });
   });
 
-  it('should not claim losslessness without a fmt chunk', async () => {
+  it('does not claim losslessness without a fmt chunk', async () => {
     const data = Buffer.alloc(6);
     const riff = Buffer.alloc(12 + 8 + data.length);
     riff.write('RIFF', 0);
@@ -714,7 +714,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/707
-  it('should handle missing chunk-size', async () => {
+  it('handles a missing chunk-size', async () => {
     const filePath = path.join(wavSamples, 'ffmpeg-missing-chunksize.wav');
 
     const { format } = await mm.parseFile(filePath);
@@ -726,7 +726,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     expect(format.bitrate, 'format.bitrate = 1411200 bits/s').toBe(1411200);
   });
 
-  it('should handle odd list-type ID in LIST chunk', async () => {
+  it('handles an odd list-type ID in a LIST chunk', async () => {
     const filePath = path.join(wavSamples, 'odd-list-type.wav');
 
     const { format } = await mm.parseFile(filePath);
@@ -739,7 +739,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/819
-  it('Duration despite wrong chunk size', async () => {
+  it('gives the duration despite a wrong chunk size', async () => {
     const filePath = path.join(wavSamples, 'issue-819.wav');
 
     const { format } = await mm.parseFile(filePath);
@@ -752,7 +752,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/1163
-  it('Support chunk size larger then BWF extension', async () => {
+  it('supports a chunk size larger than the BWF extension', async () => {
     // const filePath = path.join(wavSamples, 'unreadable-tags.wav');
     const filePath = path.join(wavSamples, 'issue-1163.bwf');
     const { format, common, native } = await mm.parseFile(filePath);
@@ -769,7 +769,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   });
 
   // https://github.com/Borewit/music-metadata/pull/1572
-  it("Should map 'IPRT' RIFF Tag to common", async () => {
+  it("maps 'IPRT' RIFF Tag to common", async () => {
     const filePath = path.join(wavSamples, 'riff-iprt-tag.wav');
     const { common } = await mm.parseFile(filePath);
 

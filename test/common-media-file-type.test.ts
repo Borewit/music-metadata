@@ -89,14 +89,14 @@ const unsupportedImages: [string, Uint8Array, string][] = [
 ];
 
 describe('Local media signature detection', () => {
-  it.each(media)('detects the %s parser from its signature', (parserType, data) => {
+  it.each(media)('detects the %s parser from its signature (case %#)', (parserType, data) => {
     expect(detectMediaSignature(data)).toBe(parserType);
     const wrapped = new Uint8Array(data.length + 7);
     wrapped.set(data, 3);
     expect(detectMediaSignature(wrapped.subarray(3, 3 + data.length))).toBe(parserType);
   });
 
-  it.each(images)('detects %s cover art without copying data', async (_name, data, mime) => {
+  it.each(images)('detects %s cover art without copying data (case %#)', async (_name, data, mime) => {
     expect(detectImageType(data)).toBe(mime);
     expect(detectMediaSignature(data)).toBeUndefined();
     const wrapped = new Uint8Array(data.length + 7);
@@ -109,7 +109,7 @@ describe('Local media signature detection', () => {
   });
 
   it.each(unsupportedImages)(
-    'does not auto-detect %s artwork or route it to a media writer',
+    'does not auto-detect %s artwork or route it to a media writer (case %#)',
     async (_ext, data, mime) => {
       expect(detectImageType(data)).toBeUndefined();
       expect(detectMediaSignature(data)).toBeUndefined();
@@ -129,7 +129,7 @@ describe('Local media signature detection', () => {
     }
   );
 
-  it.each(media)('does not treat %s media as cover art', (_ext, data) => {
+  it.each(media)('does not treat %s media as cover art (case %#)', (_ext, data) => {
     expect(detectImageType(data)).toBeUndefined();
   });
 
@@ -445,7 +445,7 @@ describe('Local media signature detection', () => {
 });
 
 describe('Local writer container detection', () => {
-  it.each(media)('routes %s to a supported writer only', async (_parserType, data, format) => {
+  it.each(media)('routes %s to a supported writer only (case %#)', async (_parserType, data, format) => {
     const source = await openSource(data);
     try {
       expect(await detectFormat(source)).toBe(format);
@@ -455,7 +455,7 @@ describe('Local writer container detection', () => {
     }
   });
 
-  it.each(images)('rejects %s images rather than selecting a media writer', async (_ext, data) => {
+  it.each(images)('rejects %s images rather than selecting a media writer (case %#)', async (_ext, data) => {
     expect(await detectFormat(await openSource(data))).toBe('unknown');
   });
 
@@ -475,7 +475,7 @@ describe('Local writer container detection', () => {
     Buffer.concat([hex('49 44 33 04 00 00 00 00 00 80'), bytes('fLaC')]),
     Buffer.concat([id3(), bytes('unknown')]),
     hex('49 44 33 05 00 00 00 00 00 00')
-  ])('routes malformed ID3 to writer validation', async data => {
+  ])('routes malformed ID3 to writer validation (case %#)', async data => {
     expect(await detectFormat(await openSource(data))).toBe('id3');
   });
 

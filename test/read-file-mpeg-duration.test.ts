@@ -7,7 +7,7 @@ import { MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { SourceStream, samplePath } from './helpers/util.js';
 
-describe('Parse MPEG', () => {
+describe('MPEG audio duration', () => {
   const issueDir = path.join(samplePath);
 
   describe('Calculate / read duration', () => {
@@ -258,7 +258,7 @@ describe('Parse MPEG', () => {
       }
     });
 
-    describe('FFmpeg Info/Xing encoder-tag false sync #2924', () => {
+    describe('FFmpeg Info/Xing encoder-tag false sync (issue #2924)', () => {
       // Generated with FFmpeg from a one-second 440 Hz tone, libmp3lame at 128 kbps,
       // with -map_metadata -1 -id3v2_version 0. The Lavc tag CRC (bytes 34–35)
       // is patched to FF F1 to reproduce a false ADTS sync inside the Info frame.
@@ -325,7 +325,7 @@ describe('Parse MPEG', () => {
       }
     });
 
-    it('VBR: based on frame count if duration flag is set', async () => {
+    it('bases the VBR duration on the frame count if the duration flag is set', async () => {
       const filePath = path.join(issueDir, 'mp3/Dethklok-mergeTagHeaders.mp3');
       // Wrap stream around buffer, to prevent the `stream.path` is provided
       const buffer = fs.readFileSync(filePath);
@@ -367,7 +367,7 @@ describe('MPEG CBR duration', () => {
  */
 const durationSleepAwayMp3 = 200.3;
 
-describe('Parse MP3 files', () => {
+describe('MP3 duration', () => {
   const mp3SamplePath = path.join(samplePath, 'mp3');
 
   describe('Duration', () => {
@@ -433,7 +433,7 @@ describe('Parse MP3 files', () => {
     });
 
     describe('Duration from all MPEG frames', () => {
-      it('should decode id3v2-duration-allframes', async () => {
+      it('decodes id3v2-duration-allframes', async () => {
         /**
          * Audacity:         64512 samples (counts 56 frames??)
          * ---------------------------
@@ -480,7 +480,7 @@ describe('Parse MP3 files', () => {
     });
   });
 
-  describe('Handle Xing header', () => {
+  describe('Xing header', () => {
     describe('CRC-protected first frame', () => {
       // Encoded with libmp3lame 3.100: 0.1 seconds of 440 Hz stereo audio at 44.1 kHz.
       // Xing/Info remains at byte 36, including when the first frame has a two-byte CRC.
@@ -507,7 +507,7 @@ describe('Parse MP3 files', () => {
       }
     });
 
-    it('Handle Xing header, without LAME extension', async () => {
+    it('handles a Xing header without LAME extension', async () => {
       const filePath = path.join(mp3SamplePath, 'Solace.mp3');
       const { format } = await mm.parseFile(filePath, { duration: true });
       expect(format.container, 'format.container').toBe('MPEG');
@@ -530,7 +530,7 @@ describe('Parse MP3 files', () => {
       });
     });
 
-    it('Handle invalid LAME version', async () => {
+    it('handles an invalid LAME version', async () => {
       const filePath = path.join(mp3SamplePath, 'issue-828.mp3');
 
       const { format } = await mm.parseFile(filePath);

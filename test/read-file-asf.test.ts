@@ -820,7 +820,7 @@ describe('Parse ASF', () => {
   });
 
   describe('GUID', () => {
-    it('should construct GUID from string', () => {
+    it('constructs GUID from string', () => {
       const Header_GUID = Uint8Array.from([
         0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, 0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c
       ]);
@@ -828,7 +828,7 @@ describe('Parse ASF', () => {
       expect(AsfGuid.HeaderObject.toBin()).toStrictEqual(Header_GUID);
     });
 
-    it('should construct GUID from byte array', () => {
+    it('constructs GUID from byte array', () => {
       const guid_data = new Uint8Array([48, 38, 178, 117, 142, 102, 207, 17, 166, 217, 0, 170, 0, 98, 206, 108]);
       expect(AsfGuid.fromBin(guid_data).str).toStrictEqual('75B22630-668E-11CF-A6D9-00AA0062CE6C');
     });
@@ -845,7 +845,7 @@ describe('Parse ASF', () => {
    * Trying Buffer.readUIntLE(0, 8)
    * Where 8 is 2 bytes longer then maximum allowed of 6
    */
-  it('should be able to roughly decode a 64-bit QWord', () => {
+  it('roughly decodes a 64-bit QWord', () => {
     const tests: { raw: number[]; expected: number; description: string }[] = [
       {
         raw: [0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
@@ -921,7 +921,7 @@ describe('Parse ASF', () => {
       expect(native.REPLAYGAIN_TRACK_GAIN, 'native: REPLAYGAIN_TRACK_GAIN').toStrictEqual(['-4.7 dB']);
     }
 
-    describe('should decode an ASF audio file (.wma)', () => {
+    describe('decodes an ASF audio file (.wma)', () => {
       for (const parser of Parsers) {
         it(parser.description, async () => {
           const { format, common, native } = await parser.parse(path.join(asfFilePath, 'asf.wma'), 'audio/x-ms-wma');
@@ -934,7 +934,7 @@ describe('Parse ASF', () => {
       }
     });
 
-    describe('should decode picture from', () => {
+    describe('decodes the picture', () => {
       for (const parser of Parsers) {
         it(parser.description, async () => {
           const filePath = path.join(asfFilePath, 'issue_57.wma');
@@ -960,7 +960,7 @@ describe('Parse ASF', () => {
     /**
      * Related issue: https://github.com/Borewit/music-metadata/issues/68
      */
-    it('should be able to parse truncated .wma file', async () => {
+    it('parses a truncated .wma file', async () => {
       const filePath = path.join(asfFilePath, '13 Thirty Dirty Birds.wma');
 
       const { format } = await mm.parseFile(filePath);
@@ -977,17 +977,17 @@ describe('Parse ASF', () => {
      * Related issue: https://github.com/Borewit/music-metadata/issues/2729
      */
     describe('WM/SharedUserRating decoding', () => {
-      it('should normalize the from 0-99 scale to [0..1]', () => {
+      it('normalizes the rating from a 0-99 scale to [0..1]', () => {
         expect(AsfTagMapper.toRating(75), '4 stars').toStrictEqual({ rating: 75 / 99 });
         expect(AsfTagMapper.toRating(99), '5 stars').toStrictEqual({ rating: 1 });
         expect(AsfTagMapper.toRating(1), '1 star').toStrictEqual({ rating: 1 / 99 });
       });
 
-      it('should tolerate a string-typed rating', () => {
+      it('tolerates a string-typed rating', () => {
         expect(AsfTagMapper.toRating('75')).toStrictEqual({ rating: 75 / 99 });
       });
 
-      it('should omit the rating when unrated or invalid', () => {
+      it('omits the rating when unrated or invalid', () => {
         expect(AsfTagMapper.toRating(0)).toStrictEqual({ rating: undefined });
         expect(AsfTagMapper.toRating('0')).toStrictEqual({ rating: undefined });
         expect(AsfTagMapper.toRating(Number.NaN)).toStrictEqual({ rating: undefined });
@@ -1592,7 +1592,7 @@ describe('Parse ASF', () => {
       );
     });
 
-    it('Avoid infinite loop CWE-835', async () => {
+    it('does not loop infinitely (CWE-835)', async () => {
       const filePath = path.join(asfFilePath, 'CWE-835.wma');
 
       await expect(mm.parseFile(filePath)).rejects.toThrowError({

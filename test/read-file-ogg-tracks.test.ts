@@ -9,7 +9,7 @@ import { samplePath } from './helpers/util.js';
 
 const { TrackType } = mm;
 
-describe('format.trackInfo', () => {
+describe('format.trackInfo of Ogg', () => {
   describe('Ogg', () => {
     for (const { filename, hasAudio, hasVideo } of [
       { filename: 'audio.vorbis.ogg', hasAudio: true, hasVideo: false },

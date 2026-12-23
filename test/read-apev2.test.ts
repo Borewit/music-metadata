@@ -74,7 +74,7 @@ describe('APEv2 tags', () => {
   });
 
   describe('Parse APEv2 header', () => {
-    it('Handle APEv2 with item count to high(issue #331)', async () => {
+    it('handles an APEv2 tag with an item count which is too high (issue #331)', async () => {
       const filePath = path.join(samplePath, 'mp3', 'issue-331.apev2.mp3');
 
       const metadata = await mm.parseFile(filePath, {

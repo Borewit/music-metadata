@@ -8,7 +8,7 @@ import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
 
-describe('Parse MPEG', () => {
+describe('Tags of MPEG audio', () => {
   const issueDir = path.join(samplePath);
 
   /**
@@ -26,7 +26,7 @@ describe('Parse MPEG', () => {
       expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
     }
 
-    it('should parse multiple tag headers: ID3v2.3, ID3v2.4 & ID3v1', async () => {
+    it('parses multiple tag headers: ID3v2.3, ID3v2.4 & ID3v1', async () => {
       const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-02.mp3'));
       checkFormat(metadata.format, 230.29551020408164);
     });
@@ -34,7 +34,7 @@ describe('Parse MPEG', () => {
     /**
      * Test on multiple headers: ID3v1, ID3v2.3, ID3v2.4 & ID3v2.4 ( 2x ID3v2.4 !! )
      */
-    it('should decode mp3_01 with 2x ID3v2.4 header', async () => {
+    it('decodes mp3_01 with 2x ID3v2.4 header', async () => {
       // ToDo: currently second ID3v2.4 is overwritten. Either make both headers accessible or generate warning
       const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-01.mp3'));
       checkFormat(metadata.format, 0.1306122448979592);
@@ -101,7 +101,7 @@ describe('Parse MPEG', () => {
   });
 });
 
-describe('Parse MP3 files', () => {
+describe('Tags of MP3 files', () => {
   const mp3SamplePath = path.join(samplePath, 'mp3');
 
   describe('APEv2 ReplayGain fallback', () => {
@@ -187,7 +187,7 @@ describe('Parse MP3 files', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/381
-  it('should be able to handle empty ID3v2 tag', async () => {
+  it('handles an empty ID3v2 tag', async () => {
     const filePath = path.join(mp3SamplePath, 'issue-381.mp3');
 
     const { format } = await mm.parseFile(filePath);
@@ -197,7 +197,7 @@ describe('Parse MP3 files', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/398
-  it('Handle empty picture tag', async () => {
+  it('handles an empty picture tag', async () => {
     const filePath = path.join(mp3SamplePath, 'empty-picture-tag.mp3');
 
     const { format, common, quality } = await mm.parseFile(filePath);
@@ -215,7 +215,7 @@ describe('Parse MP3 files', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/979
-  it('Handle odd number of octets for 16 bit unicide string', async () => {
+  it('handles an odd number of octets for a 16 bit unicode string', async () => {
     const filePath = path.join(mp3SamplePath, 'issue-979.mp3'); // TLEN as invalid encode 16 bit unicode string
 
     const { format, common, quality } = await mm.parseFile(filePath, { duration: true });
@@ -238,7 +238,7 @@ describe('Parse MP3 files', () => {
   });
 
   describe('MP3 with APEv2 footer header', () => {
-    it('should retain APEv2 tags when tokenizer options are omitted', async () => {
+    it('retains APEv2 tags when tokenizer options are omitted', async () => {
       const tokenizer = await fromFile(path.join(mp3SamplePath, 'APEv2+Lyrics3v2.mp3'));
       try {
         const metadata = await mm.parseFromTokenizer(tokenizer);
@@ -250,7 +250,7 @@ describe('Parse MP3 files', () => {
       }
     });
 
-    it('should be able to parse APEv2 header', async () => {
+    it('parses an APEv2 header', async () => {
       const filePath = path.join(samplePath, 'mp3/issue_56.mp3');
 
       const metadata = await mm.parseFile(filePath);
@@ -258,7 +258,7 @@ describe('Parse MP3 files', () => {
       expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']);
     });
 
-    it('should be able to parse APEv1 header"', async () => {
+    it('parses an APEv1 header', async () => {
       const filePath = path.join(mp3SamplePath, 'issue-362.apev1.mp3');
 
       const { format, common } = await mm.parseFile(filePath, { duration: true });
@@ -281,7 +281,7 @@ describe('Parse MP3 files', () => {
       expect(common.trackNumber, 'common.track.no').toStrictEqual(2);
     });
 
-    it('should be able to parse APEv2 header followed by a Lyrics3v2 header', async () => {
+    it('parses an APEv2 header followed by a Lyrics3v2 header', async () => {
       const filePath = path.join(mp3SamplePath, 'APEv2+Lyrics3v2.mp3');
 
       const metadata = await mm.parseFile(filePath);
@@ -296,7 +296,7 @@ describe('Parse MP3 files', () => {
     });
   });
 
-  it('should parse id3v2 Chapters', async () => {
+  it('parses ID3v2 chapters', async () => {
     const filePath = path.join(mp3SamplePath, 'chapters.mp3');
 
     const { format, common } = await mm.parseFile(filePath, { includeChapters: true });

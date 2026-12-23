@@ -159,7 +159,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
   });
 
   // Issue: https://github.com/Borewit/music-metadata/issues/643
-  it('Parse tag "(c) "', async () => {
+  it('parses the "(c) " tag', async () => {
     const filePath = path.join(aiffSamplePath, 'No Sanctuary Here.aiff');
 
     const { format, common } = await mm.parseFile(filePath);
@@ -189,7 +189,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     ]);
   });
 
-  it('Protect against CWE-835 with 0 chunk length', async () => {
+  it('does not loop on a chunk length of 0 (CWE-835)', async () => {
     const filePath = path.join(aiffSamplePath, 'CWE-835-01.aiff');
 
     await expect(mm.parseFile(filePath)).rejects.toThrowError({
@@ -330,7 +330,7 @@ describe('AIFF sound-data bitrate', () => {
   }
 });
 
-describe('AIFC duration regression', () => {
+describe('AIFC duration', () => {
   const samples = [
     { name: 'openclaw-ima4-mono.aifc', frames: 28224, channels: 1, bytes: 14994 },
     { name: 'openclaw-ima4-stereo.aifc', frames: 28224, channels: 2, bytes: 29988 },

@@ -14,7 +14,7 @@ import { closeReadStream, samplePath } from './helpers/util.js';
 
 const mp4Samples = path.join(samplePath, 'mp4');
 
-describe('Parse MPEG-4', () => {
+describe('MPEG-4 chapters', () => {
   describe('chapter timeline sample lookup', () => {
     const parser = new MP4Parser(new MetadataCollector(), fromBuffer(new Uint8Array(0)), {});
     function lookup(sampleRate?: number): (start: number, timeScale: number) => number | undefined {
@@ -1433,7 +1433,7 @@ describe('bounded QuickTime chapter edits', () => {
     bytes.writeUInt32BE(0, 8 + size + 2 * width);
     expect(() => chapterEditBounds(bytes, 1000, 1000)).toThrow('Unsupported chapter edit list');
   });
-  it.each([null, new Uint8Array(7), new Uint8Array(48)])('rejects malformed or unsupported lists', data => {
+  it.each([null, new Uint8Array(7), new Uint8Array(48)])('rejects malformed or unsupported lists (case %#)', data => {
     expect(() => chapterEditBounds(data, 1000, 1000)).toThrow('Unsupported chapter edit list');
   });
   it('rejects an edit which does not start at media time zero', () => {

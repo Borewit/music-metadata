@@ -5,7 +5,7 @@ import { samplePath } from './helpers/util.js';
 
 const oggSamplePath = path.join(samplePath, 'ogg');
 
-describe('Parse Ogg', () => {
+describe('Ogg duration', () => {
   describe('Calculate duration', () => {
     it('with proper last page header', async () => {
       const filePath = path.join(oggSamplePath, 'last-page.oga');

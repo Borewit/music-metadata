@@ -76,14 +76,14 @@ describe('Parse MPEG', () => {
     }
   });
 
-  it('should reject a reserved MPEG version with a content error', () => {
+  it('rejects a reserved MPEG version with a content error', () => {
     expect(() => new MpegFrameHeader(Uint8Array.of(0xff, 0xeb, 0x90, 0x00))).to.throw(
       MpegContentError,
       'Cannot determine bit-rate'
     );
   });
 
-  it('should parse MPEG-1 Audio Layer II ', async () => {
+  it('parses MPEG-1 Audio Layer II', async () => {
     /**
      * No errors found in file.
      *
@@ -123,13 +123,13 @@ describe('Parse MPEG', () => {
     const emptyStreamSize = 5 * 1024 * 1024;
     const buf = new Uint8Array(emptyStreamSize).fill(0);
 
-    it('should sync efficient from a stream', async () => {
+    it('syncs efficiently from a stream', async () => {
       const streamReader = new SourceStream(buf);
 
       await expect(mm.parseStream(streamReader, { mimeType: 'audio/mpeg' }, { duration: true })).resolves.toBeDefined();
     });
 
-    it('should sync efficient, from a file', async () => {
+    it('syncs efficiently from a file', async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-zeroes-'));
       const tmpFilePath = path.join(tmpDir, 'zeroes.mp3');
 
@@ -142,8 +142,8 @@ describe('Parse MPEG', () => {
     });
   });
 
-  describe('mpeg parsing fails for irrelevant attributes #14', () => {
-    it("should decode 04 - You Don't Know.mp3", async () => {
+  describe('MPEG parsing does not fail for irrelevant attributes (issue #14)', () => {
+    it("decodes 04 - You Don't Know.mp3", async () => {
       /**
        * File has id3v2.3 & id3v1 tags
        * First frame is 224 kbps, rest 320 kbps
@@ -214,7 +214,7 @@ describe('Parse MPEG', () => {
       checkID3v1(result.nativeTyped.ID3v1);
     });
 
-    it("should decode 07 - I'm Cool.mp3", async () => {
+    it("decodes 07 - I'm Cool.mp3", async () => {
       // 'LAME3.91' found on position 81BCF=531407
 
       const filePath = path.join(samplePath, "mp3/07 - I'm Cool.mp3");
@@ -268,8 +268,8 @@ describe('Parse MPEG', () => {
   /**
    * Related to issue #38
    */
-  describe('Handle corrupt MPEG-frames', () => {
-    it('should handle corrupt frame causing negative frame data left', async () => {
+  describe('Corrupt MPEG frames', () => {
+    it('handles a corrupt frame causing negative frame data left', async () => {
       /* ------------[outofbounds.mp3]-------------------------------------------
        Frame 2 header expected at byte 2465, but found at byte 3343.
        Frame 1 (bytes 2048-3343) was 1295 bytes long (expected 417 bytes).
@@ -303,7 +303,7 @@ describe('Parse MPEG', () => {
 
   const issueDir = path.join(samplePath);
 
-  it('It should be able to decode MPEG 2.5 Layer III', async () => {
+  it('decodes MPEG 2.5 Layer III', async () => {
     const filePath = path.join(issueDir, 'mp3', 'issue-347.mp3');
     const { format } = await mm.parseFile(filePath);
     expect(format.container, 'format.container').toBe('MPEG');
@@ -377,7 +377,7 @@ describe('Parse MP3 files', () => {
     });
   });
 
-  it('should handle MP3 without any tags', async () => {
+  it('handles an MP3 without any tags', async () => {
     const filePath = path.join(mp3SamplePath, 'notags.mp3');
     const { format, native } = await mm.parseFile(filePath, { includeChapters: true });
     expect(format.container).toBe('MPEG');
@@ -385,7 +385,7 @@ describe('Parse MP3 files', () => {
     expect(Object.keys(native).length, 'Should be empty').toBe(0);
   });
 
-  describe('Test patterns for ISO/MPEG ', () => {
+  describe('Test patterns for ISO/MPEG', () => {
     it('ISO/MPEG 1 Layer 1', async () => {
       // http://mpgedit.org/mpgedit/mpgedit/testdata/mpegdata.html#ISO_m1l1
       const samples = [
@@ -461,7 +461,7 @@ describe('Parse MP3 files', () => {
     });
   });
 
-  it('should handle audio-frame-header-bug', async () => {
+  it('handles the audio-frame-header-bug sample', async () => {
     const filePath = path.join(samplePath, 'mp3/audio-frame-header-bug.mp3');
 
     const result = await mm.parseFile(filePath, { duration: true });
@@ -481,7 +481,7 @@ describe('Parse MP3 files', () => {
     }
   );
 
-  it('should be able to parse: Sleep Away.mp3', async () => {
+  it('parses Sleep Away.mp3', async () => {
     const filePath = path.join(mp3SamplePath, 'Sleep Away.mp3');
 
     const metadata = await mm.parseFile(filePath, { duration: true });
@@ -505,7 +505,7 @@ describe('Parse MP3 files', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/430
-  it('Handle preceding ADTS frame with (invalid) frame length of 0 bytes', async () => {
+  it('handles a preceding ADTS frame with an (invalid) frame length of 0 bytes', async () => {
     const filePath = path.join(mp3SamplePath, 'adts-0-frame.mp3');
 
     const { format, common } = await mm.parseFile(filePath, { duration: true });
@@ -523,7 +523,7 @@ describe('Parse MP3 files', () => {
     expect(format.duration!, 'format.duration').closeTo(217.86, 0.005);
   });
 
-  it('Able to handle corrupt LAME header', async () => {
+  it('handles a corrupt LAME header', async () => {
     const filePath = path.join(mp3SamplePath, 'issue-554.mp3');
 
     const { format, quality } = await mm.parseFile(filePath, { duration: true });
@@ -538,7 +538,7 @@ describe('Parse MP3 files', () => {
     );
   });
 
-  describe('should handle incomplete MP3 file', () => {
+  describe('handles an incomplete MP3 file', () => {
     const filePath = path.join(samplePath, 'mp3/incomplete.mp3');
 
     function checkFormat(format: mm.IFormat) {
@@ -552,7 +552,7 @@ describe('Parse MP3 files', () => {
       expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
     }
 
-    it('should decode from a file', async () => {
+    it('decodes from a file', async () => {
       const metadata = await mm.parseFile(filePath);
       checkFormat(metadata.format);
     });

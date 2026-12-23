@@ -190,9 +190,9 @@ const samples: IReplayGainSample[] = [
 /**
  * Samples provided by: https://github.com/kepstin/replaygain-test-vectors
  */
-describe('Test Replay-Gain', () => {
+describe('Replay-Gain', () => {
   for (const sample of samples) {
-    it(`Test ${sample.description}, mapping from tag header: ${sample.tagType}`, async () => {
+    it(`maps ${sample.description} from tag header ${sample.tagType}`, async () => {
       const filePath = path.join(samplePath, sample.filename);
 
       const metadata = await mm.parseFile(filePath);

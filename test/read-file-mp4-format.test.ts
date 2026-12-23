@@ -15,7 +15,7 @@ import { samplePath } from './helpers/util.js';
 
 const mp4Samples = path.join(samplePath, 'mp4');
 
-describe('Parse MPEG-4', () => {
+describe('MPEG-4 format', () => {
   describe('MPEG-4 ALS identification', () => {
     // ALS reference sample from samples.ffmpeg.org/A-codecs/lossless/.
     for (const parser of Parsers) {
@@ -41,7 +41,7 @@ describe('Parse MPEG-4', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/744
-  it('Select the audio track from mp4', async () => {
+  it('selects the audio track from mp4', async () => {
     const filePath = path.join(mp4Samples, 'issue-744.mp4');
 
     const { format } = await mm.parseFile(filePath);

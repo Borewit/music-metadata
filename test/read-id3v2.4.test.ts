@@ -4,7 +4,7 @@ import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 
 describe('Decode MP3/ID3v2.4', () => {
-  it('should decode id3v2.4', async () => {
+  it('decodes id3v2.4', async () => {
     const filename = 'mp3/id3v2.4.mp3';
     const filePath = path.join(samplePath, filename);
 
@@ -35,7 +35,7 @@ describe('Decode MP3/ID3v2.4', () => {
   });
 
   // Issue: https://github.com/Borewit/music-metadata/issues/502
-  it('COMM mapping', async () => {
+  it('maps COMM', async () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-502.mp3');
     const { common } = await mm.parseFile(filePath);
     expect(common.comments, 'common.comment').toStrictEqual([
@@ -57,7 +57,7 @@ describe('Decode MP3/ID3v2.4', () => {
     ]);
   });
 
-  it('should respect skipCovers-flag', async () => {
+  it('respects the skipCovers flag', async () => {
     const filename = 'mp3/id3v2.4.mp3';
     const filePath = path.join(samplePath, filename);
 
@@ -65,7 +65,7 @@ describe('Decode MP3/ID3v2.4', () => {
     expect(result.common.picture, 'common.picture should be undefined').toBeUndefined();
   });
 
-  it('Support PCNT variable length', async () => {
+  it('supports a PCNT of variable length', async () => {
     const filePath = path.join(samplePath, 'mp3', 'issue-2497.mp3');
 
     const metadata = await mm.parseFile(filePath, { duration: true });
@@ -76,7 +76,7 @@ describe('Decode MP3/ID3v2.4', () => {
     expect(common.playCounter, 'format.playCounter').toStrictEqual(48);
   });
 
-  it('Map TXXX:ISRC', async () => {
+  it('maps TXXX:ISRC', async () => {
     const filename = 'issue-802.mp3';
     const filePath = path.join(samplePath, 'mp3', filename);
 
@@ -98,7 +98,7 @@ describe('Decode MP3/ID3v2.4', () => {
     expect(common.isrcs, 'ISRC').toEqual(expect.arrayContaining(['DEAE61300058']));
   });
 
-  it('should support multiple album artists (TPE2)', async () => {
+  it('supports multiple album artists (TPE2)', async () => {
     const filePath = path.join(samplePath, 'mp3/id3v2.4-with-multiple-album-artists-null-separated.mp3');
     const { common } = await mm.parseFile(filePath);
 
@@ -138,7 +138,7 @@ describe('Decode MP3/ID3v2.4', () => {
     expect(common.lyrics[0].text).toBe(lyrics);
   });
 
-  it('should trim the NUL padding of a TXXX frame in linear time', async () => {
+  it('trims the NUL padding of a TXXX frame in linear time', async () => {
     // Intended defect: a TXXX value holding a long run of NUL bytes followed by one
     // non-NUL byte. Trimming that run with /\x00+$/ retries the whole run at every
     // starting offset, so the parse is quadratic in the length of the run.
@@ -200,7 +200,7 @@ describe('Decode MP3/ID3v2.4', () => {
       return tag;
     }
 
-    it('should read frame sizes written as plain 32-bit integers, as iTunes does', async () => {
+    it('reads frame sizes written as plain 32-bit integers, as iTunes does', async () => {
       // Fixture: valid MP3 with an ID3v2.4 tag whose frame sizes are plain 32-bit integers.
       // TIT2 has 200 payload bytes (0x000000C8: a size byte with its most significant bit set),
       // TALB has 256 (0x00000100: read as synchsafe it is 128, which ends inside the album text).
@@ -221,20 +221,20 @@ describe('Decode MP3/ID3v2.4', () => {
       ]);
     });
 
-    it('should not take frame-ID-like text at the synchsafe end for the next frame', async () => {
+    it('does not take frame-ID-like text at the synchsafe end for the next frame', async () => {
       const title = 'T'.repeat(255); // 'TTTT' at synchsafe 128 has no frame size that fits in the tag
       const { common } = await mm.parseBuffer(makeTag(title), { mimeType: 'audio/mpeg' });
       expect(common.title, 'common.title').toBe(title);
       expect(common.artist, 'common.artist').toBe('Artist');
     });
 
-    it('should not take a zero byte at the synchsafe end for padding', async () => {
+    it('does not take a zero byte at the synchsafe end for padding', async () => {
       const title = `${'t'.repeat(127)}\x00${'t'.repeat(127)}`; // zero byte at synchsafe 128, text after it
       const { common } = await mm.parseBuffer(makeTag(title), { mimeType: 'audio/mpeg' });
       expect(common.artist, 'common.artist').toBe('Artist');
     });
 
-    it('should read a candidate frame size with its most significant bit set as a plain integer', async () => {
+    it('reads a candidate frame size with its most significant bit set as a plain integer', async () => {
       // Title frame: plain size 336 (synchsafe reading 208). At payload offset 208 sits a 'TPE1' header
       // with size bytes 00 00 00 FF: as synchsafe 127 fits in the tag, but the plain 255 does not.
       const fakeHeader = 'TPE1\x00\x00\x00\xff\x00\x00';
@@ -286,7 +286,7 @@ describe('Decode MP3/ID3v2.4', () => {
       return payload;
     }
 
-    it('should not take a frame header within a private frame for the next frame', async () => {
+    it('does not take a frame header within a private frame for the next frame', async () => {
       const payload = makePayloadWithEmbeddedFrame('owner\x00', 'TALB');
       const { common, native } = await mm.parseBuffer(makeTagWithEmbeddedFrame('PRIV', payload), {
         mimeType: 'audio/mpeg'
@@ -299,7 +299,7 @@ describe('Decode MP3/ID3v2.4', () => {
       expect(common.album, 'common.album').toBeUndefined();
     });
 
-    it('should not take a frame header within a text frame for the next frame', async () => {
+    it('does not take a frame header within a text frame for the next frame', async () => {
       const payload = makePayloadWithEmbeddedFrame('\x00', 'TPE1');
       const { common, native } = await mm.parseBuffer(makeTagWithEmbeddedFrame('TIT2', payload), {
         mimeType: 'audio/mpeg'
@@ -311,7 +311,7 @@ describe('Decode MP3/ID3v2.4', () => {
       expect(common.artist, 'common.artist').toBe('Artist');
     });
 
-    it('should prefer the synchsafe size if both sizes lead to the end of the tag', async () => {
+    it('prefers the synchsafe size if both sizes lead to the end of the tag', async () => {
       // Title frame: synchsafe size 128 (00 00 01 00), followed by the artist frame and 107 bytes of padding.
       // Read as a plain integer the size is 256, which ends exactly at the end of the tag.
       const title = 't'.repeat(127);
@@ -327,7 +327,7 @@ describe('Decode MP3/ID3v2.4', () => {
       expect(quality.warnings, 'quality.warnings').toStrictEqual([]);
     });
 
-    it('should go by the next frame if the tag is damaged after it', async () => {
+    it('goes by the next frame if the tag is damaged after it', async () => {
       // Bytes which are neither a frame nor padding follow the artist frame:
       // no size of the title frame leads to the end of the tag
       const title = 't'.repeat(255);
@@ -341,7 +341,7 @@ describe('Decode MP3/ID3v2.4', () => {
       expect(common.artist, 'common.artist').toBe('Artist');
     });
 
-    it('should limit the frames followed by the metadata entry limit', async () => {
+    it('limits the frames followed by the metadata entry limit', async () => {
       // An ambiguous title frame followed by many empty frames, which have no ambiguous size themselves
       const emptyFrames = 1000;
       const tag = makeTag('t'.repeat(255));
@@ -372,7 +372,7 @@ describe('Decode MP3/ID3v2.4', () => {
   // https://github.com/Borewit/music-metadata/pull/544
   describe('Common tag mappings', () => {
     for (const tagType of ['ID3v2.3', 'ID3v2.4'] as const) {
-      it(`should merge case-insensitive TXXX:PERFORMER values with performer:instrument (${tagType})`, async () => {
+      it(`merges case-insensitive TXXX:PERFORMER values with performer:instrument (${tagType})`, async () => {
         const metadata = new MetadataCollector({});
         await metadata.addTag(tagType, 'TXXX:PERFORMER', 'Explosions In The Sky');
         await metadata.addTag(tagType, 'TXXX:Performer', 'Guest (guitar)');

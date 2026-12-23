@@ -67,7 +67,7 @@ describe('GenericTagMap', () => {
     });
   });
 
-  it('Check if each native tag, is mapped to a valid common type', () => {
+  it('maps each native tag to a valid common tag', () => {
     // for each tag type
     for (const nativeType in combinedTagMapper.tagMappers) {
       const tagMapper = combinedTagMapper.tagMappers[nativeType];
@@ -81,7 +81,7 @@ describe('GenericTagMap', () => {
     }
   });
 
-  it('should be able to distinct singletons', () => {
+  it('distinguishes singletons', () => {
     // common tags, singleton
     expect(isSingleton('title'), 'common tag "title" is a singleton').toBeTruthy();
     expect(isSingleton('artist'), 'common tag "artist" is a singleton').toBeTruthy();
@@ -89,7 +89,7 @@ describe('GenericTagMap', () => {
   });
 
   describe('common.artist / common.artists mapping', () => {
-    it('should be able to join artists', () => {
+    it('joins artists', () => {
       expect(joinArtists(['David Bowie'])).toBe('David Bowie');
       expect(joinArtists(['David Bowie', 'Stevie Ray Vaughan'])).toBe('David Bowie & Stevie Ray Vaughan');
       expect(joinArtists(['David Bowie', 'Queen', 'Mick Ronson'])).toBe('David Bowie, Queen & Mick Ronson');
@@ -369,7 +369,7 @@ describe('function orderTags()', () => {
   });
 
   for (const id of ['constructor', 'toString', '__proto__']) {
-    it(`should group repeated tags named ${id}`, () => {
+    it(`groups repeated tags named ${id}`, () => {
       const tags = mm.orderTags([
         { id, value: 'first' },
         { id: 'TITLE', value: 'Example' },
@@ -382,13 +382,13 @@ describe('function orderTags()', () => {
     });
   }
 
-  it('should return an empty dictionary for no tags', () => {
+  it('returns an empty dictionary for no tags', () => {
     expect(Object.keys(mm.orderTags([]))).toStrictEqual([]);
   });
 });
 
 describe('Convert rating', () => {
-  it('should convert rating to stars', () => {
+  it('converts rating to stars', () => {
     expect(mm.ratingToStars(undefined)).toBe(0);
     expect(mm.ratingToStars(0)).toBe(1);
     expect(mm.ratingToStars(0.1)).toBe(1);
@@ -403,18 +403,18 @@ describe('function selectCover()', () => {
   const back: mm.IPicture = { type: 'Cover (back)', format: 'image/jpeg', data: new Uint8Array([1]) };
 
   for (const type of ['front', 'cover', 'Cover (Front)']) {
-    it(`should prefer picture type ${type} over an earlier back cover`, () => {
+    it(`prefers picture type ${type} over an earlier back cover`, () => {
       const front: mm.IPicture = { type, format: 'image/jpeg', data: new Uint8Array([2]) };
       expect(mm.selectCover([back, front])).toBe(front);
     });
   }
 
-  it('should return null when no pictures are available', () => {
+  it('returns null when no pictures are available', () => {
     expect(mm.selectCover()).toBeNull();
     expect(mm.selectCover([])).toBeNull();
   });
 
-  it('should fall back to the first picture when no front cover is identified', () => {
+  it('falls back to the first picture when no front cover is identified', () => {
     const other: mm.IPicture = { format: 'image/jpeg', data: new Uint8Array([2]), name: '0' };
     expect(mm.selectCover([back, other])).toBe(back);
     expect(mm.selectCover([other])).toBe(other);
@@ -434,7 +434,7 @@ describe('function selectCover()', () => {
     'ape/monkeysaudio.ape'
   ];
 
-  it('Should pick the front cover', async () => {
+  it('picks the front cover', async () => {
     for (const multiCoverFile of multiCoverFiles) {
       const filePath = path.join(samplePath, multiCoverFile);
       const { common } = await mm.parseFile(filePath);
@@ -453,13 +453,13 @@ describe('function selectCover()', () => {
 });
 
 describe('MimeType', () => {
-  it('should be able to decode basic MIME-types', () => {
+  it('decodes basic MIME-types', () => {
     const mime = parseHttpContentType('audio/mpeg');
     expect(mime.type).toBe('audio');
     expect(mime.subtype).toBe('mpeg');
   });
 
-  it('should be able to decode MIME-type parameters', () => {
+  it('decodes MIME-type parameters', () => {
     {
       const mime = parseHttpContentType('message/external-body; access-type=URL');
       expect(mime.type).toBe('message');
@@ -499,7 +499,7 @@ describe('MimeType', () => {
     expect(() => parseHttpContentType(contentType)).toThrow(TypeError);
   });
 
-  it('should be able to decode MIME-type suffix', () => {
+  it('decodes a MIME-type suffix', () => {
     const mime = parseHttpContentType('application/xhtml+xml');
     expect(mime.type).toBe('application');
     expect(mime.subtype).toBe('xhtml');

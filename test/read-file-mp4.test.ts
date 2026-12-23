@@ -549,7 +549,7 @@ describe('Parse MPEG-4', () => {
   /**
    * Ref: https://github.com/Borewit/music-metadata/issues/74
    */
-  describe('should decode 8-byte unsigned integer', () => {
+  describe('decodes an 8-byte unsigned integer', () => {
     for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-74.m4a');
@@ -579,7 +579,7 @@ describe('Parse MPEG-4', () => {
   /**
    * Ref: https://github.com/Borewit/music-metadata/issues/79
    */
-  describe('should be able to extract the composer and artist', () => {
+  describe('extracts the composer and artist', () => {
     for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-79.m4a');
@@ -681,7 +681,7 @@ describe('Parse MPEG-4', () => {
     }
   });
 
-  describe("Handle dashed atom-ID's", () => {
+  describe("Dashed atom-ID's", () => {
     for (const parser of Parsers) {
       it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-151.m4a');
@@ -727,7 +727,7 @@ describe('Parse MPEG-4', () => {
   /**
    * Related issue: https://github.com/Borewit/music-metadata/issues/318
    */
-  it('Be able to handle garbage behind mdat root atom', async () => {
+  it('handles garbage behind the mdat root atom', async () => {
     /**
      * Sample file with 1024 zeroes appended
      */
@@ -753,7 +753,7 @@ describe('Parse MPEG-4', () => {
   });
 
   // https://github.com/Borewit/music-metadata/issues/387
-  it('Handle box.id = 0000', async () => {
+  it('handles box.id = 0000', async () => {
     const { format, common } = await mm.parseFile(path.join(mp4Samples, 'issue-387.m4a'));
     expect(format.container, 'format.container').toBe('M4A/mp42/isom');
     expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
@@ -767,7 +767,7 @@ describe('Parse MPEG-4', () => {
     expect(common.album, 'common.album').toBe('Look At Me Now (feat. Lil Wayne & Busta Rhymes) - Single');
   });
 
-  it('Extract creation and modified time', async () => {
+  it('extracts the creation and modified time', async () => {
     const filePath = path.join(mp4Samples, 'Apple  voice memo.m4a');
 
     const { format, native } = await mm.parseFile(filePath);

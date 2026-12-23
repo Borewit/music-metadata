@@ -17,13 +17,13 @@ describe('Parser options', () => {
       { format: 'ogg', file: 'ogg/nirvana-2sec.vorbis.ogg', tagType: 'vorbis', ids: ['METADATA_BLOCK_PICTURE'] }
     ];
     const cases: { title: string; options?: mm.IOptions; covers: boolean }[] = [
-      { title: 'should include cover-art if option.skipCovers is not defined', covers: true },
-      { title: 'should not include cover-art if option.skipCovers=true', options: { skipCovers: true }, covers: false },
-      { title: 'should include cover-art if option.skipCovers=false', options: { skipCovers: false }, covers: true }
+      { title: 'includes cover art by default', covers: true },
+      { title: 'omits cover art if skipCovers is true', options: { skipCovers: true }, covers: false },
+      { title: 'includes cover art if skipCovers is false', options: { skipCovers: false }, covers: true }
     ];
 
     for (const { format, file, tagType, ids } of formats) {
-      describe(`'skipCovers' in ${format} format`, () => {
+      describe(`in ${format} format`, () => {
         it.each(cases)('$title', async ({ options, covers }) => {
           const metadata = await mm.parseFile(path.join(samplePath, file), options);
           const native = mm.orderTags(metadata.native[tagType]);
