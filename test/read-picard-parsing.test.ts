@@ -1146,6 +1146,11 @@ describe('Additional Picard metadata through common', () => {
       assert.strictEqual(common.itunesCddb1, 'CDDB data');
       assert.includeDeepMembers(common.comments, [cddb]);
       assert.isFalse(common.comments?.some(value => value.text === 'Old comment'));
+      assert.strictEqual(
+        common.comments?.some(value => value.text === 'Replacement'),
+        comment !== null,
+        'replacement comment'
+      );
       assert.strictEqual(common.comments?.length, comment === null ? 1 : 2);
     });
   }

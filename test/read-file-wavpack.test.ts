@@ -192,7 +192,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       assert.approximately(format.duration!, 2.123, 1 / 1000, 'format.duration');
       assert.strictEqual(format.codec, 'PCM', 'format.codecProfile');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
     }
 
     function checkCommon(common: ICommonTagsResult) {

@@ -152,7 +152,7 @@ describe('shared utility functionality', () => {
 
     it('find terminator in utf16be encoded string', () => {
       const buf = Uint8Array.from([0x00, 0x68, 0x00, 0x65, 0x00, 0x6c, 0x00, 0x6c, 0x00, 0x00]);
-      t.equal(findZero(buf, 'utf-16le'), 8);
+      t.equal(findZero(buf, 'utf-16be'), 8);
     });
   });
 

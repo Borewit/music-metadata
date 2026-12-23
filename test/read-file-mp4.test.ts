@@ -663,7 +663,6 @@ describe('Parse MPEG-4', () => {
       assert.deepEqual(format.sampleRate, 44100, 'format.sampleRate');
       assert.deepEqual(format.tagTypes, ['iTunes'], 'format.tagTypes');
       assert.approximately(format.duration!, 2.206, 1 / 500, 'format.duration');
-      assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
       assert.deepEqual(format.bitsPerSample, 16, 'format.bitsPerSample');
       assert.approximately(format.bitrate!, 148000, 500, 'Calculate bit-rate');
       assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
@@ -930,7 +929,6 @@ describe('Parse MPEG-4', () => {
           assert.deepEqual(common.tvSeason, 2);
           assert.deepEqual(common.tvShow, 'Mr. Pickles');
 
-          assert.deepEqual(common.artist, 'Mr. Pickles');
           assert.strictEqual(common.artist, 'Mr. Pickles');
           assert.isUndefined(common.artists, 'a display credit is not an artist list');
           assert.deepEqual(common.albumArtist, 'Mr. Pickles');
@@ -945,9 +943,9 @@ describe('Parse MPEG-4', () => {
 
   describe('Parse Apple’s QuickTime File Format', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async () => {
+      it(parser.description, async context => {
         const filePath = path.join(mp4Samples, 'sample_640x360.mov');
-        const { format } = await mm.parseFile(filePath);
+        const { format } = await parser.parse(() => context.skip(), filePath, 'video/quicktime');
         assert.strictEqual(format.container, 'qt');
       });
     });
@@ -980,7 +978,6 @@ describe('Parse MPEG-4', () => {
 
         assert.deepEqual(common.album, 'We Don`t Need to Whisper');
         assert.deepEqual(common.albumArtist, 'Angels and Airwaves');
-        assert.deepEqual(common.artist, 'Angels and Airwaves');
         assert.strictEqual(common.artist, 'Angels and Airwaves');
         assert.isUndefined(common.artists, 'a display credit is not an artist list');
         assert.strictEqual(common.bpm, 89);
@@ -1004,7 +1001,6 @@ describe('Parse MPEG-4', () => {
 
         assert.deepEqual(common.album, 'Trumpsta (Remixes)');
         assert.deepEqual(common.albumArtist, 'Contiez');
-        assert.deepEqual(common.artist, 'Contiez');
         assert.strictEqual(common.artist, 'Contiez');
         assert.isUndefined(common.artists, 'a display credit is not an artist list');
         assert.strictEqual(common.title, 'Trumpsta (Djuro Remix)');
@@ -1071,7 +1067,7 @@ describe('Parse MPEG-4', () => {
     assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
     assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
 
-    assert.strictEqual(format.creationTime!.toISOString(), '2021-01-02T17:42:46.000Z', 'format.modificationTime');
+    assert.strictEqual(format.creationTime!.toISOString(), '2021-01-02T17:42:46.000Z', 'format.creationTime');
     assert.strictEqual(format.modificationTime!.toISOString(), '2021-01-02T17:43:25.000Z', 'format.modificationTime');
 
     const iTunes = mm.orderTags(native.iTunes);
@@ -1113,7 +1109,7 @@ describe('Parse MPEG-4', () => {
     assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
     assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
 
-    assert.strictEqual('S2E32 : Audio', common.title, 'common.title');
+    assert.strictEqual(common.title, 'S2E32 : Audio', 'common.title');
   });
 
   it('moov.udta.meta.ilst.rate mapping', async () => {
@@ -1124,8 +1120,8 @@ describe('Parse MPEG-4', () => {
     assert.deepEqual(format.hasVideo, false, 'format.hasVideo');
 
     assert.isDefined(common.rating, 'Expect rating property to be present');
-    assert.equal(common.rating[0].rating, 0.8, 'Vorbis tag rating score of 80%');
-    assert.equal(mm.ratingToStars(common.rating[0].rating), 4, 'Vorbis tag rating conversion');
+    assert.equal(common.rating[0].rating, 0.8, 'rating score of 80%');
+    assert.equal(mm.ratingToStars(common.rating[0].rating), 4, 'rating conversion');
   });
 
   describe('edit list', () => {
@@ -1739,7 +1735,9 @@ describe('Parse MPEG-4', () => {
         atom.writeUInt32BE(atom.length);
         atom.write('stsd', 4);
         const buffer = Buffer.concat(Array.from({ length: 33 }, () => atom));
-        await new MP4Parser(new MetadataCollector({}), fromBuffer(buffer), { maxMemoryAllocation: 256 }).parse();
+        await expect(
+          new MP4Parser(new MetadataCollector({}), fromBuffer(buffer), { maxMemoryAllocation: 256 }).parse()
+        ).resolves.toBeUndefined();
       });
 
       it('rejects incomplete and over-budget chapter track references', () => {
@@ -2671,7 +2669,7 @@ describe('Parse MPEG-4', () => {
         for (let i = 0; i < count; ++i) {
           view.setUint32(8 + i * 4, 40);
         }
-        await mm.parseBuffer(box('moof', box('traf', box('trun', run))), 'video/mp4');
+        await expect(mm.parseBuffer(box('moof', box('traf', box('trun', run))), 'video/mp4')).resolves.toBeDefined();
       });
 
       it('enforces the dedicated media table limit independently of the user tag limit', () => {
@@ -2695,8 +2693,11 @@ describe('Parse MPEG-4', () => {
       it('parses fragment sample tables independently of the user tag limit', async () => {
         const samples = Array.from({ length: 10 }, () => ({ duration: 1 }));
         const buffer = concat(fragment({ samples }), fragment({ samples }));
-        await mm.parseBuffer(buffer, { mimeType: 'video/mp4' }, { maxMetadataEntries: 1 });
-        await mm.parseBuffer(buffer, { mimeType: 'video/mp4' }, { maxMetadataEntries: 10 });
+        for (const maxMetadataEntries of [1, 10]) {
+          await expect(
+            mm.parseBuffer(buffer, { mimeType: 'video/mp4' }, { maxMetadataEntries })
+          ).resolves.toBeDefined();
+        }
       });
 
       it('does not charge cumulative fragment samples to the user tag limit', async () => {
@@ -2744,7 +2745,9 @@ describe('Parse MPEG-4', () => {
         const roots = concat(
           ...Array.from({ length: 4 }, (_, index) => box('moov', box('trak', trackHeaderBox(index + 1, videoTrack))))
         );
-        await mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { maxMetadataEntries: 1 });
+        await expect(
+          mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { maxMetadataEntries: 1 })
+        ).resolves.toBeDefined();
       });
 
       it('does not charge track defaults to the user tag limit', async () => {
@@ -2755,17 +2758,23 @@ describe('Parse MPEG-4', () => {
             return box('trex', trex);
           })
         );
-        await mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { maxMetadataEntries: 1 });
+        await expect(
+          mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { maxMetadataEntries: 1 })
+        ).resolves.toBeDefined();
       });
 
       it('does not charge chapter media ranges to the user tag limit', async () => {
         const roots = concat(...Array.from({ length: 3 }, () => box('mdat', new Uint8Array(1))));
-        await mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { includeChapters: true, maxMetadataEntries: 1 });
+        await expect(
+          mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { includeChapters: true, maxMetadataEntries: 1 })
+        ).resolves.toBeDefined();
       });
 
       it('releases the atom budget after each root tree', async () => {
         const roots = concat(...Array.from({ length: 65 }, () => box('moov', box('free'))));
-        await mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { maxMetadataEntries: 64 });
+        await expect(
+          mm.parseBuffer(roots, { mimeType: 'video/mp4' }, { maxMetadataEntries: 64 })
+        ).resolves.toBeDefined();
       });
 
       it('separates atom traversal from the user tag limit and bounds nesting depth', async () => {

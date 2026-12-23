@@ -84,7 +84,7 @@ describe('Parse Ogg', () => {
       const { format } = await mm.parseFile(filePath);
       assert.deepEqual(format.codec, 'Vorbis I', 'format.codec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
     });
 
     it('should handle Ogg/Speex', async () => {
@@ -92,7 +92,7 @@ describe('Parse Ogg', () => {
       const { format } = await mm.parseFile(filePath);
       assert.deepEqual(format.codec, 'Speex 1.2.0', 'format.codec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
     });
 
     it('should handle Ogg/Opus', async () => {
@@ -100,7 +100,7 @@ describe('Parse Ogg', () => {
       const { format } = await mm.parseFile(filePath);
       assert.deepEqual(format.codec, 'Opus', 'format.codec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
     });
 
     it('should handle Ogg/FLAC', async () => {
@@ -108,7 +108,7 @@ describe('Parse Ogg', () => {
       const { format } = await mm.parseFile(filePath);
       assert.deepEqual(format.codec, 'FLAC', 'format.codec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
     });
 
     it('should handle Ogg/Theora', async () => {
@@ -165,7 +165,7 @@ describe('Parse Ogg', () => {
         assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 (stereo)');
         assert.strictEqual(format.bitrate, 64000, 'format.bitrate [bit/sec]');
         assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasAudio');
+        assert.isFalse(format.hasVideo, 'format.hasVideo');
       }
 
       Parsers.forEach(parser => {
@@ -189,7 +189,7 @@ describe('Parse Ogg', () => {
       assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 (stereo)');
       assert.strictEqual(format.bitrate, 56000, 'bitrate = 64 kbit/sec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
 
       // Following is part a page which is not correctly finalized with lastPage flag
       assert.isDefined(common.title, 'should provide: metadata.common.title');
@@ -213,7 +213,7 @@ describe('Parse Ogg', () => {
       assert.strictEqual(format.codec, 'Vorbis I', 'format.codec');
       assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
 
       const vorbis = mm.orderTags(native.vorbis);
       assert.deepEqual(vorbis.ALBUM, ['Dropsonde']);
@@ -236,7 +236,7 @@ describe('Parse Ogg', () => {
       assert.strictEqual(format.container, 'Ogg', 'format.container');
       assert.strictEqual(format.codec, 'Vorbis I', 'format.codec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
 
       assert.strictEqual(common.title, 'Modestep - To The Stars (Break the Noize & The Autobots Remix)', 'title');
       assert.strictEqual(common.artist, 'Break The Noize & The Autobots', 'artist');
@@ -291,7 +291,7 @@ describe('Parse Ogg', () => {
         assert.strictEqual(format.sampleRate, 44100, 'format.sampleRate = 44.1 kHz');
         assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels = 2 (stereo)');
         assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasAudio');
+        assert.isFalse(format.hasVideo, 'format.hasVideo');
         // assert.strictEqual(format.bitrate, 64000, 'bitrate = 64 kbit/sec');
       }
 
@@ -315,7 +315,7 @@ describe('Parse Ogg', () => {
         assert.strictEqual(format.codec, 'Speex 1.0beta1');
         assert.strictEqual(format.sampleRate, 8000, 'format.sampleRate = 8 kHz');
         assert.isTrue(format.hasAudio, 'format.hasAudio');
-        assert.isFalse(format.hasVideo, 'format.hasAudio');
+        assert.isFalse(format.hasVideo, 'format.hasVideo');
       }
 
       Parsers.forEach(parser => {
@@ -350,7 +350,7 @@ describe('Parse Ogg', () => {
       const { format } = await mm.parseFile(filePath, { duration: true });
 
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isTrue(format.hasVideo, 'format.hasAudio');
+      assert.isTrue(format.hasVideo, 'format.hasVideo');
       assert.approximately(format.duration!, 5.758548752834467, 1 / 1000000, 'format.duration');
     });
   });
@@ -661,7 +661,7 @@ describe('Parse Ogg', () => {
       assert.strictEqual(format.container, 'Ogg', 'format.container');
       assert.strictEqual(format.codec, 'FLAC', 'format.codec');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
       assert.isTrue(format.lossless, 'format.lossless');
       assert.strictEqual(format.sampleRate, 44100, 'format.bitrate');
     });

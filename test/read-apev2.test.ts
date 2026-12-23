@@ -92,7 +92,7 @@ describe('APEv2 tags', () => {
       assert.deepEqual(format.tagTypes, ['ID3v2.4', 'APEv2', 'ID3v1'], 'format.tagTypes');
       assert.strictEqual(format.bitrate, 320000, 'format.bitrate');
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
 
       assert.strictEqual(common.artist, 'Criminal Vibes', 'common.artist');
       assert.strictEqual(common.title, 'Push The Feeling On (Groove Phenomenon Remix)', 'common.title');

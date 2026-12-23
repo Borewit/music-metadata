@@ -226,7 +226,7 @@ describe('Parse RIFF/WAVE audio format', () => {
         'format.duration = ~2.123 seconds (checked with Adobe Audition)'
       );
       assert.isTrue(format.hasAudio, 'format.hasAudio');
-      assert.isFalse(format.hasVideo, 'format.hasAudio');
+      assert.isFalse(format.hasVideo, 'format.hasVideo');
     }
 
     // Parse wma/asf file

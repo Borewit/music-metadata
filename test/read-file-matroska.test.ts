@@ -505,7 +505,7 @@ describe('Matroska formats', () => {
     // Ensure similar issue (CVE-2022-36313) as found in file-type, does not occur here
     // https://nvd.nist.gov/vuln/detail/CVE-2022-36313
     it('Be able to hande CVE-2022-36313 sample', async () => {
-      await expect(mm.parseFile(mkvPath)).rejects.toThrowError(Error);
+      await expect(mm.parseFile(mkvPath)).rejects.toThrowError(mm.UnexpectedFileContentError);
     });
   });
 

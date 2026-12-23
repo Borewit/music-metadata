@@ -23,7 +23,7 @@ describe('Parse Sony DSF (DSD Stream File)', () => {
     assert.strictEqual(format.bitrate, 11289600);
     assert.deepStrictEqual(format.tagTypes, ['ID3v2.3']);
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
 
     // ID3v2 chunk information
     assert.strictEqual(common.title, 'Kyrie');

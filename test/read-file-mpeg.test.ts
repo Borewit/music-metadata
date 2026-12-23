@@ -135,7 +135,7 @@ describe('Parse MPEG', () => {
     t.strictEqual(format.numberOfSamples, 23040, 'format.numberOfSamples = 23040');
     t.strictEqual(format.duration, 0.5224489795918368, 'duration [seconds]'); // validated 2017-04-09
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
   });
 
   describe('MPEG frame sync efficiency', () => {

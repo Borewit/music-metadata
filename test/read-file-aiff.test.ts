@@ -65,7 +65,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     assert.strictEqual(format.duration, duration, `format.duration = ${duration} sec.`);
     assert.strictEqual(format.codec, compressionType, `format.codec = ${compressionType}`);
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
   }
 
   describe('Parse AIFF', () => {
