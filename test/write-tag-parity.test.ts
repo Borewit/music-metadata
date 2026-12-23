@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import fs, { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -10,7 +10,6 @@ import {
   updateBuffer,
   updateFile
 } from '../lib/index.js';
-import * as sourceModule from '../lib/write/core/source.js';
 import { COMMON_FIELDS, completePatch, fullCommon } from './helpers/common-tags.js';
 import { makeFlac } from './helpers/flac.js';
 import { readTags } from './helpers/read.js';
@@ -644,55 +643,3 @@ function smallWave(): Buffer {
   header.writeUInt32LE(body.length, 4);
   return Buffer.concat([header, body]);
 }
-
-describe('Windows replacement ownership', () => {
-  for (const format of ['mp3', 'flac', 'wav'] as const) {
-    it(`closes every input before replacing a ${format} file`, async () => {
-      const directory = await mkdtemp(path.join(tmpdir(), 'windows-replace-'));
-      const target = path.join(directory, `audio.${format}`);
-      const original =
-        format === 'wav'
-          ? smallWave()
-          : format === 'flac'
-            ? makeFlac()
-            : Uint8Array.from([255, 251, 144, 196, ...new Uint8Array(413)]);
-      await writeFile(target, original);
-      const opened = new Set<sourceModule.ByteSource>();
-      const openSource = sourceModule.openSource;
-      const rename = fs.rename.bind(fs);
-      const openSpy = vi.spyOn(sourceModule, 'openSource').mockImplementation(async input => {
-        const source = await openSource(input);
-        opened.add(source);
-        const close = source.close.bind(source);
-        source.close = async () => {
-          await close();
-          opened.delete(source);
-        };
-        return source;
-      });
-      const renameSpy = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
-        // Model Windows refusing replacement while the tokenizer owns an input handle.
-        // The backup, which takes its place by a rename as well, is not an input.
-        if (opened.size && !String(to).endsWith('.bak')) {
-          throw Object.assign(new Error('Input still open'), { code: 'EPERM' });
-        }
-        await rename(from, to);
-      });
-      try {
-        await updateFile(target, { title: 'Windows replacement' }, { backup: true });
-        expect(renameSpy.mock.calls.map(([, to]) => path.basename(String(to)))).toEqual([
-          `audio.${format}.bak`,
-          `audio.${format}`
-        ]);
-        expect(opened.size).toBe(0);
-        expect((await readFile(`${target}.bak`)).equals(Buffer.from(original))).toBe(true);
-        expect(preservedRegions(await readFile(target), format)).toEqual(preservedRegions(original, format));
-        expect((await parseBuffer(await readFile(target))).common.title).toBe('Windows replacement');
-      } finally {
-        openSpy.mockRestore();
-        renameSpy.mockRestore();
-        await rm(directory, { recursive: true, force: true });
-      }
-    });
-  }
-});

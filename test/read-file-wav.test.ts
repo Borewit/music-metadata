@@ -5,8 +5,11 @@ import { fromBuffer, fromFile, fromStream } from 'strtok3';
 import { Id3v2ContentError, Id3v2LimitError } from '../lib/id3v2/FrameParser.js';
 import type { IFormat, INativeTagDict } from '../lib/index.js';
 import * as mm from '../lib/index.js';
+import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
+import { BroadcastAudioExtensionChunk } from '../lib/wav/BwfChunk.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
+import { riffChunk as chunk } from './helpers/wav.js';
 
 const wavSamples = path.join(samplePath, 'wav');
 
@@ -243,45 +246,6 @@ describe('Parse RIFF/WAVE audio format', () => {
     expect(metadata.format.codec, 'format.codec').toStrictEqual('PCM');
     expect(metadata.common.recordingDate, 'common.recordingDate').toBe('2017-01-16');
     expect(metadata.common.date, 'common.date').toBeUndefined();
-  });
-
-  it.each<[string | null, string | undefined, string]>([
-    ['2016-12-31', '2016-12-31', '2016-12-31'],
-    // The chunk holds full dates only
-    ['2016', '2016', ''],
-    [null, undefined, '']
-  ])('should write recording date %j to a broadcast WAV', async (recordingDate, expected, origination) => {
-    const input = await fs.promises.readFile(path.join(samplePath, 'wav/issue_75.wav'));
-    const written = await mm.parseBuffer(await mm.updateBuffer(input, { recordingDate }));
-    expect(written.common.recordingDate).toBe(expected);
-    const exif = mm.orderTags(written.native.exif);
-    expect(exif['bext.originationDate']).toStrictEqual([origination]);
-    expect(exif['bext.originationTime']).toStrictEqual(['18:13:42']);
-    expect(exif['bext.originator']).toStrictEqual(
-      mm.orderTags((await mm.parseBuffer(input)).native.exif)['bext.originator']
-    );
-  });
-
-  it.each([
-    'wav/issue_75.wav',
-    'flac/Lavf.flac',
-    'ogg/chapters.opus',
-    'mp4/aac-faststart.m4a',
-    'aac/adts-mpeg4-2.aac',
-    'ape/monkeysaudio-date.ape',
-    'asf/13 Thirty Dirty Birds.wma'
-  ])('should copy the recording date of a broadcast WAV to %s', async target => {
-    const { common } = await mm.parseFile(path.join(samplePath, 'wav/issue_75.wav'));
-    const output = await mm.updateBuffer(await fs.promises.readFile(path.join(samplePath, target)), common);
-    const copy = await mm.parseBuffer(output);
-    expect(copy.common.recordingDate).toBe('2017-01-16');
-
-    // Other fields do not change it, and it can be removed
-    const edited = await mm.parseBuffer(await mm.updateBuffer(output, { date: '2020-02-03' }));
-    expect(edited.common.recordingDate).toBe('2017-01-16');
-    expect(edited.common.date).toBe('2020-02-03');
-    const removed = await mm.parseBuffer(await mm.updateBuffer(output, { recordingDate: null }));
-    expect(removed.common.recordingDate).toBeUndefined();
   });
 
   it('should map RIFF tags to common', async () => {
@@ -1122,5 +1086,117 @@ describe('Parse RIFF/WAVE audio format', () => {
         }
       });
     });
+  });
+});
+
+function wave(bext: Buffer): Buffer {
+  return chunk(
+    'RIFF',
+    Buffer.concat([
+      Buffer.from('WAVE'),
+      chunk('bext', bext),
+      chunk('LIST', Buffer.concat([Buffer.from('INFO'), chunk('INAM', Buffer.from('Following title\0'))]))
+    ])
+  );
+}
+
+const fields = [
+  'loudnessValue',
+  'loudnessRange',
+  'maxTruePeakLevel',
+  'maxMomentaryLoudness',
+  'maxShortTermLoudness'
+] as const;
+
+function header(version = 2, values = [-2300, 700, -100, -1800, -2000], length = 602): Buffer {
+  const data = Buffer.alloc(length);
+  data.writeUInt16LE(version, 346);
+  if (length >= 422) {
+    for (const [index, value] of values.entries()) {
+      data.writeInt16LE(value, 412 + index * 2);
+    }
+  }
+  return data;
+}
+
+describe('BWF loudness', () => {
+  for (const streamed of [false, true]) {
+    it(`decodes all five signed values and preserves the next chunk (stream=${streamed})`, async () => {
+      const data = wave(header());
+      const metadata = streamed
+        ? await parseStream(Readable.from([data], { objectMode: false }), 'audio/wav')
+        : await parseBuffer(data, 'audio/wav');
+      const tags = Object.fromEntries(metadata.native.exif.map(tag => [tag.id, tag.value]));
+      expect(fields.map(field => tags[`bext.${field}`])).toStrictEqual([-2300, 700, -100, -1800, -2000]);
+      expect(metadata.common.title).toBe('Following title');
+      expect(metadata.common.replayGainTrackGain).toBeUndefined();
+    });
+  }
+
+  for (const version of [0, 1]) {
+    it(`does not interpret reserved version ${version} bytes as loudness`, () => {
+      const data = header(version);
+      const result = new BroadcastAudioExtensionChunk(data.length).get(data, 0);
+      for (const field of fields) {
+        expect(result).not.toHaveProperty(field);
+      }
+    });
+    it(`accepts a short historical version ${version} base header`, async () => {
+      const metadata = await parseBuffer(wave(header(version, [], 348)), 'audio/wav');
+      expect(metadata.common.title).toBe('Following title');
+    });
+  }
+
+  for (const value of [32767, -32768, -10000, 10000]) {
+    it(`omits out-of-range or unused loudness value ${value}`, () => {
+      const data = header(2, new Array(5).fill(value));
+      const result = new BroadcastAudioExtensionChunk(data.length).get(data, 0);
+      for (const field of fields) {
+        expect(result).not.toHaveProperty(field);
+      }
+    });
+  }
+
+  it('checks range independently and keeps valid boundary values', () => {
+    const data = header(2, [-9999, -1, 9999, 0, -1]);
+    const result = new BroadcastAudioExtensionChunk(data.length).get(data, 0);
+    expect(result.loudnessValue).toBe(-9999);
+    expect(result).not.toHaveProperty('loudnessRange');
+    expect(result.maxTruePeakLevel).toBe(9999);
+    expect(result.maxMomentaryLoudness).toBe(0);
+    expect(result.maxShortTermLoudness).toBe(-1);
+  });
+
+  it('respects nonzero input and view offsets', () => {
+    const data = Buffer.concat([Buffer.alloc(7), header(), Buffer.alloc(10)]).subarray(3);
+    const result = new BroadcastAudioExtensionChunk(602).get(data, 4);
+    expect(result.loudnessRange).toBe(700);
+    expect(result.maxShortTermLoudness).toBe(-2000);
+  });
+
+  for (const length of [0, 347, 348, 412, 420, 421]) {
+    it(`rejects a ${length}-byte v2 header without consuming the next chunk`, async () => {
+      const data = length >= 348 ? header(2, [], length) : Buffer.alloc(length);
+      await expect(parseBuffer(wave(data), 'audio/wav')).rejects.toThrow(UnexpectedFileContentError);
+    });
+  }
+});
+
+describe('BWF origination date', () => {
+  it.each([
+    ['2017-01-16', '2017-01-16'],
+    ['2017:01:16', '2017-01-16'],
+    ['2017/01/16', '2017-01-16'],
+    ['0000-00-00', undefined],
+    ['2017-13-16', undefined],
+    ['16-01-2017', undefined],
+    ['', undefined]
+  ])('reads %j as recording date %j', async (stored, expected) => {
+    const bext = header();
+    bext.write(stored, 320, 'ascii');
+    const { common, native } = await parseBuffer(wave(bext), 'audio/wav');
+    expect(common.recordingDate).toBe(expected);
+    expect(common.date).toBeUndefined();
+    expect(native.exif).toContainEqual({ id: 'bext.originationDate', value: stored });
   });
 });

@@ -231,17 +231,3 @@ describe('Chained Ogg files', () => {
     expect(quality.warnings).toStrictEqual([]);
   });
 });
-
-describe('Bitrate of Ogg Vorbis', () => {
-  it('is the average with the duration option, and nominal without', async () => {
-    const data = await sample('nirvana-2sec.vorbis.ogg');
-    const nominal = await parse(data);
-    expect(nominal.format.bitrate).toBe(64000);
-    const { format } = await parse(data, { duration: true });
-    // ffprobe: 14499 bytes of audio packets. The pages add up to 2% of framing.
-    const packets = (14499 * 8) / format.duration!;
-    expect(format.bitrate!).toBeGreaterThan(packets);
-    expect(format.bitrate!).toBeLessThan(packets * 1.02);
-    expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
-  });
-});

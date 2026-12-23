@@ -72,11 +72,18 @@ the format or behavior being tested, then place the case next to related tests:
 | Coverage | Location |
 | --- | --- |
 | File/container parsing | The matching `test/read-file-*.test.ts` suite; DSDIFF uses `test/read-file-dsdiff.test.ts` |
+| MP4 parsing | `test/read-file-mp4.test.ts` for tags, and `test/read-file-mp4-format.test.ts`, `test/read-file-mp4-fragments.test.ts`, `test/read-file-mp4-atoms.test.ts` (atom sizes and limits) or `test/read-file-mp4-chapters.test.ts` |
+| MPEG audio parsing | `test/read-file-mpeg.test.ts`, and `test/read-file-mpeg-frames.test.ts`, `test/read-file-mpeg-duration.test.ts` or `test/read-file-mpeg-tags.test.ts` |
+| Ogg parsing | `test/read-file-ogg.test.ts`, `test/read-file-ogg-tracks.test.ts`, `test/read-ogg-chained.test.ts`, and `test/read-ogg-duration*.test.ts` for the duration |
 | Shared ID3v2 headers, padding, encodings, lyrics and embedded tags | `test/read-id3v2.test.ts` |
 | Version-specific ID3 frames and mappings | `test/read-id3v1.1.test.ts`, `test/read-id3v2.2.test.ts`, `test/read-id3v2.3.test.ts`, `test/read-id3v2.4.test.ts` |
 | APEv2 tags and shared Vorbis comment decoding | `test/read-apev2.test.ts`, `test/read-vorbis-comments.test.ts` |
-| File/container writing | The matching `test/write-file-*.test.ts` suite. Shared APEv2 writing for Monkey’s Audio, WavPack and Musepack uses `test/write-file-ape.test.ts`. |
-| Cross-format tag mapping | The existing `test/read-common.test.ts`, `test/read-picard-parsing.test.ts`, `test/read-discogs.test.ts`, `test/read-comment-mapping.test.ts`, or `test/read-replay-gain.test.ts` suite |
+| File/container writing | The matching `test/write-file-*.test.ts` suite, also for a test which writes and reads back. Shared APEv2 writing for Monkey’s Audio, WavPack and Musepack uses `test/write-file-ape.test.ts`. |
+| MP4 writing | `test/write-file-mp4.test.ts` for tags, and `test/write-file-mp4-structure.test.ts`, `test/write-file-mp4-fragmented.test.ts`, `test/write-file-mp4-chapters-nero.test.ts` or `test/write-file-mp4-chapters-quicktime.test.ts` |
+| ID3v2 writing (MP3, and the tag of AAC, WAV and AIFF) | The matching `test/write-id3v2-*.test.ts` suite; ADTS AAC files use `test/write-file-aac.test.ts` |
+| Writing a common tag to every format | The existing `test/write-tag-*.test.ts` suite |
+| Writer internals: patches, byte sources, file replacement | The matching `test/write-core-*.test.ts` suite |
+| Cross-format tag mapping | The existing `test/read-common.test.ts`, `test/read-picard-parsing.test.ts`, `test/read-discogs.test.ts`, or `test/read-replay-gain.test.ts` suite |
 | Public API behavior and shared policies | The existing `test/read-options.test.ts`, `test/read-mime.test.ts`, `test/read-parse-file.test.ts`, `test/read-async.test.ts`, `test/read-trackinfo.test.ts`, or `test/read-allocation-limits.test.ts` suite |
 
 Use nested `describe` groups for related chunks, frames or behaviors, with descriptive `it` names.
