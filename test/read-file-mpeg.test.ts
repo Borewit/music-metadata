@@ -430,8 +430,8 @@ describe('Parse MPEG', () => {
       const filePath = path.join(samplePath, 'mp3', 'pr-544-id3v24.mp3');
       for (const duration of [true, false]) {
         Parsers.forEach(parser => {
-          it(`${parser.description} counts its frames (duration: ${duration})`, async context => {
-            const { format } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg', { duration });
+          it(`${parser.description} counts its frames (duration: ${duration})`, async () => {
+            const { format } = await parser.parse(filePath, 'audio/mpeg', { duration });
             assert.strictEqual(format.numberOfSamples, 2 * 576, 'format.numberOfSamples');
             assert.approximately(format.duration!, 0.144, 1e-9, 'format.duration');
           });
@@ -513,8 +513,8 @@ describe('Parse MPEG', () => {
         }
       });
       for (const parser of Parsers) {
-        it(`scans past the initial CBR region (${parser.description})`, async context => {
-          const { format, common } = await parser.parse(() => context.skip(), filename, 'audio/mpeg', {
+        it(`scans past the initial CBR region (${parser.description})`, async () => {
+          const { format, common } = await parser.parse(filename, 'audio/mpeg', {
             duration: true
           });
           assert.strictEqual(common.title, 'Late bitrate change');
@@ -665,8 +665,8 @@ describe('Parse MPEG', () => {
       const filePath = path.join(issueDir, 'mp3/id3v2-xheader.mp3');
 
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg', { duration: false });
+        it(parser.description, async () => {
+          const { format } = await parser.parse(filePath, 'audio/mpeg', { duration: false });
           assert.strictEqual(format.duration, 0.4963265306122449);
         });
       });
@@ -691,8 +691,8 @@ describe('Parse MPEG', () => {
 
       for (const duration of [false, true]) {
         for (const parser of Parsers) {
-          it(`skips the remaining Info frame (${parser.description}, duration=${duration})`, async context => {
-            checkMetadata(await parser.parse(() => context.skip(), filename, 'audio/mpeg', { duration }));
+          it(`skips the remaining Info frame (${parser.description}, duration=${duration})`, async () => {
+            checkMetadata(await parser.parse(filename, 'audio/mpeg', { duration }));
           });
         }
       }

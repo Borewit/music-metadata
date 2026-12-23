@@ -3,16 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type ILyricsTag, MediaFile, parseBuffer, parseFile, updateBuffer } from '../lib/index.js';
+import { syncSafe } from './helpers/id3v2.js';
 
 const audio = Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)]);
 type Version = 3 | 4;
 type Encoding = 0 | 1 | 2 | 3;
 
 // Build reader fixtures independently of the writer, including the different frame sizes.
-function syncSafe(value: number): Buffer {
-  return Buffer.from([(value >>> 21) & 127, (value >>> 14) & 127, (value >>> 7) & 127, value & 127]);
-}
-
 function frame(version: Version, id: string, body: Uint8Array): Buffer {
   const header = Buffer.alloc(10);
   header.write(id, 0, 'ascii');

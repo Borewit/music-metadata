@@ -35,8 +35,8 @@ describe('Parsing MPEG / ID3v1', () => {
      * 241920 samples
      */
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format, common } = await parser.parse(() => context.skip(), fileBloodSugar, 'audio/mpeg');
+      it(parser.description, async () => {
+        const { format, common } = await parser.parse(fileBloodSugar, 'audio/mpeg');
         checkFormat(format);
         checkCommon(common);
       });
@@ -46,8 +46,8 @@ describe('Parsing MPEG / ID3v1', () => {
   describe('it should skip id3v1 header if options.skipPostHeaders is set', () => {
     const filePath = path.join(samplePath, "mp3/07 - I'm Cool.mp3");
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg', { skipPostHeaders: true });
+      it(parser.description, async () => {
+        const { format } = await parser.parse(filePath, 'audio/mpeg', { skipPostHeaders: true });
         assert.deepEqual(format.tagTypes, ['ID3v2.3'], 'format.tagTypes');
       });
     });
@@ -68,8 +68,8 @@ describe('Parsing MPEG / ID3v1', () => {
     }
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg');
+      it(parser.description, async () => {
+        const { format } = await parser.parse(filePath, 'audio/mpeg');
         checkFormat(format);
       });
     });
@@ -104,8 +104,8 @@ describe('Parsing MPEG / ID3v1', () => {
     }
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format, common } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg');
+      it(parser.description, async () => {
+        const { format, common } = await parser.parse(filePath, 'audio/mpeg');
         checkFormat(format);
         checkCommon(common);
       });
@@ -119,8 +119,8 @@ describe('Parsing MPEG / ID3v1', () => {
     const filePath = path.join(samplePath, 'mp3/issue_69.mp3');
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { native } = await parser.parse(() => context.skip(), filePath, 'audio/mpeg', { duration: true });
+      it(parser.description, async () => {
+        const { native } = await parser.parse(filePath, 'audio/mpeg', { duration: true });
         const id3v1 = mm.orderTags(native.ID3v1);
         assert.deepEqual(id3v1.title, ['Skupinove foto'], 'id3v1.title');
         assert.deepEqual(id3v1.artist, ['Pavel Dobes'], 'id3v1.artist');

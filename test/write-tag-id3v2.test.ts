@@ -8,12 +8,9 @@ import { MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
 import * as frames from '../lib/write/id3v2/frames.js';
 import { encodeFrame, type Frame, makeFrames, syncSafe } from '../lib/write/id3v2/frames.js';
+import { samplePath } from './helpers/util.js';
 
-const sample = path.join(
-  import.meta.dirname,
-  'samples',
-  "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3"
-);
+const sample = path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3");
 const input = await readFile(sample);
 const audioOffset = (data: Uint8Array) => (data[0] === 73 ? 10 + syncSafe(data, 6) : 0);
 const payload = input.subarray(audioOffset(input));
@@ -461,7 +458,7 @@ describe('extended header, footer and unsynchronisation of an ID3v2.4 tag', () =
 
   for (const file of ['id3v2.4-extended-header.mp3', 'id3v2.4-unsync-extended-header.mp3', 'id3v2-xheader.mp3']) {
     it(`edits ${file} and keeps the other fields`, async () => {
-      const source = await readFile(path.join(import.meta.dirname, 'samples', 'mp3', file));
+      const source = await readFile(path.join(samplePath, 'mp3', file));
       const before = await parseBuffer(source);
       const output = await updateBuffer(source, { title: 'Title' });
       const after = await parseBuffer(output);
@@ -692,7 +689,7 @@ describe('ID3 replacement boundaries', () => {
 });
 
 describe('audio which does not directly follow the ID3 tag', () => {
-  const samples = path.join(import.meta.dirname, 'samples', 'mp3');
+  const samples = path.join(samplePath, 'mp3');
   const junk = Buffer.alloc(300, 0x55);
   const text = (id: string, value: string) => encodeFrame({ id, flags: 0, data: Buffer.from(`\x03${value}`) });
   const emptyTag = tag(Buffer.alloc(0)).subarray(0, 10);
@@ -1215,7 +1212,7 @@ describe('APIC empty-description compatibility', () => {
   );
 });
 
-const aacDirectory = path.join(import.meta.dirname, 'samples/aac');
+const aacDirectory = path.join(samplePath, 'aac');
 const aacBare = await readFile(path.join(aacDirectory, 'adts-mpeg4-2.aac'));
 const aacLegacy = await readFile(path.join(aacDirectory, 'id3v23-mpeg2.aac'));
 const aacPicture = (await parseFile(sample)).common.picture!;

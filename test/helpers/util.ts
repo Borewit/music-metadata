@@ -1,7 +1,7 @@
 // Utilities for testing
 
 import { createReadStream, openAsBlob, type ReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,7 @@ export class SourceStream extends Readable {
   }
 }
 
-export async function makeByteReadableStreamFromFile(filename: string, _delay = 0) {
+export async function makeByteReadableStreamFromFile(filename: string) {
   const blob = await openAsBlob(filename);
 
   return {
@@ -35,7 +35,7 @@ export async function makeByteReadableStreamFromFile(filename: string, _delay = 
   };
 }
 
-export async function makeDefaultReadableStreamFromFile(filename: string, _delay = 0) {
+export async function makeDefaultReadableStreamFromFile(filename: string) {
   const fileInfo = await stat(filename);
   const nodeStream = createReadStream(filename);
 
@@ -46,6 +46,12 @@ export async function makeDefaultReadableStreamFromFile(filename: string, _delay
 }
 
 export const samplePath = path.join(dirname, '../samples');
+
+/** Path of a file in `test/samples`, such as `sampleFile('mp3/id3v2.3.mp3')` */
+export const sampleFile = (name: string) => path.join(samplePath, name);
+
+/** The bytes of a file in `test/samples` */
+export const readSample = (name: string): Promise<Buffer> => readFile(sampleFile(name));
 
 /** Wait for the file descriptor to close, including when parsing stops before EOF. */
 export async function closeReadStream(stream: ReadStream): Promise<void> {

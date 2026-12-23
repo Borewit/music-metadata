@@ -6,6 +6,7 @@ import { TagFooter } from '../lib/apev2/APEv2Token.js';
 import { parseFromTokenizer, scanAppendingHeaders } from '../lib/core.js';
 import { hasID3v1Header, isID3v1Header } from '../lib/id3v1/ID3v1Header.js';
 import type { IOptions, IPrivateOptions } from '../lib/type.js';
+import { samplePath } from './helpers/util.js';
 
 function apeFooter(isHeader = false): Buffer {
   const footer = Buffer.alloc(32);
@@ -203,7 +204,7 @@ describe('ID3v1 header probe', () => {
 });
 
 describe('Trailing tag scan while parsing', () => {
-  const samples = path.join(import.meta.dirname, 'samples');
+  const samples = samplePath;
 
   /** Parse a sample from a random-access tokenizer and count the 160-byte peeks of the trailing tag scan. */
   async function tailScans(file: string, options: IOptions = {}): Promise<number> {

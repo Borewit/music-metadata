@@ -11,8 +11,7 @@ import {
   UnsupportedFeatureError,
   updateBuffer
 } from '../lib/index.js';
-
-const readSample = (path: string) => readFile(new URL(`./samples/${path}`, import.meta.url));
+import { readSample } from './helpers/util.js';
 
 const samples = ['flac/Lavf.flac', 'ogg/chapters.opus'];
 

@@ -15,6 +15,8 @@ import * as sourceModule from '../lib/write/core/source.js';
 import { COMMON_FIELDS, completePatch, fullCommon } from './helpers/common-tags.js';
 import { makeFlac } from './helpers/flac.js';
 import { readTags } from './helpers/read.js';
+import { samplePath } from './helpers/util.js';
+import { riffChunk } from './helpers/wav.js';
 
 describe('music-metadata read-back', () => {
   it('writes tags that music-metadata maps to common fields', async () => {
@@ -170,13 +172,7 @@ describe('complete common-tag writing', () => {
       const source =
         format === 'flac'
           ? makeFlac()
-          : await readFile(
-              path.join(
-                import.meta.dirname,
-                'samples',
-                "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3"
-              )
-            );
+          : await readFile(path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3"));
       const input = Buffer.from(source);
       const output = await updateBuffer(input, completePatch);
       const parsed = await parseBuffer(output, { mimeType: `audio/${format === 'mp3' ? 'mpeg' : 'flac'}` });
@@ -271,12 +267,6 @@ describe('every common field has an observable write effect', () => {
   }
 });
 
-function riffChunk(id: string, data: Uint8Array, pad = 0): Buffer {
-  const header = Buffer.alloc(8);
-  header.write(id);
-  header.writeUInt32LE(data.length, 4);
-  return Buffer.concat([header, data, ...(data.length % 2 ? [Buffer.of(pad)] : [])]);
-}
 function pcmWave(): Buffer {
   const fmt = Buffer.alloc(16);
   fmt.writeUInt16LE(1);

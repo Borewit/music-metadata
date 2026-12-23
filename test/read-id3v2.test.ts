@@ -21,6 +21,7 @@ import { parseFromTokenizer } from '../lib/index.js';
 import { LyricsContentError, parseLrc } from '../lib/lrc/LyricsParser.js';
 import { FieldDecodingError } from '../lib/ParseError.js';
 import { UINT32SYNCSAFE as syncSafeToken } from '../lib/tokens/id3v2.js';
+import { syncSafe } from './helpers/id3v2.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
 
@@ -102,9 +103,8 @@ describe('ID3v2', () => {
   describe('Unterminated user-text descriptions', () => {
     for (const major of [3, 4]) {
       for (const parser of Parsers) {
-        it(`preserves later text, ReplayGain and Latin-1 GEOB after malformed TXXX in v2.${major} (${parser.description})`, async context => {
+        it(`preserves later text, ReplayGain and Latin-1 GEOB after malformed TXXX in v2.${major} (${parser.description})`, async () => {
           const metadata = await parser.parse(
-            () => context.skip(),
             path.join(samplePath, 'mp3', `id3v2.${major}-unterminated-user-text.mp3`),
             'audio/mpeg'
           );
@@ -171,8 +171,6 @@ describe('ID3v2', () => {
       const payload = Buffer.from(`\0${entries.join('\0')}`, 'latin1');
       const header = Buffer.alloc(10);
       header.write(id, 'ascii');
-      const syncSafe = (size: number) =>
-        Buffer.from([(size >>> 21) & 0x7f, (size >>> 14) & 0x7f, (size >>> 7) & 0x7f, size & 0x7f]);
       if (major === 3) {
         header.writeUInt32BE(payload.length, 4);
       } else {
@@ -275,9 +273,8 @@ describe('ID3v2', () => {
     const xml = '<Markers><Marker><Name>Intro</Name><Time>00:00.000</Time></Marker></Markers>';
     for (const major of [3, 4] as const) {
       for (const parser of Parsers) {
-        it(`preserves ID3v2.${major} XML and literal slashes with ${parser.description}`, async context => {
+        it(`preserves ID3v2.${major} XML and literal slashes with ${parser.description}`, async () => {
           const { native, common, format, quality } = await parser.parse(
-            () => context.skip(),
             path.join(samplePath, 'mp3', `id3v2.${major}-structured-txxx.mp3`),
             'audio/mpeg'
           );
@@ -465,9 +462,6 @@ describe('ID3v2', () => {
     });
 
     describe('extended header size', () => {
-      const syncSafe = (size: number) =>
-        Buffer.from([(size >>> 21) & 0x7f, (size >>> 14) & 0x7f, (size >>> 7) & 0x7f, size & 0x7f]);
-
       // ID3v2.3: the size excludes its own 4 bytes (6, or 10 with a CRC).
       // ID3v2.4: the synchsafe size includes them (at least 6).
       const cases: [3 | 4, string, number[]][] = [
@@ -611,9 +605,6 @@ describe('ID3v2', () => {
   });
 
   describe('Unsynchronisation', () => {
-    const syncSafe = (size: number) =>
-      Buffer.from([(size >>> 21) & 0x7f, (size >>> 14) & 0x7f, (size >>> 7) & 0x7f, size & 0x7f]);
-
     describe('extended headers', () => {
       // CRC d9ffe07d and the title both require inserted bytes: decode the entire body exactly once.
       const filename = path.join(samplePath, 'mp3', 'id3v2.3-unsync-extended-header-crc.mp3');
@@ -629,12 +620,8 @@ describe('ID3v2', () => {
         'id3v2.4-extended-header.mp3'
       ]) {
         for (const parser of Parsers) {
-          it(`reads ${sample} through ${parser.description}`, async context => {
-            const metadata = await parser.parse(
-              () => context.skip(),
-              path.join(samplePath, 'mp3', sample),
-              'audio/mpeg'
-            );
+          it(`reads ${sample} through ${parser.description}`, async () => {
+            const metadata = await parser.parse(path.join(samplePath, 'mp3', sample), 'audio/mpeg');
             const unsynchronised = sample.includes('unsync');
             assert.strictEqual(metadata.common.title, unsynchronised ? title : 'Extended header');
             assert.strictEqual(metadata.common.artist, unsynchronised ? 'Artist' : 'music-metadata');
@@ -802,9 +789,6 @@ describe('ID3v2', () => {
   });
 
   describe('Embedded chapter frame boundaries', () => {
-    const syncSafe = (size: number) =>
-      Buffer.from([(size >>> 21) & 0x7f, (size >>> 14) & 0x7f, (size >>> 7) & 0x7f, size & 0x7f]);
-
     for (const major of [3, 4] as const) {
       function frame(id: string, payload: Uint8Array, declaredLength = payload.length): Buffer {
         const header = Buffer.alloc(10);

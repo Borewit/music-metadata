@@ -4,12 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { parseBuffer, updateBuffer } from '../lib/index.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
 import { syncSafe } from '../lib/write/id3v2/frames.js';
+import { samplePath } from './helpers/util.js';
 
-const sample = path.join(
-  import.meta.dirname,
-  'samples',
-  "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3"
-);
+const sample = path.join(samplePath, "mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3");
 const input = await readFile(sample);
 const payload = input.subarray(10 + syncSafe(input, 6));
 

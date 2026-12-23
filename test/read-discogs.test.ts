@@ -36,8 +36,8 @@ describe('Discogs mappings', () => {
       for (const layout of ['primary-first', 'primary-last', 'alias-only']) {
         const filePath = path.join(samplePath, `${prefix}${layout}${extension}`);
         for (const parser of Parsers) {
-          it(`${tagType} ${layout} (${parser.description})`, async context => {
-            const { common, native, format } = await parser.parse(() => context.skip(), filePath, mimeType);
+          it(`${tagType} ${layout} (${parser.description})`, async () => {
+            const { common, native, format } = await parser.parse(filePath, mimeType);
             assert.strictEqual(
               common.albumArtist,
               layout === 'alias-only' ? 'Last, First & Second' : 'Primary Album Credit'
@@ -80,8 +80,8 @@ describe('Discogs mappings', () => {
       ["flac/Discogs - Beth Hart - Sinner's Prayer [APEv2].flac", 'audio/flac']
     ]) {
       for (const parser of Parsers) {
-        it(`does not mix combined and individual names in ${name} (${parser.description})`, async context => {
-          const { common } = await parser.parse(() => context.skip(), path.join(samplePath, name), mimeType);
+        it(`does not mix combined and individual names in ${name} (${parser.description})`, async () => {
+          const { common } = await parser.parse(path.join(samplePath, name), mimeType);
           assert.strictEqual(common.albumArtist, 'Beth Hart, Joe Bonamassa');
           assert.deepEqual(common.albumArtists, ['Beth Hart', 'Joe Bonamassa']);
           assert.deepEqual(common.artists, ['Beth Hart', 'Joe Bonamassa']);

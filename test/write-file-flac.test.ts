@@ -10,6 +10,7 @@ import { encodeFrame } from '../lib/write/id3v2/frames.js';
 import { extractAudio, extractBlocks, makeAudio, makeFlac, makeId3Prefix } from './helpers/flac.js';
 import type { ReadResult } from './helpers/read.js';
 import { readTags } from './helpers/read.js';
+import { readSample } from './helpers/util.js';
 
 const temporaryDirectories: string[] = [];
 
@@ -27,7 +28,7 @@ describe('FLAC writing', () => {
   describe('AcoustID fingerprint fields', () => {
     async function sample(): Promise<Uint8Array> {
       // 0.1 seconds of generated silence, tagged independently with Mutagen.
-      return new Uint8Array(await readFile(new URL('./samples/flac/acoustid-fingerprint.flac', import.meta.url)));
+      return new Uint8Array(await readSample('flac/acoustid-fingerprint.flac'));
     }
 
     for (const spelling of ['standard', 'legacy', 'both']) {
@@ -317,9 +318,7 @@ describe('FLAC writing', () => {
   );
 
   it.each([0, 1])('bounds merged FLAC padding at the 24-bit limit (excess=%i)', async excess => {
-    const sample = await readFile(
-      new URL("./samples/flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac", import.meta.url)
-    );
+    const sample = await readSample("flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac");
     const audio = extractAudio(sample);
     const blocks = extractBlocks(sample).filter(block => block.type !== BlockType.PADDING);
     const paddedBlocks = [
@@ -690,7 +689,7 @@ describe('competing FLAC tag families', () => {
   ] as const;
 
   it.each(partialEditFlacFixtures)('preserves untouched tags and audio when partially editing %s', async fixture => {
-    const input = await readFile(new URL(`./samples/${fixture}`, import.meta.url));
+    const input = await readSample(`${fixture}`);
     const before = await readTags(input);
     const title = `Partial edit: ${fixture}`;
     const comment = 'round-trip test';

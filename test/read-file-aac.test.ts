@@ -39,8 +39,8 @@ describe('Parse ADTS/AAC', () => {
   describe('complete final frames', () => {
     const filename = path.join(aacSamplePath, 'short-final-frame.aac');
     for (const parser of Parsers) {
-      it(`counts the 12-byte final frame (${parser.description})`, async context => {
-        const { format, common } = await parser.parse(() => context.skip(), filename, 'audio/aac', { duration: true });
+      it(`counts the 12-byte final frame (${parser.description})`, async () => {
+        const { format, common } = await parser.parse(filename, 'audio/aac', { duration: true });
         assert.strictEqual(common.title, 'ADTS short final frame');
         assert.strictEqual(format.numberOfSamples, 88 * 1024);
         assert.strictEqual(format.duration, (88 * 1024) / 44100);
@@ -174,8 +174,8 @@ describe('Parse ADTS/AAC', () => {
     const id3v23File = path.join(aacSamplePath, 'id3v23-mpeg2.aac');
 
     for (const parser of Parsers) {
-      it(`exposes an ID3v1-only tag after a duration scan (${parser.description})`, async context => {
-        const { format, common, native } = await parser.parse(() => context.skip(), id3v1File, 'audio/aac', {
+      it(`exposes an ID3v1-only tag after a duration scan (${parser.description})`, async () => {
+        const { format, common, native } = await parser.parse(id3v1File, 'audio/aac', {
           duration: true
         });
         assert.deepEqual(format.tagTypes, ['ID3v1']);
@@ -190,8 +190,8 @@ describe('Parse ADTS/AAC', () => {
         assert.isDefined(native.ID3v1);
       });
 
-      it(`keeps the ID3v1 tag after a leading ID3v2.3 duration scan (${parser.description})`, async context => {
-        const { format, common, native } = await parser.parse(() => context.skip(), id3v23File, 'audio/aac', {
+      it(`keeps the ID3v1 tag after a leading ID3v2.3 duration scan (${parser.description})`, async () => {
+        const { format, common, native } = await parser.parse(id3v23File, 'audio/aac', {
           duration: true
         });
         assert.deepEqual(format.tagTypes, ['ID3v2.3', 'ID3v1']);
@@ -242,15 +242,10 @@ describe('Parse ADTS/AAC', () => {
 
   describe('parse: adts-mpeg4.aac AAC-LC, 16.0 kHz, 2 channels, 3 kBit', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(aacSamplePath, 'adts-mpeg4.aac'),
-          'audio/aac',
-          {
-            duration: true
-          }
-        );
+      it(parser.description, async () => {
+        const { format } = await parser.parse(path.join(aacSamplePath, 'adts-mpeg4.aac'), 'audio/aac', {
+          duration: true
+        });
         checkFormat(format, 'ADTS/MPEG-4', 'AAC', 'AAC LC', 16000, 1, 20399, 257024);
       });
     });
@@ -258,15 +253,10 @@ describe('Parse ADTS/AAC', () => {
 
   describe('parse: adts-mpeg4-2.aac: AAC-LC, 44.1 kHz, 2 channels', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(aacSamplePath, 'adts-mpeg4-2.aac'),
-          'audio/aac',
-          {
-            duration: true
-          }
-        );
+      it(parser.description, async () => {
+        const { format } = await parser.parse(path.join(aacSamplePath, 'adts-mpeg4-2.aac'), 'audio/aac', {
+          duration: true
+        });
         checkFormat(format, 'ADTS/MPEG-4', 'AAC', 'AAC LC', 44100, 2, 128000, 14336);
       });
     });
@@ -278,15 +268,10 @@ describe('Parse ADTS/AAC', () => {
     // It must surface as an unknown rate, never as a bogus negative value that
     // propagates into a negative bitrate (issue #2644).
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(aacSamplePath, 'adts-sf-escape.aac'),
-          'audio/aac',
-          {
-            duration: true
-          }
-        );
+      it(parser.description, async () => {
+        const { format } = await parser.parse(path.join(aacSamplePath, 'adts-sf-escape.aac'), 'audio/aac', {
+          duration: true
+        });
         assert.strictEqual(format.container, 'ADTS/MPEG-4', 'format.container');
         assert.strictEqual(format.codec, 'AAC', 'format.codec');
         assert.isUndefined(format.sampleRate, 'format.sampleRate should be unknown');

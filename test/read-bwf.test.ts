@@ -3,13 +3,7 @@ import { Readable } from 'node:stream';
 import { assert } from 'vitest';
 import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
 import { BroadcastAudioExtensionChunk } from '../lib/wav/BwfChunk.js';
-
-function chunk(id: string, data: Buffer): Buffer {
-  const header = Buffer.alloc(8);
-  header.write(id);
-  header.writeUInt32LE(data.length, 4);
-  return Buffer.concat([header, data, Buffer.alloc(data.length & 1)]);
-}
+import { riffChunk as chunk } from './helpers/wav.js';
 
 function wave(bext: Buffer): Buffer {
   return chunk(

@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { getArtist, getArtists, type ICommonTagsResult, parseBuffer, updateBuffer } from '../lib/index.js';
+import { readSample } from './helpers/util.js';
 
 describe('Normalized common artist accessors', () => {
   it('returns undefined when neither field is present', () => {
@@ -45,7 +45,7 @@ describe('Normalized common artist accessors', () => {
   });
 
   it('joins repeated artist fields', async () => {
-    const data = await readFile(new URL('./samples/flac/flac-multiple-album-artists-tags.flac', import.meta.url));
+    const data = await readSample('flac/flac-multiple-album-artists-tags.flac');
     const { common } = await parseBuffer(data, { mimeType: 'audio/flac' });
     expect(common.artist).toBe('Artist One');
     expect(common.artists).toEqual(['Artist One', 'Artist Two']);
@@ -127,7 +127,7 @@ describe('Normalized common artist accessors', () => {
   });
 
   it('exposes accessors after parsing and accepts common tags as a writer patch', async () => {
-    const sample = await readFile(new URL('samples/flac/Lavf.flac', import.meta.url));
+    const sample = await readSample('flac/Lavf.flac');
     const written = await updateBuffer(sample, { native: { ARTIST: ['A feat. B'] } });
     const { common } = await parseBuffer(written, 'audio/flac');
     expect(common.getArtist()).toBe('A feat. B');

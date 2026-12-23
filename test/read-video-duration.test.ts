@@ -283,8 +283,8 @@ describe('Duration of video files', () => {
     const filePath = path.join(videoSamples, sample.file);
 
     for (const parser of Parsers) {
-      it(`${parser.description}, with the duration option`, async context => {
-        const { format } = await parser.parse(() => context.skip(), filePath, sample.mimeType, { duration: true });
+      it(`${parser.description}, with the duration option`, async () => {
+        const { format } = await parser.parse(filePath, sample.mimeType, { duration: true });
         checkFormat(format, sample, true);
       });
     }

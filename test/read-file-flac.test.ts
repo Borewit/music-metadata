@@ -109,8 +109,8 @@ describe('Parse FLAC Vorbis comment', () => {
     const text = 'First line\nDeuxième ligne';
 
     for (const parser of Parsers) {
-      it(parser.description, async context => {
-        const { common, native } = await parser.parse(() => context.skip(), filePath, 'audio/flac');
+      it(parser.description, async () => {
+        const { common, native } = await parser.parse(filePath, 'audio/flac');
 
         assert.deepEqual(mm.orderTags(native.vorbis).UNSYNCEDLYRICS, [text]);
         assert.deepEqual(common.lyrics, [
@@ -137,12 +137,8 @@ describe('Parse FLAC Vorbis comment', () => {
     ];
     for (const [name, date] of cases) {
       for (const parser of Parsers) {
-        it(`${name} (${parser.description})`, async context => {
-          const { common, native, format } = await parser.parse(
-            () => context.skip(),
-            path.join(samplePath, name),
-            'audio/flac'
-          );
+        it(`${name} (${parser.description})`, async () => {
+          const { common, native, format } = await parser.parse(path.join(samplePath, name), 'audio/flac');
           assert.strictEqual(common.date, date);
           assert.strictEqual(common.year, Number(date.slice(0, 4)));
           assert.isAbove(format.duration ?? 0, 0);
@@ -212,12 +208,8 @@ describe('Parse FLAC Vorbis comment', () => {
 
   describe('decode flac.flac', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format, common, native } = await parser.parse(
-          () => context.skip(),
-          path.join(samplePath, 'flac/flac.flac'),
-          'audio/flac'
-        );
+      it(parser.description, async () => {
+        const { format, common, native } = await parser.parse(path.join(samplePath, 'flac/flac.flac'), 'audio/flac');
         checkFormat(format);
         checkCommon(common);
         checkNative(mm.orderTags(native.vorbis));
@@ -237,8 +229,8 @@ describe('Parse FLAC Vorbis comment', () => {
     const filePath = path.join(samplePath, 'flac/a kind of magic.flac');
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(() => context.skip(), filePath, 'audio/flac');
+      it(parser.description, async () => {
+        const { format } = await parser.parse(filePath, 'audio/flac');
         assert.deepEqual(
           format.tagTypes,
           ['ID3v2.3', 'vorbis', 'ID3v1'],
@@ -252,8 +244,8 @@ describe('Parse FLAC Vorbis comment', () => {
     const filePath = path.join(samplePath, 'flac/04 Long Drive.flac');
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(() => context.skip(), filePath, 'audio/flac');
+      it(parser.description, async () => {
+        const { format } = await parser.parse(filePath, 'audio/flac');
         assert.approximately(496000, format.bitrate!, 500);
       });
     });
@@ -261,17 +253,14 @@ describe('Parse FLAC Vorbis comment', () => {
 
   describe('handle corrupt FLAC data', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-flac-'));
         const filePath = path.join(directory, 'zeroes.flac');
         try {
           await writeFile(filePath, new Uint8Array(10 * 1024));
-          await rejects(
-            parser.parse(() => context.skip(), filePath, 'audio/flac'),
-            {
-              message: /^FourCC contains invalid characters:/
-            }
-          );
+          await rejects(parser.parse(filePath, 'audio/flac'), {
+            message: /^FourCC contains invalid characters:/
+          });
         } finally {
           await rm(directory, { recursive: true, force: true });
         }
@@ -593,7 +582,7 @@ describe('Parse FLAC Vorbis comment', () => {
 
   describe('bounded FLAC duration scan', () => {
     for (const parser of Parsers.filter(parser => parser.randomRead)) {
-      it(`retains trailing ID3v1 tags after duration recovery (${parser.description})`, async context => {
+      it(`retains trailing ID3v1 tags after duration recovery (${parser.description})`, async () => {
         const data = fs.readFileSync(path.join(flacFilePath, 'test-unknown-duration.flac'));
         const tag = Buffer.alloc(128);
         tag.write('TAG');
@@ -603,7 +592,7 @@ describe('Parse FLAC Vorbis comment', () => {
         try {
           const filePath = path.join(directory, 'unknown-duration.flac');
           await writeFile(filePath, Buffer.concat([data, tag]));
-          const { format, common } = await parser.parse(() => context.skip(), filePath, 'audio/flac', {
+          const { format, common } = await parser.parse(filePath, 'audio/flac', {
             duration: true
           });
           assert.strictEqual(format.numberOfSamples, 220500);
@@ -1117,7 +1106,7 @@ describe('Public FLAC structural tokens', () => {
   });
 
   for (const parser of Parsers) {
-    it(`skips a truncated native picture payload with a warning (${parser.description})`, async context => {
+    it(`skips a truncated native picture payload with a warning (${parser.description})`, async () => {
       const data = fs.readFileSync(path.join(samplePath, 'flac/flac.flac'));
       const picture = readPictureBlock(data);
       const propertiesOffset = 12 + picture.readUInt32BE(4) + picture.readUInt32BE(8 + picture.readUInt32BE(4));
@@ -1126,7 +1115,7 @@ describe('Public FLAC structural tokens', () => {
       try {
         const filePath = path.join(directory, 'truncated-picture.flac');
         await writeFile(filePath, data);
-        const parsed = await parser.parse(() => context.skip(), filePath, 'audio/flac');
+        const parsed = await parser.parse(filePath, 'audio/flac');
         assert.isUndefined(parsed.common.picture);
         assert.equal(parsed.format.sampleRate, 44100);
         assert.lengthOf(parsed.quality.warnings, 1);
@@ -1134,7 +1123,7 @@ describe('Public FLAC structural tokens', () => {
           parsed.quality.warnings[0].message,
           /^Malformed FLAC picture skipped: Cannot read 4294967295 byte\(s\)/
         );
-        const skipped = await parser.parse(() => context.skip(), filePath, 'audio/flac', { skipCovers: true });
+        const skipped = await parser.parse(filePath, 'audio/flac', { skipCovers: true });
         assert.isUndefined(skipped.common.picture);
         assert.equal(skipped.format.sampleRate, 44100);
       } finally {

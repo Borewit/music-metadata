@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { InvalidPatchError, MediaFile, parseFile, type TagPatch, updateBuffer } from '../lib/index.js';
 import * as sources from '../lib/write/core/source.js';
 import { makeFlac } from './helpers/flac.js';
+import { readSample } from './helpers/util.js';
 
-const fixture = (name: string) => fs.readFile(fileURLToPath(new URL(`./samples/mp4/${name}.m4a`, import.meta.url)));
+const fixture = (name: string) => readSample(`mp4/${name}.m4a`);
 
 describe('MediaFile save queue', () => {
   it('reads back a saved year from a file which also has a separate year frame', async () => {

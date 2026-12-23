@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,6 +10,7 @@ import type { ParserType } from '../lib/type.js';
 import { type ContainerFormat, detectFormat } from '../lib/write/core/detect.js';
 import { openSource } from '../lib/write/core/source.js';
 import { makeFlac } from './helpers/flac.js';
+import { readSample } from './helpers/util.js';
 
 const bytes = (value: string) => Uint8Array.from(value, char => char.charCodeAt(0));
 const hex = (value: string) => Uint8Array.from(value.split(' '), byte => Number.parseInt(byte, 16));
@@ -238,7 +238,7 @@ describe('Local media signature detection', () => {
   });
 
   it('falls back to the filename when an inconclusive MP4 has an unknown MIME hint', async () => {
-    const data = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+    const data = await readSample('mp4/aac-faststart.m4a');
     // An unknown first box keeps the original offsets but requires a format hint.
     data.write('junk', 4, 'ascii');
     expect(detectMediaSignature(data)).toBeUndefined();
@@ -284,7 +284,7 @@ describe('Local media signature detection', () => {
   });
 
   it('reads MPEG after a leading ID3v2 tag and junk without a format hint', async () => {
-    const input = await readFile(new URL('./samples/mp3/leading-junk-1024.mp3', import.meta.url));
+    const input = await readSample('mp3/leading-junk-1024.mp3');
     const metadata = await parseBuffer(input);
     expect(metadata.format.container).toBe('MPEG');
     expect(metadata.common.title).toBe('TagLib parity tone');
@@ -315,7 +315,7 @@ describe('Local media signature detection', () => {
   });
 
   it('detects MP4 immediately after a leading ID3v2 tag', async () => {
-    const audio = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+    const audio = await readSample('mp4/aac-faststart.m4a');
     const input = Buffer.concat([id3(), audio]);
     const { format } = await parseBuffer(audio);
     expect((await parseBuffer(input)).format.container).toBe(format.container);

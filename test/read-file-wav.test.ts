@@ -59,7 +59,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     }
 
     it.each(Parsers)('reads RF64 with $description', async ({ parse }) => {
-      check(await parse(() => assert.fail('must not be skipped'), rf64, 'audio/wav'));
+      check(await parse(rf64, 'audio/wav'));
     });
 
     it.each(['RF64', 'BW64'])('detects %s by its content', async id => {
@@ -364,9 +364,8 @@ describe('Parse RIFF/WAVE audio format', () => {
     ];
     for (const [name, copyright, infoCopyright] of cases) {
       for (const parser of Parsers) {
-        it(`${name} (${parser.description})`, async context => {
+        it(`${name} (${parser.description})`, async () => {
           const { common, native, format } = await parser.parse(
-            () => context.skip(),
             path.join(wavSamples, `info-copyright-${name}.wav`),
             'audio/wav'
           );
@@ -397,8 +396,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       ['wav/issue-161.wav', '2018']
     ]) {
       for (const parser of Parsers) {
-        it(`maps existing ${name} (${parser.description})`, async context => {
-          const { common, native } = await parser.parse(() => context.skip(), path.join(samplePath, name), 'audio/wav');
+        it(`maps existing ${name} (${parser.description})`, async () => {
+          const { common, native } = await parser.parse(path.join(samplePath, name), 'audio/wav');
           assert.strictEqual(common.copyright, copyright);
           assert.deepEqual(mm.orderTags(native.exif).ICOP, [copyright]);
           assert.isUndefined(common.isrcs);
@@ -406,9 +405,8 @@ describe('Parse RIFF/WAVE audio format', () => {
       }
     }
     for (const parser of Parsers) {
-      it(`omits unsupported-code-page copyright (${parser.description})`, async context => {
+      it(`omits unsupported-code-page copyright (${parser.description})`, async () => {
         const { common, native, quality, format } = await parser.parse(
-          () => context.skip(),
           path.join(wavSamples, 'info-copyright-unsupported.wav'),
           'audio/wav'
         );
@@ -482,8 +480,8 @@ describe('Parse RIFF/WAVE audio format', () => {
     for (const sample of samples) {
       describe(sample.file, () => {
         for (const parser of Parsers) {
-          it(parser.description, async context => {
-            const metadata = await parser.parse(() => context.skip(), path.join(wavSamples, sample.file), 'audio/wav');
+          it(parser.description, async () => {
+            const metadata = await parser.parse(path.join(wavSamples, sample.file), 'audio/wav');
             assert.strictEqual(metadata.common.title, sample.title);
             assert.strictEqual(metadata.common.artist, 'Björk');
             const native = mm.orderTags(metadata.native.exif);

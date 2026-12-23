@@ -1,37 +1,18 @@
-import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
 import { assert, describe, it, vi } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
-import { parseBuffer, parseStream } from '../lib/index.js';
+import { parseBuffer } from '../lib/index.js';
 import { crc } from '../lib/ogg/OggCrc.js';
 import { OggParser } from '../lib/ogg/OggParser.js';
-import { PageHeader } from '../lib/ogg/OggToken.js';
 import { ParserFactory } from '../lib/ParserFactory.js';
 import type { IOptions } from '../lib/type.js';
+import { laceValues, oggPage, parseOggSequential as parseSequential } from './helpers/ogg.js';
 
 const sampleRate = 44100;
 const audioPageSize = 4096;
 
-function page(serial: number, sequence: number, flags: number, granule: number, packets: Uint8Array[]): Buffer {
-  const laces: number[] = [];
-  for (const packet of packets) {
-    for (let remaining = packet.length; remaining >= 0; remaining -= 255) {
-      laces.push(Math.min(255, remaining));
-    }
-  }
-  const data = Buffer.concat(packets);
-  const result = Buffer.alloc(PageHeader.len + laces.length + data.length);
-  result.write('OggS');
-  result[5] = flags;
-  result.writeBigUInt64LE(granule < 0 ? 0xffffffffffffffffn : BigInt(granule), 6);
-  result.writeUInt32LE(serial, 14);
-  result.writeUInt32LE(sequence, 18);
-  result[26] = laces.length;
-  result.set(laces, PageHeader.len);
-  result.set(data, PageHeader.len + laces.length);
-  result.writeUInt32LE(crc(result), 22);
-  return result;
-}
+const page = (serial: number, sequence: number, flags: number, granule: number, packets: Uint8Array[]) =>
+  oggPage(serial, sequence, flags, granule, Buffer.concat(packets), laceValues(packets));
 
 function identification(): Buffer {
   const data = Buffer.alloc(30);
@@ -74,14 +55,6 @@ function vorbisPages(serial = 1, finalSequence = 49): Buffer[] {
     pages.push(page(serial, sequence, sequence === finalSequence ? 4 : 0, (sequence - 1) * sampleRate, [audio()]));
   }
   return pages;
-}
-
-async function parseSequential(data: Uint8Array, knownSize = false) {
-  return parseStream(
-    Readable.from([data], { objectMode: false }),
-    { mimeType: 'audio/ogg', ...(knownSize ? { size: data.length } : {}) },
-    { duration: true }
-  );
 }
 
 async function parseWithReadCount(data: Uint8Array, options: IOptions = {}) {

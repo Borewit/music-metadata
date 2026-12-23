@@ -28,7 +28,7 @@ import { chapterEditBounds, editedDuration } from '../lib/mp4/ChapterEdit.js';
 import { MP4Parser } from '../lib/mp4/MP4Parser.js';
 import { runIsolatedRegression } from './helpers/isolated-regression.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { alter, atom, descendants, find } from './helpers/mp4-boxes.js';
+import { alter, atom, box, descendants, find } from './helpers/mp4-boxes.js';
 import {
   closeReadStream,
   makeByteReadableStreamFromFile,
@@ -42,12 +42,8 @@ describe('Parse MPEG-4', () => {
   describe('MPEG-4 ALS identification', () => {
     // ALS reference sample from samples.ffmpeg.org/A-codecs/lossless/.
     for (const parser of Parsers) {
-      it(`identifies the playable ALS sample with ${parser.description}`, async context => {
-        const { format, quality } = await parser.parse(
-          () => context.skip(),
-          path.join(mp4Samples, 'luckynight-als.mp4'),
-          'audio/mp4'
-        );
+      it(`identifies the playable ALS sample with ${parser.description}`, async () => {
+        const { format, quality } = await parser.parse(path.join(mp4Samples, 'luckynight-als.mp4'), 'audio/mp4');
         assert.equal(format.codec, 'MPEG-4/ALS');
         assert.isTrue(format.lossless);
         assert.equal(format.sampleRate, 44100);
@@ -69,8 +65,8 @@ describe('Parse MPEG-4', () => {
 
   describe('indexed mdta metadata', () => {
     for (const parser of Parsers) {
-      it(`reads a playable FFmpeg metadata sample with ${parser.description}`, async context => {
-        const metadata = await parser.parse(() => context.skip(), path.join(mp4Samples, 'mdta-tags.m4b'), 'audio/mp4');
+      it(`reads a playable FFmpeg metadata sample with ${parser.description}`, async () => {
+        const metadata = await parser.parse(path.join(mp4Samples, 'mdta-tags.m4b'), 'audio/mp4');
         assert.equal(metadata.common.title, 'Indexed metadata sample');
         assert.equal(metadata.common.album, 'Metadata Audiobook');
         assert.equal(metadata.common.albumArtist, 'Sample Author');
@@ -88,13 +84,6 @@ describe('Parse MPEG-4', () => {
         assert.deepEqual(native['mdta:librofm_isbn'], ['9780000000000']);
         assert.isEmpty(metadata.quality.warnings);
       });
-    }
-
-    function box(name: string, body: Buffer): Buffer {
-      const header = Buffer.alloc(8);
-      header.writeUInt32BE(body.length + 8);
-      header.write(name, 4, 'latin1');
-      return Buffer.concat([header, body]);
     }
 
     function keys(names: string[], namespace = 'mdta'): Buffer {
@@ -281,12 +270,6 @@ describe('Parse MPEG-4', () => {
   });
 
   describe('fixed-width signed metadata integers', () => {
-    function box(name: string, payload: Buffer): Buffer {
-      const header = Buffer.alloc(8);
-      header.writeUInt32BE(payload.length + 8);
-      header.write(name, 4, 'latin1');
-      return Buffer.concat([header, payload]);
-    }
     for (const [type, width] of [
       [65, 1],
       [66, 2],
@@ -317,12 +300,6 @@ describe('Parse MPEG-4', () => {
   });
 
   describe('track and disc numbers', () => {
-    function box(name: string, payload: Buffer): Buffer {
-      const header = Buffer.alloc(8);
-      header.writeUInt32BE(payload.length + 8);
-      header.write(name, 4, 'latin1');
-      return Buffer.concat([header, payload]);
-    }
     const cases: [string, number[], string | undefined, number?, number?][] = [
       ['above 255', [0, 0, 1, 5, 1, 44], '261/300', 261, 300],
       ['without a total', [0, 0, 0, 5], '5', 5],
@@ -346,12 +323,6 @@ describe('Parse MPEG-4', () => {
   });
 
   describe('selective artwork buffering', () => {
-    function box(name: string, body: Buffer): Buffer {
-      const header = Buffer.alloc(8);
-      header.writeUInt32BE(body.length + 8);
-      header.write(name, 4, 'latin1');
-      return Buffer.concat([header, body]);
-    }
     function metadata(body: Buffer): Buffer {
       const title = Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from('Following title')]);
       return box(
@@ -715,10 +686,10 @@ describe('Parse MPEG-4', () => {
     }
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'id4.m4a');
 
-        const { native, format, common } = await parser.parse(() => context.skip(), filePath, 'audio/mp4');
+        const { native, format, common } = await parser.parse(filePath, 'audio/mp4');
         assert.ok(native, 'Native m4a tags should be present');
 
         checkFormat(format);
@@ -752,10 +723,10 @@ describe('Parse MPEG-4', () => {
    */
   describe('should decode 8-byte unsigned integer', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-74.m4a');
 
-        const { format, common, native } = await parser.parse(() => context.skip(), filePath, 'audio/mp4');
+        const { format, common, native } = await parser.parse(filePath, 'audio/mp4');
 
         assert.deepEqual(format.container, 'isom/iso2/mp41', 'format.container');
         assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
@@ -782,10 +753,10 @@ describe('Parse MPEG-4', () => {
    */
   describe('should be able to extract the composer and artist', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-79.m4a');
 
-        const { common, format } = await parser.parse(() => context.skip(), filePath, 'audio/mp4');
+        const { common, format } = await parser.parse(filePath, 'audio/mp4');
 
         assert.deepEqual(format.container, 'M4A/mp42/isom', 'format.container');
         assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
@@ -882,10 +853,10 @@ describe('Parse MPEG-4', () => {
   describe('Parse MPEG-4 Audio Book files (.m4b)', () => {
     describe('Audiobook metadata (issue #127)', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
+        it(parser.description, async () => {
           const filePath = path.join(mp4Samples, 'issue-127.m4b');
 
-          const { common, format, native } = await parser.parse(() => context.skip(), filePath, 'audio/mp4');
+          const { common, format, native } = await parser.parse(filePath, 'audio/mp4');
 
           assert.deepEqual(format.container, 'M4A/3gp5/isom', 'format.container');
           assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
@@ -913,10 +884,10 @@ describe('Parse MPEG-4', () => {
   describe('Parse MPEG-4 Video (.mp4)', () => {
     describe('Parse TV episode', () => {
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
+        it(parser.description, async () => {
           const filePath = path.join(mp4Samples, 'Mr. Pickles S02E07 My Dear Boy.mp4');
 
-          const { common, format, native } = await parser.parse(() => context.skip(), filePath, 'video/mp4');
+          const { common, format, native } = await parser.parse(filePath, 'video/mp4');
 
           assert.deepEqual(format.container, 'mp42/isom', 'format.container');
           assert.deepEqual(format.codec, 'MPEG-4/AAC+AC-3+CEA-608', 'format.codec');
@@ -943,9 +914,9 @@ describe('Parse MPEG-4', () => {
 
   describe('Parse Apple’s QuickTime File Format', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'sample_640x360.mov');
-        const { format } = await parser.parse(() => context.skip(), filePath, 'video/quicktime');
+        const { format } = await parser.parse(filePath, 'video/quicktime');
         assert.strictEqual(format.container, 'qt');
       });
     });
@@ -953,10 +924,10 @@ describe('Parse MPEG-4', () => {
 
   describe('should support extended atom header', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-133.m4a');
 
-        const { format } = await parser.parse(() => context.skip(), filePath, 'video/mp4');
+        const { format } = await parser.parse(filePath, 'video/mp4');
         assert.deepEqual(format.container, 'M4A/mp42/isom', 'format.container');
         assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
         assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
@@ -967,10 +938,10 @@ describe('Parse MPEG-4', () => {
 
   describe("Handle dashed atom-ID's", () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, 'issue-151.m4a');
 
-        const { format, common } = await parser.parse(() => context.skip(), filePath, 'video/mp4');
+        const { format, common } = await parser.parse(filePath, 'video/mp4');
         assert.deepEqual(format.container, 'mp42/isom', 'format.container');
         assert.deepEqual(format.codec, 'MPEG-4/AAC+MP4S', 'format.codec');
         assert.deepEqual(format.hasAudio, true, 'format.hasAudio');
@@ -989,10 +960,10 @@ describe('Parse MPEG-4', () => {
 
   describe('Parse Trumpsta (Djuro Remix)', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
+      it(parser.description, async () => {
         const filePath = path.join(mp4Samples, '01. Trumpsta (Djuro Remix).m4a');
 
-        const { format, common } = await parser.parse(() => context.skip(), filePath, 'audio/m4a');
+        const { format, common } = await parser.parse(filePath, 'audio/m4a');
 
         assert.deepEqual(format.container, 'M4A/mp42/isom', 'format.container');
         assert.deepEqual(format.codec, 'MPEG-4/AAC', 'format.codec');
@@ -1225,9 +1196,9 @@ describe('Parse MPEG-4', () => {
       const filePath = path.join(mp4Samples, fileName);
 
       for (const parser of Parsers) {
-        it(parser.description, async context => {
+        it(parser.description, async () => {
           const expected = await mm.parseFile(filePath, { duration: true });
-          const actual = await parser.parse(() => context.skip(), filePath, 'video/mp4');
+          const actual = await parser.parse(filePath, 'video/mp4');
           assert.isNumber(actual.format.duration);
           assert.deepEqual(durations(actual), durations(expected));
         });
@@ -1235,8 +1206,8 @@ describe('Parse MPEG-4', () => {
     });
 
     for (const parser of Parsers) {
-      it(`skips fragments only when the input can be read at any position: ${parser.description}`, async context => {
-        const { format } = await parser.parse(() => context.skip(), fragmentedDuration, 'video/mp4');
+      it(`skips fragments only when the input can be read at any position: ${parser.description}`, async () => {
+        const { format } = await parser.parse(fragmentedDuration, 'video/mp4');
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
         if (parser.randomRead) {
           // The sizes and the number of samples of the skipped fragments are not known
@@ -1362,13 +1333,10 @@ describe('Parse MPEG-4', () => {
 
   describe('returns video metadata and overall bitrate for fragmented-duration.mp4 (#2701)', () => {
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { format } = await parser.parse(
-          () => context.skip(),
-          path.join(mp4Samples, 'fragmented-duration.mp4'),
-          'video/mp4',
-          { duration: true }
-        );
+      it(parser.description, async () => {
+        const { format } = await parser.parse(path.join(mp4Samples, 'fragmented-duration.mp4'), 'video/mp4', {
+          duration: true
+        });
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
         assert.approximately(video.duration, 96.88, 1e-6);
         assert.approximately(video.bitrate, 1323242, 1);
@@ -1390,8 +1358,8 @@ describe('Parse MPEG-4', () => {
     // 2 s of video and 1 s of audio; the movie header covers only the samples in the movie box
     for (const fileName of ['fragmented-moov-samples.mp4', 'fragmented-empty-moov.mp4']) {
       Parsers.forEach(parser => {
-        it(`${fileName}: ${parser.description}`, async context => {
-          const { format } = await parser.parse(() => context.skip(), path.join(mp4Samples, fileName), 'video/mp4');
+        it(`${fileName}: ${parser.description}`, async () => {
+          const { format } = await parser.parse(path.join(mp4Samples, fileName), 'video/mp4');
           assert.approximately(format.duration, 1.04644, 1e-5, 'format.duration');
           assert.approximately(format.containerDuration, 2.046484, 1e-5, 'format.containerDuration');
         });
@@ -1944,12 +1912,8 @@ describe('Parse MPEG-4', () => {
         ]) {
           describe(filename, () => {
             for (const parser of Parsers) {
-              it(parser.description, async context => {
-                const { format } = await parser.parse(
-                  () => context.skip(),
-                  path.join(mp4Samples, filename),
-                  'video/mp4'
-                );
+              it(parser.description, async () => {
+                const { format } = await parser.parse(path.join(mp4Samples, filename), 'video/mp4');
                 assert.strictEqual(format.hasAudio, hasAudio, 'format.hasAudio');
                 assert.strictEqual(format.hasVideo, hasVideo, 'format.hasVideo');
                 if (hasAudio) {
@@ -2085,8 +2049,8 @@ describe('Parse MPEG-4', () => {
               }
             });
             for (const parser of Parsers) {
-              it(parser.description, async context => {
-                const { format } = await parser.parse(() => context.skip(), filePath, 'video/mp4');
+              it(parser.description, async () => {
+                const { format } = await parser.parse(filePath, 'video/mp4');
                 assert.isTrue(format.hasVideo);
                 assert.isFalse(format.hasAudio);
                 assert.deepEqual(format.trackInfo, expected.trackInfo);
@@ -3264,14 +3228,6 @@ describe('Parse MPEG-4', () => {
       });
 
       it(`rejects issue #2747 version ${version} through parseBuffer with a parse error`, async () => {
-        function box(name: string, body: Buffer): Buffer {
-          const buf = Buffer.alloc(8 + body.length);
-          buf.writeUInt32BE(buf.length);
-          buf.write(name, 4, 4, 'ascii');
-          body.copy(buf, 8);
-          return buf;
-        }
-
         for (const length of [0, 4, 30, minimumLength - 1]) {
           const body = Buffer.alloc(length);
           if (length > 0) {
@@ -4005,10 +3961,6 @@ describe('Parse MPEG-4', () => {
         bytes.writeBigUInt64BE(value);
         return bytes;
       };
-      const box = (name: string, ...payload: Buffer[]) => {
-        const body = Buffer.concat(payload);
-        return Buffer.concat([u32(body.length + 8), Buffer.from(name), body]);
-      };
       const fullBox = (name: string, ...payload: Buffer[]) => box(name, u32(0), ...payload);
       const table = (name: string, rows: number[][]) => fullBox(name, u32(rows.length), ...rows.flat().map(u32));
       const text = (title: string, utf16 = false) => {
@@ -4235,15 +4187,10 @@ describe('Parse MPEG-4', () => {
       describe('MP4 chapters in real audiobook excerpts', () => {
         for (const filename of ['chapters-leading.m4b', 'chapters-nero.m4b']) {
           for (const parser of Parsers) {
-            it(`${filename}: ${parser.description}`, async context => {
-              const metadata = await parser.parse(
-                () => context.skip(),
-                path.join(samplePath, 'mp4', filename),
-                'audio/mp4',
-                {
-                  includeChapters: true
-                }
-              );
+            it(`${filename}: ${parser.description}`, async () => {
+              const metadata = await parser.parse(path.join(samplePath, 'mp4', filename), 'audio/mp4', {
+                includeChapters: true
+              });
               assert.approximately(metadata.format.duration, 10, 0.02);
               assert.strictEqual(metadata.format.codec, 'MPEG-4/AAC');
               assert.deepEqual(

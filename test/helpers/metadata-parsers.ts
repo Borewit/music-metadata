@@ -3,12 +3,7 @@ import type { IAudioMetadata, IOptions } from '../../lib/index.js';
 import * as mm from '../../lib/index.js';
 import { closeReadStream, makeByteReadableStreamFromFile, makeDefaultReadableStreamFromFile } from './util.js';
 
-type ParseFileMethod = (
-  skipTest: () => void,
-  filePath: string,
-  mimeType?: string,
-  options?: IOptions
-) => Promise<IAudioMetadata>;
+type ParseFileMethod = (filePath: string, mimeType?: string, options?: IOptions) => Promise<IAudioMetadata>;
 
 interface IParser {
   description: string;
@@ -25,13 +20,13 @@ export const Parsers: IParser[] = [
   {
     description: 'parseFile',
     randomRead: true,
-    parse: (_skipTest, filePath: string, _mimeType?: string, options?: IOptions) => {
+    parse: (filePath: string, _mimeType?: string, options?: IOptions) => {
       return mm.parseFile(filePath, options);
     }
   },
   {
     description: 'parseStream (Node.js)',
-    parse: async (_skipTest, filePath: string, mimeType?: string, options?: IOptions) => {
+    parse: async (filePath: string, mimeType?: string, options?: IOptions) => {
       const nodeStream = fs.createReadStream(filePath);
       try {
         return await mm.parseStream(nodeStream, { mimeType: mimeType }, options);
@@ -42,7 +37,7 @@ export const Parsers: IParser[] = [
   },
   {
     description: 'parseWebStream from byte ReadableStream',
-    parse: async (_skipTest, filePath: string, mimeType?: string, options?: IOptions) => {
+    parse: async (filePath: string, mimeType?: string, options?: IOptions) => {
       const webStream = await makeByteReadableStreamFromFile(filePath);
       try {
         return await mm.parseWebStream(webStream.stream, { mimeType: mimeType, size: webStream.fileSize }, options);
@@ -53,7 +48,7 @@ export const Parsers: IParser[] = [
   },
   {
     description: 'parseWebStream from default ReadableStream',
-    parse: async (_skipTest, filePath: string, mimeType?: string, options?: IOptions) => {
+    parse: async (filePath: string, mimeType?: string, options?: IOptions) => {
       const webStream = await makeDefaultReadableStreamFromFile(filePath);
       try {
         return await mm.parseWebStream(webStream.stream, { mimeType: mimeType, size: webStream.fileSize }, options);
@@ -65,7 +60,7 @@ export const Parsers: IParser[] = [
   {
     description: 'parseBlob',
     randomRead: true,
-    parse: async (_skipTest, filePath: string, mimeType?: string, options?: IOptions) => {
+    parse: async (filePath: string, mimeType?: string, options?: IOptions) => {
       let blob: Blob;
       if (nodeMajorVersion < 20) {
         const buffer = fs.readFileSync(filePath);
@@ -79,7 +74,7 @@ export const Parsers: IParser[] = [
   {
     description: 'parseBuffer',
     randomRead: true,
-    parse: (_skipTest, filePath: string, mimeType?: string, options?: IOptions) => {
+    parse: (filePath: string, mimeType?: string, options?: IOptions) => {
       const buffer = fs.readFileSync(filePath);
       const array = new Uint8Array(buffer);
       return mm.parseBuffer(array, { mimeType }, options);

@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type IAudioMetadata, MediaFile, parseBuffer, parseFile, updateBuffer } from '../lib/index.js';
+import { samplePath } from './helpers/util.js';
 
-const samples = path.join(import.meta.dirname, 'samples');
+const samples = samplePath;
 const audio = Uint8Array.from([0xff, 0xfb, 0x90, 0xc4, ...new Uint8Array(413)]);
 
 function frames(metadata: IAudioMetadata, pattern: RegExp): string[] {

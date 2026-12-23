@@ -81,13 +81,10 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
   for (const sample of samples) {
     describe(sample.file, () => {
       Parsers.forEach(parser => {
-        it(`${parser.description} with the duration option`, async context => {
-          const { format } = await parser.parse(
-            () => context.skip(),
-            path.join(amrSamplePath, sample.file),
-            sample.mimeType,
-            { duration: true }
-          );
+        it(`${parser.description} with the duration option`, async () => {
+          const { format } = await parser.parse(path.join(amrSamplePath, sample.file), sample.mimeType, {
+            duration: true
+          });
           assert.strictEqual(format.container, sample.codec, 'format.container');
           assert.strictEqual(format.codec, sample.codec, 'format.codec');
           assert.strictEqual(format.lossless, false, 'format.lossless');

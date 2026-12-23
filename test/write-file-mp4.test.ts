@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { fileURLToPath } from 'node:url';
 import * as Token from 'token-types';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -32,8 +31,9 @@ import { quickTimeTrack } from '../lib/write/mp4/quicktime.js';
 import * as mp4Tags from '../lib/write/mp4/tags.js';
 import * as mp4Boxes from './helpers/mp4-boxes.js';
 import { readTags } from './helpers/read.js';
+import { readSample, sampleFile } from './helpers/util.js';
 
-const fixture = (name: string) => fs.readFile(fileURLToPath(new URL(`./samples/mp4/${name}.m4a`, import.meta.url)));
+const fixture = (name: string) => readSample(`mp4/${name}.m4a`);
 it('reads back the written initial key', async () => {
   const updated = await updateBuffer(await fixture('alac'), { key: 'F#m' });
   expect((await parseBuffer(updated)).common.key).toBe('F#m');
@@ -59,34 +59,8 @@ for (const field of ['replayGainTrackRange', 'replayGainAlbumRange'] as const) {
   });
 }
 
-interface Atom {
-  type: string;
-  start: number;
-  end: number;
-  header: number;
-}
-function boxes(bytes: Uint8Array, start = 0, end = bytes.length): Atom[] {
-  const result: Atom[] = [];
-  while (start < end) {
-    const raw = Token.UINT32_BE.get(bytes, start);
-    const size = raw === 1 ? Number(Token.UINT64_BE.get(bytes, start + 8)) : raw || end - start;
-    result.push({
-      type: Buffer.from(bytes.subarray(start + 4, start + 8)).toString('latin1'),
-      start,
-      end: start + size,
-      header: raw === 1 ? 16 : 8
-    });
-    start += size;
-  }
-  return result;
-}
-const atom = (type: string, body: Uint8Array) => {
-  const result = Buffer.alloc(8 + body.length);
-  result.writeUInt32BE(result.length);
-  result.write(type, 4, 'latin1');
-  result.set(body, 8);
-  return result;
-};
+type Atom = mp4Boxes.Box;
+const { atom, boxes } = mp4Boxes;
 const mdat = (bytes: Uint8Array) => {
   const box = boxes(bytes).find(b => b.type === 'mdat')!;
   return bytes.subarray(box.start + box.header, box.end);
@@ -817,8 +791,7 @@ describe('MP4 structure variants', () => {
     ]);
 
   describe('Nero chapters', () => {
-    const chapterFixture = (name = 'chapters-leading') =>
-      fs.readFile(fileURLToPath(new URL(`./samples/mp4/${name}.m4b`, import.meta.url)));
+    const chapterFixture = (name = 'chapters-leading') => readSample(`mp4/${name}.m4b`);
     const movieChildren = (bytes: Uint8Array) => {
       const movie = boxes(bytes).find(box => box.type === 'moov')!;
       return boxes(bytes, movie.start + movie.header, movie.end);
@@ -2337,7 +2310,7 @@ describe('MP4 existing-common write parity', () => {
 });
 
 describe('Fragmented MP4', () => {
-  const sample = (name: string) => fs.readFile(fileURLToPath(new URL(`./samples/mp4/${name}`, import.meta.url)));
+  const sample = (name: string) => readSample(`mp4/${name}`);
   const children = (bytes: Uint8Array, box: Atom) => boxes(bytes, box.start + box.header, box.end);
   /** The base data offset of each track fragment header holding one */
   const baseOffsets = (bytes: Uint8Array) =>
@@ -2443,7 +2416,7 @@ describe('Fragmented MP4', () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-fragmented-'));
     try {
       const file = path.join(dir, 'fragmented.m4a');
-      await fs.copyFile(fileURLToPath(new URL('./samples/mp4/fragmented-base-data-offset.m4a', import.meta.url)), file);
+      await fs.copyFile(sampleFile('mp4/fragmented-base-data-offset.m4a'), file);
       await updateFile(file, { title: 'Fragmented file', picture });
       const output = await fs.readFile(file);
       expect((await parseFile(file)).common.title).toBe('Fragmented file');
@@ -2882,7 +2855,7 @@ describe('Fragmented MP4', () => {
 
 describe('MP4 chapter writing', () => {
   const { alter, atom, body, boxes, descendants, find, rewrite } = mp4Boxes;
-  const fixture = (name = 'chapters-leading') => fs.readFile(new URL(`./samples/mp4/${name}.m4b`, import.meta.url));
+  const fixture = (name = 'chapters-leading') => readSample(`mp4/${name}.m4b`);
   const media = (data: Uint8Array) =>
     boxes(data)
       .filter(box => box.type === 'mdat')
@@ -3617,7 +3590,7 @@ describe('MP4 chapter writing', () => {
     });
 
     it('references the chapter track from every enabled audio/video track and preserves other references', async () => {
-      const input = await fs.readFile(new URL('./samples/mp4/mp4-audio-video.mp4', import.meta.url));
+      const input = await readSample('mp4/mp4-audio-video.mp4');
       // A nonzero start: any sample rate gives sample offset zero for a chapter at zero
       const out = await updateBuffer(input, { chapters: [{ title: 'AV', start: 0.02 }] }, options);
       expect(tracks(out)).toHaveLength(tracks(input).length + 1);
@@ -3701,7 +3674,7 @@ describe('MP4 chapter writing', () => {
       await expect(updateBuffer(await fixture(), {}, { mp4ChapterFormat: 'other' as 'nero' })).rejects.toBeInstanceOf(
         InvalidPatchError
       );
-      const flac = await fs.readFile(new URL('./samples/flac/flac.flac', import.meta.url));
+      const flac = await readSample('flac/flac.flac');
       await expect(updateBuffer(flac, {}, options)).rejects.toBeInstanceOf(UnsupportedFeatureError);
     });
 

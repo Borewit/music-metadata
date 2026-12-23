@@ -131,14 +131,10 @@ describe('Parse Ogg', () => {
     ]) {
       describe(filename, () => {
         for (const parser of Parsers) {
-          it(parser.description, async context => {
+          it(parser.description, async () => {
             // A .ogg path selects the parser for files. Streams use an explicit MIME hint,
             // so this regression remains independent of application/ogg parser selection.
-            const { format, quality } = await parser.parse(
-              () => context.skip(),
-              path.join(oggSamplePath, filename),
-              'audio/ogg'
-            );
+            const { format, quality } = await parser.parse(path.join(oggSamplePath, filename), 'audio/ogg');
             assert.strictEqual(format.container, 'Ogg');
             assert.strictEqual(format.codec, codec);
             assert.strictEqual(format.hasAudio, hasAudio, 'format.hasAudio');
@@ -169,8 +165,8 @@ describe('Parse Ogg', () => {
       }
 
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format, native, common } = await parser.parse(() => context.skip(), filePath, 'audio/ogg');
+        it(parser.description, async () => {
+          const { format, native, common } = await parser.parse(filePath, 'audio/ogg');
           checkFormat(format);
           check_Nirvana_In_Bloom_VorbisTags(mm.orderTags(native.vorbis));
           check_Nirvana_In_Bloom_commonTags(common);
@@ -296,8 +292,8 @@ describe('Parse Ogg', () => {
       }
 
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format, native, common } = await parser.parse(() => context.skip(), filePath, 'audio/ogg');
+        it(parser.description, async () => {
+          const { format, native, common } = await parser.parse(filePath, 'audio/ogg');
           checkFormat(format);
           check_Nirvana_In_Bloom_VorbisTags(mm.orderTags(native.vorbis));
           check_Nirvana_In_Bloom_commonTags(common);
@@ -319,8 +315,8 @@ describe('Parse Ogg', () => {
       }
 
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format } = await parser.parse(() => context.skip(), filePath, 'audio/ogg');
+        it(parser.description, async () => {
+          const { format } = await parser.parse(filePath, 'audio/ogg');
           checkFormat(format);
         });
       });
@@ -330,8 +326,8 @@ describe('Parse Ogg', () => {
       const filePath = path.join(oggSamplePath, 'speex-with-comments.spx');
 
       Parsers.forEach(parser => {
-        it(parser.description, async context => {
-          const { format, common } = await parser.parse(() => context.skip(), filePath, 'audio/ogg');
+        it(parser.description, async () => {
+          const { format, common } = await parser.parse(filePath, 'audio/ogg');
           assert.strictEqual(format.container, 'Ogg', 'format.container');
           assert.isTrue(format.codec?.startsWith('Speex'), 'format.codec');
           assert.deepEqual(format.tagTypes, ['vorbis'], 'format.tagTypes');
@@ -439,8 +435,8 @@ describe('Parse Ogg', () => {
       for (const duration of [false, true]) {
         for (const skipCovers of [false, true]) {
           for (const parser of Parsers) {
-            it(`parses metadata packets from ${parser.description}, skipCovers=${skipCovers}, duration=${duration}`, async context => {
-              const metadata = await parser.parse(() => context.skip(), metadataFixture, 'audio/ogg', {
+            it(`parses metadata packets from ${parser.description}, skipCovers=${skipCovers}, duration=${duration}`, async () => {
+              const metadata = await parser.parse(metadataFixture, 'audio/ogg', {
                 duration,
                 skipCovers
               });
@@ -623,8 +619,8 @@ describe('Parse Ogg', () => {
 
       for (const duration of [false, true]) {
         for (const parser of Parsers) {
-          it(`${parser.description}, duration=${duration}`, async context => {
-            const { format, quality } = await parser.parse(() => context.skip(), filePath, 'audio/ogg', { duration });
+          it(`${parser.description}, duration=${duration}`, async () => {
+            const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
 
             assert.strictEqual(format.container, 'Ogg');
             assert.strictEqual(format.codec, 'FLAC');
@@ -671,9 +667,9 @@ describe('Parse Ogg', () => {
     describe('duration scanning', () => {
       for (const duration of [false, true]) {
         for (const parser of Parsers) {
-          it(`${parser.description}, duration=${duration}`, async context => {
+          it(`${parser.description}, duration=${duration}`, async () => {
             const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
-            const { format, quality } = await parser.parse(() => context.skip(), filePath, 'audio/ogg', { duration });
+            const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
 
             assert.strictEqual(format.codec, 'FLAC');
             assert.isEmpty(quality.warnings, 'intentional early exit must not report truncation');
@@ -695,8 +691,8 @@ describe('Parse Ogg', () => {
     const filePath = path.join(oggSamplePath, 'vorbis-description.ogg');
 
     Parsers.forEach(parser => {
-      it(parser.description, async context => {
-        const { common, native } = await parser.parse(() => context.skip(), filePath, 'audio/ogg');
+      it(parser.description, async () => {
+        const { common, native } = await parser.parse(filePath, 'audio/ogg');
         const vorbis = mm.orderTags(native.vorbis);
 
         assert.deepEqual(vorbis.DESCRIPTION, ['A remark about this file'], 'vorbis.DESCRIPTION');
@@ -850,17 +846,12 @@ describe('Parse Ogg', () => {
     for (const duration of [false, true]) {
       for (const skipCovers of [false, true]) {
         for (const parser of Parsers) {
-          it(`issue-2638.ogg, ${parser.description}, duration=${duration}, skipCovers=${skipCovers}`, async context => {
+          it(`issue-2638.ogg, ${parser.description}, duration=${duration}, skipCovers=${skipCovers}`, async () => {
             const filePath = path.join(oggSamplePath, 'issue-2638.ogg');
-            const { common, native, format, quality } = await parser.parse(
-              () => context.skip(),
-              filePath,
-              'audio/ogg',
-              {
-                duration,
-                skipCovers
-              }
-            );
+            const { common, native, format, quality } = await parser.parse(filePath, 'audio/ogg', {
+              duration,
+              skipCovers
+            });
             if (skipCovers) {
               assert.isUndefined(common.picture);
               assert.notProperty(mm.orderTags(native.vorbis), 'METADATA_BLOCK_PICTURE');
