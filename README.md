@@ -589,6 +589,8 @@ See [Support for audio file types](#support-for-audio-file-types) for the suppor
 - `skipPostHeaders`: `boolean` (default: `false`)
   Skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
   when other tags were found, so a stream is not read to its end.
+  A Matroska or WebM file is read up to its first Cluster: tags and cover art behind the
+  Clusters are skipped, unless `duration` needs the Clusters.
 
 #### `IAudioMetadata` interface
 

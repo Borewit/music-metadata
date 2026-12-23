@@ -249,6 +249,7 @@ export class EbmlIterator {
             break;
 
           case ParseAction.TerminateParsing:
+            this.stopTraversal = true;
             return tree;
         }
       } else {
