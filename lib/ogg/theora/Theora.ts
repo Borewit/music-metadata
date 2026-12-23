@@ -18,10 +18,15 @@ export interface IIdentificationHeader {
   vmbw: number;
   // The height of the frame in macro blocks
   vmbh: number;
+  // The width of the picture region, in pixels
   picw: number;
+  // The height of the picture region, in pixels
   pich: number;
   frn: number;
   frd: number;
+  // The pixel aspect ratio, as numerator and denominator; 0 when not specified
+  aspn: number;
+  aspd: number;
   // The nominal bitrate of the stream, in bits per second.
   nombr: number;
   // The quality hint.
@@ -48,6 +53,8 @@ export const IdentificationHeader: IGetToken<IIdentificationHeader> = {
       pich: Token.UINT24_BE.get(buf, off + 17),
       frn: Token.UINT32_BE.get(buf, off + 22),
       frd: Token.UINT32_BE.get(buf, off + 26),
+      aspn: Token.UINT24_BE.get(buf, off + 30),
+      aspd: Token.UINT24_BE.get(buf, off + 33),
       nombr: Token.UINT24_BE.get(buf, off + 37),
       nqual: Token.UINT16_BE.get(buf, off + 40) >> 10,
       keyframeGranuleShift: (Token.UINT16_BE.get(buf, off + 40) >> 5) & 0x1f

@@ -73,14 +73,16 @@ export class TheoraStream implements Ogg.IPageConsumer {
     this.identification = idHeader;
     this.metadata.setFormat('bitrate', idHeader.nombr);
     this.metadata.setFormat('hasVideo', true);
+    // The picture is a region of the coded frame, of which the size is a multiple of 16
+    const squarePixels = idHeader.aspn === 0 || idHeader.aspd === 0;
     this.metadata.addStreamInfo({
       type: TrackType.video,
       codecName: 'Theora',
       ...(idHeader.nombr > 0 ? { bitrate: idHeader.nombr } : {}),
       video: {
-        pixelWidth: idHeader.vmbw * 16,
-        pixelHeight: idHeader.vmbh * 16,
-        displayWidth: idHeader.picw,
+        pixelWidth: idHeader.picw,
+        pixelHeight: idHeader.pich,
+        displayWidth: squarePixels ? idHeader.picw : Math.round((idHeader.picw * idHeader.aspn) / idHeader.aspd),
         displayHeight: idHeader.pich,
         ...(idHeader.frd > 0 && idHeader.frn > 0 ? { frameRate: idHeader.frn / idHeader.frd } : {})
       }
