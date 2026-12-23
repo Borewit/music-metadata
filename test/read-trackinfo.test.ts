@@ -669,6 +669,18 @@ describe('format.trackInfo', () => {
       assert.isUndefined(unknownSize.format.overallBitrate);
     });
 
+    it('reports the size of the Theora picture, not of the coded frame', async () => {
+      // 320x180 with a pixel aspect ratio of 4:3; the coded frame is 320x192, a multiple of 16
+      const { format } = await mm.parseFile(path.join(samplePath, 'ogg', 'theora-320x180.ogv'));
+      assert.deepEqual(format.trackInfo[0].video, {
+        pixelWidth: 320,
+        pixelHeight: 180,
+        displayWidth: 427,
+        displayHeight: 180,
+        frameRate: 5
+      });
+    });
+
     it('keeps multiplexed audio and video properties separate', async () => {
       const { format } = await mm.parseFile(path.join(samplePath, 'ogg', 'short.ogv'), { duration: true });
       assert.lengthOf(format.trackInfo, 2);
