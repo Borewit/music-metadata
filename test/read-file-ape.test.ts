@@ -12,7 +12,7 @@ describe("Parse APE (Monkey's Audio)", () => {
     assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
     assert.strictEqual(format.duration, 1.2134240362811792, 'duration [sec]');
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
   }
 
   function checkCommon(common: mm.ICommonTagsResult) {

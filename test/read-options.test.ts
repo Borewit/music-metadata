@@ -1,162 +1,38 @@
 import path from 'node:path';
-import { assert } from 'vitest';
 import * as mm from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 
 describe('Parser options', () => {
-  const file_ape = path.join(samplePath, 'ape/monkeysaudio.ape');
-  const file_flac = path.join(samplePath, "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac");
-  const file_id3v22 = path.join(samplePath, 'mp3/id3v2.2.mp3');
-  const file_m4a = path.join(samplePath, 'mp4', 'id4.m4a');
-  const file_ogg = path.join(samplePath, 'ogg', 'nirvana-2sec.vorbis.ogg');
-
   describe("option 'skipCovers'", () => {
-    describe("'skipCovers' in APE format", () => {
-      it('should include cover-art if option.skipCovers is not defined', async () => {
-        const metadata = await mm.parseFile(file_ape);
-        const native = mm.orderTags(metadata.native.APEv2);
-        // Native
-        assert.isDefined(native['Cover Art (Back)'], "APEv2.'Cover Art (Back)'");
-        assert.isDefined(native['Cover Art (Back)'], "APEv2.'Cover Art (Front)'");
-        // Common
-        assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-      });
+    const formats = [
+      { format: 'APE', file: 'ape/monkeysaudio.ape', tagType: 'APEv2', ids: ['Cover Art (Front)', 'Cover Art (Back)'] },
+      {
+        format: 'FLAC/Vorbis',
+        file: "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac",
+        tagType: 'vorbis',
+        ids: ['METADATA_BLOCK_PICTURE']
+      },
+      { format: 'MP3/id3v2.2', file: 'mp3/id3v2.2.mp3', tagType: 'ID3v2.2', ids: ['PIC'] },
+      { format: 'M4A (id4)', file: 'mp4/id4.m4a', tagType: 'iTunes', ids: ['covr'] },
+      { format: 'ogg', file: 'ogg/nirvana-2sec.vorbis.ogg', tagType: 'vorbis', ids: ['METADATA_BLOCK_PICTURE'] }
+    ];
+    const cases: { title: string; options?: mm.IOptions; covers: boolean }[] = [
+      { title: 'should include cover-art if option.skipCovers is not defined', covers: true },
+      { title: 'should not include cover-art if option.skipCovers=true', options: { skipCovers: true }, covers: false },
+      { title: 'should include cover-art if option.skipCovers=false', options: { skipCovers: false }, covers: true }
+    ];
 
-      it('should not include cover-art if option.skipCovers=true', async () => {
-        const metadata = await mm.parseFile(file_ape, { skipCovers: true });
-        const native = mm.orderTags(metadata.native.APEv2);
-        // Native
-        assert.isUndefined(native['Cover Art (Back)'], "APEv2.'Cover Art (Back)'");
-        assert.isUndefined(native['Cover Art (Back)'], "APEv2.'Cover Art (Front)'");
-        // Common
-        assert.isUndefined(metadata.common.picture, 'metadata.common.picture');
+    for (const { format, file, tagType, ids } of formats) {
+      describe(`'skipCovers' in ${format} format`, () => {
+        it.each(cases)('$title', async ({ options, covers }) => {
+          const metadata = await mm.parseFile(path.join(samplePath, file), options);
+          const native = mm.orderTags(metadata.native[tagType]);
+          for (const id of ids) {
+            expect(native[id] !== undefined, `${tagType}.'${id}'`).toBe(covers);
+          }
+          expect(metadata.common.picture !== undefined, 'metadata.common.picture').toBe(covers);
+        });
       });
-
-      it('should include cover-art if option.skipCovers=false', async () => {
-        const metadata = await mm.parseFile(file_ape, { skipCovers: false });
-        const native = mm.orderTags(metadata.native.APEv2);
-        // Native
-        assert.isDefined(native['Cover Art (Back)'], "APEv2.'Cover Art (Back)'");
-        assert.isDefined(native['Cover Art (Back)'], "APEv2.'Cover Art (Front)'");
-        // Common
-        assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-      });
-    }); // should skipCovers in APE format
-
-    describe("'skipCovers' in FLAC/Vorbis format", () => {
-      it('should include cover-art if option.skipCovers is not defined', async () => {
-        const metadata = await mm.parseFile(file_flac, { skipCovers: true });
-        const vorbis = mm.orderTags(metadata.native.vorbis);
-        // Native
-        assert.isUndefined(vorbis.METADATA_BLOCK_PICTURE, 'vorbis.METADATA_BLOCK_PICTURE');
-        // Common
-        assert.isUndefined(metadata.common.picture, 'metadata.common.picture');
-      });
-
-      it('should not include cover-art if option.skipCovers=true', async () => {
-        const metadata = await mm.parseFile(file_flac, { skipCovers: true });
-        const vorbis = mm.orderTags(metadata.native.vorbis);
-        // Native
-        assert.isUndefined(vorbis.METADATA_BLOCK_PICTURE, 'vorbis.METADATA_BLOCK_PICTURE');
-        // Common
-        assert.isUndefined(metadata.common.picture, 'metadata.common.picture');
-      });
-
-      it('should include cover-art if option.skipCovers=false', async () => {
-        const metadata = await mm.parseFile(file_flac, { skipCovers: false });
-        const vorbis = mm.orderTags(metadata.native.vorbis);
-        // Native
-        assert.isDefined(vorbis.METADATA_BLOCK_PICTURE, 'vorbis.METADATA_BLOCK_PICTURE');
-        // Common
-        assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-      });
-    }); // should skipCovers in FLAC format
-
-    describe("'skipCovers' in MP3/id3v2.2 format", () => {
-      it('should include cover-art if option.skipCovers is not defined', async () => {
-        const metadata = await mm.parseFile(file_id3v22);
-        const id3 = mm.orderTags(metadata.native['ID3v2.2']);
-        // Native
-        assert.isDefined(id3.PIC, 'id3v1.PIC');
-        // Common
-        assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-      });
-
-      it('should not include cover-art if option.skipCovers=true', async () => {
-        const metadata = await mm.parseFile(file_id3v22, { skipCovers: true });
-        const id3 = mm.orderTags(metadata.native['ID3v2.2']);
-        // Native
-        assert.isUndefined(id3.PIC, 'id3v1.PIC');
-        // Common
-        assert.isUndefined(metadata.common.picture, 'metadata.common.picture');
-      });
-
-      it('should include cover-art if option.skipCovers=false', async () => {
-        const metadata = await mm.parseFile(file_id3v22, { skipCovers: false });
-        const id3 = mm.orderTags(metadata.native['ID3v2.2']);
-        // Native
-        assert.isDefined(id3.PIC, 'id3v1.PIC');
-        // Common
-        assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-      });
-    }); // should skipCovers in MP3/id3v2.2 format
+    }
   });
-
-  describe("'skipCovers' in M4A (id4) format", () => {
-    it('should include cover-art if option.skipCovers is not defined', async () => {
-      const metadata = await mm.parseFile(file_m4a);
-      const iTunes = mm.orderTags(metadata.native.iTunes);
-      // Native
-      assert.isDefined(iTunes.covr, 'iTunes.covr');
-      // Common
-      assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-    });
-
-    it('should not include cover-art if option.skipCovers=true', async () => {
-      const metadata = await mm.parseFile(file_m4a, { skipCovers: true });
-      const iTunes = mm.orderTags(metadata.native.iTunes);
-      // Native
-      assert.isUndefined(iTunes.covr, 'm4a.covr');
-      // Common
-      assert.isUndefined(metadata.common.picture, 'metadata.common.picture');
-    });
-
-    it('should include cover-art if option.skipCovers=false', async () => {
-      const metadata = await mm.parseFile(file_m4a, { skipCovers: false });
-      const iTunes = mm.orderTags(metadata.native.iTunes);
-      // Native
-      assert.isDefined(iTunes.aART, 'm4a.covr');
-      // Common
-      assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-    });
-  }); // should skipCovers in M4A format
-
-  describe("'skipCovers' in ogg format", () => {
-    it('should include cover-art if option.skipCovers is not defined', async () => {
-      const metadata = await mm.parseFile(file_ogg);
-      const vorbis = mm.orderTags(metadata.native.vorbis);
-      // Native
-      assert.isDefined(vorbis.METADATA_BLOCK_PICTURE, 'vorbis.METADATA_BLOCK_PICTURE');
-      // Common
-      assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-    });
-
-    it('should not include cover-art if option.skipCovers=true', async () => {
-      const metadata = await mm.parseFile(file_ogg, { skipCovers: true });
-      const vorbis = mm.orderTags(metadata.native.vorbis);
-      // Native
-      assert.isUndefined(vorbis.METADATA_BLOCK_PICTURE, 'vorbis.METADATA_BLOCK_PICTURE');
-      // Common
-      assert.isUndefined(metadata.common.picture, 'metadata.common.picture');
-    });
-
-    it('should include cover-art if option.skipCovers=false', async () => {
-      const metadata = await mm.parseFile(file_ogg, { skipCovers: false });
-      const vorbis = mm.orderTags(metadata.native.vorbis);
-      // Native
-      assert.isDefined(vorbis.METADATA_BLOCK_PICTURE, 'vorbis.METADATA_BLOCK_PICTURE');
-      // Common
-      assert.isDefined(metadata.common.picture, 'metadata.common.picture');
-    });
-  }); // should skipCovers in M4A format
 });

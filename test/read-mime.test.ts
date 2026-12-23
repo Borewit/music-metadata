@@ -71,7 +71,7 @@ describe('MIME & extension mapping', () => {
       path.join(samplePath, "wav/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].wav")
     );
     const stream = new SourceStream(buffer);
-    const metadata = await mm.parseStream(stream);
+    const metadata = await mm.parseStream(stream, 'audio/vnd.wave; codecs=1');
     assert.equal(metadata.format.container, 'WAVE');
   });
 

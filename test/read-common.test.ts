@@ -93,15 +93,11 @@ describe('GenericTagMap', () => {
       assert.equal(joinArtists(['David Bowie', 'Queen', 'Mick Ronson']), 'David Bowie, Queen & Mick Ronson');
     });
 
-    it('parse RIFF tags', async () => {
+    it('reads two artists from an AIFF file', async () => {
       const filePath = path.join(samplePath, 'aiff/issue-89 no-artist.aiff');
 
       const metadata = await mm.parseFile(filePath, { duration: true });
-      assert.deepEqual(
-        metadata.common.artists,
-        ['Beth Hart', 'Joe Bonamassa'],
-        'common.artists directly via WM/ARTISTS'
-      );
+      assert.deepEqual(metadata.common.artists, ['Beth Hart', 'Joe Bonamassa'], 'common.artists');
       assert.strictEqual(
         metadata.common.artist,
         'Beth Hart & Joe Bonamassa',

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
-import { assert } from 'vitest';
+import { assert, expect } from 'vitest';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
 import { PageHeader } from '../lib/ogg/OggToken.js';
@@ -21,7 +21,7 @@ class PacketReader extends VorbisStream {
 describe('Truncated Ogg metadata', () => {
   it('does not decode an empty flush after an identification-only stream', async () => {
     const parser = new VorbisStream(new MetadataCollector({}), {});
-    await parser.flush();
+    await expect(parser.flush()).resolves.toBeUndefined();
   });
 
   for (const length of [0, 1, 6]) {

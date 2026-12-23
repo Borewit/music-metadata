@@ -173,7 +173,7 @@ describe('Parse FLAC Vorbis comment', () => {
     assert.strictEqual(format.bitsPerSample, 16, 'format.bitsPerSample = 16 bit');
     assert.strictEqual(format.numberOfChannels, 2, 'format.numberOfChannels 2 (stereo)');
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
   }
 
   function checkCommon(common: mm.ICommonTagsResult) {
@@ -291,7 +291,7 @@ describe('Parse FLAC Vorbis comment', () => {
     assert.strictEqual(format.container, 'FLAC');
     assert.deepEqual(format.tagTypes, ['vorbis']);
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
 
     const vorbis = mm.orderTags(metadata.native.vorbis);
     assert.isDefined(vorbis.METADATA_BLOCK_PICTURE, 'expect a Vorbis METADATA_BLOCK_PICTURE tag');
@@ -746,7 +746,7 @@ describe('Parse FLAC Vorbis comment', () => {
     assert.strictEqual(format.container, 'FLAC', 'format.container');
     assert.strictEqual(format.codec, 'FLAC', 'format.codec');
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
 
     assert.strictEqual(common.albumArtist, 'Various Artists', 'common.albumartist');
   });
@@ -765,7 +765,7 @@ describe('Parse FLAC Vorbis comment', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
 
     assert.isArray(common.lyrics, 'common.lyrics');
     assert.strictEqual(common.lyrics!.length, 1, 'common.lyrics.length');
@@ -854,7 +854,7 @@ describe('Parse FLAC Vorbis comment', () => {
     const { format, native } = await mm.parseFile(filePath);
 
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
     assert.strictEqual(format.container, 'FLAC');
 
     const vorbis = mm.orderTags(native.vorbis);
@@ -867,7 +867,7 @@ describe('Parse FLAC Vorbis comment', () => {
     const { format } = await mm.parseFile(filePath);
 
     assert.isTrue(format.hasAudio, 'format.hasAudio');
-    assert.isFalse(format.hasVideo, 'format.hasAudio');
+    assert.isFalse(format.hasVideo, 'format.hasVideo');
     assert.strictEqual(format.container, 'FLAC');
 
     assert.strictEqual(format.tool, 'reference libFLAC 1.4.2 20221022');
