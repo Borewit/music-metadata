@@ -1,4 +1,4 @@
-import { type IFormat, type ITrackInfo, TrackType } from '../type.js';
+import { type IFormat, type ITag, type ITrackInfo, TrackType } from '../type.js';
 import type { INativeMetadataCollector } from './MetadataCollector.js';
 
 /** Return a bitrate only when it conveys a finite, positive value. */
@@ -71,5 +71,33 @@ export function finalizeContainerInfo(metadata: INativeMetadataCollector, fileSi
         metadata.setFormat('overallBitrate', bitrate);
       }
     }
+  }
+}
+
+/** Format-neutral property of a track which a tag of that track can provide */
+export type TrackTagProperty = 'name' | 'comment' | 'description' | 'language';
+
+/**
+ * Fill the format-neutral properties of a track from the tags of that track.
+ * A value the container gives itself is kept, except an undetermined language; of several tags the first one counts.
+ * @param track Track to complete
+ * @param tags Native tags of that track
+ * @param toProperty Tells which property a native tag ID provides
+ */
+export function applyTrackTags(
+  track: ITrackInfo,
+  tags: ITag[],
+  toProperty: (id: string) => TrackTagProperty | undefined
+): void {
+  const given = new Set<TrackTagProperty>();
+  for (const { id, value } of tags) {
+    const property = toProperty(id);
+    if (!property || typeof value !== 'string' || value === '' || given.has(property)) {
+      continue;
+    }
+    if (!track[property] || (property === 'language' && track.language === 'und')) {
+      track[property] = value;
+    }
+    given.add(property);
   }
 }

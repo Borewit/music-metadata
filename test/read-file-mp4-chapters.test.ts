@@ -1688,6 +1688,47 @@ describe('QuickTime chapter edit parsing', () => {
     }
   );
 
+  it('gives the name, comment, description and language of a track from the tags of that track', async () => {
+    let track = 0;
+    const text = (value: string) =>
+      atom('data', Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from(value)]));
+    const freeform = (name: string, value: string) =>
+      atom(
+        '----',
+        Buffer.concat([
+          atom('mean', Buffer.concat([Buffer.alloc(4), Buffer.from('com.apple.iTunes')])),
+          atom('name', Buffer.concat([Buffer.alloc(4), Buffer.from(name)])),
+          text(value)
+        ])
+      );
+    const items = Buffer.concat([
+      atom('©nam', text('Track title')),
+      atom('©cmt', text('First comment')),
+      atom('©cmt', text('Second comment')),
+      atom('desc', text('Track description')),
+      freeform('LANGUAGE', 'nld')
+    ]);
+    const metadataBox = atom('udta', atom('meta', Buffer.concat([Buffer.alloc(4), atom('ilst', items)])));
+    // Track 2 holds the chapters; the media header of both tracks leaves the language undetermined
+    const data = alter(await fixture(), (box, payload) =>
+      box.type === 'trak' && ++track === 2 ? Buffer.concat([payload, metadataBox]) : payload
+    );
+    const { format } = await parse(data, false);
+    expect(format.trackInfo[1]).toMatchObject({
+      name: 'Track title',
+      comment: 'First comment',
+      description: 'Track description',
+      language: 'nld'
+    });
+    const { name, comment, description, language } = format.trackInfo[0];
+    expect({ name, comment, description, language }, 'track without tags').toStrictEqual({
+      name: undefined,
+      comment: undefined,
+      description: undefined,
+      language: 'und'
+    });
+  });
+
   it.each(
     [false, true].flatMap(stream => [
       { stream, edit: 'half-rate' },

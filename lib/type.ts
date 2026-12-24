@@ -696,10 +696,21 @@ export interface ITrackInfo {
   /** Track must be displayed even when not explicitly selected (e.g. forced subtitles). */
   flagForced?: boolean;
   flagLacing?: boolean;
+  /** Name of the track; the title tag of the track when the container gives it no name (MP4, Matroska). */
   name?: string;
-  /** Language as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`. */
+  /**
+   * Language as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`.
+   * The language tag of the track when the container gives none (MP4, Matroska).
+   */
   language?: string;
-  /** Native tags held by the track itself (MP4), or which target the track (Matroska). */
+  /** Comment of the track, from the tags of the track (MP4, Matroska). */
+  comment?: string;
+  /** Description of the track, from the tags of the track (MP4, Matroska). */
+  description?: string;
+  /**
+   * Native tags held by the track itself (MP4), or which target the track (Matroska).
+   * @deprecated Native tags will leave the track in the next major release. Use `name`, `comment`, `description` and `language`.
+   */
   tags?: ITag[];
   audio?: IAudioTrack;
   video?: IVideoTrack;
