@@ -80,8 +80,12 @@ function elementId(bytes: Uint8Array): string {
   return new Token.StringType(bytes.length, defaultEnc).get(bytes, 0);
 }
 
+/**
+ * Parse a genre of an ID3v2 tag.
+ * References to the ID3v1 genre list come first, each in parentheses: a number, RX or CR, as in "(4)(RX)Eurodisco".
+ * What follows is text, in which parentheses have no meaning.
+ */
 export function parseGenre(origVal: string, maxEntries = defaultMaxMetadataEntries): string[] {
-  // match everything inside parentheses
   const genres: string[] = [];
   const addGenre = (value: string): void => {
     if (genres.length >= maxEntries) {
@@ -89,54 +93,28 @@ export function parseGenre(origVal: string, maxEntries = defaultMaxMetadataEntri
     }
     genres.push(value);
   };
-  let word: string | undefined = '';
-  for (let offset = 0; offset < origVal.length; ) {
-    const open = origVal.indexOf('(', offset);
-    if (open < 0) {
-      word += origVal.slice(offset);
-      break;
-    }
-    word += origVal.slice(offset, open);
-    if (origVal[open + 1] === '(') {
-      word += '(';
-      offset = open + 2;
-      continue;
-    }
-    const close = origVal.indexOf(')', open + 1);
-    if (close < 0) {
-      break;
-    }
-    const code = origVal.slice(open + 1, close);
-    if (!isGenreCode(code)) {
-      // Not a reference: the parentheses are part of the text, as in "Folk (Irish)"
-      word += origVal.slice(open, close + 1);
-      offset = close + 1;
-      continue;
-    }
-    if (word !== '') {
-      addGenre(word);
-      word = '';
-    }
-    const genre = parseGenreCode(code);
+  const reference = /\s*\((\d*|RX|CR)\)/y;
+  let offset = 0;
+  for (let match = reference.exec(origVal); match; match = reference.exec(origVal)) {
+    offset = reference.lastIndex;
+    const genre = parseGenreCode(match[1]);
     if (genre) {
       addGenre(genre);
     }
-    offset = close + 1;
   }
-  if (word) {
-    if (genres.length === 0 && word.match(/^\d*$/)) {
-      word = parseGenreCode(word);
-    }
-    if (word) {
-      addGenre(word);
-    }
+  let text = origVal.slice(offset).trim();
+  if (text.startsWith('((')) {
+    // Text which starts with a parenthesis is written with two of them
+    text = text.slice(1);
+  }
+  if (offset === 0 && /^\d+$/.test(text)) {
+    // A number alone is a reference as well; an unknown number is kept as text
+    text = parseGenreCode(text) ?? text;
+  }
+  if (text) {
+    addGenre(text);
   }
   return genres;
-}
-
-/** Whether the text between parentheses is a reference: a number of the ID3v1 genre list, RX or CR */
-function isGenreCode(code: string): boolean {
-  return /^(\d*|RX|CR)$/.test(code);
 }
 
 function parseGenreCode(code: string): string | undefined {
@@ -146,9 +124,7 @@ function parseGenreCode(code: string): string | undefined {
   if (code === 'CR') {
     return 'Cover';
   }
-  if (code.match(/^\d*$/)) {
-    return Genres[Number.parseInt(code, 10)];
-  }
+  return Genres[Number.parseInt(code, 10)];
 }
 
 /** Text frames of which ID3v2.2 and ID3v2.3 hold the values in one string, with a separator */
