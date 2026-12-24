@@ -1,6 +1,6 @@
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
-import { normalizeBitrate } from '../common/TrackInfo.js';
+import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
 import type { AnyTagValue, ITag, ITrackInfo, IVideoTrack } from '../type.js';
@@ -17,6 +17,14 @@ import {
 } from './types.js';
 
 const targetTypes: Readonly<Record<number, string | undefined>> = TargetType;
+
+/** Tags of a track which provide a format-neutral property of that track, by upper case tag name */
+const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>> = {
+  TITLE: 'name',
+  COMMENT: 'comment',
+  DESCRIPTION: 'description',
+  LANGUAGE: 'language'
+};
 
 interface IAlbumCandidate {
   value: AnyTagValue;
@@ -709,6 +717,8 @@ export class MatroskaParser extends BasicParser {
       const track = this.tracksByUid.get(uid);
       if (track) {
         track.tags = tags;
+        // FFmpeg and mkvmerge write the tags of a track at the album level: the name of the tag decides
+        applyTrackTags(track, tags, id => trackTagProperties[id.slice(id.indexOf(':') + 1).toUpperCase()]);
       }
     }
     for (const [uid, tags] of this.trackStatistics) {

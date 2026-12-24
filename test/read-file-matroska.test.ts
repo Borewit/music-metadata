@@ -308,6 +308,37 @@ describe('Matroska formats', () => {
       });
     }
 
+    for (const tagsFirst of [true, false]) {
+      it(`gives the name, comment and description of a track from its tags (tags first=${tagsFirst})`, async () => {
+        const tracks = element(
+          '1654ae6b',
+          track(1, mm.TrackType.video, uint('73c5', 1), text('536e', 'Main picture'), text('22b59c', 'und')),
+          track(2, mm.TrackType.audio, uint('73c5', 2), text('22b59c', 'fre')),
+          track(3, mm.TrackType.subtitle, uint('73c5', 3))
+        );
+        const tags = element(
+          '1254c367',
+          statistics(Uint8Array.of(1), { TITLE: 'Ignored title', COMMENT: 'First comment', LANGUAGE: 'nld' }),
+          statistics(Uint8Array.of(1), { COMMENT: 'Second comment' }),
+          statistics(Uint8Array.of(2), { title: 'Commentary', DESCRIPTION: 'By the director', LANGUAGE: 'nld' })
+        );
+        const format = await parseElements(...(tagsFirst ? [tags, tracks] : [tracks, tags]));
+        const neutral = format.trackInfo.map(({ name, comment, description, language }) => ({
+          name,
+          comment,
+          description,
+          language
+        }));
+        expect(neutral).toStrictEqual([
+          // The name of the track itself is kept; an undetermined language is replaced
+          { name: 'Main picture', comment: 'First comment', description: undefined, language: 'nld' },
+          { name: 'Commentary', comment: undefined, description: 'By the director', language: 'fre' },
+          // Without a language, Matroska defines English
+          { name: undefined, comment: undefined, description: undefined, language: 'eng' }
+        ]);
+      });
+    }
+
     it('ignores invalid statistics and leaves absent track timing unknown', async () => {
       const format = await parseElements(
         element(

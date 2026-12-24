@@ -690,9 +690,12 @@ Per-track properties from `ITrackInfo`:
 - `trackInfo.flagDefault?: boolean` Whether the container marks the track as a default selection; Matroska defaults to `true`
 - `trackInfo.flagForced?: boolean` Whether a subtitle track should be displayed without explicit selection
 - `trackInfo.flagLacing?: boolean` Whether a Matroska track may contain blocks using lacing; defaults to `true`
-- `trackInfo.name?: string` A human-readable track name.
-- `trackInfo.language?: string` Language of the track as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`
-- `trackInfo.tags?: ITag[]` Native tags of the track itself, for MP4 and Matroska, such as `{ id: '©cmt', value: 'Chapter 1' }`
+- `trackInfo.name?: string` A human-readable track name; the title tag of the track when the container gives it no name
+- `trackInfo.language?: string` Language of the track as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`; the language tag of the track when the container gives none
+- `trackInfo.comment?: string` Comment of the track, from the tags of the track
+- `trackInfo.description?: string` Description of the track, from the tags of the track
+- `trackInfo.tags?: ITag[]` Deprecated: native tags of the track itself, for MP4 and Matroska, such as `{ id: '©cmt', value: 'Chapter 1' }`.
+  Use `name`, `comment`, `description` and `language`; the native tags leave the track in the next major release.
 - `trackInfo.audio?: IAudioTrack`, see [`trackInfo.audio`](#trackinfoaudio)
 - `trackInfo.video?: IVideoTrack`, see [`trackInfo.video`](#trackinfovideo)
 

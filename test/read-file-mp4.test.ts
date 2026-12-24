@@ -815,6 +815,10 @@ describe('Parse MPEG-4', () => {
         { id: '©cmt', value: 'Chapter 10' }
       ]
     ]);
+    expect(
+      format.trackInfo.map(track => track.comment),
+      'comment of each track: the first one of the chapter track'
+    ).toStrictEqual([undefined, 'Chapter 1']);
 
     expect(common.comments, 'common.comments').toStrictEqual([{ text: 'Blurb' }]);
     expect(

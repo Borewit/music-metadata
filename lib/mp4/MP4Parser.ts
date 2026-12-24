@@ -4,6 +4,7 @@ import { createTokenizerView, type IRandomAccessTokenizer, type ITokenizer } fro
 import * as Token from 'token-types';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
 import { uint8ArrayToHex } from '../common/Util.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { type AnyTagValue, type IChapter, type ITag, type ITrackInfo, TrackType } from '../type.js';
@@ -13,6 +14,21 @@ import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
 
 const tagFormat = 'iTunes';
+
+/** Tags of a track which provide a format-neutral property of that track, by lower case tag ID */
+const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>> = {
+  '©nam': 'name',
+  'mdta:title': 'name',
+  'mdta:com.apple.quicktime.title': 'name',
+  '©cmt': 'comment',
+  'mdta:comment': 'comment',
+  'mdta:com.apple.quicktime.comment': 'comment',
+  desc: 'description',
+  'mdta:description': 'description',
+  'mdta:com.apple.quicktime.description': 'description',
+  '----:com.apple.itunes:language': 'language',
+  'mdta:language': 'language'
+};
 /** A title sample starts with a 16-bit length and the title; modifier atoms such as `encd` follow */
 const maxChapterTitleBytes = 2 + 0xffff;
 
@@ -1165,9 +1181,6 @@ export class MP4Parser extends BasicParser {
         }
     }
 
-    if (track.tags.length > 0) {
-      info.tags = track.tags;
-    }
     const mediaHeader = track.media.header;
     if (mediaHeader) {
       if (mediaHeader.timeScale > 0) {
@@ -1178,6 +1191,10 @@ export class MP4Parser extends BasicParser {
       if (letters.every(letter => letter >= 1 && letter <= 26)) {
         info.language = String.fromCharCode(...letters.map(letter => letter + 0x60));
       }
+    }
+    if (track.tags.length > 0) {
+      info.tags = track.tags;
+      applyTrackTags(info, track.tags, id => trackTagProperties[id.toLowerCase()]);
     }
     if (track.duration !== undefined) {
       info.duration = track.presentedDuration ?? track.duration;
