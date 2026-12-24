@@ -106,11 +106,18 @@ export function parseGenre(origVal: string, maxEntries = defaultMaxMetadataEntri
     if (close < 0) {
       break;
     }
+    const code = origVal.slice(open + 1, close);
+    if (!isGenreCode(code)) {
+      // Not a reference: the parentheses are part of the text, as in "Folk (Irish)"
+      word += origVal.slice(open, close + 1);
+      offset = close + 1;
+      continue;
+    }
     if (word !== '') {
       addGenre(word);
       word = '';
     }
-    const genre = parseGenreCode(origVal.slice(open + 1, close));
+    const genre = parseGenreCode(code);
     if (genre) {
       addGenre(genre);
     }
@@ -125,6 +132,11 @@ export function parseGenre(origVal: string, maxEntries = defaultMaxMetadataEntri
     }
   }
   return genres;
+}
+
+/** Whether the text between parentheses is a reference: a number of the ID3v1 genre list, RX or CR */
+function isGenreCode(code: string): boolean {
+  return /^(\d*|RX|CR)$/.test(code);
 }
 
 function parseGenreCode(code: string): string | undefined {

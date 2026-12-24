@@ -182,6 +182,9 @@ describe('Post parse genre', () => {
       'RX/CR': ['RX/CR'],
       '((52)(RX)': ['(52)', 'Remix'],
       '((52)((RX)': ['(52)(RX)'],
+      'Folk (Irish)': ['Folk (Irish)'],
+      '(Something) Else': ['(Something) Else'],
+      '(4)Soul (Live)(RX)': ['Disco', 'Soul (Live)', 'Remix'],
       52: ['Electronic']
     };
     for (const test in tests) {
