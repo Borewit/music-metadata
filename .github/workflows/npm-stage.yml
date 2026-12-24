@@ -39,7 +39,7 @@ jobs:
           # No registry-url or NODE_AUTH_TOKEN: npm authenticates through OIDC.
 
       - name: Check branch, bump version and create local release commit and tag
-        uses: Borewit/npm-trusted-publish/prepare@v0.1.1
+        uses: Borewit/npm-trusted-publish/prepare@v0.2.0
         with:
           increment: ${{ inputs.version }}
           git-user-name: Borewit
@@ -60,7 +60,7 @@ jobs:
         run: yarn compile-src:prod
 
       - name: Stage to npm with OIDC, then push release commit and tag
-        uses: Borewit/npm-trusted-publish@v0.1.1
+        uses: Borewit/npm-trusted-publish@v0.2.0
         with:
           mode: stage
           npm-user: borewit
