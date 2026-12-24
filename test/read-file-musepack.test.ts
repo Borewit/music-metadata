@@ -2,8 +2,9 @@ import path from 'node:path';
 
 import * as mm from '../lib/index.js';
 import { MusepackContentError } from '../lib/musepack/MusepackConentError.js';
+import * as SV7 from '../lib/musepack/sv7/StreamVersion7.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { readSample, samplePath } from './helpers/util.js';
 
 describe('Parse Musepack (.mpc)', () => {
   const mpcSamplePath = path.join(samplePath, 'mpc');
@@ -48,6 +49,8 @@ describe('Parse Musepack (.mpc)', () => {
         expect(format.container).toStrictEqual('Musepack, SV7');
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfSamples).toBe(11940);
+        expect(format.numberOfChannels).toBe(2);
+        expect(format.duration!).closeTo(11940 / 44100, 1e-6);
         expect(format.bitrate!).closeTo(269649, 1);
         expect(format.codec).toBe('1.15');
         expect(format.hasAudio, 'format.hasAudio').toBe(true);
@@ -80,6 +83,8 @@ describe('Parse Musepack (.mpc)', () => {
         expect(format.container).toStrictEqual('Musepack, SV7');
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfSamples).toBe(11940);
+        expect(format.numberOfChannels).toBe(2);
+        expect(format.duration!).closeTo(11940 / 44100, 1e-6);
         expect(format.bitrate!).closeTo(269649, 1);
         expect(format.codec).toBe('1.15');
 
@@ -91,6 +96,52 @@ describe('Parse Musepack (.mpc)', () => {
         expect(common.trackNumber).toStrictEqual(9);
       });
     }
+  });
+
+  // Word 2 of the header: http://trac.musepack.net/musepack/wiki/SV7Specification
+  describe('SV7 stream header', () => {
+    const sampleRates = [44100, 48000, 37800, 32000];
+
+    /** An SV7 file of 11940 samples, with the two bytes at offset 10 of the header replaced */
+    async function sv7File(profileLinkFrequency: number, stereoMaxBand: number): Promise<Buffer> {
+      const file = await readSample('mpc/apev2-no-header.sv7.mpc');
+      file[10] = profileLinkFrequency;
+      file[11] = stereoMaxBand;
+      return file;
+    }
+
+    it.each([
+      ['Telephone', 7],
+      ['Standard', 10],
+      ['Insane', 12]
+    ])('reads the sample rate with the %s profile', async (_name, profile) => {
+      for (const [index, sampleRate] of sampleRates.entries()) {
+        const { format } = await mm.parseBuffer(await sv7File((profile << 4) | index, 0x5c), 'audio/musepack');
+        expect(format.sampleRate).toBe(sampleRate);
+        expect(format.duration!).closeTo(11940 / sampleRate, 1e-6);
+      }
+    });
+
+    it.each([
+      ['no stereo flag', 0x1c],
+      ['mid/side stereo', 0x5c],
+      ['intensity stereo', 0x9c]
+    ])('reports two channels with %s', async (_name, stereoMaxBand) => {
+      const { format } = await mm.parseBuffer(await sv7File(0xa0, stereoMaxBand), 'audio/musepack');
+      expect(format.numberOfChannels).toBe(2);
+    });
+
+    it('reads each field of word 2', async () => {
+      const header = SV7.Header.get(await sv7File(0xa9, 0x5c), 0);
+      expect(header).toMatchObject({
+        profile: 10,
+        link: 2,
+        sampleFrequency: 48000,
+        intensityStereo: false,
+        midSideStereo: true,
+        maxBand: 28
+      });
+    });
   });
 
   describe('Parse Musepack, SV8 with APEv2 header', () => {

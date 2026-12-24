@@ -22,7 +22,8 @@ export class MpcSv7Parser extends BasicParser {
     this.duration = numberOfSamples / header.sampleFrequency;
     this.metadata.setFormat('duration', this.duration);
     this.bitreader = new BitReader(this.tokenizer);
-    this.metadata.setFormat('numberOfChannels', header.midSideStereo || header.intensityStereo ? 2 : 1);
+    // SV7 is always stereo, the stereo flags in the header only tell how the two channels are coded
+    this.metadata.setFormat('numberOfChannels', 2);
     const version = await this.bitreader.read(8);
     this.metadata.setFormat('codec', (version / 100).toFixed(2));
     await this.skipAudioData(header.frameCount);

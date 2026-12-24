@@ -49,14 +49,14 @@ export const Header: IGetToken<IHeader> = {
       streamMajorVersion: util.getBitAllignedNumber(buf, off + 3, 4, 4),
       // word 1
       frameCount: Token.UINT32_LE.get(buf, off + 4),
-      // word 2
+      // word 2: stored in little-endian order, its most significant byte is the last one
       maxLevel: Token.UINT16_LE.get(buf, off + 8),
-      sampleFrequency: [44100, 48000, 37800, 32000][util.getBitAllignedNumber(buf, off + 10, 0, 2)],
-      link: util.getBitAllignedNumber(buf, off + 10, 2, 2),
-      profile: util.getBitAllignedNumber(buf, off + 10, 4, 4),
-      maxBand: util.getBitAllignedNumber(buf, off + 11, 0, 6),
-      intensityStereo: util.isBitSet(buf, off + 11, 6),
-      midSideStereo: util.isBitSet(buf, off + 11, 7),
+      profile: util.getBitAllignedNumber(buf, off + 10, 0, 4),
+      link: util.getBitAllignedNumber(buf, off + 10, 4, 2),
+      sampleFrequency: [44100, 48000, 37800, 32000][util.getBitAllignedNumber(buf, off + 10, 6, 2)],
+      intensityStereo: util.isBitSet(buf, off + 11, 0),
+      midSideStereo: util.isBitSet(buf, off + 11, 1),
+      maxBand: util.getBitAllignedNumber(buf, off + 11, 2, 6),
       // word 3
       titlePeak: Token.UINT16_LE.get(buf, off + 12),
       titleGain: Token.UINT16_LE.get(buf, off + 14),
