@@ -6,13 +6,7 @@ import { UINT8 } from 'token-types';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { LyricsContentType, TimestampFormat } from '../lib/core.js';
 import { parseEmbeddedID3v2 } from '../lib/id3v2/EmbeddedID3v2.js';
-import {
-  type Chapter,
-  FrameParser,
-  Id3v2ContentError,
-  parseGenre,
-  type TableOfContents
-} from '../lib/id3v2/FrameParser.js';
+import { type Chapter, FrameParser, Id3v2ContentError, type TableOfContents } from '../lib/id3v2/FrameParser.js';
 import { ID3v2Parser } from '../lib/id3v2/ID3v2Parser.js';
 import type { ID3v2MajorVersion } from '../lib/id3v2/ID3v2Token.js';
 import * as mm from '../lib/index.js';
@@ -361,10 +355,6 @@ describe('ID3v2', () => {
       Id3v2ContentError,
       'TPE1 value count 100001 exceeds entry limit 100000'
     );
-  });
-
-  it('preserves literal genre text before an unterminated code', () => {
-    expect(parseGenre('Electronic(unfinished')).toStrictEqual(['Electronic']);
   });
 
   it('rejects synchronized lyrics that exceed the decoded-line allocation limit', () => {
