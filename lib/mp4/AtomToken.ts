@@ -582,7 +582,8 @@ class SampleDescriptionTable implements IGetToken<ISampleDescription> {
   public get(buf: Uint8Array, off: number): ISampleDescription {
     const descrLen = this.len - 12;
     return {
-      dataFormat: FourCcToken.get(buf, off),
+      // Not always printable ASCII: QuickTime stores a WAVE format tag in the last two bytes of `ms\0\0` formats
+      dataFormat: textDecode(buf.subarray(off, off + 4), 'latin1'),
       dataReferenceIndex: Token.UINT16_BE.get(buf, off + 10),
       description: descrLen > 0 ? new Token.Uint8ArrayType(descrLen).get(buf, off + 12) : undefined
     };
