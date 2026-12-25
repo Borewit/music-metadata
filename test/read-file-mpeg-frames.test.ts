@@ -367,6 +367,167 @@ describe('MPEG lookahead regressions', () => {
     });
   });
 
+  describe('estimateVbrDuration', () => {
+    const options = { duration: true, estimateVbrDuration: true };
+    const quiet = makeFrame(0xfb, 0, 0x10);
+    const loud = makeFrame(0xfb, 0, 0xe0);
+    // A quiet intro, followed by music of which the bitrate varies
+    const vbr = [
+      ...new Array<Buffer>(400).fill(quiet),
+      ...Array.from({ length: 6000 }, (_, index) => (index % 3 === 0 ? makeFrame() : loud))
+    ];
+    const duration = (vbr.length * 1152) / 44100;
+
+    async function parseCounted(data: Buffer, parseOptions: mm.IOptions) {
+      const tokenizer = fromBuffer(data);
+      let bytes = 0;
+      for (const method of ['peekBuffer', 'readBuffer'] as const) {
+        const original = tokenizer[method].bind(tokenizer);
+        tokenizer[method] = async (buffer, readOptions) => {
+          const count = await original(buffer, readOptions);
+          bytes += count;
+          return count;
+        };
+      }
+      const { format } = await mm.parseFromTokenizer(tokenizer, parseOptions);
+      return { format, bytes };
+    }
+
+    it('estimates the duration from samples spread over the file', async () => {
+      const data = Buffer.concat(vbr);
+      const { format, bytes } = await parseCounted(data, options);
+      expect(format.codecProfile).toBe('VBR');
+      expect(format.duration).not.toBe(duration);
+      expect(Math.abs((format.duration as number) / duration - 1)).toBeLessThan(0.1);
+      expect(format.numberOfSamples).toBe(Math.round((format.duration as number) * 44100));
+      expect(format.bitrate).toBeCloseTo((data.length * 8) / (format.duration as number), 6);
+      expect(bytes).toBeLessThan(data.length / 8);
+    });
+
+    it('leaves an ID3v1 tag out of the estimate', async () => {
+      const data = Buffer.concat(vbr);
+      const tag = Buffer.alloc(128);
+      tag.write('TAG');
+      const { format } = await mm.parseBuffer(Buffer.concat([data, tag]), 'audio/mpeg', options);
+      const untagged = await mm.parseBuffer(data, 'audio/mpeg', options);
+      expect(format.duration).toBe(untagged.format.duration);
+      expect(format.bitrate).toBe(untagged.format.bitrate);
+    });
+
+    it('leaves an APEv2 tag out of the estimate', async () => {
+      const data = Buffer.concat(vbr);
+      // One binary item, such as a cover, of a size which would add a fifth to the estimate
+      const value = Buffer.alloc(Math.floor(data.length / 5));
+      const item = Buffer.concat([Buffer.alloc(8), Buffer.from('Cover Art (Front)\0'), value]);
+      item.writeUInt32LE(value.length);
+      item.writeUInt32LE(1 << 1, 4);
+      const footer = Buffer.alloc(32);
+      footer.write('APETAGEX');
+      footer.writeUInt32LE(2000, 8);
+      footer.writeUInt32LE(item.length + footer.length, 12);
+      footer.writeUInt32LE(1, 16);
+      const tagged = await mm.parseBuffer(Buffer.concat([data, item, footer]), 'audio/mpeg', options);
+      const untagged = await mm.parseBuffer(data, 'audio/mpeg', options);
+      expect(tagged.native.APEv2).toHaveLength(1);
+      expect(tagged.format.duration).toBe(untagged.format.duration);
+      expect(tagged.format.bitrate).toBe(untagged.format.bitrate);
+    });
+
+    it('counts all frames without the option, of a stream, and of a small file', async () => {
+      const data = Buffer.concat(vbr);
+      const counted = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
+      expect(counted.format.duration).toBe(duration);
+      const stream = Readable.from([data], { objectMode: false });
+      const streamed = await mm.parseStream(stream, { mimeType: 'audio/mpeg', size: data.length }, options);
+      expect(streamed.format.duration).toBe(duration);
+      const small = await mm.parseBuffer(Buffer.concat(vbr.slice(0, 500)), 'audio/mpeg', options);
+      expect(small.format.numberOfSamples).toBe(500 * 1152);
+    });
+
+    it('counts all frames when part of the file is not audio', async () => {
+      const data = Buffer.concat([...vbr, Buffer.alloc(2_000_000)]);
+      const { format } = await mm.parseBuffer(data, 'audio/mpeg', options);
+      expect(format.duration).toBe(duration);
+    });
+
+    it('counts all frames of a constant bitrate stream', async () => {
+      const { format } = await mm.parseBuffer(Buffer.concat(new Array(1000).fill(loud)), 'audio/mpeg', options);
+      expect(format.codecProfile).toBe('CBR');
+      expect(format.numberOfSamples).toBe(1000 * 1152);
+    });
+
+    it('is enabled by estimateDuration, along with estimateCbrDuration', async () => {
+      // Different frames at the start, as the constant bitrate of leading silence is covered below
+      const varying = Buffer.concat(vbr.slice(400));
+      const constant = Buffer.concat(new Array(2000).fill(loud));
+      const both = { duration: true, estimateDuration: true };
+      const cbrOptions = { duration: true, estimateCbrDuration: true };
+      const vbrResult = await parseCounted(varying, both);
+      expect(vbrResult.format).toStrictEqual((await parseCounted(varying, options)).format);
+      expect(vbrResult.bytes).toBeLessThan(varying.length / 8);
+      const cbrResult = await parseCounted(constant, both);
+      expect(cbrResult.format).toStrictEqual((await parseCounted(constant, cbrOptions)).format);
+      expect(cbrResult.bytes).toBeLessThan(constant.length / 8);
+    });
+
+    it('does not take leading silence of a variable bitrate stream for a constant bitrate', async () => {
+      const silence = new Array<Buffer>(10000).fill(quiet);
+      const data = Buffer.concat([...silence, ...vbr]);
+      const expected = duration + (silence.length * 1152) / 44100;
+      for (const both of [{ estimateDuration: true }, { estimateCbrDuration: true, estimateVbrDuration: true }]) {
+        const { format, bytes } = await parseCounted(data, { duration: true, ...both });
+        expect(format.codecProfile).toBe('VBR');
+        expect(Math.abs((format.duration as number) / expected - 1)).toBeLessThan(0.1);
+        // The silence is not counted before the estimate
+        expect(bytes).toBeLessThan(400_000);
+      }
+    });
+
+    it('counts all frames of a stream of known size, which has no middle to confirm a constant bitrate', async () => {
+      const both = { duration: true, estimateDuration: true };
+      const tag = Buffer.alloc(128);
+      tag.write('TAG');
+      for (const { frames, profile } of [
+        { frames: vbr, profile: 'VBR' },
+        { frames: new Array<Buffer>(1000).fill(loud), profile: 'CBR' },
+        // The end of the audio is known from the lookahead
+        { frames: new Array<Buffer>(6).fill(quiet), profile: 'CBR' }
+      ]) {
+        const data = Buffer.concat([...frames, tag]);
+        const stream = Readable.from([data], { objectMode: false });
+        const { format } = await mm.parseStream(stream, { mimeType: 'audio/mpeg', size: data.length }, both);
+        expect(format.codecProfile).toBe(profile);
+        expect(format.numberOfSamples).toBe(frames.length * 1152);
+      }
+    });
+
+    it.each([
+      { name: 'a small', quietFrames: 1000, loudFrames: 100 },
+      // Large enough to sample, with a gap which only the sample from the middle hits
+      { name: 'a large', quietFrames: 10000, loudFrames: 1000 }
+    ])('counts all frames when the middle of $name file is not audio', async ({ quietFrames, loudFrames }) => {
+      const data = Buffer.concat([
+        ...new Array<Buffer>(quietFrames).fill(quiet),
+        Buffer.alloc(65536),
+        ...new Array<Buffer>(loudFrames).fill(loud)
+      ]);
+      const both = { duration: true, estimateDuration: true };
+      const { format } = await mm.parseBuffer(data, 'audio/mpeg', both);
+      const counted = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
+      expect(format).toStrictEqual(counted.format);
+      expect(format.codecProfile).toBe('VBR');
+      expect(format.numberOfSamples).toBe((quietFrames + loudFrames) * 1152);
+    });
+
+    it('changes nothing without the duration option', async () => {
+      const data = Buffer.concat(vbr);
+      const { format } = await mm.parseBuffer(data, 'audio/mpeg');
+      for (const estimate of [{ estimateVbrDuration: true }, { estimateDuration: true }]) {
+        expect((await mm.parseBuffer(data, 'audio/mpeg', estimate)).format).toStrictEqual(format);
+      }
+    });
+  });
+
   it('ignores the bitrate of a last frame which is cut off by the end of the file', async () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);

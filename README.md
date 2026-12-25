@@ -500,6 +500,13 @@ See [Supported formats](#supported-formats) for the supported formats.
   The bitrate of each track and the video frame rate are not given when fragments are skipped;
   set this option to get them.
 
+- `estimateDuration`: `boolean` (default: `false`)
+
+  With `duration`, estimates the duration of an MPEG audio stream without a VBR
+  header where possible, instead of counting all its frames. Enables both
+  `estimateCbrDuration` and `estimateVbrDuration`. Applies to a file, `Blob` or
+  buffer; the frames of a stream are counted.
+
 - `estimateCbrDuration`: `boolean` (default: `false`)
 
   With `duration`, takes the duration of a constant bitrate MPEG audio stream
@@ -507,6 +514,13 @@ See [Supported formats](#supported-formats) for the supported formats.
   as already happens without `duration`. Much faster on large files, but junk or
   damaged data between the frames makes the estimate deviate from the decoded
   duration, typically by a fraction of a second.
+
+- `estimateVbrDuration`: `boolean` (default: `false`)
+
+  With `duration`, estimates the duration of a variable bitrate MPEG audio stream
+  without a VBR header from samples spread over the file, instead of counting all
+  its frames. Much faster on large files; the estimate is typically within a few
+  percent. Applies to a file, `Blob` or buffer; the frames of a stream are counted.
 
 - `signal`: `AbortSignal`
 

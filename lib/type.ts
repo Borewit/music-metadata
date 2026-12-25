@@ -1783,12 +1783,27 @@ export interface IOptions {
   duration?: boolean;
 
   /**
+   * default: `false`, if set to `true` together with `duration`, the duration of an MPEG audio stream without
+   * a VBR header is estimated where possible, instead of counting all its frames.
+   * Enables both `estimateCbrDuration` and `estimateVbrDuration`.
+   * Requires a random-access source, such as a file, `Blob` or buffer; the frames of a stream are counted.
+   */
+  estimateDuration?: boolean;
+
+  /**
    * default: `false`, if set to `true` together with `duration`, an MPEG audio stream without a VBR header
    * whose leading frames share one bitrate takes its duration from the file size, as it does without `duration`,
    * instead of counting all its frames. Faster on large files, but junk or damaged data between the frames
    * makes the estimate deviate from the decoded duration.
    */
   estimateCbrDuration?: boolean;
+
+  /**
+   * default: `false`, if set to `true` together with `duration`, the duration of a variable bitrate MPEG audio stream
+   * without a VBR header is estimated from samples spread over the file, instead of counting all its frames.
+   * Requires a random-access source, such as a file, `Blob` or buffer; the frames of a stream are counted.
+   */
+  estimateVbrDuration?: boolean;
 
   /**
    * Separator of multiple values in an ID3v2.2 or ID3v2.3 text frame, such as two artists in `TPE1`.
