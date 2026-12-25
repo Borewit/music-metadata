@@ -127,7 +127,7 @@
     "update:biome": "yarn add -D --exact @biomejs/biome && npx @biomejs/biome migrate --write"
   },
   "dependencies": {
-    "@borewit/text-codec": "^0.2.3",
+    "@borewit/text-codec": "^1.0.0",
     "@tokenizer/token": "^1.0.0",
     "media-typer": "^2.0.0",
     "strtok3": "^10.10.1",

@@ -363,18 +363,16 @@ describe('Parse RIFF/WAVE audio format', () => {
       }
     }
     for (const parser of Parsers) {
-      it(`omits unsupported-code-page copyright (${parser.description})`, async () => {
+      it(`reads a Windows-1251 copyright (${parser.description})`, async () => {
         const { common, native, quality, format } = await parser.parse(
           path.join(wavSamples, 'info-copyright-unsupported.wav'),
           'audio/wav'
         );
-        expect(common.copyright).toBeUndefined();
-        expect(common.isrcs).toBeUndefined();
-        expect(native.exif).toBeUndefined();
+        expect(common.copyright).toBe('© 2026 INFO');
+        expect(common.title).toBe('After copyright');
+        expect(mm.orderTags(native.exif).ISRC).toStrictEqual(['USXYZ2600002']);
         expect(format.numberOfSamples).toBe(800);
-        expect(quality.warnings).toEqual(
-          expect.arrayContaining([{ message: 'Unsupported RIFF CSET code page: 1251; LIST/INFO tags will be omitted' }])
-        );
+        expect(quality.warnings).toStrictEqual([]);
       });
     }
     it('preserves the lifetime of a caller-owned tokenizer', async () => {
@@ -454,15 +452,49 @@ describe('Parse RIFF/WAVE audio format', () => {
       });
     }
 
-    it('warns and omits INFO values for an unsupported code page', async () => {
-      const metadata = await mm.parseFile(path.join(wavSamples, 'cest_unsupported1251.wav'));
-      expect(metadata.common.title).toBeUndefined();
-      expect(metadata.native.exif).toBeUndefined();
-      expect(metadata.quality.warnings).toEqual(
-        expect.arrayContaining([{ message: 'Unsupported RIFF CSET code page: 1251; LIST/INFO tags will be omitted' }])
-      );
-      expect(metadata.format.numberOfSamples).toBe(800);
-      expect(metadata.format.duration).toBe(0.1);
+    describe('single-byte Windows code pages', () => {
+      /** The Windows-1251 sample, with another code page and title */
+      async function withCodePage(codePage: number, title: number[]): Promise<Uint8Array> {
+        const file = await fs.promises.readFile(path.join(wavSamples, 'cest_unsupported1251.wav'));
+        file.writeUInt16LE(codePage, file.indexOf('CSET') + 8);
+        file.set([...title, ...new Array<number>(6 - title.length).fill(0)], file.indexOf('INAM') + 8);
+        return file;
+      }
+
+      it('reads the Windows-1251 sample', async () => {
+        const { common, quality } = await mm.parseFile(path.join(wavSamples, 'cest_unsupported1251.wav'));
+        expect(common.title).toBe('Музыка');
+        expect(common.artist).toBe('Артист');
+        expect(quality.warnings).toStrictEqual([]);
+      });
+
+      it.each([
+        [874, 0xa1, 'ก'],
+        [1250, 0xe8, 'č'],
+        [1251, 0xc6, 'Ж'],
+        [1253, 0xe1, 'α'],
+        [1254, 0xfd, 'ı'],
+        [1255, 0xe0, 'א'],
+        [1256, 0xc7, 'ا'],
+        [1257, 0xe0, 'ą'],
+        [1258, 0xf0, 'đ']
+      ])('decodes code page %i', async (codePage, byte, character) => {
+        const { common, quality } = await mm.parseBuffer(await withCodePage(codePage, [0x41, byte]), 'audio/wav');
+        expect(common.title).toBe(`A${character}`);
+        expect(quality.warnings).toStrictEqual([]);
+      });
+
+      it('warns and omits INFO values for an unsupported code page', async () => {
+        // Shift JIS
+        const metadata = await mm.parseBuffer(await withCodePage(932, [0x41]), 'audio/wav');
+        expect(metadata.common.title).toBeUndefined();
+        expect(metadata.native.exif).toBeUndefined();
+        expect(metadata.quality.warnings).toStrictEqual([
+          { message: 'Unsupported RIFF CSET code page: 932; LIST/INFO tags will be omitted' }
+        ]);
+        expect(metadata.format.numberOfSamples).toBe(800);
+        expect(metadata.format.duration).toBe(0.1);
+      });
     });
 
     it('rejects a CSET chunk declaring fewer than 8 bytes', async () => {
