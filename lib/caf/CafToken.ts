@@ -132,6 +132,7 @@ export function decodePacketTableEntries(body: Uint8Array, desc: IAudioDescripti
 const frmaBoxLen = 12;
 const boxHeaderLen = 12; // Size, type, version and flags
 const alacConfigLen = 24;
+const alacBitDepths = [16, 20, 24, 32];
 
 /** Enough of a Magic Cookie chunk to find the bits per sample of the source audio */
 export const maxMagicCookieLen = 64;
@@ -148,12 +149,17 @@ export function parseMagicCookieBitDepth(formatId: string, cookie: Uint8Array): 
     case 'alac': {
       // Older files have the configuration in an 'alac' box, after a 'frma' box
       const off = decodeFourCC(cookie, 4) === 'frma' ? frmaBoxLen + boxHeaderLen : 0;
-      return cookie.length >= off + alacConfigLen ? cookie[off + 5] || undefined : undefined;
+      if (cookie.length < off + alacConfigLen) {
+        return undefined;
+      }
+      const bitsPerSample = cookie[off + 5];
+      return alacBitDepths.includes(bitsPerSample) ? bitsPerSample : undefined;
     }
 
     case 'flac': {
       const off = boxHeaderLen + BlockHeader.len;
-      if (decodeFourCC(cookie, 4) !== 'dfLa' || cookie.length < off + BlockStreamInfo.len) {
+      const boxLen = off + BlockStreamInfo.len;
+      if (cookie.length < boxLen || decodeFourCC(cookie, 4) !== 'dfLa' || Token.UINT32_BE.get(cookie, 0) < boxLen) {
         return undefined;
       }
       const block = BlockHeader.get(cookie, boxHeaderLen);

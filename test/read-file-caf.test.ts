@@ -271,6 +271,8 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it.each([
       ['an empty cookie', 'alac', ''],
       ['a truncated ALAC configuration', 'alac', alacConfig.slice(0, -2)],
+      ['an ALAC configuration with an invalid bit depth', 'alac', alacConfig.replace('18', 'ff')],
+      ['a FLAC box without room for STREAMINFO', 'flac', flacBox.replace('00000032', '0000000c')],
       ['a truncated FLAC configuration', 'flac', flacBox.slice(0, -2)],
       ['a FLAC configuration without STREAMINFO', 'flac', flacBox.replace('80000022', '84000022')],
       ['the cookie of another codec', 'aac ', alacConfig]
