@@ -489,6 +489,75 @@ describe('MPEG-4 format', () => {
         return concat(ftyp, moov, box('mdat', new Uint8Array(8)));
       }
 
+      describe('sample rate above the range of the sample entry', () => {
+        /** Ref: https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt */
+        function alacSpecificBox(sampleRate: number): Uint8Array {
+          const payload = new Uint8Array(4 + 24); // version and flags, ALACSpecificConfig
+          new DataView(payload.buffer).setUint32(4 + 20, sampleRate);
+          return box('alac', payload);
+        }
+
+        /** Ref: https://github.com/xiph/flac/blob/master/doc/isoflac.txt, 3.3.2 FLAC Specific Box */
+        function flacSpecificBox(sampleRate: number): Uint8Array {
+          const payload = new Uint8Array(4 + 4 + 34); // version and flags, block header, STREAMINFO
+          const view = new DataView(payload.buffer);
+          view.setUint32(4, 0x80000022); // last block, type STREAMINFO, 34 bytes
+          view.setUint32(8 + 10, sampleRate * 4096); // 20-bit sample rate
+          return box('dfLa', payload);
+        }
+
+        const codecs = [
+          { dataFormat: 'alac', specificBox: alacSpecificBox },
+          { dataFormat: 'fLaC', specificBox: flacSpecificBox }
+        ];
+
+        function audioFile(dataFormat: string, audioSampleRate: number, sampleEntryChildren: Uint8Array): Uint8Array {
+          return mp4({
+            handler: 'soun',
+            dataFormat,
+            entrySize: 36,
+            audioLike: true,
+            audioSampleRate,
+            sampleEntryChildren
+          });
+        }
+
+        describe.each(codecs)('$dataFormat', ({ dataFormat, specificBox }) => {
+          it.each([
+            { entryRate: 44100, sampleRate: 176400 },
+            { entryRate: 48000, sampleRate: 96000 },
+            { entryRate: 48000, sampleRate: 192000 },
+            { entryRate: 0, sampleRate: 96000 }
+          ])(
+            'reads $sampleRate Hz from the codec configuration, not $entryRate Hz',
+            async ({ entryRate, sampleRate }) => {
+              const { format } = await mm.parseBuffer(
+                audioFile(dataFormat, entryRate, specificBox(sampleRate)),
+                'audio/mp4'
+              );
+              expect(format.sampleRate).toBe(sampleRate);
+              expect(format.trackInfo[0].audio?.samplingFrequency).toBe(sampleRate);
+            }
+          );
+
+          it('finds the codec configuration after another box', async () => {
+            const children = concat(box('btrt', new Uint8Array(12)), specificBox(96000));
+            const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, children), 'audio/mp4');
+            expect(format.sampleRate).toBe(96000);
+          });
+
+          it.each([
+            { name: 'is missing', children: new Uint8Array() },
+            { name: 'is truncated', children: box(dataFormat === 'alac' ? 'alac' : 'dfLa', new Uint8Array(8)) },
+            { name: 'has no sample rate', children: specificBox(0) },
+            { name: 'follows an invalid box', children: concat(new Uint8Array(8), specificBox(96000)) }
+          ])('keeps the rate of the sample entry when the codec configuration $name', async ({ children }) => {
+            const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, children), 'audio/mp4');
+            expect(format.sampleRate).toBe(48000);
+          });
+        });
+      });
+
       it.each([
         { dataFormat: 'ec-3', codec: 'E-AC-3', lossless: false },
         { dataFormat: 'fLaC', codec: 'FLAC', lossless: true },
