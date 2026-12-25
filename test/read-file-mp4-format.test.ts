@@ -585,15 +585,24 @@ describe('MPEG-4 format', () => {
         });
 
         it.each([
-          { dataFormat: 'alaw', codec: 'ALaw 2:1' },
-          { dataFormat: 'ulaw', codec: 'uLaw 2:1' }
-        ])('reads $dataFormat as $codec of 8 bits', async ({ dataFormat, codec }) => {
+          { dataFormat: 'alaw', codec: 'ALaw 2:1', bits: 8 },
+          { dataFormat: 'ulaw', codec: 'uLaw 2:1', bits: 8 },
+          { dataFormat: 'ima4', codec: 'IMA 4:1', bits: 4 },
+          { dataFormat: 'ms\x00\x02', codec: 'ADPCM', bits: 4 },
+          { dataFormat: 'ms\x00\x11', codec: 'DVI_ADPCM', bits: 4 }
+        ])('reads $codec of $bits bits', async ({ dataFormat, codec, bits }) => {
           const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(false);
           // As WAV and AIFF-C report it: the bits of a stored sample
-          expect(format.bitsPerSample).toBe(8);
-          expect(format.trackInfo[0].audio?.bitDepth).toBe(8);
+          expect(format.bitsPerSample).toBe(bits);
+          expect(format.trackInfo[0].audio?.bitDepth).toBe(bits);
+        });
+
+        it('keeps the bits of the sample entry for a codec without a fixed sample size', async () => {
+          const { format } = await mm.parseBuffer(pcmFile('ms\x00\x31'), 'video/quicktime');
+          expect(format.codec).toBe('GSM610');
+          expect(format.bitsPerSample).toBe(16);
         });
       });
 
