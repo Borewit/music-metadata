@@ -1748,8 +1748,9 @@ describe('MPEG-4 format', () => {
 
         it.each([
           ['samr', 'AMR'],
-          ['sawb', 'AMR-WB']
-        ])('names the codec of a 3GPP %s sample entry', async (dataFormat, codec) => {
+          ['sawb', 'AMR-WB'],
+          ['agsm', 'GSM 06.10']
+        ])('names the codec of a %s sample entry', async (dataFormat, codec) => {
           const { format } = await mm.parseBuffer(
             mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
             'audio/mp4'
