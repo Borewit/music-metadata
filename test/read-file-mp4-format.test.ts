@@ -489,6 +489,53 @@ describe('MPEG-4 format', () => {
         return concat(ftyp, moov, box('mdat', new Uint8Array(8)));
       }
 
+      describe('sound sample description version 2', () => {
+        /** Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html */
+        function file(dataFormat: string, sampleRate: number, channels: number, bitsPerChannel: number) {
+          // The 16-byte sample entry base, the 8-byte version header and the 48 bytes of version 2
+          const entrySize = 16 + 8 + 48;
+          const data = mp4({ handler: 'soun', dataFormat, entrySize, audioVersion: 2 });
+          const view = new DataView(data.buffer, data.byteOffset);
+          const entry = Buffer.from(data.buffer, data.byteOffset, data.length).indexOf(dataFormat) - 4;
+          view.setUint16(entry + 24, 3); // The fixed values of version 0: 3 channels, 16 bits
+          view.setUint16(entry + 26, 16);
+          view.setUint32(entry + 32, 65536); // and a sample rate of 1 Hz
+          view.setUint32(entry + 36, entrySize);
+          view.setFloat64(entry + 40, sampleRate);
+          view.setUint32(entry + 48, channels);
+          view.setUint32(entry + 56, bitsPerChannel);
+          return data;
+        }
+
+        it.each([
+          { dataFormat: 'lpcm', sampleRate: 96000, channels: 6, bitsPerChannel: 24 },
+          { dataFormat: 'alac', sampleRate: 192000, channels: 2, bitsPerChannel: 0 },
+          { dataFormat: 'mp4a', sampleRate: 88200, channels: 1, bitsPerChannel: 0 }
+        ])(
+          'reads $sampleRate Hz, $channels channels and $bitsPerChannel bits of $dataFormat',
+          async ({ dataFormat, sampleRate, channels, bitsPerChannel }) => {
+            const { format } = await mm.parseBuffer(
+              file(dataFormat, sampleRate, channels, bitsPerChannel),
+              'video/quicktime'
+            );
+            expect(format.sampleRate).toBe(sampleRate);
+            expect(format.numberOfChannels).toBe(channels);
+            expect(format.bitsPerSample).toBe(bitsPerChannel || undefined);
+            expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
+            expect(format.trackInfo[0].audio?.bitDepth).toBe(bitsPerChannel || undefined);
+          }
+        );
+
+        it('leaves the format unknown when the description is shorter than version 2', async () => {
+          const { format } = await mm.parseBuffer(
+            mp4({ handler: 'soun', dataFormat: 'lpcm', entrySize: 36, audioLike: true, audioVersion: 2 }),
+            'video/quicktime'
+          );
+          expect(format.sampleRate).toBeUndefined();
+          expect(format.numberOfChannels).toBeUndefined();
+        });
+      });
+
       describe('sample rate above the range of the sample entry', () => {
         /** Ref: https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt */
         function alacSpecificBox(sampleRate: number): Uint8Array {
@@ -1612,8 +1659,23 @@ describe('MPEG-4 format', () => {
           });
         }
 
-        it('clears summary values when a later audio track has no sound description or known codec', async () => {
+        it('reads the version 2 sound description of a later audio track', async () => {
+          // An xHE-AAC track of 44.1 kHz, and a track of 64-bit PCM at 96 kHz which FFmpeg describes with version 2
           const { format } = await mm.parseFile(path.join(mp4Samples, 'usac-pcm-v2.mov'));
+          expect(format.trackInfo.map(track => track.audio)).toStrictEqual([
+            { samplingFrequency: 44100, channels: 1, bitDepth: 16 },
+            { samplingFrequency: 96000, channels: 1, bitDepth: 64 }
+          ]);
+          expect(format.sampleRate).toBe(96000);
+          expect(format.bitsPerSample).toBe(64);
+          expect(format.numberOfChannels).toBe(1);
+        });
+
+        it('clears summary values when a later audio track has no sound description or known codec', async () => {
+          const data = await fs.promises.readFile(path.join(mp4Samples, 'usac-pcm-v2.mov'));
+          // Sound sample description version 3 does not exist
+          data.writeUInt16BE(3, data.indexOf('lpcm') + 12);
+          const { format } = await mm.parseBuffer(data, 'video/quicktime');
           expect(format.trackInfo).toHaveLength(2);
           expect(format.codecProfile).toBeUndefined();
           expect(format.sampleRate).toBeUndefined();
@@ -1622,6 +1684,7 @@ describe('MPEG-4 format', () => {
           expect(format.lossless).toBeUndefined();
           expect(format.trackInfo[0].audio?.samplingFrequency).toBe(44100);
           expect(format.trackInfo[0].lossless).toBe(false);
+          expect(format.trackInfo[1].audio?.samplingFrequency).toBeUndefined();
         });
 
         it('preserves ALAC identification', async () => {
