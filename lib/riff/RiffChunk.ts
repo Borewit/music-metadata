@@ -1,4 +1,4 @@
-import type { SupportedEncoding } from '@borewit/text-codec';
+import { type SupportedEncoding, textDecode } from '@borewit/text-codec';
 import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
 import type { IChunkHeader } from '../iff/index.js';
@@ -39,6 +39,6 @@ export class ListInfoTagValue implements IGetToken<string> {
   }
 
   public get(buf: Uint8Array, off: number): string {
-    return new Token.StringType(this.tagHeader.chunkSize, this.encoding).get(buf, off).split('\0', 1)[0];
+    return textDecode(buf.subarray(off, off + this.tagHeader.chunkSize), this.encoding).split('\0', 1)[0];
   }
 }

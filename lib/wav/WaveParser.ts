@@ -438,6 +438,16 @@ export class WaveParser extends BasicParser {
         return 'windows-1252';
       case 65001:
         return 'utf-8';
+      case 874:
+      case 1250:
+      case 1251:
+      case 1253:
+      case 1254:
+      case 1255:
+      case 1256:
+      case 1257:
+      case 1258:
+        return `windows-${this.codePage}`;
       default:
         return undefined;
     }
