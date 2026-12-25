@@ -622,10 +622,13 @@ describe('MPEG-4 format', () => {
           expect(format.hasAudio).toBe(true);
         });
 
-        it('does not take a video format for a WAVE format tag', async () => {
-          const { format } = await mm.parseBuffer(waveCodecFile('ms\x00\x02', 'vide'), 'video/quicktime');
-          expect(format.codec).toBeUndefined();
-        });
+        it.each(['ms\x00\x02', 'ms\x00\x55'])(
+          'does not take a video format for a WAVE format tag',
+          async dataFormat => {
+            const { format } = await mm.parseBuffer(waveCodecFile(dataFormat, 'vide'), 'video/quicktime');
+            expect(format.codec).toBeUndefined();
+          }
+        );
       });
 
       describe('sample rate above the range of the sample entry', () => {
