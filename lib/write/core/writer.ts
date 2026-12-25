@@ -107,8 +107,10 @@ export async function writeChunks(
     // Opening it for writing, without truncating it, also applies an access list, which fs.access ignores on Windows.
     const opened = await fs.open(filePath, 'r+');
     try {
-      // Compared with the device of a handle later. On Windows, some versions of Node.js give another for a path.
-      overwrite.dev = (await opened.stat({ bigint: true })).dev;
+      // On Windows, some versions of Node.js give no device for a path, only for a handle
+      if (overwrite.dev === 0n) {
+        overwrite.dev = (await opened.stat({ bigint: true })).dev;
+      }
     } finally {
       await opened.close();
     }
