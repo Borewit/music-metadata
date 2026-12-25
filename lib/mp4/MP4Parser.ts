@@ -6,6 +6,7 @@ import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocatio
 import { BasicParser } from '../common/BasicParser.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
 import { uint8ArrayToHex } from '../common/Util.js';
+import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { type AnyTagValue, type IChapter, type ITag, type ITrackInfo, TrackType } from '../type.js';
 import { Atom } from './Atom.js';
@@ -202,6 +203,45 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
 /** Chapter offsets can be revisited even when the total input size is unknown. */
 function supportsSeeking(tokenizer: ITokenizer): tokenizer is ITokenizer & Pick<IRandomAccessTokenizer, 'setPosition'> {
   return tokenizer.supportsRandomAccess() && 'setPosition' in tokenizer && typeof tokenizer.setPosition === 'function';
+}
+
+/**
+ * Read the sample rate from the codec configuration of ALAC or FLAC.
+ * The 16.16 fixed-point sample rate of an AudioSampleEntry cannot hold more than 65535 Hz:
+ * a file of 96 or 192 kHz has 48 kHz there.
+ *
+ * Ref:
+ * - https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt
+ * - https://github.com/xiph/flac/blob/master/doc/isoflac.txt
+ * @returns Sample rate in Hz, or undefined if there is no usable codec configuration
+ */
+function readLosslessSampleRate(
+  dataFormat: 'alac' | 'fLaC',
+  sampleEntry: Uint8Array,
+  offset: number
+): number | undefined {
+  const boxName = dataFormat === 'alac' ? 'alac' : 'dfLa';
+  while (sampleEntry.length - offset >= AtomToken.Header.len) {
+    const size = Token.UINT32_BE.get(sampleEntry, offset);
+    if (size < AtomToken.Header.len || size > sampleEntry.length - offset) {
+      return;
+    }
+    if (AtomToken.Header.get(sampleEntry, offset).name === boxName) {
+      // The configuration follows the version and flags of the box
+      const config = sampleEntry.subarray(offset + AtomToken.Header.len + 4, offset + size);
+      if (dataFormat === 'alac') {
+        return config.length >= 24 ? Token.UINT32_BE.get(config, 20) : undefined;
+      }
+      if (
+        config.length >= BlockHeader.len + BlockStreamInfo.len &&
+        BlockHeader.get(config, 0).type === BlockType.STREAMINFO
+      ) {
+        return BlockStreamInfo.get(config, BlockHeader.len).sampleRate;
+      }
+      return;
+    }
+    offset += size;
+  }
 }
 
 /**
@@ -1619,6 +1659,12 @@ export class MP4Parser extends BasicParser {
             }
             if (audioConfig?.channels) {
               ssd.description.numAudioChannels = audioConfig.channels;
+            }
+          } else if (ssd.dataFormat === 'alac' || ssd.dataFormat === 'fLaC') {
+            const childOffset = offset + AtomToken.SoundSampleDescriptionV0.len + (version.version === 1 ? 16 : 0);
+            const sampleRate = readLosslessSampleRate(ssd.dataFormat, description, childOffset);
+            if (sampleRate) {
+              ssd.description.sampleRate = sampleRate;
             }
           }
         }
