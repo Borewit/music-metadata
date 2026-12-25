@@ -1665,12 +1665,17 @@ export class MP4Parser extends BasicParser {
       const version = AtomToken.SoundSampleDescriptionVersion.get(description, offset);
       offset += AtomToken.SoundSampleDescriptionVersion.len;
 
-      if (version.version === 0 || version.version === 1) {
-        // Sound Sample Description (Version 0)
-        if (description.length >= offset + AtomToken.SoundSampleDescriptionV0.len) {
-          ssd.description = AtomToken.SoundSampleDescriptionV0.get(description, offset);
+      // Version 1 adds four fields to version 0; version 2 is a layout of its own
+      const token = [
+        AtomToken.SoundSampleDescriptionV0,
+        AtomToken.SoundSampleDescriptionV0,
+        AtomToken.SoundSampleDescriptionV2
+      ][version.version];
+      if (token) {
+        if (description.length >= offset + token.len) {
+          ssd.description = token.get(description, offset);
+          const childOffset = offset + token.len + (version.version === 1 ? 16 : 0);
           if (ssd.dataFormat === 'mp4a') {
-            const childOffset = offset + AtomToken.SoundSampleDescriptionV0.len + (version.version === 1 ? 16 : 0);
             if (childOffset > description.length) {
               throw new Mp4ContentError('Truncated mp4a sound sample description');
             }
@@ -1687,7 +1692,6 @@ export class MP4Parser extends BasicParser {
               ssd.description.numAudioChannels = audioConfig.channels;
             }
           } else if (ssd.dataFormat === 'alac' || ssd.dataFormat === 'fLaC') {
-            const childOffset = offset + AtomToken.SoundSampleDescriptionV0.len + (version.version === 1 ? 16 : 0);
             const sampleRate = readLosslessSampleRate(ssd.dataFormat, description, childOffset);
             if (sampleRate) {
               ssd.description.sampleRate = sampleRate;
