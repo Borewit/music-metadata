@@ -180,6 +180,23 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       expect(BlockHeaderToken.get(data, 0).totalSamples).toBe(-1);
     });
   });
+  describe('number of channels', () => {
+    for (const parser of Parsers) {
+      it(`adds up the channels of the blocks of a multichannel file (${parser.description})`, async () => {
+        const filePath = path.join(wavpackSamplePath, 'unknown-count-multichannel.wv');
+        const { format } = await parser.parse(filePath, 'audio/x-wavpack');
+        expect(format.numberOfChannels).toBe(6);
+      });
+    }
+
+    it('counts a mono block as one channel', async () => {
+      const file = Buffer.from(await readFile(path.join(wavpackSamplePath, 'unknown-count-multichannel.wv')));
+      const secondBlock = file.readUInt32LE(4) + 8;
+      file.writeUInt32LE((file.readUInt32LE(secondBlock + 24) | 4) >>> 0, secondBlock + 24); // MONO_FLAG
+      const { format } = await mm.parseBuffer(file, 'audio/x-wavpack');
+      expect(format.numberOfChannels).toBe(5);
+    });
+  });
   describe('codec: WavPack', () => {
     function checkFormat(format: IFormat) {
       expect(format.container, 'format.container').toBe('WavPack');

@@ -37,6 +37,8 @@ export class WavPackParser extends BasicParser {
     let sampleExtent = 0;
     let groupIndex: number | undefined;
     let groupSamples = 0;
+    let groupChannels = 0;
+    let channelsKnown = false;
     let complete = true;
     let isDsd = false;
     const preamble = new Uint8Array(4);
@@ -87,12 +89,19 @@ export class WavPackParser extends BasicParser {
           complete &&= groupIndex === undefined && header.blockIndex === sampleExtent;
           groupIndex = header.blockIndex;
           groupSamples = header.blockSamples;
+          groupChannels = 0;
         }
+        groupChannels += header.flags.isMono ? 1 : 2;
         complete &&=
           groupIndex === header.blockIndex && groupSamples === header.blockSamples && isDsd === header.flags.isDSD;
         if (header.flags.isFinalBlock) {
           sampleExtent = header.blockIndex + header.blockSamples;
           groupIndex = undefined;
+          if (!channelsKnown) {
+            // Audio with more than two channels is split into a mono or stereo block per channel (pair)
+            this.metadata.setFormat('numberOfChannels', groupChannels);
+            channelsKnown = true;
+          }
         }
         this.audioDataSize += header.blockSize; // Count audio data for bit-rate calculation
       }
