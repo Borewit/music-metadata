@@ -9,6 +9,7 @@ import { uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { type AnyTagValue, type IChapter, type ITag, type ITrackInfo, TrackType } from '../type.js';
+import { isLosslessWaveFormat, type WaveFormat, WaveFormatNameMap } from '../wav/WaveChunk.js';
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
@@ -149,6 +150,11 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     format: 'QUALCOMM PureVoice'
   },
   '.mp3': {
+    lossy: true,
+    format: 'MPEG-1 layer 3'
+  },
+  // MP3 by its WAVE format tag, see getWaveEncoder()
+  'ms\0\x55': {
     lossy: true,
     format: 'MPEG-1 layer 3'
   },
@@ -339,6 +345,19 @@ function isAudioTrack(track: Pick<ITrackDescription, 'soundSampleDescription' | 
   return !!ssd.description && ssd.description.numAudioChannels > 0;
 }
 
+/**
+ * QuickTime names the codecs of WAVE files `ms`, followed by the 16-bit WAVE format tag.
+ * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-75770
+ */
+function getWaveEncoder(dataFormat: string): IEncoder | undefined {
+  if (!dataFormat.startsWith('ms')) {
+    return undefined;
+  }
+  const formatTag: WaveFormat = (dataFormat.charCodeAt(2) << 8) | dataFormat.charCodeAt(3);
+  const format = WaveFormatNameMap[formatTag];
+  return format ? { lossy: !isLosslessWaveFormat(formatTag), format } : undefined;
+}
+
 /** Codec of a sample description, undefined when it is not a known audio codec. */
 function getEncoder(
   track: Pick<ITrackDescription, 'soundSampleDescription' | 'handler'>,
@@ -347,7 +366,7 @@ function getEncoder(
   return (
     ssd.encoder ??
     encoderDict[ssd.dataFormat] ??
-    (ssd.dataFormat in pcmFormats && isAudioTrack(track) ? pcmEncoder : undefined)
+    (isAudioTrack(track) ? (ssd.dataFormat in pcmFormats ? pcmEncoder : getWaveEncoder(ssd.dataFormat)) : undefined)
   );
 }
 

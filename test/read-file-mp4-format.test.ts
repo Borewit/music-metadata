@@ -597,6 +597,37 @@ describe('MPEG-4 format', () => {
         });
       });
 
+      describe('audio identified by a WAVE format tag', () => {
+        function waveCodecFile(dataFormat: string, handler = 'soun'): Uint8Array {
+          return mp4({ handler, dataFormat, entrySize: 36, audioLike: handler === 'soun' });
+        }
+
+        it.each([
+          { dataFormat: 'ms\x00\x02', codec: 'ADPCM', lossless: false },
+          { dataFormat: 'ms\x00\x11', codec: 'DVI_ADPCM', lossless: false },
+          { dataFormat: 'ms\x00\x31', codec: 'GSM610', lossless: false },
+          { dataFormat: 'ms\x00\x55', codec: 'MPEG-1 layer 3', lossless: false },
+          { dataFormat: 'ms\x00\x01', codec: 'PCM', lossless: true }
+        ])('reads $codec', async ({ dataFormat, codec, lossless }) => {
+          const { format } = await mm.parseBuffer(waveCodecFile(dataFormat), 'video/quicktime');
+          expect(format.codec).toBe(codec);
+          expect(format.lossless).toBe(lossless);
+          expect(format.hasAudio).toBe(true);
+          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName: codec });
+        });
+
+        it('leaves the codec unknown for an unknown format tag', async () => {
+          const { format } = await mm.parseBuffer(waveCodecFile('ms\x12\x34'), 'video/quicktime');
+          expect(format.codec).toBeUndefined();
+          expect(format.hasAudio).toBe(true);
+        });
+
+        it('does not take a video format for a WAVE format tag', async () => {
+          const { format } = await mm.parseBuffer(waveCodecFile('ms\x00\x02', 'vide'), 'video/quicktime');
+          expect(format.codec).toBeUndefined();
+        });
+      });
+
       describe('sample rate above the range of the sample entry', () => {
         /** Ref: https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt */
         function alacSpecificBox(sampleRate: number): Uint8Array {
