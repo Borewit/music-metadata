@@ -606,6 +606,53 @@ describe('MPEG-4 format', () => {
         });
       });
 
+      describe('audio stored in packets (sound sample description version 1)', () => {
+        function packetFile(
+          samplesPerPacket: number,
+          bytesPerFrame: number,
+          fixedSampleSize = 1,
+          descriptionCount = 1
+        ): Uint8Array {
+          const dataFormat = 'ms\x00\x02';
+          // The 16-byte sample entry base, the version header, version 0 and the four fields of version 1
+          const data = mp4({
+            handler: 'soun',
+            dataFormat,
+            entrySize: 16 + 8 + 12 + 16,
+            audioLike: true,
+            audioVersion: 1,
+            timeScale: 44100,
+            duration: 44100,
+            fixedSampleSize,
+            sampleCount: 44792,
+            descriptionCount
+          });
+          const view = new DataView(data.buffer, data.byteOffset);
+          const entry = Buffer.from(data.buffer, data.byteOffset, data.length).indexOf(dataFormat, 0, 'latin1') - 4;
+          view.setUint32(entry + 36, samplesPerPacket);
+          view.setUint32(entry + 44, bytesPerFrame);
+          return data;
+        }
+
+        it('takes the size of the audio from its packets, not from the number of samples', async () => {
+          // As FFmpeg writes one second of Microsoft ADPCM: 22 packets of 2036 samples in 1024 bytes
+          const { format } = await mm.parseBuffer(packetFile(2036, 1024), 'video/quicktime');
+          expect(format.duration).toBe(1);
+          expect(format.bitrate).toBe(22 * 1024 * 8);
+          expect(format.trackInfo[0].bitrate).toBe(22 * 1024 * 8);
+        });
+
+        it.each([
+          { name: 'a sample is its own packet', file: packetFile(1, 1), bytes: 44792 },
+          { name: 'the packets have no size', file: packetFile(2036, 0), bytes: 44792 },
+          { name: 'the samples have a size of their own', file: packetFile(2036, 1024, 2), bytes: 2 * 44792 },
+          { name: 'the track has several sample descriptions', file: packetFile(2036, 1024, 1, 2), bytes: 44792 }
+        ])('keeps the size of the samples when $name', async ({ file, bytes }) => {
+          const { format } = await mm.parseBuffer(file, 'video/quicktime');
+          expect(format.bitrate).toBe(bytes * 8);
+        });
+      });
+
       describe('audio identified by a WAVE format tag', () => {
         function waveCodecFile(dataFormat: string, handler = 'soun'): Uint8Array {
           return mp4({ handler, dataFormat, entrySize: 36, audioLike: handler === 'soun' });

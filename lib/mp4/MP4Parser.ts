@@ -74,6 +74,8 @@ interface ISoundSampleDescription {
     packetSize?: number;
     sampleRate: number;
   };
+  /** Packets of audio which is stored in blocks, from sound sample description version 1 */
+  packet?: { samples: number; bytes: number };
 }
 
 interface ITrackDescription {
@@ -1202,6 +1204,13 @@ export class MP4Parser extends BasicParser {
   }
 
   private calculateTrackTiming(track: ITrackDescription): void {
+    const descriptions = track.soundSampleDescription;
+    // With several sample descriptions, each chunk selects its own: the size of the samples is kept
+    const packet = descriptions?.length === 1 ? descriptions[0].packet : undefined;
+    if (packet && track.sampleSize === 1 && track.sizeInBytes !== undefined) {
+      // QuickTime counts each audio sample of such a track as a sample of one byte: the packets give the size
+      track.sizeInBytes = Math.floor(track.sampleCount / packet.samples) * packet.bytes;
+    }
     const timeScale = track.media.header?.timeScale;
     track.duration = this.getDuration(track.media.header);
     track.endTime = track.duration;
@@ -1772,6 +1781,14 @@ export class MP4Parser extends BasicParser {
         if (description.length >= offset + token.len) {
           ssd.description = token.get(description, offset);
           const childOffset = offset + token.len + (version.version === 1 ? 16 : 0);
+          if (version.version === 1 && childOffset <= description.length) {
+            // Samples per packet, bytes per packet, bytes per frame (a packet of each channel), bytes per sample
+            const samples = Token.UINT32_BE.get(description, offset + token.len);
+            const bytes = Token.UINT32_BE.get(description, offset + token.len + 8);
+            if (samples > 1 && bytes > 0) {
+              ssd.packet = { samples, bytes };
+            }
+          }
           if (ssd.dataFormat === 'mp4a') {
             if (childOffset > description.length) {
               throw new Mp4ContentError('Truncated mp4a sound sample description');
