@@ -3,10 +3,13 @@ coverage:
     project:
       default:
         target: auto
-        # Allow small fluctuations in overall coverage after formatting changes.
-        threshold: 0.5%
+        threshold: 0.1%
     patch:
       default:
-        target: auto
-        # Reformatted lines can include previously uncovered code.
+        target: 90%
+        # In a small patch, a single line which no test can reach already takes several percent
         threshold: 5%
+
+comment:
+  layout: "condensed_header, condensed_files, condensed_footer"
+  hide_project_coverage: false
