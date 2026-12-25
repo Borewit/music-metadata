@@ -153,11 +153,6 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     lossy: true,
     format: 'MPEG-1 layer 3'
   },
-  // MP3 by its WAVE format tag, see getWaveEncoder()
-  'ms\0\x55': {
-    lossy: true,
-    format: 'MPEG-1 layer 3'
-  },
   // 3GPP, named as the AMR parser does
   samr: {
     lossy: true,
@@ -354,7 +349,8 @@ function getWaveEncoder(dataFormat: string): IEncoder | undefined {
     return undefined;
   }
   const formatTag: WaveFormat = (dataFormat.charCodeAt(2) << 8) | dataFormat.charCodeAt(3);
-  const format = WaveFormatNameMap[formatTag];
+  // MP3 has the same name as in an MP4 file
+  const format = formatTag === 0x55 ? 'MPEG-1 layer 3' : WaveFormatNameMap[formatTag];
   return format ? { lossy: !isLosslessWaveFormat(formatTag), format } : undefined;
 }
 
