@@ -595,6 +595,38 @@ describe('MPEG lookahead regressions', () => {
     });
   });
 
+  describe('leading silence of a variable bitrate file', () => {
+    const quiet = makeFrame(0xfb, 0, 0x10);
+    const loud = makeFrame(0xfb, 0, 0xe0);
+    const data = Buffer.concat([...new Array<Buffer>(400).fill(quiet), ...new Array<Buffer>(1000).fill(loud)]);
+
+    it('gives no duration without the duration option', async () => {
+      const { format } = await mm.parseBuffer(data, 'audio/mpeg');
+      expect(format.codecProfile).toBe('VBR');
+      expect(format.duration).toBeUndefined();
+      expect(format.numberOfSamples).toBeUndefined();
+    });
+
+    it('counts all frames with estimateCbrDuration', async () => {
+      const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true, estimateCbrDuration: true });
+      expect(format.codecProfile).toBe('VBR');
+      expect(format.numberOfSamples).toBe(1400 * 1152);
+    });
+
+    it('keeps the estimate when the middle of the file has no frames to tell', async () => {
+      const gap = Buffer.concat([
+        ...new Array<Buffer>(1000).fill(quiet),
+        Buffer.alloc(65536),
+        ...new Array<Buffer>(1000).fill(quiet)
+      ]);
+      for (const options of [{}, { duration: true, estimateCbrDuration: true }]) {
+        const { format } = await mm.parseBuffer(gap, 'audio/mpeg', options);
+        expect(format.codecProfile).toBe('CBR');
+        expect(format.duration).toBeGreaterThan((2000 * 1152) / 44100);
+      }
+    });
+  });
+
   it('ignores the bitrate of a last frame which is cut off by the end of the file', async () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);

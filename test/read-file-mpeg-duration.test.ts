@@ -117,10 +117,10 @@ describe('MPEG audio duration', () => {
           expect(format.duration).toBe((155 * 1152) / 44100);
         });
       }
-      it('keeps the size-based fast estimate when scanning is not requested', async () => {
+      it('gives no size-based estimate when scanning is not requested', async () => {
         const { format } = await mm.parseFile(filename);
-        expect(format.codecProfile).toBe('CBR');
-        expect(format.duration!).toBeLessThan(3);
+        expect(format.codecProfile).toBe('VBR');
+        expect(format.duration).toBeUndefined();
       });
       for (const tagged of [false, true]) {
         it(`counts a complete 104-byte last frame${tagged ? ' before ID3v1' : ''}`, async () => {

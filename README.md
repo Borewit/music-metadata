@@ -513,7 +513,8 @@ See [Supported formats](#supported-formats) for the supported formats.
   without a VBR header from the file size, instead of counting all its frames,
   as already happens without `duration`. Much faster on large files, but junk or
   damaged data between the frames makes the estimate deviate from the decoded
-  duration, typically by a fraction of a second.
+  duration, typically by a fraction of a second. The bitrate is confirmed in the
+  middle of a file, `Blob` or buffer, not of a stream.
 
 - `estimateVbrDuration`: `boolean` (default: `false`)
 

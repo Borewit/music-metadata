@@ -294,10 +294,12 @@ export class MpegParser extends AbstractID3v1Parser {
 
   /** End of the audio to take samples from */
   private sampleEnd(): number | undefined {
-    if (this.mpegOffset === null || this.audioEnd === undefined) {
+    // Without the duration option, the end of the audio is not looked up
+    const end = this.audioEnd ?? this.tokenizer.fileInfo.size;
+    if (this.mpegOffset === null || end === undefined) {
       return undefined;
     }
-    return this.leaveOutApeTag(this.mpegOffset, this.audioEnd);
+    return this.leaveOutApeTag(this.mpegOffset, end);
   }
 
   /** Move the end of the audio to the start of an APEv2 tag which is found at the end of the file. */
@@ -617,14 +619,17 @@ export class MpegParser extends AbstractID3v1Parser {
         let constant =
           !estimate ||
           (header.bitrate === this.firstBitrate && this.walkFrames(ahead, ahead.length, filled).constantBitrate);
-        if (constant && estimateDuration && (this.options.estimateDuration || this.options.estimateVbrDuration)) {
+        if (constant && estimate) {
           // Leading silence has a constant bitrate in a variable bitrate stream as well
           const sample = await this.sampleFrames(0.5, header);
-          // Without frames to confirm the constant bitrate, all frames are counted
-          estimateDuration = sample !== undefined;
-          this.estimateVbr &&= estimateDuration;
-          constant = sample?.constantBitrate ?? true;
-          this.constantBitrate = constant;
+          if (sample) {
+            constant = sample.constantBitrate;
+            this.constantBitrate = constant;
+          } else if (this.options.estimateDuration || this.options.estimateVbrDuration) {
+            // Without frames to confirm the constant bitrate, all frames are counted
+            estimateDuration = false;
+            this.estimateVbr = false;
+          }
         }
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
         if (estimateDuration && constant) {
