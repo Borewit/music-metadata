@@ -711,6 +711,7 @@ Per-track properties from `ITrackInfo`:
 ###### `trackInfo.video`
 
 - `trackInfo.video.frameRate?: number` Frames per second, when known
+- `trackInfo.video.sphericalXml?: string` Raw Spherical Video V1 XML from MP4 or Matroska/WebM
 - `trackInfo.video.flagInterlaced?: boolean`
 - `trackInfo.video.stereoMode?: number`
 - `trackInfo.video.pixelWidth?: number`

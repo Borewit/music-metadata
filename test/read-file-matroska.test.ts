@@ -280,6 +280,32 @@ describe('Matroska formats', () => {
       return (await mm.parseBuffer(data, { mimeType: 'video/x-matroska' })).format;
     }
 
+    for (const docType of ['matroska', 'webm']) {
+      it(`reads Spherical Video V1 XML only on the targeted video track (${docType})`, async () => {
+        const xml = '<rdf:SphericalVideo>360°</rdf:SphericalVideo>';
+        const tracks = element(
+          '1654ae6b',
+          track(1, mm.TrackType.video, uint('73c5', 11), element('e0', uint('b0', 160), uint('ba', 90))),
+          track(2, mm.TrackType.video, uint('73c5', 22)),
+          track(3, mm.TrackType.audio, uint('73c5', 33))
+        );
+        const tags = element(
+          '1254c367',
+          statistics(Uint8Array.of(11), { [docType === 'webm' ? 'spherical-video' : 'SPHERICAL-VIDEO']: xml }),
+          statistics(Uint8Array.of(33), { 'SPHERICAL-VIDEO': xml }),
+          statistics(Uint8Array.of(0), { 'SPHERICAL-VIDEO': 'untargeted' })
+        );
+        const header = element('1a45dfa3', text('4282', docType));
+        const segment = element('18538067', ...(docType === 'webm' ? [tags, tracks] : [tracks, tags]));
+        const { format } = await mm.parseBuffer(
+          Buffer.concat([header, segment]),
+          docType === 'webm' ? 'video/webm' : 'video/x-matroska'
+        );
+        expect(format.trackInfo.map(t => t.video?.sphericalXml)).toStrictEqual([xml, undefined, undefined]);
+        expect(format.trackInfo[0].video.pixelWidth).toBe(160);
+      });
+    }
+
     for (const tagsFirst of [true, false]) {
       it(`matches per-track statistics by full UID (tags first=${tagsFirst})`, async () => {
         const uid = Buffer.from('fedcba9876543210', 'hex');
