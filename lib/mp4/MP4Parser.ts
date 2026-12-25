@@ -51,6 +51,8 @@ interface IMetadataTag {
 interface IEncoder {
   lossy: boolean;
   format: string;
+  /** Bits of a stored sample, when the sample entry gives another number */
+  bitsPerSample?: number;
 }
 
 interface ISoundSampleDescription {
@@ -131,13 +133,16 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     lossy: true,
     format: 'IMA 4:1'
   },
+  // The sample entry of u-law and A-law has the 16 bits of a decoded sample: a stored sample has 8
   ulaw: {
     lossy: true,
-    format: 'uLaw 2:1'
+    format: 'uLaw 2:1',
+    bitsPerSample: 8
   },
   alaw: {
     lossy: true,
-    format: 'ALaw 2:1'
+    format: 'ALaw 2:1',
+    bitsPerSample: 8
   },
   Qclp: {
     lossy: true,
@@ -1766,7 +1771,8 @@ export class MP4Parser extends BasicParser {
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate;
             ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
           } else {
-            ssd.description.sampleSize = pcmFormats[ssd.dataFormat]?.bitsPerSample ?? ssd.description.sampleSize;
+            ssd.description.sampleSize =
+              (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat])?.bitsPerSample ?? ssd.description.sampleSize;
           }
         }
       }
