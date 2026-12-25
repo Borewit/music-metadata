@@ -84,6 +84,10 @@ describe('Fragmented MPEG-4', () => {
       };
       expect(await countFragments({ duration: true }), 'every fragment').toBe(93);
       expect(await countFragments({}), 'the first and the last fragments').toBeLessThanOrEqual(12);
+      expect(
+        await countFragments({ duration: true, estimateDuration: true }),
+        'with an estimate asked for'
+      ).toBeLessThanOrEqual(12);
     });
 
     it('visits the skipped fragments when a track does not appear after them', async () => {

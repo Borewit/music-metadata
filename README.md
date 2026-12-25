@@ -507,6 +507,9 @@ See [Supported formats](#supported-formats) for the supported formats.
   `estimateCbrDuration` and `estimateVbrDuration`. Applies to a file, `Blob` or
   buffer; the frames of a stream are counted.
 
+  Also takes the duration of an AMR file from its size, and of a fragmented MP4
+  from its fragment index, as happens without `duration`.
+
 - `estimateCbrDuration`: `boolean` (default: `false`)
 
   With `duration`, takes the duration of a constant bitrate MPEG audio stream

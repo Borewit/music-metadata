@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fromBuffer } from 'strtok3';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { SourceStream, samplePath } from './helpers/util.js';
@@ -179,6 +180,33 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
       const data = Buffer.concat([Buffer.from('#!AMR\n'), frames(100), frames(100, noDataFrame), frames(100)]);
       expect((await parseSynthetic(data, {})).format.duration, 'format.duration').toBeUndefined();
       expect((await parseSynthetic(data)).format.duration!, 'format.duration with the option').closeTo(6, 1e-9);
+    });
+
+    it('estimates the duration as without the duration option, with the estimateDuration option', async () => {
+      const options: mm.IOptions = { duration: true, estimateDuration: true };
+      // More audio than is walked for an estimate
+      const constant = Buffer.concat([Buffer.from('#!AMR\n'), frames(10000)]);
+      const bytesRead = async (parseOptions: mm.IOptions) => {
+        let total = 0;
+        const tokenizer = fromBuffer(new Uint8Array(constant), { fileInfo: { mimeType: 'audio/amr' } });
+        const readBuffer = tokenizer.readBuffer.bind(tokenizer);
+        tokenizer.readBuffer = async (buffer, readOptions) => {
+          const read = await readBuffer(buffer, readOptions);
+          total += read;
+          return read;
+        };
+        expect((await mm.parseFromTokenizer(tokenizer, parseOptions)).format.duration).toBe(200);
+        return total;
+      };
+      expect(await bytesRead(options), 'only the leading frames').toBeLessThan(5000);
+      expect(await bytesRead({ duration: true }), 'all frames').toBeGreaterThan(300000);
+      // Frame sizes which vary: no estimate from the file size, the frames are counted
+      const varying = Buffer.concat([Buffer.from('#!AMR\n'), frames(100), frames(5000, noDataFrame), frames(100)]);
+      expect((await parseSynthetic(varying, options)).format.duration).toBe(104);
+      expect((await parseSynthetic(varying, {})).format.duration).toBeUndefined();
+      // A stream of unknown size: the frames are counted
+      const stream = new SourceStream(constant);
+      expect((await mm.parseStream(stream, { mimeType: 'audio/amr' }, options)).format.duration).toBe(200);
     });
 
     it('does not count a truncated last frame', async () => {

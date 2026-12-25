@@ -1,4 +1,5 @@
 import { textDecode } from '@borewit/text-codec';
+import { isRandomAccessTokenizer } from 'strtok3';
 import * as Token from 'token-types';
 
 import { getMaxMemoryAllocation } from '../common/Allocation.js';
@@ -76,7 +77,11 @@ export class AmrParser extends BasicParser {
     const audioStart = this.tokenizer.position;
     const size = this.tokenizer.fileInfo.size;
 
-    if (this.options.duration) {
+    // With the estimateDuration option, the duration is estimated as without the duration option
+    if (
+      this.options.duration &&
+      !(this.options.estimateDuration && size !== undefined && isRandomAccessTokenizer(this.tokenizer))
+    ) {
       const walk = await this.walkFrames(variant, size === undefined ? undefined : size - audioStart);
       this.setDuration(variant, Math.floor(walk.frames / channels), walk.bytes);
       return;
@@ -96,6 +101,12 @@ export class AmrParser extends BasicParser {
       return;
     }
     if (walk.frames === 0 || !walk.constantType || !walk.valid) {
+      if (this.options.duration && isRandomAccessTokenizer(this.tokenizer)) {
+        // No estimate: count the frames after all
+        this.tokenizer.setPosition(audioStart);
+        const all = await this.walkFrames(variant, audioBytes);
+        this.setDuration(variant, Math.floor(all.frames / channels), all.bytes);
+      }
       return;
     }
     const frameSize = walk.bytes / walk.frames;

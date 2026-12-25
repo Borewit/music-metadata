@@ -542,9 +542,11 @@ export class MP4Parser extends BasicParser {
     this.skippedTimingNeeded = false;
     this.fragmentsOnly = false;
     this.fragmentTracks.clear();
-    // Visiting every movie fragment is the complete scan the duration option asks for
+    // Visiting every movie fragment is the complete scan the duration option asks for, unless an estimate will do
     this.fragmentIndexUsable =
-      !this.options.duration && this.tokenizer.fileInfo.size !== undefined && supportsSeeking(this.tokenizer);
+      (!this.options.duration || !!this.options.estimateDuration) &&
+      this.tokenizer.fileInfo.size !== undefined &&
+      supportsSeeking(this.tokenizer);
 
     await this.parseRootAtoms(this.tokenizer.fileInfo.size ?? Number.POSITIVE_INFINITY);
     await this.parseSkippedFragments();
