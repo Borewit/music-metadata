@@ -105,7 +105,13 @@ export async function writeChunks(
   try {
     // Renaming over a file needs write access to its directory only: fail as writing the file itself would.
     // Opening it for writing, without truncating it, also applies an access list, which fs.access ignores on Windows.
-    await (await fs.open(filePath, 'r+')).close();
+    const opened = await fs.open(filePath, 'r+');
+    try {
+      // Compared with the device of a handle later. On Windows, some versions of Node.js give another for a path.
+      overwrite.dev = (await opened.stat({ bigint: true })).dev;
+    } finally {
+      await opened.close();
+    }
     // Keep staged data private until the ownership check has passed.
     handle = await fs.open(temporaryPath, 'wx', mode === undefined ? 0o666 : mode & 0o600);
     for (const chunk of chunks) {

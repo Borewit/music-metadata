@@ -510,6 +510,29 @@ describe('atomic write failure safety', () => {
     }
   });
 
+  it('overwrites a hard-linked file when its path and its handle give a different device', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
+    const target = path.join(directory, 'audio.mp3');
+    const link = path.join(directory, 'link.mp3');
+    await fs.writeFile(target, original);
+    await fs.link(target, link);
+    const stat = fs.stat.bind(fs);
+    // On Windows, Node.js 22.12 to 22.16 and 24.0 to 24.1 do not give the device of a path as that of a handle
+    vi.spyOn(fs, 'stat').mockImplementation(async (...args: Parameters<typeof fs.stat>) => {
+      const result = await stat(...args);
+      return Object.assign(result, { dev: typeof result.dev === 'bigint' ? 0n : 0 });
+    });
+    try {
+      await updateFile(target, { title: 'Device' });
+
+      expect((await parseBuffer(await fs.readFile(link))).common.title).toBe('Device');
+      expect((await fs.readdir(directory)).sort()).toEqual(['audio.mp3', 'link.mp3']);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(directory, { recursive: true });
+    }
+  });
+
   it('does not write a hard-linked file of which the links cannot be read', async () => {
     const directory = await fs.mkdtemp(path.join(tmpdir(), 'hard-link-'));
     const target = path.join(directory, 'audio.mp3');
