@@ -1,5 +1,6 @@
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
+import { TagFooter } from '../apev2/APEv2Token.js';
 import * as common from '../common/Util.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { hasID3v1Header, id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Header.js';
@@ -167,16 +168,16 @@ export class MpegParser extends AbstractID3v1Parser {
     if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
       // All frames are counted: the bitrate which is set is that of the last one
       this.metadata.setFormat('bitrate', (this.frameBytes * 8) / format.duration);
-    } else if (this.mpegOffset !== null) {
-      if (format.duration && this.tokenizer.fileInfo.size) {
-        const mpegSize =
-          this.sampledSize ?? this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
+    } else if (this.mpegOffset !== null && this.tokenizer.fileInfo.size) {
+      const fileEnd = this.tokenizer.fileInfo.size - (hasID3v1 ? id3v1TagLength : 0);
+      const mpegEnd = this.leaveOutApeTag(this.mpegOffset, fileEnd);
+      const mpegSize = this.sampledSize ?? mpegEnd - this.mpegOffset;
+      if (format.duration) {
         if (format.codecProfile && format.codecProfile[0] === 'V') {
           this.metadata.setFormat('bitrate', (mpegSize * 8) / format.duration);
         }
       }
-      if (this.tokenizer.fileInfo.size && format.codecProfile === 'CBR' && !this.calculateEofDuration) {
-        const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
+      if (format.codecProfile === 'CBR' && !this.calculateEofDuration) {
         if (this.samplesPerFrame !== null && format.bitrate && format.sampleRate) {
           // CBR frames can alternate between padded and unpadded sizes.
           const frameCount = Math.round((mpegSize * 8 * format.sampleRate) / (format.bitrate * this.samplesPerFrame));
@@ -291,10 +292,23 @@ export class MpegParser extends AbstractID3v1Parser {
     return true;
   }
 
-  /** End of the audio to take samples from: an APEv2 tag which is found at the end of the file is left out. */
+  /** End of the audio to take samples from */
   private sampleEnd(): number | undefined {
-    const apeOffset = this.options.apeHeader?.offset;
-    return this.audioEnd !== undefined && apeOffset !== undefined ? Math.min(this.audioEnd, apeOffset) : this.audioEnd;
+    if (this.mpegOffset === null || this.audioEnd === undefined) {
+      return undefined;
+    }
+    return this.leaveOutApeTag(this.mpegOffset, this.audioEnd);
+  }
+
+  /** Move the end of the audio to the start of an APEv2 tag which is found at the end of the file. */
+  private leaveOutApeTag(start: number, end: number): number {
+    const apeHeader = this.options.apeHeader;
+    if (!apeHeader) {
+      return end;
+    }
+    // The offset is that of the first item, after the optional header
+    const apeStart = apeHeader.offset - (apeHeader.footer.flags.containsHeader ? TagFooter.len : 0);
+    return apeStart > start ? Math.min(end, apeStart) : end;
   }
 
   /** Read a run of frames of the same kind as `like`, from a fraction of the audio onwards. */
