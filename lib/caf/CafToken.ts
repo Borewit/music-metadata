@@ -2,6 +2,7 @@ import { textDecode } from '@borewit/text-codec';
 import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
 import { defaultMaxMetadataEntries } from '../common/Allocation.js';
+import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 
 export class CafContentError extends makeUnexpectedFileContentError('CAF') {}
@@ -126,6 +127,47 @@ export function decodePacketTableEntries(body: Uint8Array, desc: IAudioDescripti
     } while ((byte & 0x80) !== 0);
   }
   return offset;
+}
+
+const frmaBoxLen = 12;
+const boxHeaderLen = 12; // Size, type, version and flags
+const alacConfigLen = 24;
+
+/** Enough of a Magic Cookie chunk to find the bits per sample of the source audio */
+export const maxMagicCookieLen = 64;
+
+/**
+ * Get the bits per sample of the source audio from the codec configuration in a Magic Cookie chunk
+ *
+ * Ref:
+ * - https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt
+ * - https://github.com/xiph/flac/blob/master/doc/isoflac.txt
+ */
+export function parseMagicCookieBitDepth(formatId: string, cookie: Uint8Array): number | undefined {
+  switch (formatId) {
+    case 'alac': {
+      // Older files have the configuration in an 'alac' box, after a 'frma' box
+      const off = decodeFourCC(cookie, 4) === 'frma' ? frmaBoxLen + boxHeaderLen : 0;
+      return cookie.length >= off + alacConfigLen ? cookie[off + 5] || undefined : undefined;
+    }
+
+    case 'flac': {
+      const off = boxHeaderLen + BlockHeader.len;
+      if (decodeFourCC(cookie, 4) !== 'dfLa' || cookie.length < off + BlockStreamInfo.len) {
+        return undefined;
+      }
+      const block = BlockHeader.get(cookie, boxHeaderLen);
+      if (block.type !== BlockType.STREAMINFO || block.length !== BlockStreamInfo.len) {
+        return undefined;
+      }
+      const { bitsPerSample } = BlockStreamInfo.get(cookie, off);
+      // FLAC has at least 4 bits per sample
+      return bitsPerSample < 4 ? undefined : bitsPerSample;
+    }
+
+    default:
+      return undefined;
+  }
 }
 
 export interface IChannelLayoutHeader {

@@ -212,6 +212,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
         lossless: true,
         sampleRate: 44100,
         numberOfChannels: 2,
+        bitsPerSample: 16,
         numberOfSamples: 4410,
         duration: 0.1,
         bitrate: 148560
@@ -229,6 +230,56 @@ describe('Parse CAF (Core Audio File Format)', () => {
         duration: 0.1,
         bitrate: 375360
       });
+    });
+  });
+
+  describe('Magic Cookie chunk', () => {
+    // 24-bit, 44100 Hz, stereo
+    const alacConfig = '0000100000' + '18' + '280a0e02000000006004' + '00204cc0' + '0000ac44';
+    const alacBox = `00000024616c616300000000${alacConfig}`;
+    const streamInfo = '12001200' + '000000000000' + '0ac44370' + '00000000'.repeat(5);
+    const flacBox = '0000003264664c6100000000' + `80000022${streamInfo}`;
+
+    // The information chunk after the cookie shows that the whole cookie is consumed
+    async function parseCookie(formatId: string, cookie: string, bitsPerChannel = 0): Promise<number | undefined> {
+      const desc = Buffer.from(audioDescription);
+      desc.write(formatId, 8, 4, 'latin1');
+      desc.writeUInt32BE(bitsPerChannel, 28);
+      const kuki = Buffer.from(cookie, 'hex');
+      const info = infoBody([['title', 'Cookie']]);
+      const { format, common } = await parseSyntheticCaf(
+        chunkHeader('desc', desc.length),
+        desc,
+        chunkHeader('kuki', kuki.length),
+        kuki,
+        chunkHeader('info', info.length),
+        info
+      );
+      expect(common.title, 'common.title').toBe('Cookie');
+      return format.bitsPerSample;
+    }
+
+    it.each([
+      ['ALAC', 'alac', alacConfig],
+      ['ALAC, configuration in a box', 'alac', `0000000c66726d61616c6163${alacBox}0000000800000000`],
+      ['ALAC, followed by a channel layout', 'alac', `${alacConfig}000000186368616e0000000000650002${'00'.repeat(40)}`],
+      ['FLAC', 'flac', flacBox]
+    ])('reads the bits per sample of %s', async (_name, formatId, cookie) => {
+      expect(await parseCookie(formatId, cookie)).toBe(24);
+    });
+
+    it.each([
+      ['an empty cookie', 'alac', ''],
+      ['a truncated ALAC configuration', 'alac', alacConfig.slice(0, -2)],
+      ['a truncated FLAC configuration', 'flac', flacBox.slice(0, -2)],
+      ['a FLAC configuration without STREAMINFO', 'flac', flacBox.replace('80000022', '84000022')],
+      ['the cookie of another codec', 'aac ', alacConfig]
+    ])('leaves the bits per sample out for %s', async (_name, formatId, cookie) => {
+      expect(await parseCookie(formatId, cookie)).toBeUndefined();
+    });
+
+    it('keeps mBitsPerChannel of the Audio Description chunk', async () => {
+      expect(await parseCookie('alac', alacConfig, 16)).toBe(16);
     });
   });
 

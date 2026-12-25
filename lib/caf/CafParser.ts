@@ -89,6 +89,9 @@ export class CafParser extends BasicParser {
       case 'desc':
         return this.readAudioDescription(header.chunkSize);
 
+      case 'kuki':
+        return this.readMagicCookie(header.chunkSize);
+
       case 'pakt':
         return this.readPacketTable(header.chunkSize);
 
@@ -129,6 +132,20 @@ export class CafParser extends BasicParser {
     if (codec) {
       this.metadata.setFormat('lossless', codec.lossless);
     }
+  }
+
+  private async readMagicCookie(chunkSize: number): Promise<void> {
+    // The Audio Description chunk has no bits per channel for compressed audio
+    if (!this.desc || this.desc.bitsPerChannel > 0 || chunkSize < 0) {
+      return this.skipUnknownChunk(chunkSize);
+    }
+    const buffer = new Uint8Array(Math.min(chunkSize, CafToken.maxMagicCookieLen));
+    const bytesRead = await this.tokenizer.readBuffer(buffer, { mayBeLess: true });
+    const bitDepth = CafToken.parseMagicCookieBitDepth(this.desc.formatId, buffer.subarray(0, bytesRead));
+    if (bitDepth) {
+      this.metadata.setFormat('bitsPerSample', bitDepth);
+    }
+    await this.tokenizer.ignore(chunkSize - bytesRead);
   }
 
   private async readPacketTable(chunkSize: number): Promise<void> {
