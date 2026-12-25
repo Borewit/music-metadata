@@ -1787,6 +1787,8 @@ export interface IOptions {
    * a VBR header is estimated where possible, instead of counting all its frames.
    * Enables both `estimateCbrDuration` and `estimateVbrDuration`.
    * Requires a random-access source, such as a file, `Blob` or buffer; the frames of a stream are counted.
+   * Also takes the duration of an AMR file from its size, and of a fragmented MP4 from its fragment index,
+   * as happens without `duration`.
    */
   estimateDuration?: boolean;
 
