@@ -119,10 +119,6 @@ type IAtomParser = (payloadLength: number) => Promise<void>;
 type ITrackChapter = IChapter & { timeScale: number };
 
 const encoderDict: { [dataFormatId: string]: IEncoder } = {
-  raw: {
-    lossy: false,
-    format: 'raw'
-  },
   MAC3: {
     lossy: true,
     format: 'MACE 3:1'
@@ -141,7 +137,7 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
   },
   alaw: {
     lossy: true,
-    format: 'uLaw 2:1'
+    format: 'ALaw 2:1'
   },
   Qclp: {
     lossy: true,
@@ -203,6 +199,31 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
   }
 };
 
+const pcmEncoder: IEncoder = { lossy: false, format: 'PCM' };
+
+/**
+ * Uncompressed audio, with the number of bits per sample when the data format determines it.
+ * The sample entry of these has 16 bits, whatever the actual number is.
+ * Some of the names are in use for video as well: `raw ` is uncompressed RGB in a video track.
+ *
+ * Ref:
+ * - https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-75770
+ * - ISO/IEC 23003-5 (`ipcm` and `fpcm`)
+ */
+const pcmFormats: { [dataFormatId: string]: { bitsPerSample?: number } } = {
+  'raw ': {},
+  NONE: {},
+  twos: {},
+  sowt: {},
+  lpcm: {},
+  ipcm: {},
+  fpcm: {},
+  in24: { bitsPerSample: 24 },
+  in32: { bitsPerSample: 32 },
+  fl32: { bitsPerSample: 32 },
+  fl64: { bitsPerSample: 64 }
+};
+
 /** Chapter offsets can be revisited even when the total input size is unknown. */
 function supportsSeeking(tokenizer: ITokenizer): tokenizer is ITokenizer & Pick<IRandomAccessTokenizer, 'setPosition'> {
   return tokenizer.supportsRandomAccess() && 'setPosition' in tokenizer && typeof tokenizer.setPosition === 'function';
@@ -240,42 +261,57 @@ function* sampleEntryChildren(data: Uint8Array, offset: number): Generator<{ nam
   }
 }
 
+interface ILosslessConfig {
+  sampleRate?: number;
+  bitsPerSample?: number;
+}
+
 /**
- * Read the sample rate from the codec configuration of ALAC or FLAC.
+ * Read the sample rate and the bits per sample from the codec configuration of lossless audio.
  * The 16.16 fixed-point sample rate of an AudioSampleEntry cannot hold more than 65535 Hz:
- * a file of 96 or 192 kHz has 48 kHz there.
+ * a file of 96 or 192 kHz has 48 kHz there. The number of bits is 16 in most sample entries.
  *
  * Ref:
  * - https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt
  * - https://github.com/xiph/flac/blob/master/doc/isoflac.txt
- * @returns Sample rate in Hz, or undefined if there is no usable codec configuration
+ * - ISO/IEC 23003-5, PCM configuration box
+ * @returns Values which the codec configuration has, undefined for the others
  */
-function readLosslessSampleRate(
-  dataFormat: 'alac' | 'fLaC',
-  sampleEntry: Uint8Array,
-  offset: number
-): number | undefined {
-  const boxName = dataFormat === 'alac' ? 'alac' : 'dfLa';
+function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset: number): ILosslessConfig {
   try {
     for (const { name, payload } of sampleEntryChildren(sampleEntry, offset)) {
-      if (name === boxName) {
-        // The configuration follows the version and flags of the box
-        const config = payload.subarray(4);
-        if (dataFormat === 'alac') {
-          return config.length >= 24 ? Token.UINT32_BE.get(config, 20) : undefined;
+      // The configuration follows the version and flags of the box
+      const config = payload.subarray(4);
+      switch (name) {
+        case 'wave': // QuickTime puts the codec configuration in a box of its own
+          return readLosslessConfig(dataFormat, payload, 0);
+
+        case 'alac':
+          return dataFormat === 'alac' && config.length >= 24
+            ? { sampleRate: Token.UINT32_BE.get(config, 20) || undefined, bitsPerSample: config[5] || undefined }
+            : {};
+
+        case 'dfLa': {
+          if (dataFormat !== 'fLaC' || config.length < BlockHeader.len + BlockStreamInfo.len) {
+            return {};
+          }
+          const block = BlockHeader.get(config, 0);
+          if (block.type !== BlockType.STREAMINFO || block.length !== BlockStreamInfo.len) {
+            return {};
+          }
+          const { sampleRate, bitsPerSample } = BlockStreamInfo.get(config, BlockHeader.len);
+          // FLAC has at least 4 bits per sample
+          return { sampleRate: sampleRate || undefined, bitsPerSample: bitsPerSample < 4 ? undefined : bitsPerSample };
         }
-        if (config.length < BlockHeader.len + BlockStreamInfo.len) {
-          return;
-        }
-        const block = BlockHeader.get(config, 0);
-        return block.type === BlockType.STREAMINFO && block.length === BlockStreamInfo.len
-          ? BlockStreamInfo.get(config, BlockHeader.len).sampleRate
-          : undefined;
+
+        case 'pcmC':
+          return { bitsPerSample: config[1] || undefined };
       }
     }
   } catch {
-    // Without a readable codec configuration, the sample rate of the sample entry is kept
+    // Without a readable codec configuration, the values of the sample entry are kept
   }
+  return {};
 }
 
 /**
@@ -296,6 +332,18 @@ function isAudioTrack(track: Pick<ITrackDescription, 'soundSampleDescription' | 
     return track.handler.handlerType === 'soun' || track.handler.handlerType === 'audi';
   }
   return !!ssd.description && ssd.description.numAudioChannels > 0;
+}
+
+/** Codec of a sample description, undefined when it is not a known audio codec. */
+function getEncoder(
+  track: Pick<ITrackDescription, 'soundSampleDescription' | 'handler'>,
+  ssd: ISoundSampleDescription
+): IEncoder | undefined {
+  return (
+    ssd.encoder ??
+    encoderDict[ssd.dataFormat] ??
+    (ssd.dataFormat in pcmFormats && isAudioTrack(track) ? pcmEncoder : undefined)
+  );
 }
 
 /**
@@ -473,7 +521,7 @@ export class MP4Parser extends BasicParser {
 
       // Sample descriptions are alternative encodings of one track, not separate tracks.
       for (const ssd of track.soundSampleDescription) {
-        const encoderInfo = ssd.encoder ?? encoderDict[ssd.dataFormat];
+        const encoderInfo = getEncoder(track, ssd);
         if (encoderInfo) {
           trackFormats.push(encoderInfo.format);
         }
@@ -519,7 +567,7 @@ export class MP4Parser extends BasicParser {
           audioTrack.duration = totalSampleSize / ssd.description.sampleRate;
         }
       }
-      const encoderInfo = ssd.encoder ?? encoderDict[ssd.dataFormat];
+      const encoderInfo = getEncoder(audioTrack, ssd);
       if (encoderInfo) {
         this.metadata.setFormat('lossless', !encoderInfo.lossy);
       } else if (audioTracks.length > 1) {
@@ -1282,7 +1330,7 @@ export class MP4Parser extends BasicParser {
     const ssd = track.soundSampleDescription[0];
     if (ssd) {
       info.codecId = ssd.dataFormat;
-      const encoder = ssd.encoder ?? encoderDict[ssd.dataFormat];
+      const encoder = getEncoder(track, ssd);
       info.codecName = encoder?.format ?? `<${ssd.dataFormat}>`;
       if (info.type === TrackType.audio) {
         if (encoder) {
@@ -1713,11 +1761,12 @@ export class MP4Parser extends BasicParser {
             if (audioConfig?.channels) {
               ssd.description.numAudioChannels = audioConfig.channels;
             }
-          } else if (ssd.dataFormat === 'alac' || ssd.dataFormat === 'fLaC') {
-            const sampleRate = readLosslessSampleRate(ssd.dataFormat, description, childOffset);
-            if (sampleRate) {
-              ssd.description.sampleRate = sampleRate;
-            }
+          } else if (['alac', 'fLaC', 'ipcm', 'fpcm'].includes(ssd.dataFormat)) {
+            const { sampleRate, bitsPerSample } = readLosslessConfig(ssd.dataFormat, description, childOffset);
+            ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate;
+            ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
+          } else {
+            ssd.description.sampleSize = pcmFormats[ssd.dataFormat]?.bitsPerSample ?? ssd.description.sampleSize;
           }
         }
       }

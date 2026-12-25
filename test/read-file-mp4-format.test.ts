@@ -536,6 +536,63 @@ describe('MPEG-4 format', () => {
         });
       });
 
+      describe('uncompressed audio', () => {
+        function pcmFile(dataFormat: string, sampleEntryChildren?: Uint8Array, handler = 'soun'): Uint8Array {
+          // The sample entry has 16 bits per sample
+          return mp4({ handler, dataFormat, entrySize: 36, audioLike: true, sampleEntryChildren });
+        }
+
+        it.each([
+          { dataFormat: 'raw ', bits: 16 },
+          { dataFormat: 'twos', bits: 16 },
+          { dataFormat: 'sowt', bits: 16 },
+          { dataFormat: 'in24', bits: 24 },
+          { dataFormat: 'in32', bits: 32 },
+          { dataFormat: 'fl32', bits: 32 },
+          { dataFormat: 'fl64', bits: 64 }
+        ])('reads $dataFormat as PCM of $bits bits', async ({ dataFormat, bits }) => {
+          const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
+          expect(format.codec).toBe('PCM');
+          expect(format.lossless).toBe(true);
+          expect(format.bitsPerSample).toBe(bits);
+          expect(format.trackInfo[0]).toMatchObject({
+            codecId: dataFormat,
+            codecName: 'PCM',
+            lossless: true,
+            audio: { bitDepth: bits }
+          });
+        });
+
+        it.each(['ipcm', 'fpcm'])('reads the bits per sample of %s from the PCM configuration', async dataFormat => {
+          // Version and flags, little-endian, 32 bits
+          const { format } = await mm.parseBuffer(
+            pcmFile(dataFormat, box('pcmC', new Uint8Array([0, 0, 0, 0, 1, 32]))),
+            'audio/mp4'
+          );
+          expect(format.codec).toBe('PCM');
+          expect(format.bitsPerSample).toBe(32);
+        });
+
+        it('keeps the bits of the sample entry without a PCM configuration', async () => {
+          const { format } = await mm.parseBuffer(pcmFile('ipcm'), 'audio/mp4');
+          expect(format.bitsPerSample).toBe(16);
+        });
+
+        it('does not take uncompressed video for PCM', async () => {
+          const { format } = await mm.parseBuffer(pcmFile('raw ', undefined, 'vide'), 'video/quicktime');
+          expect(format.codec).toBeUndefined();
+          expect(format.trackInfo[0].codecName).toBe('<raw >');
+        });
+
+        it('tells A-law from u-law', async () => {
+          const alaw = await mm.parseBuffer(pcmFile('alaw'), 'video/quicktime');
+          const ulaw = await mm.parseBuffer(pcmFile('ulaw'), 'video/quicktime');
+          expect(alaw.format.codec).toBe('ALaw 2:1');
+          expect(ulaw.format.codec).toBe('uLaw 2:1');
+          expect(alaw.format.lossless).toBe(false);
+        });
+      });
+
       describe('sample rate above the range of the sample entry', () => {
         /** Ref: https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt */
         function alacSpecificBox(sampleRate: number): Uint8Array {
@@ -586,6 +643,26 @@ describe('MPEG-4 format', () => {
               expect(format.trackInfo[0].audio?.samplingFrequency).toBe(sampleRate);
             }
           );
+
+          it('reads the bits per sample from the codec configuration', async () => {
+            const child = specificBox(96000);
+            if (dataFormat === 'alac') {
+              child[8 + 4 + 5] = 24;
+            } else {
+              // 5 bits, one less than the bits per sample, after the sample rate and the channels
+              child[8 + 8 + 12] |= (24 - 1) >> 4;
+              child[8 + 8 + 13] |= ((24 - 1) & 0xf) << 4;
+            }
+            const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, child), 'audio/mp4');
+            expect(format.bitsPerSample).toBe(24);
+            expect(format.trackInfo[0].audio?.bitDepth).toBe(24);
+
+            // QuickTime has the codec configuration in a 'wave' box
+            const wave = box('wave', box('frma', new Uint8Array(4)), child, new Uint8Array([0, 0, 0, 8, 0, 0, 0, 0]));
+            const quickTime = await mm.parseBuffer(audioFile(dataFormat, 48000, wave), 'video/quicktime');
+            expect(quickTime.format.bitsPerSample).toBe(24);
+            expect(quickTime.format.sampleRate).toBe(96000);
+          });
 
           it('finds the codec configuration after another box', async () => {
             const children = concat(box('btrt', new Uint8Array(12)), specificBox(96000));
@@ -1674,7 +1751,9 @@ describe('MPEG-4 format', () => {
         it('clears summary values when a later audio track has no sound description or known codec', async () => {
           const data = await fs.promises.readFile(path.join(mp4Samples, 'usac-pcm-v2.mov'));
           // Sound sample description version 3 does not exist
-          data.writeUInt16BE(3, data.indexOf('lpcm') + 12);
+          const entry = data.indexOf('lpcm');
+          data.writeUInt16BE(3, entry + 12);
+          data.write('xxxx', entry, 'latin1');
           const { format } = await mm.parseBuffer(data, 'video/quicktime');
           expect(format.trackInfo).toHaveLength(2);
           expect(format.codecProfile).toBeUndefined();
