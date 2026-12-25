@@ -211,6 +211,61 @@ describe('Parse MPEG-4', () => {
     }
   });
 
+  describe('Spherical Video V1 metadata (#2977)', () => {
+    const uuid = Buffer.from('ffcc8263f8554a938814587a02521fdd', 'hex');
+    const xml = `<rdf:SphericalVideo xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+      xmlns:GSpherical="http://ns.google.com/videos/1.0/spherical/">
+      <GSpherical:Spherical>true</GSpherical:Spherical>
+      <GSpherical:Stitched>true</GSpherical:Stitched>
+      <GSpherical:StitchingSoftware>360°</GSpherical:StitchingSoftware>
+      <GSpherical:ProjectionType>equirectangular</GSpherical:ProjectionType>
+    </rdf:SphericalVideo>`;
+    const spherical = box('uuid', uuid, Buffer.from(xml));
+
+    function track(id: number, type: string, ...children: Buffer[]): Buffer {
+      const header = Buffer.alloc(84);
+      header.writeUInt32BE(id, 12);
+      const handler = Buffer.alloc(32);
+      handler.write(type, 8);
+      return box('trak', ...children, box('tkhd', header), box('mdia', box('hdlr', handler)));
+    }
+
+    for (const streamed of [false, true]) {
+      const parse = (input: Buffer, options?: mm.IOptions) =>
+        streamed
+          ? mm.parseStream(Readable.from([input], { objectMode: false }), 'video/mp4', options)
+          : mm.parseBuffer(input, 'video/mp4', options);
+
+      it(`keeps the raw XML on its video track when the UUID precedes the handler (stream=${streamed})`, async () => {
+        const input = box('moov', track(1, 'vide', spherical), track(2, 'vide'), track(3, 'soun', spherical));
+        const { format, native } = await parse(input);
+        expect(format.trackInfo.map(t => t.video?.sphericalXml)).toStrictEqual([xml, undefined, undefined]);
+        expect(format.trackInfo[0].tags).toBeUndefined();
+        expect(native.iTunes).toBeUndefined();
+      });
+
+      it(`skips unrelated, empty and misplaced UUID boxes (stream=${streamed})`, async () => {
+        const unknown = box('uuid', Buffer.alloc(16), Buffer.alloc(256));
+        const video = track(
+          1,
+          'vide',
+          unknown,
+          box('uuid', uuid.subarray(0, 15)),
+          box('uuid', uuid),
+          box('udta', spherical)
+        );
+        const { format, native } = await parse(box('moov', spherical, video), { maxMemoryAllocation: 128 });
+        expect(format.trackInfo[0].video?.sphericalXml).toBeUndefined();
+        expect(native.iTunes).toBeUndefined();
+      });
+
+      it(`respects the XML allocation limit (stream=${streamed})`, async () => {
+        const input = box('moov', track(1, 'vide', spherical));
+        await expect(parse(input, { maxMemoryAllocation: 128 })).rejects.toThrow(/allocation limit/);
+      });
+    }
+  });
+
   describe('fixed-width signed metadata integers', () => {
     for (const [type, width] of [
       [65, 1],

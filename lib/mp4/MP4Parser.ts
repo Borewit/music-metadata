@@ -14,6 +14,8 @@ import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
 
 const tagFormat = 'iTunes';
+// https://github.com/google/spatial-media/blob/master/docs/spherical-video-rfc.md#mp4
+const sphericalVideoUuid = 'ffcc8263f8554a938814587a02521fdd';
 
 /** Tags of a track which provide a format-neutral property of that track, by lower case tag ID */
 const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>> = {
@@ -94,6 +96,7 @@ interface ITrackDescription {
   fragmentStatistics?: IFragmentStatistics;
   endTime?: number;
   frameRate?: number;
+  sphericalXml?: string;
 
   duration?: number;
   sizeInBytes?: number;
@@ -1232,6 +1235,9 @@ export class MP4Parser extends BasicParser {
     const description = track.sampleDescriptions?.[0]?.description;
     if (info.type === TrackType.video) {
       info.video = {};
+      if (track.sphericalXml) {
+        info.video.sphericalXml = track.sphericalXml;
+      }
       if (track.frameRate !== undefined) {
         info.video.frameRate = track.frameRate;
       }
@@ -1273,6 +1279,17 @@ export class MP4Parser extends BasicParser {
       this.tokenizer,
       async child => {
         const payLoadLength = child.getPayloadLength();
+        if (child.atomPath === 'moov.trak.uuid' && payLoadLength > 16) {
+          const uuid = await this.readToken(new Token.Uint8ArrayType(16));
+          const length = payLoadLength - uuid.length;
+          if (uint8ArrayToHex(uuid) === sphericalVideoUuid) {
+            track.sphericalXml = await this.readToken(new Token.StringType(length, 'utf-8'));
+            this.metadata.reserveTagValue(track.sphericalXml);
+          } else {
+            await this.tokenizer.ignore(length);
+          }
+          return;
+        }
         switch (child.header.name) {
           case 'chap': {
             const chap = await this.readToken(

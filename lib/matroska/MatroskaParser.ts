@@ -726,6 +726,11 @@ export class MatroskaParser extends BasicParser {
       if (!track) {
         continue;
       }
+      const sphericalXml = tags.get('SPHERICAL-VIDEO');
+      if (track.type === TrackType.video && sphericalXml) {
+        track.video ??= {};
+        track.video.sphericalXml = sphericalXml;
+      }
       const duration = statisticsDuration(tags.get('DURATION'));
       if (duration !== undefined) {
         track.duration = duration;

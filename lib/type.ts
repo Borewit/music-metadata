@@ -652,6 +652,8 @@ export interface IAudioTrack {
 export interface IVideoTrack {
   /** Frames per second, when known. */
   frameRate?: number;
+  /** Raw Spherical Video V1 XML from an MP4 or Matroska/WebM video track. */
+  sphericalXml?: string;
   flagInterlaced?: boolean;
   stereoMode?: number;
   pixelWidth?: number;
