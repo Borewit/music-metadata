@@ -528,6 +528,73 @@ describe('MPEG lookahead regressions', () => {
     });
   });
 
+  describe('APEv2 tag at the end of the file', () => {
+    // One binary item, such as a cover
+    const value = Buffer.alloc(100_000);
+    const item = Buffer.concat([Buffer.alloc(8), Buffer.from('Cover Art (Front)\0'), value]);
+    item.writeUInt32LE(value.length);
+    item.writeUInt32LE(1 << 1, 4);
+    const footer = Buffer.alloc(32);
+    footer.write('APETAGEX');
+    footer.writeUInt32LE(2000, 8);
+    footer.writeUInt32LE(item.length + footer.length, 12);
+    footer.writeUInt32LE(1, 16);
+    const apeTag = Buffer.concat([item, footer]);
+    const id3v1Tag = Buffer.alloc(128);
+    id3v1Tag.write('TAG');
+    // The optional header repeats the footer, and is not part of the size of the tag
+    const footerOfHeader = Buffer.from(footer);
+    footerOfHeader.writeUInt32LE(2 ** 31, 20);
+    const header = Buffer.from(footer);
+    header.writeUInt32LE(2 ** 31 + 2 ** 29, 20);
+    const apeTagWithHeader = Buffer.concat([header, item, footerOfHeader]);
+
+    for (const { name, trailer } of [
+      { name: 'an APEv2 tag', trailer: apeTag },
+      { name: 'an APEv2 tag with a header', trailer: apeTagWithHeader },
+      { name: 'an APEv2 and an ID3v1 tag', trailer: Buffer.concat([apeTag, id3v1Tag]) }
+    ]) {
+      it(`leaves ${name} out of the duration of a constant bitrate file`, async () => {
+        // 48 kHz: frames of an exact size, without padding
+        const data = Buffer.concat([...new Array<Buffer>(1000).fill(makeFrame(0xfb, 0, 0x94)), trailer]);
+        for (const options of [
+          {},
+          { duration: true, estimateCbrDuration: true },
+          { duration: true, estimateDuration: true }
+        ]) {
+          const { format, native } = await mm.parseBuffer(data, 'audio/mpeg', options);
+          expect(native.APEv2).toHaveLength(1);
+          expect(format.codecProfile).toBe('CBR');
+          expect(format.numberOfSamples).toBe(1000 * 1152);
+          expect(format.duration).toBe(24);
+        }
+      });
+
+      it(`leaves ${name} out of the bitrate of a file with a Xing header`, async () => {
+        const first = makeFrame();
+        const { sideInfoLength } = new MpegFrameHeader(first);
+        first.write('Xing', 4 + sideInfoLength);
+        makeXing(0b1011).copy(first, 8 + sideInfoLength);
+        const audio = Buffer.concat([first, ...new Array<Buffer>(123).fill(makeFrame())]);
+        const plain = await mm.parseBuffer(audio, 'audio/mpeg');
+        const tagged = await mm.parseBuffer(Buffer.concat([audio, trailer]), 'audio/mpeg');
+        expect(plain.format.codecProfile).toMatch(/^V/);
+        expect(tagged.format.bitrate).toBe(plain.format.bitrate);
+        expect(tagged.format.duration).toBe(plain.format.duration);
+      });
+    }
+
+    it('ignores an APEv2 tag which claims to start before the audio', async () => {
+      const id3v2Tag = Buffer.alloc(1024);
+      id3v2Tag.set([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 7, 0x76]); // 'ID3', 1014 bytes of padding
+      const audio = Buffer.concat(new Array<Buffer>(1000).fill(makeFrame(0xfb, 0, 0x94)));
+      const corrupt = Buffer.from(footer);
+      corrupt.writeUInt32LE(audio.length + 512, 12);
+      const { format } = await mm.parseBuffer(Buffer.concat([id3v2Tag, audio, corrupt]), 'audio/mpeg');
+      expect(format.duration).toBe(24);
+    });
+  });
+
   it('ignores the bitrate of a last frame which is cut off by the end of the file', async () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);
