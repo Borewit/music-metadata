@@ -2117,6 +2117,62 @@ describe('MPEG-4 format', () => {
         expect(format.trackInfo[1].codecName, 'metadata track codec name').toBe('<djmd>');
       });
 
+      describe('codec name of a video track', () => {
+        /** An `esds` box with a decoder configuration of the given object type indication, for a visual stream */
+        const visual = 0x11;
+        const audio = 0x15;
+        const decoderConfig = (indication: number, streamType: number) =>
+          concat(Uint8Array.of(4, 13, indication, streamType), new Uint8Array(11));
+        const esds = (indication: number, streamType = visual, ...more: Uint8Array[]) =>
+          box(
+            'esds',
+            concat(
+              Uint8Array.of(0, 0, 0, 0, 3, 3 + 15 * (1 + more.length), 0, 1, 0),
+              decoderConfig(indication, streamType),
+              ...more
+            )
+          );
+        const parse = (dataFormat: string, sampleEntryChildren?: Uint8Array) =>
+          mm.parseBuffer(
+            mp4(
+              { handler: 'vide', dataFormat, entrySize: 86, sampleEntryChildren },
+              { handler: 'soun', dataFormat: 'mp4a', entrySize: 36, audioLike: true }
+            ),
+            { mimeType: 'video/mp4' }
+          );
+
+        it.each([
+          ['MPEG-4 Visual', 'mp4v', esds(0x20)],
+          ['MPEG-2 Video', 'mp4v', esds(0x61)],
+          ['MPEG-1 Video', 'mp4v', esds(0x6a)],
+          ['JPEG', 'mp4v', esds(0x6c)],
+          ['PNG', 'mp4v', concat(box('pasp', new Uint8Array(8)), esds(0x6d))],
+          ['JPEG', 'jpeg', undefined],
+          ['PNG', 'png ', undefined],
+          ['<mp4v>', 'mp4v', undefined],
+          ['<mp4v>', 'mp4v', esds(0xff)],
+          // The decoder configuration of an audio stream
+          ['<mp4v>', 'mp4v', esds(0x20, audio)],
+          // The decoder configuration of the video follows another one
+          ['MPEG-4 Visual', 'mp4v', esds(0x20, audio, decoderConfig(0x20, visual))],
+          ['MPEG-2 Video', 'mp4v', esds(0xff, visual, decoderConfig(0x61, visual))],
+          ['<mp4v>', 'mp4v', box('esds', new Uint8Array(3))]
+        ])('is %s for sample entry %s', async (codecName, dataFormat, children) => {
+          const { format, quality } = await parse(dataFormat, children);
+          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName });
+          expect(format.codec, 'the codec of the audio').toBe('MPEG-4/AAC');
+          expect(quality.warnings).toEqual([]);
+        });
+
+        it.each([
+          ['issue-744.mp4', 'JPEG'],
+          ['mp4-video.mp4', 'MPEG-4 Visual']
+        ])('is read from %s', async (file, codecName) => {
+          const { format } = await mm.parseFile(path.join(mp4Samples, file));
+          expect(format.trackInfo.find(track => track.codecId === 'mp4v')?.codecName).toBe(codecName);
+        });
+      });
+
       it('handles the handler box declared after the media information box', async () => {
         const buf = mp4(videoTrack, {
           handler: 'soun',

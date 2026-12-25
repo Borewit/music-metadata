@@ -384,6 +384,30 @@ const mpegAudioEncoders: { [objectTypeIndication: number]: IEncoder } = {
   107: { lossy: true, format: 'MPEG-1 layer 3' }
 };
 
+/** Names of the image formats QuickTime stores as video, by sample entry. */
+const imageCodecs: { [dataFormatId: string]: string } = {
+  jpeg: 'JPEG',
+  'png ': 'PNG'
+};
+
+/** Video within an `mp4v` sample entry, by its object type indication: https://mp4ra.org/registered-types/object-types */
+const mpegVideoCodecs: { [objectTypeIndication: number]: string } = {
+  0x20: 'MPEG-4 Visual',
+  // One for each of the MPEG-2 profiles
+  0x60: 'MPEG-2 Video',
+  0x61: 'MPEG-2 Video',
+  0x62: 'MPEG-2 Video',
+  0x63: 'MPEG-2 Video',
+  0x64: 'MPEG-2 Video',
+  0x65: 'MPEG-2 Video',
+  0x6a: 'MPEG-1 Video',
+  0x6c: 'JPEG',
+  0x6d: 'PNG'
+};
+
+/** Length of the fields of a VisualSampleEntry, after those of the SampleEntry base (ISO/IEC 14496-12, 12.1.3) */
+const visualSampleEntryLength = 70;
+
 interface IAudioConfig {
   /** MPEG-4 Audio Object Type, when the audio is MPEG-4 */
   objectType?: number;
@@ -1364,10 +1388,13 @@ export class MP4Parser extends BasicParser {
     }
 
     const ssd = track.soundSampleDescription[0];
+    const description = track.sampleDescriptions?.[0]?.description;
     if (ssd) {
       info.codecId = ssd.dataFormat;
       const encoder = getEncoder(track, ssd);
-      info.codecName = encoder?.format ?? `<${ssd.dataFormat}>`;
+      // Not part of format.codec, which names the audio
+      const videoCodec = info.type === TrackType.video ? this.readVideoCodecName(ssd, description) : undefined;
+      info.codecName = encoder?.format ?? videoCodec ?? `<${ssd.dataFormat}>`;
       if (info.type === TrackType.audio) {
         if (encoder) {
           info.lossless = !encoder.lossy;
@@ -1386,8 +1413,6 @@ export class MP4Parser extends BasicParser {
         }
       }
     }
-    // A VisualSampleEntry has width and height 16 bytes after the SampleEntry base.
-    const description = track.sampleDescriptions?.[0]?.description;
     if (info.type === TrackType.video) {
       info.video = {};
       if (track.sphericalXml) {
@@ -1404,6 +1429,7 @@ export class MP4Parser extends BasicParser {
         info.video.rotation = track.header.rotation;
       }
     }
+    // A VisualSampleEntry has width and height 16 bytes after the SampleEntry base.
     if (info.video && description && description.length >= 20) {
       const pixelWidth = Token.UINT16_BE.get(description, 16);
       const pixelHeight = Token.UINT16_BE.get(description, 18);
@@ -1854,7 +1880,31 @@ export class MP4Parser extends BasicParser {
     }
   }
 
-  private readEsdsAudioConfig(data: Uint8Array): IAudioConfig | undefined {
+  /** Codec name of a video track, undefined when the sample entry does not tell. */
+  private readVideoCodecName({ dataFormat }: ISoundSampleDescription, sampleEntry?: Uint8Array): string | undefined {
+    if (dataFormat !== 'mp4v' || !sampleEntry) {
+      return imageCodecs[dataFormat];
+    }
+    try {
+      for (const { name, payload } of sampleEntryChildren(sampleEntry, visualSampleEntryLength)) {
+        this.reserveAtom();
+        if (name === 'esds') {
+          for (const [objectTypeIndication, streamType] of this.readDecoderConfigs(payload)) {
+            const codec = mpegVideoCodecs[objectTypeIndication];
+            // Stream type 4 is a visual stream
+            if (codec && streamType >>> 2 === 4) {
+              return codec;
+            }
+          }
+        }
+      }
+    } catch {
+      // Without a readable codec configuration, the track has the name of its sample entry
+    }
+  }
+
+  /** Bodies of the decoder configuration descriptors in an `esds` box. */
+  private *readDecoderConfigs(data: Uint8Array): Generator<Uint8Array> {
     if (data.length < 4) {
       throw new Mp4ContentError('Truncated esds full-box header');
     }
@@ -1884,31 +1934,37 @@ export class MP4Parser extends BasicParser {
         if (decoder.body.length < 13) {
           throw new Mp4ContentError('Truncated decoder configuration');
         }
-        const [objectTypeIndication, streamType] = decoder.body;
-        if (streamType >>> 2 !== 5) {
-          continue; // Not an audio stream
-        }
-        const encoder = mpegAudioEncoders[objectTypeIndication];
-        if (encoder) {
-          return { encoder };
-        }
-        // AudioSpecificConfig is defined for MPEG-4 Audio
-        if (objectTypeIndication !== 0x40) {
+        yield decoder.body;
+      }
+    }
+  }
+
+  private readEsdsAudioConfig(data: Uint8Array): IAudioConfig | undefined {
+    for (const config of this.readDecoderConfigs(data)) {
+      const [objectTypeIndication, streamType] = config;
+      if (streamType >>> 2 !== 5) {
+        continue; // Not an audio stream
+      }
+      const encoder = mpegAudioEncoders[objectTypeIndication];
+      if (encoder) {
+        return { encoder };
+      }
+      // AudioSpecificConfig is defined for MPEG-4 Audio
+      if (objectTypeIndication !== 0x40) {
+        continue;
+      }
+      for (const specific of this.readDescriptors(config, 13)) {
+        if (specific.tag !== 5) {
           continue;
         }
-        for (const specific of this.readDescriptors(decoder.body, 13)) {
-          if (specific.tag !== 5) {
-            continue;
-          }
-          if (specific.body.length === 0 || (specific.body[0] >>> 3 === 31 && specific.body.length < 2)) {
-            throw new Mp4ContentError('Truncated AudioSpecificConfig object type');
-          }
-          const type = specific.body[0] >>> 3;
-          if (type === 31) {
-            return { objectType: 32 + ((specific.body[0] & 7) << 3) + (specific.body[1] >>> 5) };
-          }
-          return { objectType: type, channels: readAacLcChannels(type, specific.body) };
+        if (specific.body.length === 0 || (specific.body[0] >>> 3 === 31 && specific.body.length < 2)) {
+          throw new Mp4ContentError('Truncated AudioSpecificConfig object type');
         }
+        const type = specific.body[0] >>> 3;
+        if (type === 31) {
+          return { objectType: 32 + ((specific.body[0] & 7) << 3) + (specific.body[1] >>> 5) };
+        }
+        return { objectType: type, channels: readAacLcChannels(type, specific.body) };
       }
     }
   }
