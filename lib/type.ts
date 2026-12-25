@@ -1795,6 +1795,7 @@ export interface IOptions {
    * whose leading frames share one bitrate takes its duration from the file size, as it does without `duration`,
    * instead of counting all its frames. Faster on large files, but junk or damaged data between the frames
    * makes the estimate deviate from the decoded duration.
+   * The bitrate is confirmed in the middle of a random-access source, such as a file, `Blob` or buffer.
    */
   estimateCbrDuration?: boolean;
 
