@@ -209,6 +209,38 @@ function supportsSeeking(tokenizer: ITokenizer): tokenizer is ITokenizer & Pick<
 }
 
 /**
+ * Iterate the child boxes of a sample entry.
+ * @param data Sample entry
+ * @param offset Offset of the first child box
+ * @throws Mp4ContentError when a box does not fit in the sample entry
+ */
+function* sampleEntryChildren(data: Uint8Array, offset: number): Generator<{ name: string; payload: Uint8Array }> {
+  while (offset < data.length) {
+    const available = data.length - offset;
+    if (available < AtomToken.Header.len) {
+      throw new Mp4ContentError('Truncated child box header in sample entry');
+    }
+    let size = Token.UINT32_BE.get(data, offset);
+    let headerSize = AtomToken.Header.len;
+    if (size === 1) {
+      // A 64-bit size follows the name of the box
+      headerSize += Token.UINT64_BE.len;
+      size = available < headerSize ? 0 : Number(Token.UINT64_BE.get(data, offset + AtomToken.Header.len));
+    } else if (size === 0) {
+      size = available; // The box extends to the end of the sample entry
+    }
+    if (size < headerSize || size > available) {
+      throw new Mp4ContentError('Invalid child box size in sample entry');
+    }
+    yield {
+      name: AtomToken.Header.get(data, offset).name,
+      payload: data.subarray(offset + headerSize, offset + size)
+    };
+    offset += size;
+  }
+}
+
+/**
  * Read the sample rate from the codec configuration of ALAC or FLAC.
  * The 16.16 fixed-point sample rate of an AudioSampleEntry cannot hold more than 65535 Hz:
  * a file of 96 or 192 kHz has 48 kHz there.
@@ -224,35 +256,25 @@ function readLosslessSampleRate(
   offset: number
 ): number | undefined {
   const boxName = dataFormat === 'alac' ? 'alac' : 'dfLa';
-  while (sampleEntry.length - offset >= AtomToken.Header.len) {
-    const available = sampleEntry.length - offset;
-    let size = Token.UINT32_BE.get(sampleEntry, offset);
-    let headerSize = AtomToken.Header.len;
-    if (size === 1) {
-      // A 64-bit size follows the name of the box
-      headerSize += Token.UINT64_BE.len;
-      size = available < headerSize ? 0 : Number(Token.UINT64_BE.get(sampleEntry, offset + AtomToken.Header.len));
-    } else if (size === 0) {
-      size = available; // The box extends to the end of the sample entry
-    }
-    if (size < headerSize || size > available) {
-      return;
-    }
-    if (AtomToken.Header.get(sampleEntry, offset).name === boxName) {
-      // The configuration follows the version and flags of the box
-      const config = sampleEntry.subarray(offset + headerSize + 4, offset + size);
-      if (dataFormat === 'alac') {
-        return config.length >= 24 ? Token.UINT32_BE.get(config, 20) : undefined;
+  try {
+    for (const { name, payload } of sampleEntryChildren(sampleEntry, offset)) {
+      if (name === boxName) {
+        // The configuration follows the version and flags of the box
+        const config = payload.subarray(4);
+        if (dataFormat === 'alac') {
+          return config.length >= 24 ? Token.UINT32_BE.get(config, 20) : undefined;
+        }
+        if (config.length < BlockHeader.len + BlockStreamInfo.len) {
+          return;
+        }
+        const block = BlockHeader.get(config, 0);
+        return block.type === BlockType.STREAMINFO && block.length === BlockStreamInfo.len
+          ? BlockStreamInfo.get(config, BlockHeader.len).sampleRate
+          : undefined;
       }
-      if (config.length < BlockHeader.len + BlockStreamInfo.len) {
-        return;
-      }
-      const block = BlockHeader.get(config, 0);
-      return block.type === BlockType.STREAMINFO && block.length === BlockStreamInfo.len
-        ? BlockStreamInfo.get(config, BlockHeader.len).sampleRate
-        : undefined;
     }
-    offset += size;
+  } catch {
+    // Without a readable codec configuration, the sample rate of the sample entry is kept
   }
 }
 
@@ -1705,34 +1727,11 @@ export class MP4Parser extends BasicParser {
 
   /** Read codec configuration only inside the bounded AudioSampleEntry child boxes. */
   private readAudioConfig(data: Uint8Array, offset: number): IAudioConfig | undefined {
-    while (offset < data.length) {
+    for (const { name, payload } of sampleEntryChildren(data, offset)) {
       this.reserveAtom();
-      if (data.length - offset < 8) {
-        throw new Mp4ContentError('Truncated mp4a child box header');
-      }
-      let size = Token.UINT32_BE.get(data, offset);
-      const name = AtomToken.Header.get(data, offset).name;
-      let headerSize = 8;
-      if (size === 1) {
-        if (data.length - offset < 16) {
-          throw new Mp4ContentError('Truncated mp4a extended child box header');
-        }
-        const extendedSize = Token.UINT64_BE.get(data, offset + 8);
-        if (extendedSize > BigInt(data.length - offset)) {
-          throw new Mp4ContentError('mp4a child box exceeds sample entry');
-        }
-        size = Number(extendedSize);
-        headerSize = 16;
-      } else if (size === 0) {
-        size = data.length - offset;
-      }
-      if (size < headerSize || size > data.length - offset) {
-        throw new Mp4ContentError('Invalid mp4a child box size');
-      }
       if (name === 'esds') {
-        return this.readEsdsAudioConfig(data.subarray(offset + headerSize, offset + size));
+        return this.readEsdsAudioConfig(payload);
       }
-      offset += size;
     }
   }
 
