@@ -584,12 +584,16 @@ describe('MPEG-4 format', () => {
           expect(format.trackInfo[0].codecName).toBe('<raw >');
         });
 
-        it('tells A-law from u-law', async () => {
-          const alaw = await mm.parseBuffer(pcmFile('alaw'), 'video/quicktime');
-          const ulaw = await mm.parseBuffer(pcmFile('ulaw'), 'video/quicktime');
-          expect(alaw.format.codec).toBe('ALaw 2:1');
-          expect(ulaw.format.codec).toBe('uLaw 2:1');
-          expect(alaw.format.lossless).toBe(false);
+        it.each([
+          { dataFormat: 'alaw', codec: 'ALaw 2:1' },
+          { dataFormat: 'ulaw', codec: 'uLaw 2:1' }
+        ])('reads $dataFormat as $codec of 8 bits', async ({ dataFormat, codec }) => {
+          const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
+          expect(format.codec).toBe(codec);
+          expect(format.lossless).toBe(false);
+          // As WAV and AIFF-C report it: the bits of a stored sample
+          expect(format.bitsPerSample).toBe(8);
+          expect(format.trackInfo[0].audio?.bitDepth).toBe(8);
         });
       });
 
