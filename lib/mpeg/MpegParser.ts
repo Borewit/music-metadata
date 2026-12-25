@@ -13,6 +13,12 @@ export { MpegContentError } from './MpegFrameHeader.js';
 /** Lookahead of a random-access source while counting frames */
 const countBufferSize = 65536;
 
+/** Samples, spread over the audio, to estimate the duration of a variable bitrate stream from */
+const vbrSampleCount = 16;
+const vbrSampleSize = 16384;
+/** Consecutive frames which tell a frame header from audio data which looks like one */
+const minFramesInSample = 3;
+
 function getVbrCodecProfile(vbrScale: number): string {
   return `V${Math.floor((100 - vbrScale) / 10)}`;
 }
@@ -49,7 +55,12 @@ export class MpegParser extends AbstractID3v1Parser {
   /** The profile which is set by an ADTS frame */
   private adtsProfile?: string;
   private countBuffer?: Uint8Array;
+  private sampleBuffer?: Uint8Array;
+  /** Size of the audio of which the duration is estimated from samples */
+  private sampledSize?: number;
   private countRetry = 0;
+  /** A variable bitrate is to be answered with an estimate; it is tried once */
+  private estimateVbr = false;
   private samplesPerFrame: number | null = null;
 
   private frameHeaderBuffer = new Uint8Array(MpegFrameHeader.len);
@@ -73,6 +84,7 @@ export class MpegParser extends AbstractID3v1Parser {
     if (this.options.duration && isRandomAccessTokenizer(this.tokenizer)) {
       const hasTrailer = this.options.hasID3v1 ?? (await hasID3v1Header(this.tokenizer));
       this.audioEnd = this.tokenizer.fileInfo.size - (hasTrailer ? id3v1TagLength : 0);
+      this.estimateVbr = !!(this.options.estimateDuration || this.options.estimateVbrDuration);
     }
 
     try {
@@ -81,7 +93,9 @@ export class MpegParser extends AbstractID3v1Parser {
         await this.sync();
         quit = await this.parseFrameHeader();
         if (!quit && this.calculateEofDuration && this.frameCount >= 4) {
-          if (this.countRetry > 0) {
+          if (this.vbrEstimateDue()) {
+            quit = await this.estimateVbrDuration();
+          } else if (this.countRetry > 0) {
             --this.countRetry;
           } else if (!(await this.countFrames())) {
             // Junk follows this frame: do not pay for a lookahead after every frame
@@ -155,7 +169,8 @@ export class MpegParser extends AbstractID3v1Parser {
       this.metadata.setFormat('bitrate', (this.frameBytes * 8) / format.duration);
     } else if (this.mpegOffset !== null) {
       if (format.duration && this.tokenizer.fileInfo.size) {
-        const mpegSize = this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
+        const mpegSize =
+          this.sampledSize ?? this.tokenizer.fileInfo.size - this.mpegOffset - (hasID3v1 ? id3v1TagLength : 0);
         if (format.codecProfile && format.codecProfile[0] === 'V') {
           this.metadata.setFormat('bitrate', (mpegSize * 8) / format.duration);
         }
@@ -232,7 +247,81 @@ export class MpegParser extends AbstractID3v1Parser {
       if (short) {
         throw new EndOfStreamError();
       }
+      if (this.vbrEstimateDue()) {
+        return counted;
+      }
     }
+  }
+
+  private vbrEstimateDue(): boolean {
+    return this.estimateVbr && !this.constantBitrate && !this.countAdts;
+  }
+
+  /**
+   * Estimate the duration from samples spread evenly over the audio: the bitrate of the leading frames says little
+   * about the remainder, as many tracks start quietly.
+   * @return Whether the duration is set; if not, all frames are to be counted
+   */
+  private async estimateVbrDuration(): Promise<boolean> {
+    this.estimateVbr = false;
+    const header = this.audioFrameHeader;
+    const end = this.sampleEnd();
+    if (!header || this.mpegOffset === null || end === undefined) {
+      return false;
+    }
+    const audioSize = end - this.mpegOffset;
+    if (audioSize <= vbrSampleCount * vbrSampleSize) {
+      return false; // Counting all frames reads no more than the samples
+    }
+    let framesPerByte = 0;
+    for (let i = 0; i < vbrSampleCount; ++i) {
+      const sample = await this.sampleFrames((i + 0.5) / vbrSampleCount, header);
+      if (!sample) {
+        return false; // Not only audio
+      }
+      framesPerByte += sample.frames / sample.offset / vbrSampleCount;
+    }
+    this.sampledSize = audioSize;
+    const numberOfSamples = Math.round(audioSize * framesPerByte) * header.samplesPerFrame;
+    if (!this.metadata.format.codecProfile?.startsWith('V')) {
+      this.metadata.setFormat('codecProfile', 'VBR');
+    }
+    this.metadata.setFormat('numberOfSamples', numberOfSamples);
+    this.metadata.setFormat('duration', numberOfSamples / header.samplingRate);
+    return true;
+  }
+
+  /** End of the audio to take samples from: an APEv2 tag which is found at the end of the file is left out. */
+  private sampleEnd(): number | undefined {
+    const apeOffset = this.options.apeHeader?.offset;
+    return this.audioEnd !== undefined && apeOffset !== undefined ? Math.min(this.audioEnd, apeOffset) : this.audioEnd;
+  }
+
+  /** Read a run of frames of the same kind as `like`, from a fraction of the audio onwards. */
+  private async sampleFrames(fraction: number, like: MpegFrameHeader) {
+    const end = this.sampleEnd();
+    if (this.mpegOffset === null || end === undefined || !isRandomAccessTokenizer(this.tokenizer)) {
+      return undefined;
+    }
+    this.sampleBuffer ??= new Uint8Array(vbrSampleSize);
+    const position = this.mpegOffset + Math.floor((end - this.mpegOffset) * fraction);
+    const length = await this.tokenizer.peekBuffer(this.sampleBuffer, { position, mayBeLess: true });
+    return this.findFrames(this.sampleBuffer.subarray(0, length), like);
+  }
+
+  /** Find the first run of frames of the same kind as `like`, in a buffer which starts anywhere in the audio. */
+  private findFrames(buffer: Uint8Array, like: MpegFrameHeader) {
+    for (let start = buffer.indexOf(0xff); start !== -1; start = buffer.indexOf(0xff, start + 1)) {
+      const run = this.walkFrames(buffer.subarray(start), buffer.length - start);
+      if (
+        run.frames >= minFramesInSample &&
+        run.header?.samplingRate === like.samplingRate &&
+        run.header.samplesPerFrame === like.samplesPerFrame
+      ) {
+        return run;
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -505,13 +594,24 @@ export class MpegParser extends AbstractID3v1Parser {
         // A lookahead which is not filled ends at the end of the source: a frame cut off there is incomplete.
         const filled = this.frameReader.length === this.frameReader.buffer.length;
         // The estimate in finalize needs the size of the file; without it, a full scan counts the frames.
-        const estimateDuration =
-          this.options.duration && this.options.estimateCbrDuration && this.tokenizer.fileInfo.size !== undefined;
+        let estimateDuration =
+          this.options.duration &&
+          (this.options.estimateDuration || this.options.estimateCbrDuration) &&
+          this.tokenizer.fileInfo.size !== undefined;
         const estimate = !this.options.duration || estimateDuration;
         // With the duration option, this frame is not compared yet: applyMpegFormat follows below.
-        const constant =
+        let constant =
           !estimate ||
           (header.bitrate === this.firstBitrate && this.walkFrames(ahead, ahead.length, filled).constantBitrate);
+        if (constant && estimateDuration && (this.options.estimateDuration || this.options.estimateVbrDuration)) {
+          // Leading silence has a constant bitrate in a variable bitrate stream as well
+          const sample = await this.sampleFrames(0.5, header);
+          // Without frames to confirm the constant bitrate, all frames are counted
+          estimateDuration = sample !== undefined;
+          this.estimateVbr &&= estimateDuration;
+          constant = sample?.constantBitrate ?? true;
+          this.constantBitrate = constant;
+        }
         this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
         if (estimateDuration && constant) {
           // Estimate the duration from the file size in finalize, as without the duration option.
