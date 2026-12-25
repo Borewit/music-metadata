@@ -555,6 +555,38 @@ describe('MPEG-4 format', () => {
             const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, children), 'audio/mp4');
             expect(format.sampleRate).toBe(48000);
           });
+
+          it('reads a codec configuration with a 64-bit size', async () => {
+            const child = specificBox(96000);
+            const size = new Uint8Array(8);
+            new DataView(size.buffer).setUint32(4, child.length + size.length);
+            const children = concat(new Uint8Array([0, 0, 0, 1]), child.subarray(4, 8), size, child.subarray(8));
+            const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, children), 'audio/mp4');
+            expect(format.sampleRate).toBe(96000);
+          });
+
+          it('reads a codec configuration which extends to the end of the sample entry', async () => {
+            const child = specificBox(96000);
+            child.fill(0, 0, 4);
+            const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, child), 'audio/mp4');
+            expect(format.sampleRate).toBe(96000);
+          });
+
+          it('keeps the rate of the sample entry when a 64-bit size is out of range', async () => {
+            const child = concat(new Uint8Array([0, 0, 0, 1]), specificBox(96000).subarray(4, 8), new Uint8Array(8));
+            const { format: tooSmall } = await mm.parseBuffer(audioFile(dataFormat, 48000, child), 'audio/mp4');
+            expect(tooSmall.sampleRate).toBe(48000);
+            child.fill(0xff, 8);
+            const { format: tooLarge } = await mm.parseBuffer(audioFile(dataFormat, 48000, child), 'audio/mp4');
+            expect(tooLarge.sampleRate).toBe(48000);
+          });
+        });
+
+        it('keeps the rate of the sample entry when STREAMINFO declares another length', async () => {
+          const child = flacSpecificBox(96000);
+          child[8 + 4 + 3] = 35;
+          const { format } = await mm.parseBuffer(audioFile('fLaC', 48000, child), 'audio/mp4');
+          expect(format.sampleRate).toBe(48000);
         });
       });
 

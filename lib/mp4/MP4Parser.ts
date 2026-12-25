@@ -225,23 +225,32 @@ function readLosslessSampleRate(
 ): number | undefined {
   const boxName = dataFormat === 'alac' ? 'alac' : 'dfLa';
   while (sampleEntry.length - offset >= AtomToken.Header.len) {
-    const size = Token.UINT32_BE.get(sampleEntry, offset);
-    if (size < AtomToken.Header.len || size > sampleEntry.length - offset) {
+    const available = sampleEntry.length - offset;
+    let size = Token.UINT32_BE.get(sampleEntry, offset);
+    let headerSize = AtomToken.Header.len;
+    if (size === 1) {
+      // A 64-bit size follows the name of the box
+      headerSize += Token.UINT64_BE.len;
+      size = available < headerSize ? 0 : Number(Token.UINT64_BE.get(sampleEntry, offset + AtomToken.Header.len));
+    } else if (size === 0) {
+      size = available; // The box extends to the end of the sample entry
+    }
+    if (size < headerSize || size > available) {
       return;
     }
     if (AtomToken.Header.get(sampleEntry, offset).name === boxName) {
       // The configuration follows the version and flags of the box
-      const config = sampleEntry.subarray(offset + AtomToken.Header.len + 4, offset + size);
+      const config = sampleEntry.subarray(offset + headerSize + 4, offset + size);
       if (dataFormat === 'alac') {
         return config.length >= 24 ? Token.UINT32_BE.get(config, 20) : undefined;
       }
-      if (
-        config.length >= BlockHeader.len + BlockStreamInfo.len &&
-        BlockHeader.get(config, 0).type === BlockType.STREAMINFO
-      ) {
-        return BlockStreamInfo.get(config, BlockHeader.len).sampleRate;
+      if (config.length < BlockHeader.len + BlockStreamInfo.len) {
+        return;
       }
-      return;
+      const block = BlockHeader.get(config, 0);
+      return block.type === BlockType.STREAMINFO && block.length === BlockStreamInfo.len
+        ? BlockStreamInfo.get(config, BlockHeader.len).sampleRate
+        : undefined;
     }
     offset += size;
   }
