@@ -145,6 +145,10 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     format: 'ALaw 2:1',
     bitsPerSample: 8
   },
+  agsm: {
+    lossy: true,
+    format: 'GSM 06.10'
+  },
   Qclp: {
     lossy: true,
     format: 'QUALCOMM PureVoice'
