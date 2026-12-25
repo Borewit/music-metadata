@@ -130,11 +130,12 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     lossy: true,
     format: 'MACE 6:1'
   },
+  // The sample entry of ADPCM, u-law and A-law has the 16 bits of a decoded sample: a stored sample has 4 or 8
   ima4: {
     lossy: true,
-    format: 'IMA 4:1'
+    format: 'IMA 4:1',
+    bitsPerSample: 4
   },
-  // The sample entry of u-law and A-law has the 16 bits of a decoded sample: a stored sample has 8
   ulaw: {
     lossy: true,
     format: 'uLaw 2:1',
@@ -351,7 +352,9 @@ function getWaveEncoder(dataFormat: string): IEncoder | undefined {
   const formatTag: WaveFormat = (dataFormat.charCodeAt(2) << 8) | dataFormat.charCodeAt(3);
   // MP3 has the same name as in an MP4 file
   const format = formatTag === 0x55 ? 'MPEG-1 layer 3' : WaveFormatNameMap[formatTag];
-  return format ? { lossy: !isLosslessWaveFormat(formatTag), format } : undefined;
+  // Microsoft ADPCM (2) and DVI/IMA ADPCM (0x11) store 4 bits per sample
+  const bitsPerSample = formatTag === 0x02 || formatTag === 0x11 ? 4 : undefined;
+  return format ? { lossy: !isLosslessWaveFormat(formatTag), format, bitsPerSample } : undefined;
 }
 
 /** Codec of a sample description, undefined when it is not a known audio codec. */
@@ -1787,7 +1790,8 @@ export class MP4Parser extends BasicParser {
             ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
           } else {
             ssd.description.sampleSize =
-              (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat])?.bitsPerSample ?? ssd.description.sampleSize;
+              (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat] ?? getWaveEncoder(ssd.dataFormat))
+                ?.bitsPerSample ?? ssd.description.sampleSize;
           }
         }
       }
