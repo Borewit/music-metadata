@@ -8,6 +8,7 @@ import type { IFrameHeader } from '../../id3v2/FrameHeader.js';
 import { FrameParser } from '../../id3v2/FrameParser.js';
 import { type FrameWarningCollector, ID3v2Parser } from '../../id3v2/ID3v2Parser.js';
 import { ID3v2Header, type ID3v2MajorVersion } from '../../id3v2/ID3v2Token.js';
+import { id3v22FrameIds } from '../../id3v2/ID3v22FrameIds.js';
 import { ID3v22TagMapper } from '../../id3v2/ID3v22TagMapper.js';
 import { ID3v24TagMapper } from '../../id3v2/ID3v24TagMapper.js';
 import { AdtsFrameHeader } from '../../mpeg/AdtsFrameHeader.js';
@@ -55,41 +56,6 @@ function ratingBody(data: Uint8Array, unsynchronised: boolean, hasLengthIndicato
   const body = unsynchronised ? ID3v2Parser.removeUnsyncBytes(data) : data;
   return hasLengthIndicator ? body.subarray(4) : body;
 }
-
-/**
- * ID3v2.4 identifier of the ID3v2.2 frames which have the same body in both versions.
- * A frame which is not listed here is not carried over.
- */
-const ID3V22_FRAME_IDS: Record<string, string> = {
-  BUF: 'RBUF',
-  CNT: 'PCNT',
-  CRA: 'AENC',
-  ETC: 'ETCO',
-  GEO: 'GEOB',
-  MCI: 'MCDI',
-  MLL: 'MLLT',
-  REV: 'RVRB',
-  SLT: 'SYLT',
-  STC: 'SYTC',
-  TBP: 'TBPM',
-  TDY: 'TDLY',
-  TFT: 'TFLT',
-  TKE: 'TKEY',
-  TLE: 'TLEN',
-  TMT: 'TMED',
-  TOA: 'TOPE',
-  TOF: 'TOFN',
-  TOL: 'TOLY',
-  TP4: 'TPE4',
-  TRC: 'TSRC',
-  TXX: 'TXXX',
-  UFI: 'UFID',
-  WAF: 'WOAF',
-  WAS: 'WOAS',
-  WCM: 'WCOM',
-  WPB: 'WPUB',
-  WXX: 'WXXX'
-};
 
 /**
  * Frames which are not carried over to a replacement tag, although the tag mapper does not map them:
@@ -218,7 +184,7 @@ function collectReplacedFrames(
       frames.push({ id: 'POPM', flags: 0, data: plain() });
       return;
     }
-    const id = major === 2 ? ID3V22_FRAME_IDS[frameHeader.id] : frameHeader.id;
+    const id = major === 2 ? id3v22FrameIds[frameHeader.id] : frameHeader.id;
     if (
       !id ||
       !/^[A-Z0-9]{4}$/.test(id) ||

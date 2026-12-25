@@ -128,6 +128,21 @@ describe('frames without a common field are carried over by replaceId3', () => {
     expect(after.common.customTags).toEqual([{ name: 'MY FIELD', value: 'my value' }]);
   });
 
+  it('from ID3v2.2 identifiers in an ID3v2.3 tag, under the ID3v2.4 identifier', async () => {
+    const frames = [frame(3, 'TP1\0', text('Artist')), frame(3, 'TLE\0', text('201000')), frame(3, 'GEO\0', geob)];
+    const source = tag(3, Buffer.concat(frames));
+    const { common } = await parseBuffer(source);
+    const output = await updateBuffer(source, { ...common }, { replaceId3: true, padding: 0 });
+    expect((await parseBuffer(output)).common).toStrictEqual(common);
+    expect(common.artist).toBe('Artist');
+    expect(framesOf(output)).toEqual(
+      expect.arrayContaining([
+        ['TLEN', text('201000')],
+        ['GEOB', geob]
+      ])
+    );
+  });
+
   it('from an unsynchronised ID3v2.3 tag with an extended header', async () => {
     const extendedHeader = Buffer.from([0, 0, 0, 6, 0, 0, 0, 0, 0, 0]);
     const body = Buffer.concat([

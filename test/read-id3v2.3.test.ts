@@ -849,13 +849,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const ids = native['ID3v2.3'].map(tag => {
         return tag.id;
       });
-      expect(ids, 'Decode id3v2.3 TAG names').toStrictEqual([
-        'TP1\u0000',
-        'TP2\u0000',
-        'TAL\u0000',
-        'TEN\u0000',
-        'TIT2'
-      ]);
+      expect(ids, 'Decode id3v2.3 TAG names').toStrictEqual(['TPE1', 'TPE2', 'TALB', 'TENC', 'TIT2']);
 
       expect(quality.warnings, 'Warning invalid ID: TP1\u0000, TP2\u0000, TAL\u0000 & TEN\u0000').toEqual(
         expect.arrayContaining([
@@ -866,7 +860,27 @@ describe('Extract metadata from ID3v2.3 header', () => {
         ])
       );
 
-      expect(common.title, 'common.title').toBe('FDP (Clean Edit)');
+      expect(common).toStrictEqual({
+        title: 'FDP (Clean Edit)',
+        artist: 'Tacocat',
+        albumArtist: 'Tacocat',
+        album: 'Lost Time',
+        encodedBy: 'iTunes 12.1.2.27'
+      });
+    });
+
+    it.each([
+      { major: 3, id: 'TBP\0', expected: 'TBPM' },
+      { major: 3, id: 'XYZ\0', expected: undefined },
+      { major: 3, id: 'PIC\0', expected: undefined },
+      { major: 4, id: 'TBP\0', expected: 'TBP\0' }
+    ])('reads frame $id of an ID3v2.$major tag as $expected', async ({ major, id, expected }) => {
+      const body = Buffer.from('\x00120', 'latin1');
+      const header = Buffer.from([0x49, 0x44, 0x33, major, 0, 0, 0, 0, 0, 10 + body.length]);
+      const tag = Buffer.concat([header, Buffer.from(id, 'latin1'), Buffer.from([0, 0, 0, body.length, 0, 0]), body]);
+      const { native, quality } = await mm.parseBuffer(tag, 'audio/mpeg');
+      expect(native[`ID3v2.${major}`]?.map(frame => frame.id)).toStrictEqual(expected && [expected]);
+      expect(quality.warnings).toContainEqual({ message: `Invalid ID3v2.${major} frame-header-ID: ${id}` });
     });
 
     it('GRP1', async () => {

@@ -6,6 +6,7 @@ import type { IWarningCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
 import { Id3v2ContentError } from './FrameParser.js';
 import { type ID3v2MajorVersion, UINT32SYNCSAFE } from './ID3v2Token.js';
+import { fromPaddedV22FrameId } from './ID3v22FrameIds.js';
 
 export interface IFrameFlags {
   status: {
@@ -334,6 +335,9 @@ function parseFrameHeaderV23V24(
 
   if (!frameIdV23V24.test(header.id)) {
     warningCollector.addWarning(`Invalid ID3v2.${majorVer} frame-header-ID: ${header.id}`);
+    if (majorVer === 3) {
+      header.id = fromPaddedV22FrameId(header.id);
+    }
   }
 
   return header;
