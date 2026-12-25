@@ -169,13 +169,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@borewit/text-codec@npm:^0.2.3":
-  version: 0.2.3
-  resolution: "@borewit/text-codec@npm:0.2.3"
-  checksum: 10c0/535ead5e89ca7c4493e243ba63c8504587502c23417e4effc034a16e6092009b05de6333f4f3a47f795563663cbef7ed34564f08555fb288bc04e6fb27a25e34
-  languageName: node
-  linkType: hard
-
 "@borewit/text-codec@npm:^1.0.0":
   version: 1.0.0
   resolution: "@borewit/text-codec@npm:1.0.0"
@@ -2097,7 +2090,7 @@ __metadata:
     remark-cli: "npm:^12.0.1"
     remark-preset-lint-consistent: "npm:^6.0.1"
     strtok3: "npm:^10.10.1"
-    token-types: "npm:^6.2.1"
+    token-types: "npm:^6.2.2"
     typescript: "npm:^7.1.2"
     vite: "npm:^8.4.1"
     vitest: "npm:5.1.2"
@@ -3015,14 +3008,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"token-types@npm:^6.2.1":
-  version: 6.2.1
-  resolution: "token-types@npm:6.2.1"
+"token-types@npm:^6.2.2":
+  version: 6.2.2
+  resolution: "token-types@npm:6.2.2"
   dependencies:
-    "@borewit/text-codec": "npm:^0.2.3"
+    "@borewit/text-codec": "npm:^1.0.0"
     "@tokenizer/token": "npm:^1.0.0"
     ieee754: "npm:^1.2.1"
-  checksum: 10c0/a23c68c4553e9122a8efb93e2755155df57e68acf6b4d78e7bad1d367220df5f3a50e7eb1cb601f3b8f844cb451a1ee15332309727e888d61f22c9da8cabcc99
+  checksum: 10c0/c18c1b229cc46a42b9a9c1d98efca4225c10f933c0e40d06f2b80e7a25975116d2a95c52d2e27af62327b42574021ba299fc56eb43423cc009470e53860c6144
   languageName: node
   linkType: hard
 
