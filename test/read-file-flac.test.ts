@@ -19,7 +19,8 @@ import {
   parseStream,
   parseWebStream,
   TimestampFormat,
-  UnexpectedFileContentError
+  UnexpectedFileContentError,
+  updateBuffer
 } from '../lib/index.js';
 import { type IVorbisPicture, VorbisPictureToken } from '../lib/ogg/vorbis/Vorbis.js';
 import * as flacTokens from '../lib/tokens/flac.js';
@@ -27,8 +28,9 @@ import { BlockType } from '../lib/tokens/flac.js';
 import * as tokens from '../lib/tokens/index.js';
 import type { IOptions } from '../lib/type.js';
 import { makeFlac } from './helpers/flac.js';
+import { cueSheetBlock, type ICueTrack } from './helpers/flac-cuesheet.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { readSample, samplePath } from './helpers/util.js';
 
 describe('Read synthetic FLAC metadata', () => {
   it('reads Vorbis Comments and common tags', async () => {
@@ -1575,5 +1577,109 @@ describe('FLAC metadata read-ahead', () => {
     expect(common.title).toBe('Buffered FLAC');
     expect(native.APEv2).toStrictEqual([{ id: 'Album', value: 'Appended APE album' }]);
     expect(native.ID3v1?.filter(tag => tag.id === 'album')).toStrictEqual([{ id: 'album', value: 'ID3 album' }]);
+  });
+});
+
+describe('Chapters from the CUESHEET block', () => {
+  const tracks: ICueTrack[] = [
+    { number: 1, offset: 0, indexes: [[1, 0]] },
+    // With a pre-gap of 1000 samples
+    {
+      number: 2,
+      offset: 11_050,
+      indexes: [
+        [0, 0],
+        [1, 1000]
+      ]
+    },
+    { number: 3, offset: 22_050, indexes: [[1, 0]] },
+    { number: 170, offset: 33_075 }
+  ];
+
+  /** Insert a CUESHEET block behind the STREAMINFO block */
+  async function withCueSheet(block: Uint8Array, native: Record<string, string> = {}): Promise<Uint8Array> {
+    const flac = await updateBuffer(await readSample('flac/Lavf.flac'), { native });
+    const header = Buffer.alloc(4);
+    header.writeUInt32BE(block.length);
+    header[0] = 5;
+    return Buffer.concat([flac.subarray(0, 42), header, block, flac.subarray(42)]);
+  }
+
+  const parse = (flac: Uint8Array, options: IOptions = {}) =>
+    parseBuffer(flac, 'audio/flac', { includeChapters: true, ...options });
+
+  it('reads the start of each track, after the pre-gap, and ends at the lead-out', async () => {
+    const { common, format, quality } = await parse(await withCueSheet(cueSheetBlock(tracks)));
+    expect(format.sampleRate).toBe(44_100);
+    expect(common.chapters).toStrictEqual([
+      { title: '', start: 0, end: 12_050 / 44_100, sampleOffset: 0 },
+      { title: '', start: 12_050 / 44_100, end: 0.5, sampleOffset: 12_050 },
+      { title: '', start: 0.5, end: 0.75, sampleOffset: 22_050 }
+    ]);
+    expect(format.chapters).toBe(common.chapters);
+    expect(quality.warnings).toHaveLength(0);
+  });
+
+  it('takes the titles from the CUESHEET comment', async () => {
+    const CUESHEET = [
+      'PERFORMER "Band"',
+      'TITLE "Album"',
+      'FILE "album.flac" WAVE',
+      '  TRACK 01 AUDIO',
+      '    TITLE "First "quoted" song"',
+      '    INDEX 01 00:00:00',
+      '  TRACK 03 AUDIO',
+      '    TITLE Third'
+    ].join('\r\n');
+    const { common } = await parse(await withCueSheet(cueSheetBlock(tracks), { CUESHEET }));
+    expect(common.chapters?.map(({ title }) => title)).toStrictEqual(['First "quoted" song', '', 'Third']);
+  });
+
+  it('prefers the chapter comments', async () => {
+    const flac = await withCueSheet(cueSheetBlock(tracks), { CHAPTER001: '00:00:00.250', CHAPTER001NAME: 'Comment' });
+    expect((await parse(flac)).common.chapters).toMatchObject([{ title: 'Comment', start: 0.25 }]);
+  });
+
+  it('requires includeChapters', async () => {
+    const { common, quality } = await parse(await withCueSheet(cueSheetBlock(tracks)), { includeChapters: false });
+    expect(common.chapters).toBeUndefined();
+    expect(quality.warnings).toHaveLength(0);
+  });
+
+  it('leaves out a data track, and applies maxChapterCount', async () => {
+    const [first, second, third, leadOut] = tracks;
+    const flac = await withCueSheet(cueSheetBlock([{ ...first, isData: true }, second, third, leadOut]));
+    expect((await parse(flac)).common.chapters?.map(({ sampleOffset }) => sampleOffset)).toStrictEqual([
+      12_050, 22_050
+    ]);
+    const limited = await parse(flac, { maxChapterCount: 1 });
+    expect(limited.common.chapters).toMatchObject([{ sampleOffset: 12_050, end: 0.5 }]);
+    expect(limited.quality.warnings).toStrictEqual([{ message: 'Chapter count exceeds the 1 chapter limit' }]);
+  });
+
+  it('gives no chapters for a cue sheet with only a lead-out', async () => {
+    expect((await parse(await withCueSheet(cueSheetBlock(tracks.slice(3))))).common.chapters).toBeUndefined();
+  });
+
+  const block = cueSheetBlock(tracks);
+  it.each([
+    ['header', block.subarray(0, 395)],
+    ['track', block.subarray(0, 396 + 35)],
+    ['index', block.subarray(0, 396 + 36 + 11)],
+    ['no tracks', cueSheetBlock([])],
+    ['no lead-out', cueSheetBlock(tracks.slice(0, 3))],
+    ['offset', cueSheetBlock([{ number: 1, offset: 2 ** 60 }, tracks[3]])]
+  ])('skips a malformed cue sheet (%s)', async (_, malformed) => {
+    const { common, format, quality } = await parse(await withCueSheet(malformed));
+    expect(common.chapters).toBeUndefined();
+    expect(format.duration).toBeGreaterThan(0);
+    expect(quality.warnings).toStrictEqual([{ message: 'Malformed FLAC cue sheet skipped' }]);
+  });
+
+  it('can be written back as chapter comments', async () => {
+    const flac = await withCueSheet(cueSheetBlock(tracks));
+    const { chapters } = (await parse(flac)).common;
+    const written = await parseBuffer(await updateBuffer(flac, { chapters }));
+    expect(written.common.chapters?.map(({ start }) => start)).toStrictEqual([0, 0.273, 0.5]);
   });
 });

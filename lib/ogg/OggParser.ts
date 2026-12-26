@@ -175,6 +175,12 @@ export class OggParser extends BasicParser {
     await this.parseLink();
     // The chapters are those of the first link
     mapVorbisChapters(this.metadata, this.options);
+    for (const { pageConsumer } of this.streams.values()) {
+      if (this.metadata.format.chapters) {
+        break;
+      }
+      pageConsumer?.mapCueSheet?.();
+    }
     await this.parseFollowingLinks();
   }
 

@@ -118,6 +118,11 @@ export class FlacStream implements Ogg.IPageConsumer {
     }
   }
 
+  /** Set the chapters from the CUESHEET block, if any */
+  public mapCueSheet(): void {
+    this.flacParser.mapCueSheet();
+  }
+
   private async parseFirstPage(packet: Uint8Array): Promise<void> {
     if (packet.length !== 13 + Flac.BlockHeader.len + Flac.BlockStreamInfo.len) {
       throw new FlacContentError('Invalid Ogg/FLAC identification packet length');
@@ -149,7 +154,11 @@ export class FlacStream implements Ogg.IPageConsumer {
       case Flac.BlockType.APPLICATION:
         break;
       case Flac.BlockType.SEEKTABLE:
+        break;
       case Flac.BlockType.CUESHEET:
+        if (this.options.includeChapters) {
+          this.flacParser.addCueSheet(pageData);
+        }
         break;
       case Flac.BlockType.VORBIS_COMMENT:
         return this.flacParser.parseComment(pageData);

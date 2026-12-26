@@ -1693,13 +1693,13 @@ export interface IChapter {
    * the chapter sample's end. Nero derives ends from the following start when
    * strictly later or, for the final chapter, the known file duration.
    * Unknown, unsafe or non-increasing Nero ends are omitted. Vorbis comments
-   * hold no ends, these are derived the same way.
+   * hold no ends, these are derived the same way. The last track of a FLAC cue sheet ends at its lead-out.
    */
   end?: number;
 
   /**
    * Number of timestamp units per second for start and end; defaults to 1 when omitted.
-   * ID3v2 and Vorbis chapters omit this field and use seconds. QuickTime chapters use their
+   * ID3v2, Vorbis and FLAC cue sheet chapters omit this field and use seconds. QuickTime chapters use their
    * chapter track's timescale; Nero chapters use 10,000,000 units per second.
    * This timescale is independent of the audio sample rate.
    */
@@ -1881,15 +1881,16 @@ export interface IOptions {
   skipPostHeaders?: boolean;
 
   /**
-   * default: `false`, if set to `true`, it will include QuickTime and Nero MP4 chapters.
+   * default: `false`, if set to `true`, it will include QuickTime and Nero MP4 chapters,
+   * and the tracks of a FLAC CUESHEET block.
    * Forward-only streams require the moov box to precede the chapter data.
    */
   includeChapters?: boolean;
 
   /**
-   * Maximum chapters returned for QuickTime/Nero MP4, ID3v2 and Vorbis comment chapter lists.
+   * Maximum chapters returned for QuickTime/Nero MP4, ID3v2, Vorbis comment and FLAC cue sheet chapter lists.
    * Defaults to 1000. Must be a positive safe integer.
-   * Excess chapters are omitted with a warning; does not enable MP4 chapter parsing.
+   * Excess chapters are omitted with a warning; does not enable the chapters which require includeChapters.
    */
   maxChapterCount?: number;
 

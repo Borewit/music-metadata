@@ -552,12 +552,13 @@ See [Supported formats](#supported-formats) for the supported formats.
   Reads MP4 [QuickTime chapter tracks and Nero `chpl` lists](#metadatacommonchapters),
   preferring a usable QuickTime track. Files, buffers and Blobs support either
   `moov`/`mdat` order; forward-only streams require `moov` before the chapter data.
+  Also reads the tracks of a FLAC `CUESHEET` block as chapters, if there are no chapter comments.
 
 - `maxChapterCount`: `number` (default: `1000`)
 
-  Maximum chapters returned from QuickTime/Nero MP4, ID3v2 and Vorbis comment lists. Must be a
-  positive safe integer; excess chapters are omitted with a warning. MP4 chapters
-  also require `includeChapters: true`.
+  Maximum chapters returned from QuickTime/Nero MP4, ID3v2, Vorbis comment and FLAC cue sheet lists. Must be a
+  positive safe integer; excess chapters are omitted with a warning. MP4 and
+  FLAC cue sheet chapters also require `includeChapters: true`.
 
 - `maxMemoryAllocation`: `number` (default: `67108864`, 64 MiB)
 
@@ -808,7 +809,7 @@ const artists = getArtists(common);
 
 ##### `metadata.common.chapters`
 
-For MP4 QuickTime and Nero lists, set [`includeChapters: true`](#ioptions-interface).
+For MP4 QuickTime and Nero lists, and FLAC cue sheets, set [`includeChapters: true`](#ioptions-interface).
 See the [chapter API reference](doc/common_metadata.md#chapters) for fields, timestamp units and fallback rules.
 
 ```js
@@ -1215,6 +1216,7 @@ A chapter is written with its title, start and URL; times are stored in millisec
 The comments hold no end: an `end` must match the start of the next chapter, and that of the last chapter is not stored.
 At most 1000 chapters are written, in the order of their start. Pictures and URL descriptions are unsupported.
 Omitted `chapters` preserves the existing comments; `null` or `[]` removes them.
+A FLAC `CUESHEET` block is left unchanged.
 
 ## Frequently Asked Questions
 
