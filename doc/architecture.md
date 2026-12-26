@@ -61,7 +61,7 @@ tags to the destination container’s native representation and copies the audio
 
 ## From native tags to common tags
 
-Parsers call `MetadataCollector.addTag(tagType, id, value)` (`lib/common/MetadataCollector.ts`). The collector keeps the native tags and maps them through `CombinedTagMapper` (`lib/common/CombinedTagMapper.ts`), which has one mapper per tag format: ID3v1, ID3v2.2, ID3v2.3/ID3v2.4, MP4, Vorbis, APEv2, ASF, RIFF INFO, Matroska, AIFF and CAF. `MetadataCollector` applies tag precedence from `TagPriority` and normalizes values before returning `common`; unmapped native tags remain available in `native`. [doc/mapping/generate.mjs](mapping/generate.mjs) uses the same mappers to generate the `mapping.json` of the [tag mapping viewer](https://borewit.github.io/music-metadata/doc/mapping/), which the Pages workflow publishes from master.
+Parsers call `MetadataCollector.addTag(tagType, id, value)` (`lib/common/MetadataCollector.ts`). The collector keeps the native tags and maps them through `CombinedTagMapper` (`lib/common/CombinedTagMapper.ts`), which has one mapper per tag format: ID3v1, ID3v2.2, ID3v2.3/ID3v2.4, MP4, Vorbis, APEv2, ASF, RIFF INFO, Matroska, AIFF and CAF. `CommonMetadataBuilder` (`lib/common/CommonMetadataBuilder.ts`) applies tag precedence from `TagPriority` and normalizes values for `common`. The tags of a single track go through `MetadataCollector.addTrackTags`, which gives each track its own `CommonMetadataBuilder`, limited to the tags of `ISharedTagsResult`; unmapped native tags remain available in `native`. [doc/mapping/generate.mjs](mapping/generate.mjs) uses the same mappers to generate the `mapping.json` of the [tag mapping viewer](https://borewit.github.io/music-metadata/doc/mapping/), which the Pages workflow publishes from master.
 
 ## From common tags to native tags (writer)
 
@@ -92,7 +92,7 @@ Both work under ESM because the imported values are only used at call time.
 
 1. Add `lib/<format>/` with a loader and parser implementing the interfaces in [ParserFactory.ts](../lib/ParserFactory.ts). Reuse shared tag readers when the format embeds ID3v2, APEv2 or Vorbis comments.
 2. Register the loader in the `ParserFactory` constructor, declare its extensions and MIME types, and add its identifier to `ParserType` in [lib/type.ts](../lib/type.ts).
-3. For a new native tag format, register a mapper in [CombinedTagMapper.ts](../lib/common/CombinedTagMapper.ts). Add the tag identifier to `TagType` in [GenericTagTypes.ts](../lib/common/GenericTagTypes.ts) and set its priority in `TagPriority` in [MetadataCollector.ts](../lib/common/MetadataCollector.ts).
+3. For a new native tag format, register a mapper in [CombinedTagMapper.ts](../lib/common/CombinedTagMapper.ts). Add the tag identifier to `TagType` in [GenericTagTypes.ts](../lib/common/GenericTagTypes.ts) and set its priority in `TagPriority` in [CommonMetadataBuilder.ts](../lib/common/CommonMetadataBuilder.ts).
 4. Apply the allocation, entry and chapter limits when reading untrusted lengths or counts.
 5. Add a `test/test-file-<format>.ts` suite for a new format. Extend the matching suite for an existing format; DSDIFF uses `test/test-dsdiff.ts`. Use small local fixtures in `test/samples` and follow [CONTRIBUTING.md](../CONTRIBUTING.md#unit-tests-and-fixtures).
 

@@ -16,6 +16,7 @@ export {
   type IAiffNativeTagMap,
   type IAPEv2NativeTagMap,
   type IAPEv2Picture,
+  type IArtistAccessors,
   type IAsfNativeTagMap,
   type IAudioMetadata,
   type IAudioTrack,
@@ -44,7 +45,12 @@ export {
   type IPicture,
   type IRatio,
   type IRiffNativeTagMap,
+  type ISharedTagsResult,
+  type IStreamFormat,
   type ITag,
+  type ITagContainer,
+  type ITrack,
+  type ITrackCommon,
   type ITrackInfo,
   type ITypedNativeTagDict,
   type ITypedNativeTags,
@@ -148,19 +154,25 @@ export function ratingToStars(rating: number | undefined): number {
 }
 
 /**
- * Get the most likely cover image: a picture of the tags, otherwise the picture of a video track.
+ * Get the most likely cover image: a picture of the tags of the file, otherwise that of a track.
+ * For a track, a picture of its tags goes before the picture of a video track.
  * @param metadata Metadata of the file
  * @return Cover image, if any, otherwise null
  */
-export function getCover({ common, format }: Pick<IAudioMetadata, 'common' | 'format'>): IPicture | null {
-  return selectCover(common.picture) ?? format.trackInfo.find(track => track.video?.picture)?.video?.picture ?? null;
+export function getCover({ common, tracks }: Pick<IAudioMetadata, 'common' | 'tracks'>): IPicture | null {
+  return (
+    selectCover(common.picture) ??
+    selectCover(tracks.flatMap(track => track.common.picture ?? [])) ??
+    tracks.find(track => track.video?.picture)?.video?.picture ??
+    null
+  );
 }
 
 /**
  * Select most likely cover image.
  * @param pictures Usually metadata.common.picture
  * @return Cover image, if any, otherwise null
- * @deprecated Use `getCover`, which also finds the picture of a video track.
+ * @deprecated Use `getCover`, which also finds the cover of a track.
  */
 export function selectCover(pictures?: IPicture[]): IPicture | null {
   return (

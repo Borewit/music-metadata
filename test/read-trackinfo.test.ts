@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromFile } from 'strtok3';
+import { CombinedTagMapper } from '../lib/common/CombinedTagMapper.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { createAudioTrackInfo } from '../lib/common/TrackInfo.js';
 import * as mm from '../lib/index.js';
@@ -9,6 +10,95 @@ import { IdentificationHeader } from '../lib/ogg/vorbis/Vorbis.js';
 import { samplePath } from './helpers/util.js';
 
 const { TrackType } = mm;
+
+describe('metadata.tracks', () => {
+  it('maps the tags of a track separately from those of the file', async () => {
+    const events: unknown[] = [];
+    const metadata = new MetadataCollector({ observer: ({ tag }) => events.push(tag.id) });
+    const track: mm.ITrackInfo = { id: 1, type: TrackType.audio };
+    const tags = [
+      { id: '©ART', value: 'Singer' },
+      { id: 'covr', value: { format: 'image/png', data: new Uint8Array() } }
+    ];
+    await metadata.addTag('iTunes', '©nam', 'Title of the file');
+    await metadata.addTag('iTunes', tags[1].id, tags[1].value);
+    metadata.addTrackTags(track, 'iTunes', tags);
+    metadata.addStreamInfo(track);
+    track.duration = 2;
+
+    const { common, tracks, quality, format } = metadata.toCommonMetadata();
+    expect(common).toEqual({ title: 'Title of the file' });
+    expect(tracks).toEqual([
+      { id: 1, type: TrackType.audio, duration: 2, common: { artist: 'Singer' }, native: { iTunes: tags } }
+    ]);
+    expect(format.trackInfo, 'without the tags').toStrictEqual([{ id: 1, type: TrackType.audio, duration: 2 }]);
+    expect(quality.warnings, 'one warning for a tag of both').toStrictEqual([{ message: 'Empty picture tag found' }]);
+    expect(events, 'only the tags of the file are reported').toStrictEqual(['title']);
+  });
+
+  it('keeps a tag about the release or the file as a native tag only', () => {
+    const metadata = new MetadataCollector();
+    const track: mm.ITrackInfo = {};
+    const tags = [
+      { id: '©nam', value: 'Title' },
+      { id: '©alb', value: 'Album' },
+      { id: 'aART', value: 'Band' },
+      { id: 'trkn', value: '1/9' },
+      { id: 'pgap', value: 1 }
+    ];
+    metadata.addTrackTags(track, 'iTunes', tags);
+    metadata.addStreamInfo(track);
+    expect(metadata.tracks).toEqual([{ common: { title: 'Title' }, native: { iTunes: tags } }]);
+  });
+
+  it('keeps a value of an unexpected type as a native tag only', async () => {
+    const { tagMappers } = new CombinedTagMapper();
+    for (const tagType of ['iTunes', 'matroska'] as const) {
+      for (const id of Object.keys(tagMappers[tagType].tagMap)) {
+        for (const value of [20240101, true, Uint8Array.of(1, 2)]) {
+          const metadata = new MetadataCollector();
+          expect(() => metadata.addTrackTags({}, tagType, [{ id, value }]), `${id}: ${value}`).not.toThrow();
+        }
+      }
+    }
+    const metadata = new MetadataCollector();
+    const tags = [
+      { id: 'mdta:date', value: 20240101 },
+      { id: '----:com.apple.iTunes:replaygain_track_gain', value: 1 }
+    ];
+    const track: mm.ITrackInfo = {};
+    metadata.addTrackTags(track, 'iTunes', tags);
+    metadata.addStreamInfo(track);
+    for (const { id, value } of tags) {
+      await metadata.addTag('iTunes', id, value);
+    }
+    expect(metadata.tracks).toEqual([{ common: {}, native: { iTunes: tags } }]);
+    expect(metadata.common, 'the same for a tag of the file').toEqual({});
+    expect(metadata.native.iTunes).toStrictEqual(tags);
+  });
+
+  it('reports a warning about a tag of the track only', () => {
+    const metadata = new MetadataCollector();
+    metadata.addTrackTags({}, 'iTunes', [{ id: 'covr', value: { format: 'image/png', data: new Uint8Array() } }]);
+    expect(metadata.quality.warnings).toStrictEqual([{ message: 'Empty picture tag found' }]);
+  });
+
+  it('holds the single track of an audio file, of which the tags are those of the file', async () => {
+    const { common, format, tracks } = await mm.parseFile(path.join(samplePath, 'flac', '04 Long Drive.flac'));
+    expect(common.title).toBeTypeOf('string');
+    expect(tracks).toEqual([{ ...format.trackInfo[0], common: {}, native: {} }]);
+    expect(tracks[0].common.getArtist()).toBeUndefined();
+  });
+
+  it('shares its types with the metadata of the file', () => {
+    expectTypeOf<mm.IAudioMetadata>().toExtend<mm.ITagContainer>();
+    expectTypeOf<mm.ITrack>().toExtend<mm.ITagContainer<mm.ITrackCommon>>();
+    expectTypeOf<mm.ICommonMetadata>().toExtend<mm.ITrackCommon>();
+    expectTypeOf<mm.ITrackCommon>().not.toHaveProperty('album');
+    expectTypeOf<mm.IFormat>().toExtend<mm.IStreamFormat>();
+    expectTypeOf<mm.ITrack>().toExtend<mm.IStreamFormat>();
+  });
+});
 
 describe('format.trackInfo', () => {
   describe('Bitrate normalization', () => {

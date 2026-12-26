@@ -454,10 +454,10 @@ ratingToStars(rating: number | undefined): number
 ##### `getCover` function
 
 Gets the [cover image](#access-cover-art): the front cover in `common.picture`, or else its first picture.
-Without any, it is the picture of a video track (`trackInfo.video.picture`).
+Without any, it is the cover of a track: from the tags of a track (`track.common.picture`), or else the picture of a video track (`track.video.picture`).
 
 ```ts
-export function getCover(metadata: Pick<IAudioMetadata, 'common' | 'format'>): IPicture | null
+export function getCover(metadata: Pick<IAudioMetadata, 'common' | 'tracks'>): IPicture | null
 ```
 
 ```js
@@ -500,7 +500,7 @@ See [Supported formats](#supported-formats) for the supported formats.
   For Matroska/WebM, including `MediaRecorder` recordings, missing duration is
   estimated from block timestamps without reading encoded frames. Existing
   duration is preserved; recovered track durations appear in
-  [`format.trackInfo`](#metadataformattrackinfo). Estimates may be approximate;
+  [`tracks`](#metadatatracks). Estimates may be approximate;
   a single block without duration information remains unknown.
 
   For a fragmented MP4 with a fragment index (`mfra`), the duration is read with the index, without visiting
@@ -622,7 +622,7 @@ See [Supported formats](#supported-formats) for the supported formats.
 The returned `IAudioMetadata` object contains:
 - [`metadata.format`](#metadataformat): Audio properties.
 - [`metadata.common`](#metadatacommon): Normalized tags shared across formats.
-- [`metadata.format.trackInfo`](#metadataformattrackinfo): Individual audio and video tracks, when available.
+- [`metadata.tracks`](#metadatatracks): Individual audio and video tracks, with their own tags, when available.
 - `metadata.native`: Original tag arrays, grouped by format.
 - [`metadata.nativeTyped`](#metadatanativetyped): Typed dictionaries of the same values, grouped by format and identifier.
 - `metadata.quality.warnings`: Non-fatal parsing warnings with a `message` string.
@@ -649,7 +649,7 @@ arrays are new, but pictures, binary data and other objects are shared with
 `ITypedNativeTags`, `ITypedNativeTagDict`, `INativeAudioMetadata` and
 [`IAudioMetadata`](#iaudiometadata-interface) accept custom type maps.
 The view does not convert or validate values. Manually constructed metadata and
-mocks must also provide the required `nativeTyped` property.
+mocks must also provide the required `nativeTyped` and `tracks` properties.
 
 ##### `metadata.format`
 
@@ -678,19 +678,24 @@ Retained for compatibility with existing readers. Use [`metadata.common.chapters
 
 ##### `metadata.format.trackInfo`
 
-An array of [trackInfo](#trackinfo) objects for single-stream files and multi-track
+Deprecated, use [`metadata.tracks`](#metadatatracks). Holds the same technical properties, without `common` and `native`,
+and `comment`, `description` and `tags` (native tags) of the track instead.
+
+##### `metadata.tracks`
+
+An array of [track](#track) objects for single-stream files and multi-track
 containers (MPEG-4, Matroska, ASF, AVI and Ogg), empty when no track information is
 available. Use `TrackType` to select audio, video, subtitle or metadata tracks:
 
 ```js
 import { parseFile, TrackType } from 'music-metadata';
 
-const { format } = await parseFile('movie.mp4', { duration: true });
-const audioTracks = format.trackInfo.filter(track => track.type === TrackType.audio);
-const videoTracks = format.trackInfo.filter(track => track.type === TrackType.video);
+const { format, tracks } = await parseFile('movie.mp4', { duration: true });
+const audioTracks = tracks.filter(track => track.type === TrackType.audio);
+const videoTracks = tracks.filter(track => track.type === TrackType.video);
 for (const track of videoTracks) {
   console.log(track.duration, track.bitrate, track.video?.pixelWidth, track.video?.pixelHeight);
-  console.log(track.video?.frameRate);
+  console.log(track.video?.frameRate, track.common.title);
 }
 console.log(format.containerDuration, format.overallBitrate);
 ```
@@ -700,57 +705,56 @@ Set [`duration: true`](#ioptions-interface) to allow extra scanning for timing
 information. For whole-file duration and average bitrate, use
 `format.containerDuration` and `format.overallBitrate`.
 
-###### trackInfo
+###### track
 
-Per-track properties from `ITrackInfo`:
-- `trackInfo.id?: number` Container track ID/number, or Ogg stream serial number; only meaningful within the file
-- `trackInfo.type?: TrackType` Track type (`audio`, `video`, `subtitle`, `metadata`, or other known types)
-- `trackInfo.codecId?: string` Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
-- `trackInfo.codecName?: string` Codec name
-- `trackInfo.codecProfile?: string` Codec profile
-- `trackInfo.duration?: number` Track duration in seconds
-- `trackInfo.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this
+Per-track properties from `ITrack`:
+- `track.common: ITrackCommon` Tags of the track itself, mapped as in [`metadata.common`](#metadatacommon); MP4 and Matroska only, otherwise empty.
+  Tags about the release or the file, such as `album` and `trackNumber`, are not mapped for a track: find these in `metadata.common`, or in `track.native`
+- `track.native: INativeTags` Native tags of the track itself, by format, such as `{ iTunes: [{ id: '©cmt', value: 'Chapter 1' }] }`
+- `track.id?: number` Container track ID/number, or Ogg stream serial number; only meaningful within the file
+- `track.type?: TrackType` Track type (`audio`, `video`, `subtitle`, `metadata`, or other known types)
+- `track.codecId?: string` Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
+- `track.codecName?: string` Codec name
+- `track.codecProfile?: string` Codec profile
+- `track.duration?: number` Track duration in seconds
+- `track.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this
   includes the Ogg page framing of the stream (page headers and lacing tables)
-- `trackInfo.lossless?: boolean` Whether the track uses lossless compression
-- `trackInfo.codecSettings?: string` Codec settings
-- `trackInfo.flagEnabled?: boolean` Whether the track is enabled; Matroska defaults to `true`, MPEG-4 uses the track header flag
-- `trackInfo.flagDefault?: boolean` Whether the container marks the track as a default selection; Matroska defaults to `true`
-- `trackInfo.flagForced?: boolean` Whether a subtitle track should be displayed without explicit selection
-- `trackInfo.flagLacing?: boolean` Whether a Matroska track may contain blocks using lacing; defaults to `true`
-- `trackInfo.name?: string` A human-readable track name; the title tag of the track when the container gives it no name
-- `trackInfo.language?: string` Language of the track as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`; the language tag of the track when the container gives none
-- `trackInfo.comment?: string` Comment of the track, from the tags of the track
-- `trackInfo.description?: string` Description of the track, from the tags of the track
-- `trackInfo.tags?: ITag[]` Deprecated: native tags of the track itself, for MP4 and Matroska, such as `{ id: '©cmt', value: 'Chapter 1' }`.
-  Use `name`, `comment`, `description` and `language`; the native tags leave the track in the next major release.
-- `trackInfo.audio?: IAudioTrack`, see [`trackInfo.audio`](#trackinfoaudio)
-- `trackInfo.video?: IVideoTrack`, see [`trackInfo.video`](#trackinfovideo)
+- `track.lossless?: boolean` Whether the track uses lossless compression
+- `track.codecSettings?: string` Codec settings
+- `track.flagEnabled?: boolean` Whether the track is enabled; Matroska defaults to `true`, MPEG-4 uses the track header flag
+- `track.flagDefault?: boolean` Whether the container marks the track as a default selection; Matroska defaults to `true`
+- `track.flagForced?: boolean` Whether a subtitle track should be displayed without explicit selection
+- `track.flagLacing?: boolean` Whether a Matroska track may contain blocks using lacing; defaults to `true`
+- `track.name?: string` A human-readable track name; the title tag of the track when the container gives it no name
+- `track.language?: string` Language of the track as the container gives it: an ISO 639-2 code such as `eng`, or a language tag such as `en-us`; the language tag of the track when the container gives none
+- `track.audio?: IAudioTrack`, see [`track.audio`](#trackaudio)
+- `track.video?: IVideoTrack`, see [`track.video`](#trackvideo)
 
-###### `trackInfo.audio`
+###### `track.audio`
 
-- `trackInfo.audio.numberOfSamples?: number` Number of decoded sample frames (one sample per channel), when known
-- `trackInfo.audio.samplingFrequency?: number` Sample rate in hertz; for Opus, the informational original input rate
-- `trackInfo.audio.outputSamplingFrequency?: number` Output sample rate in hertz; Opus granules and sample counts use 48000 Hz
-- `trackInfo.audio.channels?: number`
-- `trackInfo.audio.channelPositions?: Uint8Array`
-- `trackInfo.audio.bitDepth?: number`
+- `track.audio.numberOfSamples?: number` Number of decoded sample frames (one sample per channel), when known
+- `track.audio.samplingFrequency?: number` Sample rate in hertz; for Opus, the informational original input rate
+- `track.audio.outputSamplingFrequency?: number` Output sample rate in hertz; Opus granules and sample counts use 48000 Hz
+- `track.audio.channels?: number`
+- `track.audio.channelPositions?: Uint8Array`
+- `track.audio.bitDepth?: number`
 
-###### `trackInfo.video`
+###### `track.video`
 
-- `trackInfo.video.frameRate?: number` Frames per second, when known
-- `trackInfo.video.sphericalXml?: string` Raw Spherical Video V1 XML from MP4 or Matroska/WebM
-- `trackInfo.video.picture?: IPicture` First image of a track which holds JPEG or PNG images: a still image, or the first frame of a video; MP4 only
-- `trackInfo.video.flagInterlaced?: boolean`
-- `trackInfo.video.stereoMode?: number`
-- `trackInfo.video.pixelWidth?: number`
-- `trackInfo.video.pixelHeight?: number`
-- `trackInfo.video.displayWidth?: number`
-- `trackInfo.video.displayHeight?: number`
-- `trackInfo.video.rotation?: number` Degrees, clockwise, by which the picture is to be rotated for display; MP4 only
-- `trackInfo.video.displayUnit?: number`
-- `trackInfo.video.aspectRatioType?: number`
-- `trackInfo.video.colourSpace?: Uint8Array`
-- `trackInfo.video.gammaValue?: number`
+- `track.video.frameRate?: number` Frames per second, when known
+- `track.video.sphericalXml?: string` Raw Spherical Video V1 XML from MP4 or Matroska/WebM
+- `track.video.picture?: IPicture` First image of a track which holds JPEG or PNG images: a still image, or the first frame of a video; MP4 only
+- `track.video.flagInterlaced?: boolean`
+- `track.video.stereoMode?: number`
+- `track.video.pixelWidth?: number`
+- `track.video.pixelHeight?: number`
+- `track.video.displayWidth?: number`
+- `track.video.displayHeight?: number`
+- `track.video.rotation?: number` Degrees, clockwise, by which the picture is to be rotated for display; MP4 only
+- `track.video.displayUnit?: number`
+- `track.video.aspectRatioType?: number`
+- `track.video.colourSpace?: Uint8Array`
+- `track.video.gammaValue?: number`
 
 ##### `metadata.common`
 

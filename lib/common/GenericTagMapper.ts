@@ -1,6 +1,6 @@
 import type { ITag } from '../type.js';
 import type * as generic from './GenericTagTypes.js';
-import type { INativeMetadataCollector, IWarningCollector } from './MetadataCollector.js';
+import type { IWarningCollector } from './MetadataCollector.js';
 
 export interface IGenericTagMapper {
   /**
@@ -19,7 +19,7 @@ export interface IGenericTagMapper {
    * @param warnings  Register warnings
    * @return Generic tag, if native tag could be mapped
    */
-  mapGenericTag(tag: ITag, warnings: INativeMetadataCollector): generic.IGenericTag | null;
+  mapGenericTag(tag: ITag, warnings: IWarningCollector): generic.IGenericTag | null;
 }
 
 export class CommonTagMapper implements IGenericTagMapper {

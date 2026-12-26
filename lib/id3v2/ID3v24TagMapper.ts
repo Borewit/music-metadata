@@ -2,7 +2,7 @@ import { UINT32_LE } from 'token-types';
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
 import { CommonTagMapper } from '../common/GenericTagMapper.js';
 import type { GenericTagId, INativeTagMap } from '../common/GenericTagTypes.js';
-import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
+import type { IWarningCollector } from '../common/MetadataCollector.js';
 import { discogsTags, musicBrainzDescriptions, prefixTags, replayGainTags } from '../common/SharedTagMaps.js';
 import { decodeString } from '../common/Util.js';
 import type { IRating, ITag, IUrl, IUrlTag, UrlType } from '../type.js';
@@ -224,7 +224,7 @@ export class ID3v24TagMapper extends CaseInsensitiveTagMap {
    * @param tag to post map
    * @param warnings Wil be used to register (collect) warnings
    */
-  protected postMap(tag: ITag, warnings: INativeMetadataCollector): void {
+  protected postMap(tag: ITag, warnings: IWarningCollector): void {
     switch (tag.id) {
       case 'UFID':
         {

@@ -1404,6 +1404,7 @@ export class MP4Parser extends BasicParser {
     }
     if (track.tags.length > 0) {
       info.tags = track.tags;
+      this.metadata.addTrackTags(info, tagFormat, track.tags);
       applyTrackTags(info, track.tags, id => trackTagProperties[id.toLowerCase()]);
     }
     if (track.duration !== undefined) {

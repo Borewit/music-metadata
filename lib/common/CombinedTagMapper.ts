@@ -13,7 +13,7 @@ import { RiffInfoTagMapper } from '../riff/RiffInfoTagMap.js';
 import type { ITag } from '../type.js';
 import type { IGenericTagMapper } from './GenericTagMapper.js';
 import type { IGenericTag, TagType } from './GenericTagTypes.js';
-import type { INativeMetadataCollector } from './MetadataCollector.js';
+import type { IWarningCollector } from './MetadataCollector.js';
 
 export class CombinedTagMapper {
   public tagMappers: { [index: string]: IGenericTagMapper } = {};
@@ -43,7 +43,7 @@ export class CombinedTagMapper {
    * @param warnings
    * @return Generic tag result (output of this function)
    */
-  public mapTag(tagType: TagType, tag: ITag, warnings: INativeMetadataCollector): IGenericTag | null {
+  public mapTag(tagType: TagType, tag: ITag, warnings: IWarningCollector): IGenericTag | null {
     const tagMapper = this.tagMappers[tagType];
     if (tagMapper) {
       return this.tagMappers[tagType].mapGenericTag(tag, warnings);

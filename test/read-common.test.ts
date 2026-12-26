@@ -4,9 +4,10 @@ import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
 import { CaseInsensitiveTagMap } from '../lib/common/CaseInsensitiveTagMap.js';
 import { CombinedTagMapper } from '../lib/common/CombinedTagMapper.js';
+import { joinArtists } from '../lib/common/CommonMetadataBuilder.js';
 import { CommonTagMapper } from '../lib/common/GenericTagMapper.js';
 import { commonTagsKeys, isSingleton, type TagType } from '../lib/common/GenericTagTypes.js';
-import { joinArtists, MetadataCollector } from '../lib/common/MetadataCollector.js';
+import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import * as mm from '../lib/index.js';
 import { parseHttpContentType } from '../lib/ParserFactory.js';
 
@@ -405,7 +406,7 @@ describe('function getCover()', () => {
   const metadata = (pictures?: mm.IPicture[], ...videoPictures: (mm.IPicture | undefined)[]) =>
     ({
       common: { picture: pictures },
-      format: { trackInfo: [{ audio: {} }, ...videoPictures.map(picture => ({ video: { picture } }))] }
+      tracks: [{ audio: {}, common: {} }, ...videoPictures.map(picture => ({ video: { picture }, common: {} }))]
     }) as unknown as mm.IAudioMetadata;
 
   it('selects the front cover of the tags, or else their first picture', () => {
@@ -416,6 +417,14 @@ describe('function getCover()', () => {
   it('falls back to the picture of a video track', () => {
     expect(mm.getCover(metadata(undefined, undefined, video))).toBe(video);
     expect(mm.getCover(metadata([], video))).toBe(video);
+  });
+
+  it('prefers a cover in the tags of a track to the picture of a video track', () => {
+    const { common, tracks } = metadata(undefined, video);
+    tracks.push({ common: { picture: [back] }, native: {} } as unknown as mm.ITrack);
+    tracks.push({ common: { picture: [front] }, native: {} } as unknown as mm.ITrack);
+    expect(mm.getCover({ common, tracks })).toBe(front);
+    expect(mm.getCover({ common: { ...common, picture: [back] }, tracks })).toBe(back);
   });
 
   it('is null without any picture', () => {
