@@ -328,9 +328,14 @@ export class MetadataCollector implements INativeMetadataCollector {
       }
 
       case 'year': {
+        // A number tag which holds no number is kept as a native tag only
+        const value = CommonTagMapper.toIntOrNull(tag.value as string);
+        if (value === null) {
+          return;
+        }
         const priority = TagPriority[tagType];
         if (!this.yearTag || priority <= this.yearTag.priority) {
-          this.yearTag = { priority, value: Number.parseInt(tag.value as string, 10) };
+          this.yearTag = { priority, value };
         }
         this.updateYear();
         return;
@@ -338,7 +343,7 @@ export class MetadataCollector implements INativeMetadataCollector {
 
       case 'bpm':
       case 'originalYear':
-        tag.value = Number.parseInt(tag.value as string, 10);
+        tag.value = CommonTagMapper.toIntOrNull(tag.value as string);
         break;
 
       case 'date':
@@ -366,7 +371,7 @@ export class MetadataCollector implements INativeMetadataCollector {
       case 'discogsMasterReleaseId':
       case 'discogsArtistId':
       case 'discogsVotes':
-        tag.value = typeof tag.value === 'string' ? Number.parseInt(tag.value, 10) : tag.value;
+        tag.value = typeof tag.value === 'string' ? CommonTagMapper.toIntOrNull(tag.value) : tag.value;
         break;
 
       case 'averageLevel':
@@ -381,6 +386,9 @@ export class MetadataCollector implements INativeMetadataCollector {
 
       case 'discogsRating':
         tag.value = typeof tag.value === 'string' ? Number.parseFloat(tag.value) : tag.value;
+        if (Number.isNaN(tag.value)) {
+          return;
+        }
         break;
 
       case 'replayGainTrackGain':

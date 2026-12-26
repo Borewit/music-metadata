@@ -7,8 +7,8 @@ const samples = samplePath;
 const sample = (name: string) => readFile(path.join(samples, name));
 
 type Field = keyof ICommonTagsResult & keyof TagPatch;
-/** Native field which is read into the common field, the common field, a value to write and how it reads back */
-type Alias = [native: string, field: Field, value: unknown, read?: unknown];
+/** Native field which is read into the common field, the common field, a value to write, how it reads back, and the earlier value */
+type Alias = [native: string, field: Field, value: unknown, read?: unknown, stale?: string];
 
 const formats: [name: string, file: string, aliases: Alias[]][] = [
   [
@@ -18,7 +18,7 @@ const formats: [name: string, file: string, aliases: Alias[]][] = [
       ['TDRV', 'date', '2020-01-02'],
       ['TXXX:DISCOGS_RELEASED', 'date', '2020-01-02'],
       ['TXXX:DISCOGS_DATE', 'originalDate', '2020-01-02'],
-      ['TORY', 'originalYear', 2020],
+      ['TORY', 'originalYear', 2020, 2020, '1999'],
       ['TXXX:STYLE', 'genres', ['Rock', 'Blues']],
       ['TXXX:DISCOGS_LABEL', 'labels', ['Label']],
       ['TXXX:DISCOGS_CATALOG', 'catalogNumber', ['CAT 1']],
@@ -60,8 +60,8 @@ const formats: [name: string, file: string, aliases: Alias[]][] = [
 describe('a written common field does not read back from another native field', () => {
   for (const [format, file, aliases] of formats) {
     describe(format, () => {
-      it.each(aliases)('%s, read as %s', async (native, field, value, read = value) => {
-        const tagged = await updateBuffer(await sample(file), { [field]: null, native: { [native]: 'stale' } });
+      it.each(aliases)('%s, read as %s', async (native, field, value, read = value, stale = 'stale') => {
+        const tagged = await updateBuffer(await sample(file), { [field]: null, native: { [native]: stale } });
         expect((await parseBuffer(tagged, { path: file })).common[field]).toBeDefined();
         const changed = await updateBuffer(tagged, { [field]: value });
         expect((await parseBuffer(changed, { path: file })).common[field]).toEqual(read);
