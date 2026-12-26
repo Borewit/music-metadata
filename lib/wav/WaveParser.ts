@@ -5,6 +5,7 @@ import { parseAviHeader } from '../avi/AviHeader.js';
 import { getMaxMemoryAllocation, getMaxMetadataEntries, readBuffer } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { FourCcToken } from '../common/FourCC.js';
+import { isMultiByteUtf8 } from '../common/Util.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import { Id3v2ContentError, Id3v2LimitError } from '../id3v2/FrameParser.js';
 import { ID3v2Header } from '../id3v2/ID3v2Token.js';
@@ -31,6 +32,7 @@ export class WaveParser extends BasicParser {
   // CSET applies to the whole file, including INFO chunks preceding it.
   private codePage: number | undefined;
   private readonly pendingInfoTags: { header: riff.IChunkHeader; bytes: Uint8Array }[] = [];
+  private utf8InfoWarned = false;
 
   /** RF64 or BW64: WAVE with 64-bit sizes */
   private is64Bit = false;
@@ -410,7 +412,18 @@ export class WaveParser extends BasicParser {
   }
 
   private async addInfoTag(header: riff.IChunkHeader, bytes: Uint8Array): Promise<void> {
-    const encoding = this.getInfoEncoding();
+    let encoding = this.getInfoEncoding();
+    if (this.codePage === undefined) {
+      // Without CSET the text is ISO 8859-1, but applications such as FFmpeg write UTF-8
+      const end = bytes.indexOf(0);
+      if (isMultiByteUtf8(bytes.subarray(0, Math.min(header.chunkSize, end < 0 ? bytes.length : end)))) {
+        encoding = 'utf-8';
+        if (!this.utf8InfoWarned) {
+          this.utf8InfoWarned = true;
+          this.metadata.addWarning('RIFF INFO tags without a CSET chunk are read as UTF-8, not as ISO 8859-1');
+        }
+      }
+    }
     if (encoding) {
       const value = new riff.ListInfoTagValue(header, encoding).get(bytes, 0);
       await this.metadata.addTag('exif', header.chunkID, value);
