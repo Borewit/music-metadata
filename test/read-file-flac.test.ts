@@ -114,6 +114,19 @@ describe('Parse FLAC Vorbis comment', () => {
     expect(info.maximumBlockSize).toBe(4096);
   });
 
+  it('decodes a STREAMINFO total sample count above 2^31', () => {
+    // RFC 9639 section 8.2: the total number of samples is a 36-bit field,
+    // after the 20-bit sample rate, 3-bit channel count and 5-bit sample size.
+    // 3,456,000,000 samples is 20 hours at 48 kHz.
+    const data = Buffer.alloc(BlockStreamInfo.len);
+    data.writeBigUInt64BE((48000n << 44n) | (1n << 41n) | (15n << 36n) | 3_456_000_000n, 10);
+    const info = BlockStreamInfo.get(data, 0);
+    expect(info.sampleRate).toBe(48000);
+    expect(info.channels).toBe(2);
+    expect(info.bitsPerSample).toBe(16);
+    expect(info.totalSamples).toBe(3_456_000_000);
+  });
+
   describe('maps Vorbis UNSYNCEDLYRICS to common lyrics (issue #2651)', () => {
     // Fixture: 0.1 seconds of generated silence with a multiline UTF-8 UNSYNCEDLYRICS tag.
     const filePath = path.join(flacFilePath, 'issue-2651-unsyncedlyrics.flac');

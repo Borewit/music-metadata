@@ -214,7 +214,8 @@ export function getBitAllignedNumber(source: Uint8Array, byteOffset: number, bit
   if (bitsLeft <= 0) {
     return value >> -bitsLeft;
   }
-  return (value << bitsLeft) | getBitAllignedNumber(source, byteOff + 1, 0, bitsLeft);
+  // Arithmetic, not a shift: fields can be wider than 32 bits, like the 36-bit FLAC total sample count
+  return value * 2 ** bitsLeft + getBitAllignedNumber(source, byteOff + 1, 0, bitsLeft);
 }
 
 /**

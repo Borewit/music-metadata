@@ -182,9 +182,9 @@ describe('shared utility functionality', () => {
       const bits = Array.from(buf, value => value.toString(2).padStart(8, '0')).join('');
       for (const byteOffset of [0, 1]) {
         for (const bitOffset of [0, 3, 7, 8, 15, 28]) {
-          for (const length of [1, 7, 8, 9, 11, 16, 20, 24, 32]) {
+          for (const length of [1, 7, 8, 9, 11, 16, 20, 24, 32, 36]) {
             const start = byteOffset * 8 + bitOffset;
-            const expected = Number.parseInt(bits.slice(start, start + length), 2) | 0;
+            const expected = Number.parseInt(bits.slice(start, start + length), 2);
             expect(util.getBitAllignedNumber(buf, byteOffset, bitOffset, length)).toBe(expected);
           }
         }
