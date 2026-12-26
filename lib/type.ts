@@ -1875,6 +1875,8 @@ export interface IApeHeader extends IOptions {
 export interface IPrivateOptions extends IOptions {
   hasID3v1?: boolean;
   apeHeader?: IApeHeader;
+  /** Number of bytes which may still be decompressed, shared by all ID3v2 tags of the input */
+  inflateBudget?: { left: number };
 }
 
 export interface IMetadataEventTag {

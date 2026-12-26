@@ -282,8 +282,9 @@ async function mergeChainedFrames(tags: Frame[][], version: Id3Version, separato
     return { id, value: skipped || unknown ? undefined : (value as AnyTagValue), skipped, frame };
   };
   const decoded: Awaited<ReturnType<typeof decode>>[][] = [];
+  // The decompressed frames of all tags share the limit, as in the reader
+  const budget = { left: MAX_TAG_SIZE };
   for (const frames of tags) {
-    const budget = { left: MAX_TAG_SIZE };
     const tag: Awaited<ReturnType<typeof decode>>[] = [];
     for (const frame of frames) {
       tag.push(await decode(frame, budget));

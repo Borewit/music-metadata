@@ -331,8 +331,9 @@ export class ID3v2Parser extends BasicParser {
 
   private async parseMetadata(data: Uint8Array): Promise<ITag[]> {
     const tags: ITag[] = [];
-    // All decompressed frames of a tag share the allocation limit
-    const inflateBudget = { left: getMaxMemoryAllocation(this.options) };
+    // The decompressed frames of all tags share the allocation limit, also those of embedded tags
+    this.options.inflateBudget ??= { left: getMaxMemoryAllocation(this.options) };
+    const { inflateBudget } = this.options;
     for (const { frameHeader, frameDataBytes } of ID3v2Parser.frames(
       data,
       this.id3Header,

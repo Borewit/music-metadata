@@ -32,11 +32,49 @@ function compressed(major: Major, id: string, body: Buffer): Buffer {
   return frame(major, id, Buffer.concat([size(major, body.length), deflateSync(body)]), flags);
 }
 
+function tag(major: Major, ...frames: Buffer[]): Buffer {
+  const body = Buffer.concat(frames);
+  return Buffer.concat([Buffer.from('ID3'), Buffer.of(major, 0, 0), size(4, body.length), body]);
+}
+
+function chunk(id: string, data: Buffer, littleEndian = false): Buffer {
+  const header = Buffer.alloc(8);
+  header.write(id);
+  header[littleEndian ? 'writeUInt32LE' : 'writeUInt32BE'](data.length, 4);
+  return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
+}
+
+/** A chunk with a 64-bit length */
+function chunk64(id: string, data: Buffer): Buffer {
+  const header = Buffer.alloc(12);
+  header.write(id);
+  header.writeBigUInt64BE(BigInt(data.length), 4);
+  return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
+}
+
+/** Files with a chunk for each tag */
+const containers: [name: string, mimeType: string, file: (tags: Buffer[]) => Buffer][] = [
+  [
+    'WAV',
+    'audio/wav',
+    tags => chunk('RIFF', Buffer.concat([Buffer.from('WAVE'), ...tags.map(data => chunk('id3 ', data, true))]), true)
+  ],
+  [
+    'AIFF',
+    'audio/aiff',
+    tags => chunk('FORM', Buffer.concat([Buffer.from('AIFF'), ...tags.map(data => chunk('ID3 ', data))]))
+  ],
+  [
+    'DSDIFF',
+    'audio/dff',
+    tags => chunk64('FRM8', Buffer.concat([Buffer.from('DSD '), ...tags.map(data => chunk64('ID3 ', data))]))
+  ]
+];
+
 /** An MP3 file of which the tag ends with a title, to show that the frames after a flagged frame are read */
 function mp3(major: Major, ...frames: Buffer[]): Buffer {
-  const body = Buffer.concat([...frames, frame(major, 'TIT2', text('Title'))]);
   const audio = Buffer.concat([Buffer.of(0xff, 0xfb, 0x90, 0), Buffer.alloc(413)]);
-  return Buffer.concat([Buffer.from('ID3'), Buffer.of(major, 0, 0), size(4, body.length), body, audio, audio, audio]);
+  return Buffer.concat([tag(major, ...frames, frame(major, 'TIT2', text('Title'))), audio, audio, audio]);
 }
 
 async function parse(data: Buffer, options?: IOptions) {
@@ -116,6 +154,36 @@ describe('ID3v2 frame format flags', () => {
         expect(inflate.mock.calls, 'nothing is decompressed beyond the limit').toHaveLength(2);
       });
 
+      it('limits the decompressed length of the frames of successive tags', async () => {
+        const large = (id: string) => tag(major, compressed(major, id, text('x'.repeat(60_000))));
+        const data = Buffer.concat([large('TPE1'), large('TALB'), mp3(major)]);
+        const options = { maxMemoryAllocation: 100_000 };
+        // The limit applies to each input, also when the options are reused
+        for (let i = 0; i < 2; ++i) {
+          const { common, warnings } = await parse(data, options);
+          expect(common.artist ?? '').toHaveLength(60_000);
+          expect(common.album).toBeUndefined();
+          expect(warnings).toStrictEqual([
+            'Compressed ID3v2 frame TALB skipped: decompressed data exceeds allocation limit'
+          ]);
+        }
+        expect((await parse(data)).common.album ?? '').toHaveLength(60_000);
+      });
+
+      for (const [name, mimeType, file] of containers) {
+        it(`limits the decompressed length of the frames of all tags in ${name}`, async () => {
+          const large = (id: string) => tag(major, compressed(major, id, text('x'.repeat(60_000))));
+          const data = file([large('TPE1'), large('TALB')]);
+          const { common, quality } = await parseBuffer(data, mimeType, { maxMemoryAllocation: 100_000 });
+          expect(common.artist ?? '').toHaveLength(60_000);
+          expect(common.album).toBeUndefined();
+          expect(quality.warnings.map(warning => warning.message)).toContain(
+            'Compressed ID3v2 frame TALB skipped: decompressed data exceeds allocation limit'
+          );
+          expect((await parseBuffer(data, mimeType)).common.album ?? '').toHaveLength(60_000);
+        });
+      }
+
       it('counts a damaged frame towards the limit', async () => {
         const damaged = compressed(major, 'TPE1', text('x'.repeat(60_000)));
         damaged[damaged.length - 1] ^= 0xff; // Checksum
@@ -171,6 +239,21 @@ describe('ID3v2 frame format flags', () => {
       });
     });
   }
+
+  it('limits the decompressed length of the frames of all tags when writing', async () => {
+    const large = Buffer.alloc(40 * 1024 * 1024, 'x');
+    large[0] = 0;
+    const largeTag = tag(4, compressed(4, 'TPE1', large));
+    const data = Buffer.concat([largeTag, largeTag, tag(4, compressed(4, 'TALB', text('Album'))), mp3(4)]);
+    const inflate = vi.spyOn(globalThis, 'DecompressionStream');
+    const written = await updateBuffer(data, { composers: ['Composer'] });
+    // The second large frame exceeds the limit, after which nothing is decompressed
+    expect(inflate.mock.calls).toHaveLength(2);
+    // Frames which are not decompressed are kept
+    const count = (id: string) => Buffer.from(written).toString('latin1').split(id).length - 1;
+    expect(count('TPE1')).toBe(2);
+    expect(count('TALB')).toBe(1);
+  });
 
   it('reads an unsynchronised ID3v2.4 frame with a group identifier and a data length', async () => {
     const body = Buffer.concat([Buffer.of(0), Buffer.from('ÿ\0Artist', 'latin1')]);

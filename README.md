@@ -570,7 +570,8 @@ See [Supported formats](#supported-formats) for the supported formats.
   With [`parseFromTokenizer()`](#parsefromtokenizer-function), also set
   `maxBufferSize` when creating the supplied tokenizer. Increase the limit for
   large metadata or cover art, or lower it in memory-constrained environments.
-  Skipped audio/video data does not count. This is not a total memory cap:
+  Skipped audio/video data does not count. All compressed ID3v2 frames of a file
+  together may decompress to this size. This is not a total memory cap:
   decoded metadata, retained tags and temporary copies need additional memory.
 
 - `maxMetadataEntries`: `number` (default: `100000`)
