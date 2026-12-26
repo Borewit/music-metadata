@@ -1660,6 +1660,23 @@ describe('Parse ASF', () => {
     });
   });
 
+  it.each([
+    ['Windows Media Audio 9', 0x0161, false],
+    ['Windows Media Audio Professional', 0x0162, false],
+    ['Windows Media Audio Lossless', 0x0163, true],
+    ['an unknown codec', 0x7fff, undefined]
+  ])('lossless of %s', async (_name, formatTag, lossless) => {
+    const buffer = readFileSync(path.join(asfFilePath, 'asf.wma'));
+    // The format tag of the Stream Properties Object
+    const streamProperties = buffer.indexOf(AsfGuid.StreamPropertiesObject.toBin());
+    buffer.writeUInt16LE(formatTag, streamProperties + 24 + 54);
+
+    const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+
+    expect(format.lossless).toBe(lossless);
+    expect(format.trackInfo[0].lossless).toBe(lossless);
+  });
+
   describe('Pictures', () => {
     const image = readFileSync(path.join(samplePath, 'tinytrans.gif'));
 

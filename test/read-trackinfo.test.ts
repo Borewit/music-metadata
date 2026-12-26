@@ -113,6 +113,7 @@ describe('format.trackInfo', () => {
           codecId: '0x0161',
           codecName: 'Windows Media Audio 9.2',
           bitrate: 128639,
+          lossless: false,
           audio: { bitDepth: 16, channels: 2, samplingFrequency: 44100 }
         }
       ]);
