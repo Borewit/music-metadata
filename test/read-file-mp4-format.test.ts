@@ -507,6 +507,12 @@ describe('MPEG-4 format', () => {
           return data;
         }
 
+        it('reads the sample rate of Dolby TrueHD without an MLP specific box', async () => {
+          const { format } = await mm.parseBuffer(file('mlpa', 48000, 2, 24), 'video/quicktime');
+          expect(format.codec).toBe('Dolby TrueHD');
+          expect(format.sampleRate).toBe(48000);
+        });
+
         it.each([
           { dataFormat: 'lpcm', sampleRate: 96000, channels: 6, bitsPerChannel: 24 },
           { dataFormat: 'alac', sampleRate: 192000, channels: 2, bitsPerChannel: 0 },
