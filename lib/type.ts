@@ -649,14 +649,46 @@ export interface IAudioTrack {
   bitDepth?: number;
 }
 
+/** Projection of a spherical (360° or VR) video; `rectangular` is that of a regular video. */
+export type ProjectionType = 'rectangular' | 'equirectangular' | 'cubemap' | 'mesh';
+
+/** Rotation of a projection in degrees, applied in the order yaw, pitch, roll. */
+export interface IProjectionPose {
+  /** Counter-clockwise rotation around the up vector. */
+  yaw: number;
+  /** Counter-clockwise rotation around the right vector. */
+  pitch: number;
+  /** Clockwise rotation around the forward vector. */
+  roll: number;
+}
+
+/** Part of a projection which the picture does not cover, at each edge: a fraction of its height or width, from 0 to 1. */
+export interface IProjectionBounds {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 export interface IVideoTrack {
   /** Frames per second, when known. */
   frameRate?: number;
   /** Raw Spherical Video V1 XML from an MP4 or Matroska/WebM video track. */
   sphericalXml?: string;
+  /** Projection, from Spherical Video V2 metadata; MP4 and Matroska/WebM. Takes priority over `sphericalXml`. */
+  projectionType?: ProjectionType;
+  /** Rotation of the projection; present together with `projectionType`. */
+  projectionPose?: IProjectionPose;
+  /** Uncovered edges of an equirectangular projection. */
+  projectionBounds?: IProjectionBounds;
   /** First image of a track which holds JPEG or PNG images: a still image, or the first frame of a video; MP4 only. */
   picture?: IPicture;
   flagInterlaced?: boolean;
+  /**
+   * Layout of stereoscopic (3D) video, as numbered by Matroska, also for MP4:
+   * 0: mono, 1: left-right, 3: top-bottom, 11: right-left, 15: custom, as defined by the mesh projection.
+   * Ref: https://www.matroska.org/technical/elements.html#StereoMode
+   */
   stereoMode?: number;
   pixelWidth?: number;
   pixelHeight?: number;

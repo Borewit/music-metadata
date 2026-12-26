@@ -284,6 +284,68 @@ describe('Matroska formats', () => {
       return (await parseMetadata(...children)).format;
     }
 
+    describe('Spherical Video V2 metadata', () => {
+      async function parseVideo(...projection: Uint8Array[]) {
+        const video = element('e0', uint('b0', 160), uint('53b8', 1), element('7670', ...projection));
+        const { trackInfo } = await parse(track(1, mm.TrackType.video, video));
+        expect(trackInfo[0].video).toMatchObject({ pixelWidth: 160, stereoMode: 1 });
+        expect(trackInfo[0].video).not.toHaveProperty('projection');
+        return trackInfo[0].video;
+      }
+
+      it('reads the pose and the bounds of an equirectangular projection', async () => {
+        const bounds = Buffer.alloc(20);
+        bounds.writeUInt32BE(0x40000000, 4);
+        bounds.writeUInt32BE(0x80000000, 16);
+        const video = await parseVideo(
+          uint('7671', 1),
+          element('7672', bounds),
+          float('7673', 90),
+          float('7674', -45.5),
+          float('7675', 0.5)
+        );
+        expect(video).toMatchObject({
+          projectionType: 'equirectangular',
+          projectionPose: { yaw: 90, pitch: -45.5, roll: 0.5 },
+          projectionBounds: { top: 0.25, bottom: 0, left: 0, right: 0.5 }
+        });
+      });
+
+      it('applies the defaults of absent elements', async () => {
+        const pose = { yaw: 0, pitch: 0, roll: 0 };
+        expect(await parseVideo(uint('7671', 1))).toMatchObject({
+          projectionType: 'equirectangular',
+          projectionPose: pose,
+          projectionBounds: { top: 0, bottom: 0, left: 0, right: 0 }
+        });
+        const rectangular = await parseVideo();
+        expect(rectangular).toMatchObject({ projectionType: 'rectangular', projectionPose: pose });
+        expect(rectangular).not.toHaveProperty('projectionBounds');
+      });
+
+      it('does not read the mesh into memory', async () => {
+        const mesh = element('7672', Buffer.alloc(4096));
+        const video = element('e0', uint('b0', 160), element('7670', mesh, uint('7671', 3), float('7673', 90)));
+        const data = Buffer.concat([
+          element('1a45dfa3', text('4282', 'matroska')),
+          element('18538067', element('1654ae6b', track(1, mm.TrackType.video, video)))
+        ]);
+        const { tracks } = await mm.parseBuffer(data, 'video/x-matroska', { maxMemoryAllocation: 1024 });
+        expect(tracks[0].video).toMatchObject({
+          projectionType: 'mesh',
+          projectionPose: { yaw: 90, pitch: 0, roll: 0 }
+        });
+      });
+
+      it('reads cubemap and mesh, and ignores an unknown projection', async () => {
+        const types = [];
+        for (const type of [2, 3, 4]) {
+          types.push((await parseVideo(uint('7671', type), element('7672', Buffer.alloc(12))))?.projectionType);
+        }
+        expect(types).toStrictEqual(['cubemap', 'mesh', undefined]);
+      });
+    });
+
     for (const docType of ['matroska', 'webm']) {
       it(`reads Spherical Video V1 XML only on the targeted video track (${docType})`, async () => {
         const xml = '<rdf:SphericalVideo>360°</rdf:SphericalVideo>';

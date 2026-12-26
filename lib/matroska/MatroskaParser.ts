@@ -1,5 +1,6 @@
 import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { projectionTypes, readProjectionBounds, type SphericalVideo } from '../common/SphericalVideo.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
@@ -135,9 +136,35 @@ function isLosslessCodec(codecID: string): boolean | undefined {
   return undefined;
 }
 
+/** Ref: https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md#webm-matroska */
+function sphericalVideo(projection: NonNullable<ITrackVideo['projection']>): SphericalVideo {
+  const projectionType = projectionTypes[projection.type ?? 0];
+  if (!projectionType) {
+    return {};
+  }
+  const result: SphericalVideo = {
+    projectionType,
+    projectionPose: {
+      yaw: projection.poseYaw ?? 0,
+      pitch: projection.posePitch ?? 0,
+      roll: projection.poseRoll ?? 0
+    }
+  };
+  if (projectionType === 'equirectangular') {
+    // Without private data, the picture covers the whole projection
+    const bounds = projection.private
+      ? readProjectionBounds(projection.private)
+      : { top: 0, bottom: 0, left: 0, right: 0 };
+    if (bounds) {
+      result.projectionBounds = bounds;
+    }
+  }
+  return result;
+}
+
 function videoInfo(video: ITrackVideo): IVideoTrack {
-  const { flagInterlaced, ...properties } = video;
-  const result: IVideoTrack = properties;
+  const { flagInterlaced, projection, ...properties } = video;
+  const result: IVideoTrack = { ...properties, ...(projection && sphericalVideo(projection)) };
   // Matroska uses 0=undetermined, 1=interlaced, 2=progressive.
   if (flagInterlaced === 1 || flagInterlaced === 2) {
     result.flagInterlaced = flagInterlaced === 1;
@@ -200,7 +227,9 @@ export class MatroskaParser extends BasicParser {
         (this.flagScanClusterTiming && element.id === 0xa0),
       // Track VINT (up to 8 bytes), signed timestamp, flags and optional lace count.
       // Never allocate encoded frames or accumulate whole Clusters to recover timing.
-      binaryPrefixLength: element => (element.id === 0xa1 || element.id === 0xa3 ? 12 : undefined),
+      // Of ProjectionPrivate only the bounds are used, not the mesh it may hold.
+      binaryPrefixLength: element =>
+        element.id === 0xa1 || element.id === 0xa3 ? 12 : element.id === 0x7672 ? 20 : undefined,
       startNext: async element => {
         switch (element.id) {
           case 0x18538067: // SeekPosition is relative to the Segment payload, not the SeekHead.

@@ -139,7 +139,17 @@ export const matroskaDtd = {
                     0x54b2: { name: 'displayUnit', value: DataType.uint },
                     0x54b3: { name: 'aspectRatioType', value: DataType.uint },
                     0x2eb524: { name: 'colourSpace', value: DataType.binary },
-                    0x2fb523: { name: 'gammaValue', value: DataType.float }
+                    0x2fb523: { name: 'gammaValue', value: DataType.float },
+                    0x7670: {
+                      name: 'projection',
+                      container: {
+                        0x7671: { name: 'type', value: DataType.uint },
+                        0x7672: { name: 'private', value: DataType.binary },
+                        0x7673: { name: 'poseYaw', value: DataType.float },
+                        0x7674: { name: 'posePitch', value: DataType.float },
+                        0x7675: { name: 'poseRoll', value: DataType.float }
+                      }
+                    }
                   }
                 },
 

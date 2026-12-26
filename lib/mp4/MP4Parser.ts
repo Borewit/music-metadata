@@ -5,11 +5,22 @@ import * as Token from 'token-types';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { detectImageType } from '../common/MediaFileType.js';
+import { readProjectionBounds } from '../common/SphericalVideo.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
 import { uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
-import { type AnyTagValue, type IChapter, type IPicture, type ITag, type ITrackInfo, TrackType } from '../type.js';
+import {
+  type AnyTagValue,
+  type IChapter,
+  type IPicture,
+  type IProjectionPose,
+  type ITag,
+  type ITrackInfo,
+  type IVideoTrack,
+  type ProjectionType,
+  TrackType
+} from '../type.js';
 import { isLosslessWaveFormat, waveFormats } from '../wav/WaveChunk.js';
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
@@ -424,6 +435,16 @@ const mpegVideoCodecs: { [objectTypeIndication: number]: string } = {
   0x6c: 'JPEG',
   0x6d: 'PNG'
 };
+
+/** Projection of spherical video, by the name of its box within `proj` */
+const projectionBoxes: { [boxName: string]: ProjectionType } = {
+  equi: 'equirectangular',
+  cbmp: 'cubemap',
+  mshp: 'mesh'
+};
+
+/** Matroska `StereoMode` of each `stereo_mode` in an `st3d` box: mono, top-bottom, left-right, custom, right-left */
+const stereoModes = [0, 3, 1, 15, 11];
 
 /** Length of the fields of a VisualSampleEntry, after those of the SampleEntry base (ISO/IEC 14496-12, 12.1.3) */
 const visualSampleEntryLength = 70;
@@ -1461,6 +1482,9 @@ export class MP4Parser extends BasicParser {
         info.video.rotation = track.header.rotation;
       }
     }
+    if (info.video && description) {
+      this.readSphericalVideo(info.video, description);
+    }
     // A VisualSampleEntry has width and height 16 bytes after the SampleEntry base.
     if (info.video && description && description.length >= 20) {
       const pixelWidth = Token.UINT16_BE.get(description, 16);
@@ -1949,6 +1973,52 @@ export class MP4Parser extends BasicParser {
       }
     } catch {
       // Without a readable codec configuration, the track has the name of its sample entry
+    }
+  }
+
+  /**
+   * Read the stereo mode and the projection of Spherical Video V2.
+   * Ref: https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md#mp4-isobmff
+   */
+  private readSphericalVideo(video: IVideoTrack, sampleEntry: Uint8Array): void {
+    try {
+      for (const { name, payload } of sampleEntryChildren(sampleEntry, visualSampleEntryLength)) {
+        this.reserveAtom();
+        if (name === 'st3d' && payload.length >= 5 && payload[0] === 0) {
+          const stereoMode = stereoModes[payload[4]];
+          if (stereoMode !== undefined) {
+            video.stereoMode = stereoMode;
+          }
+        } else if (name === 'sv3d') {
+          for (const child of sampleEntryChildren(payload, 0)) {
+            this.reserveAtom();
+            if (child.name === 'proj') {
+              this.readProjection(video, child.payload);
+            }
+          }
+        }
+      }
+    } catch {
+      // Video plays without its spherical metadata: keep what was read before the damaged box
+    }
+  }
+
+  /** Read a `proj` box; sets nothing without a known projection. */
+  private readProjection(video: IVideoTrack, data: Uint8Array): void {
+    const pose: IProjectionPose = { yaw: 0, pitch: 0, roll: 0 };
+    for (const { name, payload } of sampleEntryChildren(data, 0)) {
+      this.reserveAtom();
+      if (name === 'prhd' && payload.length >= 16 && payload[0] === 0) {
+        // 16.16 fixed-point values
+        [pose.yaw, pose.pitch, pose.roll] = [4, 8, 12].map(offset => Token.INT32_BE.get(payload, offset) / 0x10000);
+      } else if (projectionBoxes[name]) {
+        video.projectionType = projectionBoxes[name];
+        video.projectionPose = pose;
+        const bounds = name === 'equi' ? readProjectionBounds(payload) : undefined;
+        if (bounds) {
+          video.projectionBounds = bounds;
+        }
+      }
     }
   }
 

@@ -43,6 +43,8 @@ export {
   type INativeTagValueMap,
   type IOptions,
   type IPicture,
+  type IProjectionBounds,
+  type IProjectionPose,
   type IRatio,
   type IRiffNativeTagMap,
   type ISharedTagsResult,
@@ -58,6 +60,7 @@ export {
   type IVideoTrack,
   type IVorbisNativeTagMap,
   LyricsContentType,
+  type ProjectionType,
   TimestampFormat,
   TrackType,
   type UrlType
