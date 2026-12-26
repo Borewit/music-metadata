@@ -5,6 +5,7 @@ import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
 import * as mm from '../lib/index.js';
 import { Atom } from '../lib/mp4/Atom.js';
 import { MdhdAtom, Mp4ContentError, MvhdAtom, StszAtom, TrackHeaderAtom } from '../lib/mp4/AtomToken.js';
+import { MP4Parser } from '../lib/mp4/MP4Parser.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { box } from './helpers/mp4-boxes.js';
 import { samplePath } from './helpers/util.js';
@@ -652,6 +653,87 @@ describe('MPEG-4 atoms and limits', () => {
         await tokenizer.close();
       }
     });
+  });
+});
+
+describe('Stream with JPEG image tracks and many empty media-data boxes', () => {
+  const words = (...values: number[]) => {
+    const buffer = Buffer.alloc(values.length * 4);
+    values.forEach((value, index) => {
+      buffer.writeUInt32BE(value, index * 4);
+    });
+    return buffer;
+  };
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+
+  const imageTrack = (id: number, offset: number, size: number) =>
+    box(
+      'trak',
+      box('tkhd', words(1, 0, 0, id), Buffer.alloc(68)),
+      box(
+        'mdia',
+        box('mdhd', words(0, 0, 0, 1000, 1000, 0)),
+        box('hdlr', words(0, 0), Buffer.from('vide'), Buffer.alloc(13)),
+        box(
+          'minf',
+          box(
+            'stbl',
+            box('stsd', words(0, 1), box('jpeg', words(0, 1), Buffer.alloc(70))),
+            box('stsz', words(0, 0, 1, size)),
+            box('stts', words(0, 1, 1, 1000)),
+            box('stsc', words(0, 1, 1, 1, 1)),
+            box('stco', words(0, 1, offset))
+          )
+        )
+      )
+    );
+
+  /**
+   * An MP4 with JPEG image tracks, one media-data box holding their pictures, and empty media-data boxes after it.
+   * With `leadingMediaData`, an empty media-data box precedes the movie box.
+   */
+  const craftedMp4 = (trackCount: number, emptyMediaDataBoxes: number, leadingMediaData = false) => {
+    const ftyp = box('ftyp', Buffer.from('isom'), words(0), Buffer.from('isom'));
+    const leading = leadingMediaData ? box('mdat') : Buffer.alloc(0);
+    const samples = Array.from({ length: trackCount }, () => jpeg);
+    const mediaData = box('mdat', ...samples);
+    const moov = (base: number) =>
+      box(
+        'moov',
+        ...samples.map((sample, index) => imageTrack(index + 1, base + index * sample.length, sample.length))
+      );
+    const pictureBase = ftyp.length + leading.length + moov(0).length + 8;
+    const emptyBoxes = Buffer.concat(Array.from({ length: emptyMediaDataBoxes }, () => box('mdat')));
+    return Buffer.concat([ftyp, leading, moov(pictureBase), mediaData, emptyBoxes]);
+  };
+
+  const threeJpegs = ['image/jpeg', 'image/jpeg', 'image/jpeg'];
+
+  const parseCounted = async (data: Buffer) => {
+    // isImageTrack is only called while the sorted image-track list is built.
+    const classify = vi.spyOn(MP4Parser.prototype as unknown as { isImageTrack(): boolean }, 'isImageTrack');
+    try {
+      const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), {
+        mimeType: 'video/mp4',
+        size: data.length
+      });
+      return { format, classified: classify.mock.calls.length };
+    } finally {
+      classify.mockRestore();
+    }
+  };
+
+  it('scans 3 JPEG tracks once, not on each of the 500 empty mdat boxes after them', async () => {
+    const { format, classified } = await parseCounted(craftedMp4(3, 500));
+    // The pictures are still read for a legitimate file.
+    expect(format.trackInfo.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
+    // The work no longer grows with the number of media-data boxes.
+    expect(classified).toBeLessThanOrEqual(3);
+  });
+
+  it('reads the pictures of 3 JPEG tracks when an empty mdat precedes the moov', async () => {
+    const { format } = await parseCounted(craftedMp4(3, 500, true));
+    expect(format.trackInfo.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
   });
 });
 

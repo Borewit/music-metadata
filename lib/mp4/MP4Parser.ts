@@ -556,6 +556,10 @@ export class MP4Parser extends BasicParser {
   private quickTimeChapters?: ITrackChapter[];
   /** Number of bytes read for the pictures of the tracks */
   private pictureBytesRead = 0;
+  /** The image tracks sorted by their first chunk offset; built on first use and again after a track is registered */
+  private sortedImageTracks?: ITrackDescription[];
+  /** Index into {@link sortedImageTracks} of the next track whose picture may still be read from a stream */
+  private nextImageTrack = 0;
   private hasVideoTrack = false;
   private hasAudioTrack = false;
   private remainingAtoms = 0;
@@ -577,6 +581,8 @@ export class MP4Parser extends BasicParser {
     this.neroChaptersComplete = false;
     this.quickTimeChapters = undefined;
     this.pictureBytesRead = 0;
+    this.sortedImageTracks = undefined;
+    this.nextImageTrack = 0;
     this.trackDefaults.clear();
     this.movieHeader = undefined;
     this.pendingTags = [];
@@ -1680,6 +1686,8 @@ export class MP4Parser extends BasicParser {
         this.assertRetainedEntryCapacity(this.tracks.size, 'MP4 track');
       }
       this.tracks.set(track.header.trackId, { ...track, header: track.header });
+      // The image tracks are sorted again when they are next needed
+      this.sortedImageTracks = undefined;
     }
   }
 
@@ -2096,30 +2104,69 @@ export class MP4Parser extends BasicParser {
     if (this.options.skipCovers) {
       return;
     }
-    const tracks = [...this.tracks.values()]
-      .filter(track => this.isImageTrack(track) && track.chunkOffsetTable.length > 0)
-      .sort((left, right) => left.chunkOffsetTable[0] - right.chunkOffsetTable[0]);
-    for (const track of tracks) {
-      const [offset] = track.chunkOffsetTable;
-      const size = track.sampleSize || track.sampleSizeTable[0];
-      if (!size || (range && (offset < this.tokenizer.position || size > range.end - offset))) {
-        continue;
+    const tracks = this.getSortedImageTracks();
+    if (!range) {
+      // Any position can be read: consider every image track.
+      for (const track of tracks) {
+        await this.readTrackPicture(track);
       }
-      try {
-        // Any number of tracks can refer to the same data: the limit is that of all data read, image or not
-        this.validatePayloadLength(this.pictureBytesRead + size);
-        this.pictureBytesRead += size;
-        const data = await this.readToken(new Token.Uint8ArrayType(size), offset);
-        const format = detectImageType(data);
-        if (format === 'image/jpeg' || format === 'image/png') {
-          track.picture = { format, data };
-        }
-      } catch (error) {
-        if (!(error instanceof Mp4ContentError || error instanceof EndOfStreamError)) {
-          throw error;
-        }
-        this.addWarning(`Cannot read the picture of track ${track.header.trackId}: ${error.message}`);
+      return;
+    }
+    // A stream is about to pass this media-data box. The tracks are sorted by their first chunk
+    // offset and the stream position only advances, so a track behind the position can never be
+    // read again. Walk from the first track which may still be read: a track starting beyond this
+    // box is left for a later box, and the walk resumes at the first track still ahead of the position.
+    let next = this.nextImageTrack;
+    let pending: number | undefined;
+    for (; next < tracks.length && tracks[next].chunkOffsetTable[0] < range.end; ++next) {
+      const track = tracks[next];
+      await this.readTrackPicture(track, range);
+      if (pending === undefined && !track.picture && track.chunkOffsetTable[0] >= this.tokenizer.position) {
+        pending = next;
       }
+    }
+    this.nextImageTrack = pending ?? next;
+  }
+
+  /**
+   * The image tracks sorted by their first chunk offset.
+   * The list is built again after a track is registered, and the walk of a stream then restarts.
+   */
+  private getSortedImageTracks(): ITrackDescription[] {
+    if (!this.sortedImageTracks) {
+      this.sortedImageTracks = [...this.tracks.values()]
+        .filter(track => this.isImageTrack(track) && track.chunkOffsetTable.length > 0)
+        .sort((left, right) => left.chunkOffsetTable[0] - right.chunkOffsetTable[0]);
+      this.nextImageTrack = 0;
+    }
+    return this.sortedImageTracks;
+  }
+
+  /**
+   * Read the first picture of a single image track, if it is readable in the given range.
+   * @param track - The image track.
+   * @param range - Media data which a stream is about to pass; not set when any position can be read.
+   */
+  private async readTrackPicture(track: ITrackDescription, range?: IMediaDataRange): Promise<void> {
+    const [offset] = track.chunkOffsetTable;
+    const size = track.sampleSize || track.sampleSizeTable[0];
+    if (!size || (range && (offset < this.tokenizer.position || size > range.end - offset))) {
+      return;
+    }
+    try {
+      // Any number of tracks can refer to the same data: the limit is that of all data read, image or not
+      this.validatePayloadLength(this.pictureBytesRead + size);
+      this.pictureBytesRead += size;
+      const data = await this.readToken(new Token.Uint8ArrayType(size), offset);
+      const format = detectImageType(data);
+      if (format === 'image/jpeg' || format === 'image/png') {
+        track.picture = { format, data };
+      }
+    } catch (error) {
+      if (!(error instanceof Mp4ContentError || error instanceof EndOfStreamError)) {
+        throw error;
+      }
+      this.addWarning(`Cannot read the picture of track ${track.header.trackId}: ${error.message}`);
     }
   }
 
