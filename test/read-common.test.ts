@@ -721,3 +721,49 @@ describe('common.year derived from common.date', () => {
     expect(common.year).toBe(2010);
   });
 });
+
+describe('number tags which hold no number', () => {
+  for (const value of ['abcd', '']) {
+    describe(`value "${value}"`, () => {
+      it('keeps the year as a native tag only', async () => {
+        const seen: string[] = [];
+        const collector = new MetadataCollector({ observer: ({ tag }) => seen.push(tag.id) });
+        await collector.addTag('ID3v2.3', 'TYER', value);
+        expect(collector.common).not.toHaveProperty('year');
+        expect(seen).not.toContain('year');
+        expect(collector.toCommonMetadata().native['ID3v2.3']).toStrictEqual([{ id: 'TYER', value }]);
+      });
+
+      it('keeps the valid year of another tag, in either order', async () => {
+        const tags = [
+          ['ID3v1', 'year', '1999'],
+          ['ID3v2.3', 'TYER', value]
+        ] as const;
+        for (const order of [tags, tags.toReversed()]) {
+          const collector = new MetadataCollector();
+          for (const [type, id, tagValue] of order) {
+            await collector.addTag(type, id, tagValue);
+          }
+          expect(collector.common.year, JSON.stringify(order)).toBe(1999);
+        }
+      });
+
+      for (const [id, commonId, valid] of [
+        ['TBPM', 'bpm', 120],
+        ['TXXX:originalyear', 'originalYear', 1999],
+        ['TXXX:TVSEASON', 'tvSeason', 2],
+        ['TXXX:DISCOGS_RELEASE_ID', 'discogsReleaseId', 1234],
+        ['TXXX:DISCOGS_RATING', 'discogsRating', 4.5]
+      ] as const) {
+        it(`ignores ${id}, and keeps an earlier valid value`, async () => {
+          const collector = new MetadataCollector();
+          await collector.addTag('ID3v2.4', id, value);
+          expect(collector.common).not.toHaveProperty(commonId);
+          await collector.addTag('ID3v2.4', id, String(valid));
+          await collector.addTag('ID3v2.4', id, value);
+          expect(collector.common[commonId]).toBe(valid);
+        });
+      }
+    });
+  }
+});
