@@ -275,9 +275,13 @@ describe('Matroska formats', () => {
       );
     }
 
-    async function parseElements(...children: Uint8Array[]): Promise<mm.IFormat> {
+    async function parseMetadata(...children: Uint8Array[]): Promise<mm.IAudioMetadata> {
       const data = Buffer.concat([element('1a45dfa3', text('4282', 'matroska')), element('18538067', ...children)]);
-      return (await mm.parseBuffer(data, { mimeType: 'video/x-matroska' })).format;
+      return mm.parseBuffer(data, { mimeType: 'video/x-matroska' });
+    }
+
+    async function parseElements(...children: Uint8Array[]): Promise<mm.IFormat> {
+      return (await parseMetadata(...children)).format;
     }
 
     for (const docType of ['matroska', 'webm']) {
@@ -364,6 +368,69 @@ describe('Matroska formats', () => {
         ]);
       });
     }
+
+    for (const tagsFirst of [true, false]) {
+      it(`maps the tags of each track to the common metadata of that track (tags first=${tagsFirst})`, async () => {
+        const levelTags = (uid: number, level: number, values: Record<string, string | Uint8Array>) =>
+          element(
+            '7373',
+            element('63c0', uint('68ca', level), uint('63c5', uid)),
+            ...Object.entries(values).map(([name, value]) =>
+              element(
+                '67c8',
+                text('45a3', name),
+                typeof value === 'string' ? text('4487', value) : element('4485', value)
+              )
+            )
+          );
+        const tracks = element(
+          '1654ae6b',
+          track(1, mm.TrackType.audio, uint('73c5', 1)),
+          track(2, mm.TrackType.audio, uint('73c5', 2)),
+          track(3, mm.TrackType.video, uint('73c5', 3)),
+          track(4, mm.TrackType.subtitle, uint('73c5', 4))
+        );
+        const tags = element(
+          '1254c367',
+          levelTags(1, 30, { TITLE: 'Song', ARTIST: 'Singer', COMMENT: 'Remark', LANGUAGE: 'eng' }),
+          levelTags(1, 50, { TITLE: 'Album', ARTIST: 'Band', LANGUAGE: 'fre', DESCRIPTION: 'About the track' }),
+          // Without tags at the track level, the album level describes the track
+          levelTags(2, 50, { TITLE: 'Commentary', ARTIST: 'Director', PART_NUMBER: '2', TOTAL_PARTS: '9' }),
+          levelTags(3, 30, { DESCRIPTION: Uint8Array.of(1), TITLE: Uint8Array.of(2) }),
+          levelTags(4, 30, { LANGUAGE: Uint8Array.of(1), TITLE: '' }),
+          levelTags(4, 50, { LANGUAGE: 'nld', TITLE: 'Subtitles' }),
+          // Also when the empty tag follows
+          levelTags(4, 30, { LANGUAGE: '', TITLE: '' })
+        );
+        const metadata = await parseMetadata(...(tagsFirst ? [tags, tracks] : [tracks, tags]));
+        expect(metadata.tracks.map(({ common }) => common)).toEqual([
+          {
+            title: 'Song',
+            artist: 'Singer',
+            comments: [{ text: 'Remark' }],
+            language: 'eng',
+            description: ['About the track']
+          },
+          { title: 'Commentary', artist: 'Director' },
+          {},
+          { language: 'nld', title: 'Subtitles' }
+        ]);
+        expect(metadata.tracks.map(({ native }) => native.matroska?.length)).toStrictEqual([8, 4, 2, 6]);
+        expect(metadata.tracks[1].native.matroska[0]).toStrictEqual({ id: 'album:TITLE', value: 'Commentary' });
+      });
+    }
+
+    it('keeps a binary tag of the file as a native tag only', async () => {
+      const binaryTag = (name: string) => element('67c8', text('45a3', name), element('4485', Uint8Array.of(1)));
+      const { common, native } = await parseMetadata(
+        element('1254c367', element('7373', binaryTag('TITLE'), binaryTag('ALBUM')))
+      );
+      expect(common).toEqual({});
+      expect(native.matroska).toStrictEqual([
+        { id: 'track:TITLE', value: Uint8Array.of(1) },
+        { id: 'track:ALBUM', value: Uint8Array.of(1) }
+      ]);
+    });
 
     it('ignores invalid statistics and leaves absent track timing unknown', async () => {
       const format = await parseElements(

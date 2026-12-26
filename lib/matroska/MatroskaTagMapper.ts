@@ -25,6 +25,9 @@ const ebmlTagMap: INativeTagMap = {
   'track:ARTISTSORT': 'artistSort',
   'track:TITLE': 'title',
   'track:PART_NUMBER': 'trackNumber',
+  'track:COMMENT': 'comments',
+  'track:DESCRIPTION': 'description',
+  'track:LANGUAGE': 'language',
   'track:MUSICBRAINZ_TRACKID': 'mbRecordingId',
   'track:MUSICBRAINZ_ALBUMID': 'mbReleaseId',
   'track:MUSICBRAINZ_ARTISTID': 'mbArtistId',
@@ -42,7 +45,8 @@ export class MatroskaTagMapper extends CaseInsensitiveTagMap {
   }
 
   public override mapGenericTag(tag: ITag, warnings: IWarningCollector) {
-    if (tag.id.toUpperCase() === 'TRACK:DATE' && typeof tag.value !== 'string') {
+    // A binary tag is kept as a native tag only
+    if (tag.id !== 'picture' && typeof tag.value !== 'string') {
       return null;
     }
     return super.mapGenericTag(tag, warnings);

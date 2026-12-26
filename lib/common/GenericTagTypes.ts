@@ -1,4 +1,4 @@
-import type { AnyTagValue, ICommonTagsResult } from '../type.js';
+import type { AnyTagValue, ICommonTagsResult, ISharedTagsResult } from '../type.js';
 
 export const tagTypes = [
   'vorbis',
@@ -185,6 +185,73 @@ const commonTags: ITagInfoMap = {
   stik: single,
   playCounter: single
 } satisfies { [K in GenericTagId]: TagInfo<K> };
+
+/** Tags of the file only, which are not set on a track */
+const fileTags: Record<Exclude<GenericTagId, keyof ISharedTagsResult>, true> = {
+  chapters: true,
+  trackNumber: true,
+  trackTotal: true,
+  discNumber: true,
+  discTotal: true,
+  discSubtitle: true,
+  album: true,
+  albumSort: true,
+  albumArtist: true,
+  albumArtists: true,
+  albumArtistSort: true,
+  compilation: true,
+  originalDate: true,
+  originalYear: true,
+  releaseDate: true,
+  labels: true,
+  publishers: true,
+  media: true,
+  catalogNumber: true,
+  releaseStatus: true,
+  releaseType: true,
+  releaseCountry: true,
+  barcode: true,
+  asin: true,
+  tvShow: true,
+  tvShowSort: true,
+  tvSeason: true,
+  tvEpisode: true,
+  tvEpisodeId: true,
+  tvNetwork: true,
+  podcast: true,
+  podcastUrl: true,
+  podcastId: true,
+  categories: true,
+  keywords: true,
+  originalAlbum: true,
+  originalFilename: true,
+  itunesCddb1: true,
+  gapless: true,
+  showMovement: true,
+  hdVideo: true,
+  stik: true,
+  playCounter: true,
+  replayGainAlbumRange: true,
+  replayGainAlbumGain: true,
+  replayGainAlbumPeak: true,
+  replayGainAlbumMinMax: true,
+  mbReleaseTrackId: true,
+  mbReleaseId: true,
+  mbAlbumArtistId: true,
+  mbReleaseGroupId: true,
+  mbDiscId: true,
+  mbOriginalReleaseId: true,
+  discogsReleaseId: true,
+  discogsLabelId: true,
+  discogsMasterReleaseId: true,
+  discogsVotes: true,
+  discogsRating: true
+};
+
+/** @returns true if the tag can describe a single track, false if it is a tag of the file only */
+export function isTrackTag(id: GenericTagId): boolean {
+  return !Object.hasOwn(fileTags, id);
+}
 
 export const commonTagsKeys = /* @__PURE__ */ Object.keys(commonTags) as GenericTagId[];
 

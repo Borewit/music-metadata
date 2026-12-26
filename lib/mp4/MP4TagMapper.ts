@@ -1,6 +1,6 @@
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
 import type { INativeTagMap } from '../common/GenericTagTypes.js';
-import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
+import type { IWarningCollector } from '../common/MetadataCollector.js';
 import type { ITag } from '../type.js';
 import { iTunesPrefix, textAtoms } from './MP4TextAtoms.js';
 
@@ -75,7 +75,7 @@ export class MP4TagMapper extends CaseInsensitiveTagMap {
     super([tagType], mp4TagMap);
   }
 
-  protected postMap(tag: ITag, _warnings: INativeMetadataCollector): void {
+  protected postMap(tag: ITag, _warnings: IWarningCollector): void {
     if (
       tag.id.toUpperCase() === '----:COM.APPLE.ITUNES:FINGERPRINT' &&
       typeof tag.value === 'string' &&

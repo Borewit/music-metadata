@@ -111,6 +111,8 @@ describe('Parse MPEG-4', () => {
           { id: 'mdta:artist', value: 'Artist' },
           { id: 'edts', value: 'Edit' }
         ]);
+        expect(metadata.tracks[0].common).toEqual({ artist: 'Artist' });
+        expect(metadata.tracks[0].common.getArtists()).toStrictEqual(['Artist']);
         expect(metadata.native.iTunes).toStrictEqual<mm.ITag[]>([
           { id: 'mdta:title', value: 'Title' },
           { id: '\0\0\0\x01', value: 'Unresolved' },
@@ -858,7 +860,7 @@ describe('Parse MPEG-4', () => {
   it('keeps the tags of a track with that track', async () => {
     // The chapter track holds two comments of its own: 'Chapter 1' and 'Chapter 10'
     const filePath = path.join(mp4Samples, 'chapter-track-comments.m4b');
-    const { common, native, format } = await mm.parseFile(filePath, { includeChapters: true });
+    const { common, native, format, tracks } = await mm.parseFile(filePath, { includeChapters: true });
 
     expect(
       format.trackInfo.map(track => track.tags),
@@ -874,6 +876,18 @@ describe('Parse MPEG-4', () => {
       format.trackInfo.map(track => track.comment),
       'comment of each track: the first one of the chapter track'
     ).toStrictEqual([undefined, 'Chapter 1']);
+    expect(
+      tracks.map(track => [track.id, track.common, track.native]),
+      'mapped and native tags of each track'
+    ).toEqual([
+      [format.trackInfo[0].id, {}, {}],
+      [
+        format.trackInfo[1].id,
+        { comments: [{ text: 'Chapter 1' }, { text: 'Chapter 10' }] },
+        { iTunes: format.trackInfo[1].tags }
+      ]
+    ]);
+    expect(tracks[1], 'replaced by common and native').not.toHaveProperty('tags');
 
     expect(common.comments, 'common.comments').toStrictEqual([{ text: 'Blurb' }]);
     expect(

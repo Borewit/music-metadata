@@ -83,26 +83,22 @@ export interface IRating {
   rating?: number;
 }
 
-/** Common tags with normalized accessors. The underlying tag fields are unchanged. */
-export interface ICommonMetadata extends ICommonTagsResult {
+/** Normalized access to the artist tags */
+export interface IArtistAccessors {
   /** Return the display credit, or join the artist list with commas, also for repeated artist fields. */
   getArtist(): string | undefined;
   /** Return the artist list, or a one-entry list containing the display credit. */
   getArtists(): string[] | undefined;
 }
 
-export interface ICommonTagsResult {
-  /**
-   * Chapter titles and timestamps, independent of the on-disk chapter format.
-   * MP4 chapter reading requires includeChapters; timestamps use each chapter's
-   * timeScale (default 1). MP4 writing supports Nero chapter lists and QuickTime chapter tracks,
-   * ID3v2 writing chapter frames, FLAC and Ogg writing Vorbis chapter comments.
-   */
-  chapters?: IChapter[];
-  /** Track number on the release. */
-  trackNumber?: number;
-  /** Disc number on the release. */
-  discNumber?: number;
+/** Common tags of the file with normalized accessors. The underlying tag fields are unchanged. */
+export interface ICommonMetadata extends ICommonTagsResult, IArtistAccessors {}
+
+/** Common tags of a single track with normalized accessors. A tag about the release or the file is kept as a native tag only. */
+export interface ITrackCommon extends ISharedTagsResult, IArtistAccessors {}
+
+/** Tags which describe either the file or a single track */
+export interface ISharedTagsResult {
   /**
    * Release year
    */
@@ -121,34 +117,9 @@ export interface ICommonTagsResult {
    */
   artists?: string[];
   /**
-   * Track album artist/s. Contains the first album artist if multiple tags exist, or maybe several album artists written in a single string.
-   */
-  albumArtist?: string;
-  /**
-   * Track album artists, one individual name per entry. Set only from a stored list or repeated album
-   * artist values; a single display credit stays in `albumArtist`.
-   */
-  albumArtists?: string[];
-  /**
-   * Album title
-   */
-  album?: string;
-  /**
    * Release date, as in Picard: the date on which this release was issued
    */
   date?: string;
-  /**
-   * Original release date
-   */
-  originalDate?: string;
-  /**
-   * Original release year
-   */
-  originalYear?: number;
-  /**
-   * Release date from a tag which is specific to it. Most files only have `date`.
-   */
-  releaseDate?: string;
   /**
    * Date on which the recording was made
    */
@@ -182,10 +153,6 @@ export interface ICommonTagsResult {
    */
   lyrics?: ILyricsTag[];
   /**
-   * Album title, formatted for alphabetic ordering
-   */
-  albumSort?: string;
-  /**
    * Track title, formatted for alphabetic ordering
    */
   titleSort?: string;
@@ -197,10 +164,6 @@ export interface ICommonTagsResult {
    * Track artist, formatted for alphabetic ordering
    */
   artistSort?: string;
-  /**
-   * Album artist, formatted for alphabetic ordering
-   */
-  albumArtistSort?: string;
   /**
    * Composer, formatted for alphabetic ordering
    */
@@ -230,11 +193,6 @@ export interface ICommonTagsResult {
    */
   engineers?: string[];
   /**
-   * Publisher(s)
-   * @deprecated Use `labels`: the publisher of a file is read as its label, and `publishers` is written as `labels`.
-   */
-  publishers?: string[];
-  /**
    * Producer(s)
    */
   producers?: string[];
@@ -251,10 +209,6 @@ export interface ICommonTagsResult {
    */
   technicians?: string[];
   /**
-   * Record label(s)
-   */
-  labels?: string[];
-  /**
    * Content group or grouping, used to group related tracks
    */
   grouping?: string;
@@ -270,24 +224,8 @@ export interface ICommonTagsResult {
    * Extended description, e.g. for podcasts or audiobooks
    */
   longDescription?: string;
-  /**
-   * Disc subtitle(s), such as 'Data' or 'Bonus'
-   */
-  discSubtitle?: string[];
-  /**
-   * Total number of tracks on the release
-   */
-  trackTotal?: number;
-  /**
-   * Total number of discs on the release
-   */
-  discTotal?: number;
   /** Total movements in the work. */
   movementTotal?: number;
-  /**
-   * Indicates whether the release is a compilation
-   */
-  compilation?: boolean;
   /**
    * Rating(s) associated with the track or album
    */
@@ -300,6 +238,221 @@ export interface ICommonTagsResult {
    * Keywords to reflect the mood of the audio, e.g. 'Romantic' or 'Sad'
    */
   mood?: string;
+  /**
+   * Script used for the lyrics or text, e.g. 'Latn'
+   */
+  script?: string;
+  /**
+   * Language used for the lyrics or metadata, e.g. 'eng'
+   */
+  language?: string;
+  /**
+   * Copyright message
+   */
+  copyright?: string;
+  /**
+   * License under which the release is distributed
+   */
+  license?: string;
+  /**
+   * Person or organisation that encoded the file
+   */
+  encodedBy?: string;
+  /**
+   * Settings used by the encoder
+   */
+  encoderSettings?: string;
+  /**
+   * International Standard Recording Code(s)
+   */
+  isrcs?: string[];
+  /** MusicBrainz composer identifiers. */
+  mbComposerId?: string[];
+  /** MusicBrainz original artist identifiers. */
+  mbOriginalArtistId?: string[];
+  /** Director credits. */
+  directors?: string[];
+  /** Track loudness range, in dB (LU). */
+  replayGainTrackRange?: number;
+  /** ReplayGain reference loudness, in dB SPL. */
+  replayGainReferenceLoudness?: number;
+  /**
+   * MusicBrainz recording ID
+   */
+  mbRecordingId?: string;
+  /**
+   * MusicBrainz artist ID(s)
+   */
+  mbArtistId?: string[];
+  /**
+   * MusicBrainz work ID
+   */
+  mbWorkId?: string;
+  /**
+   * MusicBrainz TRM ID (legacy audio fingerprint)
+   */
+  mbTrmId?: string;
+  /**
+   * AcoustID
+   */
+  acoustId?: string;
+  /**
+   * Chromaprint fingerprint associated with the AcoustID
+   */
+  acoustIdFingerprint?: string;
+  /**
+   * MusicIP PUID (legacy audio fingerprint)
+   */
+  musicIpPuid?: string;
+  /**
+   * MusicIP fingerprint
+   */
+  musicIpFingerprint?: string;
+  /**
+   * Related website URL
+   */
+  website?: string;
+  /**
+   * Performer(s) with the instrument they play, e.g. 'Joe:guitar'
+   */
+  'performer:instrument'?: string[];
+  /**
+   * Average volume level
+   */
+  averageLevel?: number;
+  /**
+   * Peak volume level
+   */
+  peakLevel?: number;
+  /**
+   * Free-form notes
+   */
+  notes?: string[];
+  /**
+   * Original artist
+   */
+  originalArtist?: string;
+  /**
+   * Discogs artist ID(s)
+   */
+  discogsArtistId?: number[];
+  /**
+   * Track gain ratio [0..1]
+   */
+  replayGainTrackGainRatio?: number;
+  /**
+   * Track peak ratio [0..1]
+   */
+  replayGainTrackPeakRatio?: number;
+  /**
+   * Track gain ratio
+   */
+  replayGainTrackGain?: IRatio;
+  /**
+   * Track peak ratio
+   */
+  replayGainTrackPeak?: IRatio;
+  /**
+   * ReplayGain undo information: gain adjustments applied to the left and right channels
+   */
+  replayGainUndo?: {
+    leftChannel: number;
+    rightChannel: number;
+    /**
+     * True when MP3Gain wrapped the gain values instead of clipping them; ID3v2 and APEv2 hold it, MP4 and Vorbis do not
+     */
+    wrap?: boolean;
+  };
+  /**
+   * minimum & maximum global gain values across a set of files
+   */
+  replayGainTrackMinMax?: number[];
+  /**
+   * The initial key of the music in the file, e.g. "A Minor".
+   * Ref: https://docs.microsoft.com/en-us/windows/win32/wmformat/wm-initialkey
+   */
+  key?: string;
+  /**
+   * Movement
+   */
+  movement?: string;
+  /**
+   * Movement number within the work
+   */
+  movementNumber?: number;
+}
+
+/** Tags of the file: next to the shared tags, those about the release and about the file as a whole */
+export interface ICommonTagsResult extends ISharedTagsResult {
+  /**
+   * Chapter titles and timestamps, independent of the on-disk chapter format.
+   * MP4 chapter reading requires includeChapters; timestamps use each chapter's
+   * timeScale (default 1). MP4 writing supports Nero chapter lists and QuickTime chapter tracks,
+   * ID3v2 writing chapter frames, FLAC and Ogg writing Vorbis chapter comments.
+   */
+  chapters?: IChapter[];
+  /** Track number on the release. */
+  trackNumber?: number;
+  /** Disc number on the release. */
+  discNumber?: number;
+  /**
+   * Track album artist/s. Contains the first album artist if multiple tags exist, or maybe several album artists written in a single string.
+   */
+  albumArtist?: string;
+  /**
+   * Track album artists, one individual name per entry. Set only from a stored list or repeated album
+   * artist values; a single display credit stays in `albumArtist`.
+   */
+  albumArtists?: string[];
+  /**
+   * Album title
+   */
+  album?: string;
+  /**
+   * Original release date
+   */
+  originalDate?: string;
+  /**
+   * Original release year
+   */
+  originalYear?: number;
+  /**
+   * Release date from a tag which is specific to it. Most files only have `date`.
+   */
+  releaseDate?: string;
+  /**
+   * Album title, formatted for alphabetic ordering
+   */
+  albumSort?: string;
+  /**
+   * Album artist, formatted for alphabetic ordering
+   */
+  albumArtistSort?: string;
+  /**
+   * Publisher(s)
+   * @deprecated Use `labels`: the publisher of a file is read as its label, and `publishers` is written as `labels`.
+   */
+  publishers?: string[];
+  /**
+   * Record label(s)
+   */
+  labels?: string[];
+  /**
+   * Disc subtitle(s), such as 'Data' or 'Bonus'
+   */
+  discSubtitle?: string[];
+  /**
+   * Total number of tracks on the release
+   */
+  trackTotal?: number;
+  /**
+   * Total number of discs on the release
+   */
+  discTotal?: number;
+  /**
+   * Indicates whether the release is a compilation
+   */
+  compilation?: boolean;
   /**
    * Release format, e.g. 'CD'
    */
@@ -353,30 +506,6 @@ export interface ICommonTagsResult {
    */
   releaseCountry?: string;
   /**
-   * Script used for the lyrics or text, e.g. 'Latn'
-   */
-  script?: string;
-  /**
-   * Language used for the lyrics or metadata, e.g. 'eng'
-   */
-  language?: string;
-  /**
-   * Copyright message
-   */
-  copyright?: string;
-  /**
-   * License under which the release is distributed
-   */
-  license?: string;
-  /**
-   * Person or organisation that encoded the file
-   */
-  encodedBy?: string;
-  /**
-   * Settings used by the encoder
-   */
-  encoderSettings?: string;
-  /**
    * Indicates whether the track is gapless
    */
   gapless?: boolean;
@@ -385,35 +514,17 @@ export interface ICommonTagsResult {
    */
   barcode?: string; // ToDo: multiple??
   /**
-   * International Standard Recording Code(s)
-   */
-  isrcs?: string[];
-  /**
    * Amazon Standard Identification Number
    */
   asin?: string;
-  /** MusicBrainz composer identifiers. */
-  mbComposerId?: string[];
-  /** MusicBrainz original artist identifiers. */
-  mbOriginalArtistId?: string[];
   /** MusicBrainz original release identifier. */
   mbOriginalReleaseId?: string;
-  /** Director credits. */
-  directors?: string[];
   /** Original filename stored in the tags, not the current file path. */
   originalFilename?: string;
   /** iTunes CDDB metadata. */
   itunesCddb1?: string;
   /** Album loudness range, in dB (LU). */
   replayGainAlbumRange?: number;
-  /** Track loudness range, in dB (LU). */
-  replayGainTrackRange?: number;
-  /** ReplayGain reference loudness, in dB SPL. */
-  replayGainReferenceLoudness?: number;
-  /**
-   * MusicBrainz recording ID
-   */
-  mbRecordingId?: string;
   /**
    * MusicBrainz release track ID
    */
@@ -423,10 +534,6 @@ export interface ICommonTagsResult {
    */
   mbReleaseId?: string;
   /**
-   * MusicBrainz artist ID(s)
-   */
-  mbArtistId?: string[];
-  /**
    * MusicBrainz album artist ID(s)
    */
   mbAlbumArtistId?: string[];
@@ -435,65 +542,13 @@ export interface ICommonTagsResult {
    */
   mbReleaseGroupId?: string;
   /**
-   * MusicBrainz work ID
-   */
-  mbWorkId?: string;
-  /**
-   * MusicBrainz TRM ID (legacy audio fingerprint)
-   */
-  mbTrmId?: string;
-  /**
    * MusicBrainz disc ID
    */
   mbDiscId?: string;
   /**
-   * AcoustID
-   */
-  acoustId?: string;
-  /**
-   * Chromaprint fingerprint associated with the AcoustID
-   */
-  acoustIdFingerprint?: string;
-  /**
-   * MusicIP PUID (legacy audio fingerprint)
-   */
-  musicIpPuid?: string;
-  /**
-   * MusicIP fingerprint
-   */
-  musicIpFingerprint?: string;
-  /**
-   * Related website URL
-   */
-  website?: string;
-  /**
-   * Performer(s) with the instrument they play, e.g. 'Joe:guitar'
-   */
-  'performer:instrument'?: string[];
-  /**
-   * Average volume level
-   */
-  averageLevel?: number;
-  /**
-   * Peak volume level
-   */
-  peakLevel?: number;
-  /**
-   * Free-form notes
-   */
-  notes?: string[];
-  /**
    * Original album title
    */
   originalAlbum?: string;
-  /**
-   * Original artist
-   */
-  originalArtist?: string;
-  /**
-   * Discogs artist ID(s)
-   */
-  discogsArtistId?: number[];
   /**
    * Discogs release ID
    */
@@ -514,64 +569,18 @@ export interface ICommonTagsResult {
    * Discogs rating
    */
   discogsRating?: number;
-
-  /**
-   * Track gain ratio [0..1]
-   */
-  replayGainTrackGainRatio?: number;
-  /**
-   * Track peak ratio [0..1]
-   */
-  replayGainTrackPeakRatio?: number;
-
-  /**
-   * Track gain ratio
-   */
-  replayGainTrackGain?: IRatio;
-
-  /**
-   * Track peak ratio
-   */
-  replayGainTrackPeak?: IRatio;
-
   /**
    * Album gain ratio
    */
   replayGainAlbumGain?: IRatio;
-
   /**
    * Album peak ratio
    */
   replayGainAlbumPeak?: IRatio;
-
-  /**
-   * ReplayGain undo information: gain adjustments applied to the left and right channels
-   */
-  replayGainUndo?: {
-    leftChannel: number;
-    rightChannel: number;
-    /**
-     * True when MP3Gain wrapped the gain values instead of clipping them; ID3v2 and APEv2 hold it, MP4 and Vorbis do not
-     */
-    wrap?: boolean;
-  };
-
-  /**
-   * minimum & maximum global gain values across a set of files
-   */
-  replayGainTrackMinMax?: number[];
-
   /**
    * minimum & maximum global gain values across a set of files scanned as an album
    */
   replayGainAlbumMinMax?: number[];
-
-  /**
-   * The initial key of the music in the file, e.g. "A Minor".
-   * Ref: https://docs.microsoft.com/en-us/windows/win32/wmformat/wm-initialkey
-   */
-  key?: string;
-
   /**
    * Podcast Category
    */
@@ -588,14 +597,6 @@ export interface ICommonTagsResult {
    * Podcast Keywords
    */
   keywords?: string[];
-  /**
-   * Movement
-   */
-  movement?: string;
-  /**
-   * Movement number within the work
-   */
-  movementNumber?: number;
   /**
    * Podcast Identifier
    */
@@ -618,7 +619,6 @@ export interface ICommonTagsResult {
    * https://github.com/sergiomb2/libmp4v2/wiki/iTunesMetadata#user-content-media-type-stik
    */
   stik?: number;
-
   /**
    * Number of times the track has been played
    */
@@ -673,7 +673,18 @@ export interface IVideoTrack {
   gammaValue?: number;
 }
 
-export interface ITrackInfo {
+/** Encoding properties with the same name and meaning in the summary of the file and in each track */
+export interface IStreamFormat {
+  codecProfile?: string;
+  /** Duration in seconds. */
+  duration?: number;
+  /** Bitrate in bits per second. */
+  bitrate?: number;
+  /** `true` for lossless, `false` for lossy encoding. */
+  lossless?: boolean;
+}
+
+export interface ITrackInfo extends IStreamFormat {
   /**
    * Seconds per tick of the track's media timestamps, expressed as numerator / denominator.
    * Both values are positive integers. Currently populated for MP4 media timescales;
@@ -688,12 +699,8 @@ export interface ITrackInfo {
   /** Container-specific codec identifier, e.g. 'mp4a' or 'A_AAC'. */
   codecId?: string;
   codecName?: string;
-  codecProfile?: string;
-  /** Duration in seconds. */
-  duration?: number;
   /** Positive, finite encoded track bitrate in bits per second; omitted when unknown. */
   bitrate?: number;
-  lossless?: boolean;
   codecSettings?: string;
   flagEnabled?: boolean;
   flagDefault?: boolean;
@@ -713,15 +720,29 @@ export interface ITrackInfo {
   description?: string;
   /**
    * Native tags held by the track itself (MP4), or which target the track (Matroska).
-   * @deprecated Native tags will leave the track in the next major release. Use `name`, `comment`, `description` and `language`.
+   * @deprecated Use `native` or `common` of the track in `metadata.tracks`.
    */
   tags?: ITag[];
   audio?: IAudioTrack;
   video?: IVideoTrack;
 }
 
-export interface IFormat {
-  /** One entry per discovered track, including single-track audio files. */
+/** Native tags, and the common metadata these are mapped to: of the file, or of a single track */
+export interface ITagContainer<TCommon extends ISharedTagsResult = ICommonMetadata> {
+  /** Metadata, format independent interface */
+  common: TCommon;
+  /** Native tags, by tag type */
+  native: INativeTags;
+}
+
+/** A track: its technical description, together with the tags of the track itself */
+export interface ITrack extends Omit<ITrackInfo, 'tags' | 'comment' | 'description'>, ITagContainer<ITrackCommon> {}
+
+export interface IFormat extends Readonly<IStreamFormat> {
+  /**
+   * Technical description of each track, including single-track audio files.
+   * @deprecated Use `metadata.tracks`, which holds the tags of each track as well.
+   */
   readonly trackInfo: ITrackInfo[];
 
   /**
@@ -769,13 +790,6 @@ export interface IFormat {
    * Encoder name / compressionType, e.g.: 'PCM', 'ITU-T G.711 mu-law'
    */
   readonly codec?: string;
-
-  /**
-   * Codec profile
-   */
-  readonly codecProfile?: string;
-
-  readonly lossless?: boolean;
 
   /**
    * Number of audio channels
@@ -1514,6 +1528,9 @@ export type IMatroskaNativeTagMap = Record<
   | 'track:ARTISTSORT'
   | 'track:TITLE'
   | 'track:PART_NUMBER'
+  | 'track:COMMENT'
+  | 'track:DESCRIPTION'
+  | 'track:LANGUAGE'
   | 'track:MUSICBRAINZ_TRACKID'
   | 'track:MUSICBRAINZ_ALBUMID'
   | 'track:MUSICBRAINZ_ARTISTID'
@@ -1719,11 +1736,12 @@ export interface IParserWarning {
   message: string;
 }
 
-export interface IAudioMetadata<T extends object = INativeTagTypeMap> extends INativeAudioMetadata<T> {
+export interface IAudioMetadata<T extends object = INativeTagTypeMap> extends INativeAudioMetadata<T>, ITagContainer {
   /**
-   * Metadata, form independent interface
+   * One entry per track, including single-track audio files.
+   * `common` and `native` of a track hold the tags of that track itself (MP4, Matroska), and are empty without any.
    */
-  common: ICommonMetadata;
+  tracks: ITrack[];
 }
 
 /**

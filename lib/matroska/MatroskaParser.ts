@@ -26,8 +26,35 @@ const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>>
   LANGUAGE: 'language'
 };
 
+/** Names which describe the album at the album level, but the track if that has no tags at the track level */
+const sharedTagNames = new Set(['ARTIST', 'ARTISTSORT', 'TITLE']);
+
+/**
+ * Tools write the tags of a track, such as its title, at the album level as well.
+ * @param tags Native tags of a track
+ * @returns Function which gives the ID by which a tag of that track is mapped, undefined for a binary or empty tag
+ */
+function trackTagMapping(tags: ITag[]): (tag: ITag) => string | undefined {
+  const isText = ({ value }: ITag) => value !== '' && typeof value === 'string';
+  const trackIds = new Set(
+    tags
+      .filter(isText)
+      .map(({ id }) => id.toUpperCase())
+      .filter(id => id.startsWith('TRACK:'))
+  );
+  return tag => {
+    if (!isText(tag)) {
+      return undefined;
+    }
+    const [level, name] = tag.id.toUpperCase().split(':', 2);
+    const keepsLevel =
+      level !== 'ALBUM' || (sharedTagNames.has(name) && trackIds.size > 0) || trackIds.has(`TRACK:${name}`);
+    return keepsLevel ? tag.id : `track:${name}`;
+  };
+}
+
 interface IAlbumCandidate {
-  value: AnyTagValue;
+  value: string;
   targetUIDs: string[];
   untargeted: boolean;
 }
@@ -440,11 +467,13 @@ export class MatroskaParser extends BasicParser {
                 const nameUpper = simpleTag.name.toUpperCase();
                 if (isTrackTarget && nameUpper === 'ALBUM') {
                   this.metadata.addNativeTag('matroska', 'track:ALBUM', value);
-                  this.albumCandidates.push({
-                    value,
-                    targetUIDs: targetUidKeys,
-                    untargeted: isUntargeted
-                  });
+                  if (typeof value === 'string') {
+                    this.albumCandidates.push({
+                      value,
+                      targetUIDs: targetUidKeys,
+                      untargeted: isUntargeted
+                    });
+                  }
                 } else {
                   await this.addTag(`${targetType}:${simpleTag.name}`, value);
                 }
@@ -734,6 +763,7 @@ export class MatroskaParser extends BasicParser {
       const track = this.tracksByUid.get(uid);
       if (track) {
         track.tags = tags;
+        this.metadata.addTrackTags(track, 'matroska', tags, trackTagMapping(tags));
         // FFmpeg and mkvmerge write the tags of a track at the album level: the name of the tag decides
         applyTrackTags(track, tags, id => trackTagProperties[id.slice(id.indexOf(':') + 1).toUpperCase()]);
       }
