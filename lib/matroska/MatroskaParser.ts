@@ -84,6 +84,21 @@ function isCompleteFile(file: IDecodedAttachedFile): file is IAttachedFile {
   );
 }
 
+/**
+ * Whether the audio codec is lossless; undefined for a codec which can be either,
+ * like WavPack (hybrid mode) and DTS (which may carry a lossless extension)
+ * Ref: https://www.matroska.org/technical/codec_specs.html
+ */
+function isLosslessCodec(codecID: string): boolean | undefined {
+  if (/^A_(PCM\/.+|FLAC|ALAC|TRUEHD|MLP|TTA1|DTS\/LOSSLESS)$/.test(codecID)) {
+    return true;
+  }
+  if (/^A_(AAC|AC3|EAC3|OPUS|VORBIS|MPC|MPEG\/L[123]|DTS\/EXPRESS)(\/|$)/.test(codecID)) {
+    return false;
+  }
+  return undefined;
+}
+
 function videoInfo(video: ITrackVideo): IVideoTrack {
   const { flagInterlaced, ...properties } = video;
   const result: IVideoTrack = properties;
@@ -290,6 +305,7 @@ export class MatroskaParser extends BasicParser {
                     codecId: entry.codecID,
                     codecName: entry.codecName ?? entry.codecID.replace(/^[AV]_/, ''),
                     codecSettings: entry.codecSettings,
+                    lossless: entry.trackType === TrackType.audio ? isLosslessCodec(entry.codecID) : undefined,
                     flagDefault: entry.flagDefault ?? true,
                     flagLacing: entry.flagLacing ?? true,
                     flagEnabled: entry.flagEnabled ?? true,
@@ -355,6 +371,7 @@ export class MatroskaParser extends BasicParser {
                     this.selectedAudioTrackUid = this.uidKey(audioTrack.uid);
                   }
                   this.metadata.setFormat('codec', audioTrack.codecID.replace(/^A_/, ''));
+                  this.metadata.setFormat('lossless', isLosslessCodec(audioTrack.codecID));
                   this.metadata.setFormat('hasAudio', true);
                   this.metadata.setFormat(
                     'sampleRate',

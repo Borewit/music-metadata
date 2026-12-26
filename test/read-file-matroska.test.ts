@@ -1808,7 +1808,7 @@ describe('Matroska formats', () => {
   });
 });
 
-function makeEbmlTimingFixture(docType: string): Buffer {
+function makeEbmlTimingFixture(docType: string, audioCodec = 'A_OPUS'): Buffer {
   function element(id: string, ...parts: Buffer[]): Buffer {
     const payload = Buffer.concat(parts);
     // All elements in this fixture fit in a one-byte EBML size.
@@ -1831,11 +1831,36 @@ function makeEbmlTimingFixture(docType: string): Buffer {
   }
 
   const header = element('1a45dfa3', element('4282', Buffer.from(docType)));
-  const tracks = element('1654ae6b', track(1, TrackType.audio, 'A_OPUS'), track(2, TrackType.video, 'V_VP9'));
+  const tracks = element('1654ae6b', track(1, TrackType.audio, audioCodec), track(2, TrackType.video, 'V_VP9'));
   // Omit Segment Duration so the parser derives both timelines from the blocks.
   const cluster = element('1f43b675', element('e7', Buffer.of(0)), blockGroup(1, 40), blockGroup(2, 100));
   return Buffer.concat([header, element('18538067', tracks, cluster)]);
 }
+
+describe('lossless', () => {
+  it.each([
+    ['A_FLAC', true],
+    ['A_ALAC', true],
+    ['A_PCM/INT/LIT', true],
+    ['A_PCM/FLOAT/IEEE', true],
+    ['A_TRUEHD', true],
+    ['A_DTS/LOSSLESS', true],
+    ['A_OPUS', false],
+    ['A_VORBIS', false],
+    ['A_AAC', false],
+    ['A_AAC/MPEG4/LC/SBR', false],
+    ['A_AC3/BSID9', false],
+    ['A_MPEG/L3', false],
+    ['A_DTS', undefined],
+    ['A_WAVPACK4', undefined],
+    ['A_MS/ACM', undefined]
+  ])('%s: %s', async (codec, lossless) => {
+    const { format } = await parseBuffer(makeEbmlTimingFixture('matroska', codec), { mimeType: 'video/x-matroska' });
+
+    expect(format.lossless).toBe(lossless);
+    expect(format.trackInfo.map(track => track.lossless)).toStrictEqual([lossless, undefined]);
+  });
+});
 
 describe('OpenClaw integration: Matrix EBML duration', () => {
   it.each([
