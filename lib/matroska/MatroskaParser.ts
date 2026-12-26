@@ -1,4 +1,4 @@
-import { getMaxMetadataEntries } from '../common/Allocation.js';
+import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
@@ -51,6 +51,15 @@ function trackTagMapping(tags: ITag[]): (tag: ITag) => string | undefined {
       level !== 'ALBUM' || (sharedTagNames.has(name) && trackIds.size > 0) || trackIds.has(`TRACK:${name}`);
     return keepsLevel ? tag.id : `track:${name}`;
   };
+}
+
+/** Tag which is a tag of the file as well, unless it targets other tracks than the selected audio track */
+interface IFileTag {
+  targetType: string;
+  name: string;
+  value: AnyTagValue;
+  targetUIDs: string[];
+  untargeted: boolean;
 }
 
 interface IAlbumCandidate {
@@ -156,6 +165,8 @@ export class MatroskaParser extends BasicParser {
   private seekHeadOffset = 0;
   private selectedAudioTrackUid?: string;
   private albumCandidates: IAlbumCandidate[] = [];
+  /** Tags in front of the tracks, from the first one which targets a track: the selected audio track is not known yet */
+  private heldFileTags: IFileTag[] = [];
   /**
    * Use index to skip multiple segment/cluster elements at once.
    * Significant performance impact
@@ -419,6 +430,7 @@ export class MatroskaParser extends BasicParser {
                     this.metadata.format.trackInfo.some(track => track.type === type)
                   );
                 }
+                await this.releaseFileTags();
               }
             }
             break;
@@ -443,15 +455,10 @@ export class MatroskaParser extends BasicParser {
               target?.targetTypeValue !== undefined
                 ? (targetTypes[target.targetTypeValue] ?? 'track')
                 : (target?.targetType ?? 'track');
-            const isTrackTarget = targetType.toLowerCase() === 'track';
             const uidKeys = (target?.tagTrackUID ?? []).map(uid => this.uidKey(uid));
             // A tag without a track UID, or with UID 0, applies to all tracks
             const isUntargeted = uidKeys.length === 0 || uidKeys.includes('0');
             const targetUidKeys = uidKeys.filter(uid => uid !== '0');
-            const selectedAudioUid = this.selectedAudioTrackUid;
-            const targetsSelectedAudio = selectedAudioUid !== undefined && targetUidKeys.includes(selectedAudioUid);
-            // A tag which targets a track is a tag of the file as well when that is the selected audio track
-            const isFileTag = isUntargeted || targetsSelectedAudio || !this.tracksRead;
             for (const simpleTag of tag.simpleTags ?? []) {
               const value = simpleTag.string ?? simpleTag.binary;
               if (simpleTag.name && value !== undefined) {
@@ -461,21 +468,17 @@ export class MatroskaParser extends BasicParser {
                   tags.push({ id: `${targetType}:${simpleTag.name}`, value });
                   this.trackTags.set(uid, tags);
                 }
-                if (!isFileTag) {
-                  continue;
-                }
-                const nameUpper = simpleTag.name.toUpperCase();
-                if (isTrackTarget && nameUpper === 'ALBUM') {
-                  this.metadata.addNativeTag('matroska', 'track:ALBUM', value);
-                  if (typeof value === 'string') {
-                    this.albumCandidates.push({
-                      value,
-                      targetUIDs: targetUidKeys,
-                      untargeted: isUntargeted
-                    });
-                  }
+                const fileTag: IFileTag = {
+                  targetType,
+                  name: simpleTag.name,
+                  value,
+                  targetUIDs: targetUidKeys,
+                  untargeted: isUntargeted
+                };
+                if (!this.tracksRead && (!isUntargeted || this.heldFileTags.length > 0)) {
+                  this.holdFileTag(fileTag);
                 } else {
-                  await this.addTag(`${targetType}:${simpleTag.name}`, value);
+                  await this.addFileTag(fileTag);
                 }
               }
             }
@@ -538,6 +541,7 @@ export class MatroskaParser extends BasicParser {
         }
       }
     });
+    await this.releaseFileTags(); // Without any track
     this.skippedClusterTiming ||= matroskaIterator.hasTruncatedPayload;
     this.applyTrackStatistics();
     this.applyClusterTiming();
@@ -730,6 +734,40 @@ export class MatroskaParser extends BasicParser {
     }
   }
 
+  private holdFileTag(tag: IFileTag): void {
+    // Counted as an entry of the file when released
+    const limit = getMaxTotalEntries(this.options);
+    if (this.heldFileTags.length >= limit) {
+      throw new EbmlContentError(`Number of tags in front of the tracks exceeds limit ${limit}`);
+    }
+    this.heldFileTags.push(tag);
+  }
+
+  private async releaseFileTags(): Promise<void> {
+    const tags = this.heldFileTags;
+    this.heldFileTags = [];
+    for (const tag of tags) {
+      await this.addFileTag(tag);
+    }
+  }
+
+  /** Add a tag to those of the file. A tag which targets a track is one when that is the selected audio track. */
+  private async addFileTag({ targetType, name, value, targetUIDs, untargeted }: IFileTag): Promise<void> {
+    const selectedAudioUid = this.selectedAudioTrackUid;
+    const targetsSelectedAudio = selectedAudioUid !== undefined && targetUIDs.includes(selectedAudioUid);
+    if (!untargeted && !targetsSelectedAudio && this.tracksRead) {
+      return;
+    }
+    if (targetType.toLowerCase() === 'track' && name.toUpperCase() === 'ALBUM') {
+      this.metadata.addNativeTag('matroska', 'track:ALBUM', value);
+      if (typeof value === 'string') {
+        this.albumCandidates.push({ value, targetUIDs, untargeted });
+      }
+    } else {
+      await this.addTag(`${targetType}:${name}`, value);
+    }
+  }
+
   private async resolveTrackAlbum(): Promise<void> {
     if (this.albumCandidates.length === 0) {
       return;
@@ -737,13 +775,9 @@ export class MatroskaParser extends BasicParser {
     const selectedAudioUid = this.selectedAudioTrackUid;
     const targetsSelectedAudio = (candidate: IAlbumCandidate) =>
       selectedAudioUid !== undefined && candidate.targetUIDs.includes(selectedAudioUid);
-    const targetsVideoOnly = (candidate: IAlbumCandidate) =>
-      candidate.targetUIDs.length > 0 &&
-      candidate.targetUIDs.every(uid => this.tracksByUid.get(uid)?.type === TrackType.video);
     const selected =
       this.albumCandidates.findLast(targetsSelectedAudio) ??
       this.albumCandidates.findLast(candidate => candidate.untargeted) ??
-      this.albumCandidates.findLast(candidate => !targetsVideoOnly(candidate)) ??
       this.albumCandidates[this.albumCandidates.length - 1];
     if (this.metadata.common.album === undefined) {
       await this.metadata.postMap('matroska', { id: 'album', value: selected.value });
