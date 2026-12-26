@@ -743,9 +743,12 @@ Per-track properties from `ITrack`:
 
 - `track.video.frameRate?: number` Frames per second, when known
 - `track.video.sphericalXml?: string` Raw Spherical Video V1 XML from MP4 or Matroska/WebM
+- `track.video.projectionType?: ProjectionType` Projection of spherical (360° or VR) video: `rectangular`, `equirectangular`, `cubemap` or `mesh`; from Spherical Video V2 metadata in MP4 or Matroska/WebM, takes priority over `sphericalXml`
+- `track.video.projectionPose?: { yaw, pitch, roll }` Rotation of the projection in degrees
+- `track.video.projectionBounds?: { top, bottom, left, right }` Part of an equirectangular projection which the picture does not cover, at each edge, as a fraction from 0 to 1
 - `track.video.picture?: IPicture` First image of a track which holds JPEG or PNG images: a still image, or the first frame of a video; MP4 only
 - `track.video.flagInterlaced?: boolean`
-- `track.video.stereoMode?: number`
+- `track.video.stereoMode?: number` Layout of 3D video, numbered as the [Matroska `StereoMode`](https://www.matroska.org/technical/elements.html#StereoMode), also for MP4
 - `track.video.pixelWidth?: number`
 - `track.video.pixelHeight?: number`
 - `track.video.displayWidth?: number`

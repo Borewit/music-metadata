@@ -268,6 +268,84 @@ describe('Parse MPEG-4', () => {
     }
   });
 
+  describe('Spherical Video V2 metadata', () => {
+    const fullBox = (name: string, ...values: number[]) => {
+      const payload = Buffer.alloc(4 + values.length * 4);
+      values.forEach((value, index) => {
+        payload.writeUInt32BE(value >>> 0, 4 + index * 4);
+      });
+      return box(name, payload);
+    };
+    const st3d = (mode: number) => box('st3d', Buffer.from([0, 0, 0, 0, mode]));
+    const svhd = box('svhd', Buffer.from('\0\0\0\0Test\0'));
+    const prhd = fullBox('prhd', 90 * 0x10000, -45.5 * 0x10000, 0x8000);
+    const sv3d = (...children: Buffer[]) => box('sv3d', svhd, box('proj', ...children));
+    const pose = { yaw: 90, pitch: -45.5, roll: 0.5 };
+
+    async function parseVideo(...children: Buffer[]) {
+      const sampleEntry = Buffer.alloc(78);
+      sampleEntry.writeUInt16BE(1, 6);
+      sampleEntry.writeUInt16BE(1920, 24);
+      sampleEntry.writeUInt16BE(1080, 26);
+      const handler = Buffer.alloc(32);
+      handler.write('vide', 8);
+      const stsd = box('stsd', Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), box('avc1', sampleEntry, ...children));
+      const input = box(
+        'moov',
+        box('trak', box('tkhd', Buffer.alloc(84)), box('mdia', box('hdlr', handler), box('minf', box('stbl', stsd))))
+      );
+      const { tracks } = await mm.parseBuffer(input, 'video/mp4');
+      expect(tracks[0].video?.pixelWidth).toBe(1920);
+      return tracks[0].video;
+    }
+
+    it('reads the pose and the bounds of an equirectangular projection', async () => {
+      const equi = fullBox('equi', 0x40000000, 0x20000000, 0, 0x80000000);
+      expect(await parseVideo(box('avcC', Buffer.alloc(7)), st3d(1), sv3d(prhd, equi))).toMatchObject({
+        stereoMode: 3,
+        projectionType: 'equirectangular',
+        projectionPose: pose,
+        projectionBounds: { top: 0.25, bottom: 0.125, left: 0, right: 0.5 }
+      });
+    });
+
+    for (const [name, projectionType] of [
+      ['cbmp', 'cubemap'],
+      ['mshp', 'mesh']
+    ]) {
+      it(`reads a ${projectionType} projection, also when its box precedes the header`, async () => {
+        const video = await parseVideo(sv3d(fullBox(name, 0, 0), prhd));
+        expect(video).toMatchObject({ projectionType, projectionPose: pose });
+        expect(video).not.toHaveProperty('projectionBounds');
+        expect(video).not.toHaveProperty('stereoMode');
+      });
+    }
+
+    it('numbers the stereo modes as Matroska does', async () => {
+      const modes = [];
+      for (const mode of [0, 1, 2, 3, 4, 5]) {
+        modes.push((await parseVideo(st3d(mode)))?.stereoMode);
+      }
+      expect(modes).toStrictEqual([0, 3, 1, 15, 11, undefined]);
+    });
+
+    it('ignores an unknown projection, and damaged boxes', async () => {
+      expect(await parseVideo(sv3d(prhd, fullBox('abcd', 0)))).not.toHaveProperty('projectionType');
+      const truncated = await parseVideo(sv3d(prhd, fullBox('equi', 0)));
+      expect(truncated?.projectionType).toBe('equirectangular');
+      expect(truncated).not.toHaveProperty('projectionBounds');
+      const damaged = await parseVideo(st3d(2), box('sv3d', Buffer.from([0, 0, 1, 0, 0, 0, 0, 0])));
+      expect(damaged?.stereoMode).toBe(1);
+      expect(damaged).not.toHaveProperty('projectionType');
+      const trailing = await parseVideo(sv3d(prhd, fullBox('equi', 0, 0, 0, 0), Buffer.alloc(1)));
+      expect(trailing).toMatchObject({
+        projectionType: 'equirectangular',
+        projectionPose: pose,
+        projectionBounds: { top: 0, bottom: 0, left: 0, right: 0 }
+      });
+    });
+  });
+
   describe('fixed-width signed metadata integers', () => {
     for (const [type, width] of [
       [65, 1],
