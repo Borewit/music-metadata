@@ -420,6 +420,74 @@ describe('Matroska formats', () => {
       });
     }
 
+    describe('tags in front of the tracks', () => {
+      const untargeted = (tags: Record<string, string>) => statistics(Uint8Array.of(0), tags);
+      const audio = (id: number) => track(id, mm.TrackType.audio, uint('73c5', id));
+      const allTags = element(
+        '1254c367',
+        statistics(Uint8Array.of(1), { TITLE: 'First', ALBUM: 'First album', COMMENT: 'First comment' }),
+        statistics(Uint8Array.of(2), { TITLE: 'Second', ALBUM: 'Second album', COMMENT: 'Second comment' }),
+        untargeted({ GENRE: 'Rock' })
+      );
+
+      it('gives the same tags of the file as with the tracks first', async () => {
+        const tracks = element('1654ae6b', audio(1), audio(2));
+        const tagsFirst = await parseMetadata(allTags, tracks);
+        const tracksFirst = await parseMetadata(tracks, allTags);
+        expect(tagsFirst.common).toEqual({
+          title: 'First',
+          album: 'First album',
+          comments: [{ text: 'First comment' }],
+          genres: ['Rock']
+        });
+        expect(tagsFirst.common).toEqual(tracksFirst.common);
+        expect(tagsFirst.native).toStrictEqual(tracksFirst.native);
+        expect(tagsFirst.tracks).toEqual(tracksFirst.tracks);
+        expect(tagsFirst.tracks[1].common.title).toBe('Second');
+      });
+
+      it('keeps the order of the tags', async () => {
+        const tags = element(
+          '1254c367',
+          untargeted({ TITLE: 'Before' }),
+          statistics(Uint8Array.of(1), { TITLE: 'Track' }),
+          untargeted({ TITLE: 'After' })
+        );
+        const { common, native } = await parseMetadata(tags, element('1654ae6b', audio(1)));
+        expect(native.matroska.map(({ value }) => value)).toStrictEqual(['Before', 'Track', 'After']);
+        expect(common.title).toBe('After');
+      });
+
+      it('does not take the tags of a video track as those of the file', async () => {
+        const video = element('1654ae6b', track(1, mm.TrackType.video, uint('73c5', 1)));
+        const { common, tracks } = await parseMetadata(allTags, video);
+        expect(common).toEqual({ genres: ['Rock'] });
+        expect(tracks[0].common.title).toBe('First');
+      });
+
+      it('takes all tags as those of the file without any track', async () => {
+        const { common, native } = await parseMetadata(allTags);
+        expect(common).toMatchObject({ title: 'Second', album: 'Second album', genres: ['Rock'] });
+        expect(native.matroska).toHaveLength(7);
+      });
+
+      it('limits the number of tags held until the tracks are read', async () => {
+        const tag = element('67c8', text('45a3', 'A'), text('4487', 'b'));
+        const block = element('1254c367', element('7373', ...new Array<Uint8Array>(1000).fill(tag)));
+        const blocks = new Array<Uint8Array>(101).fill(block);
+        const targeted = element('1254c367', statistics(Uint8Array.of(1), { TITLE: 'First' }));
+        const data = Buffer.concat([
+          element('1a45dfa3', text('4282', 'matroska')),
+          Buffer.from('1853806701ffffffffffffff', 'hex'), // Segment of unknown length
+          targeted,
+          ...blocks
+        ]);
+        await expect(mm.parseBuffer(data, { mimeType: 'video/x-matroska' })).rejects.toThrow(
+          'Number of tags in front of the tracks exceeds limit 100000'
+        );
+      });
+    });
+
     it('keeps a binary tag of the file as a native tag only', async () => {
       const binaryTag = (name: string) => element('67c8', text('45a3', name), element('4485', Uint8Array.of(1)));
       const { common, native } = await parseMetadata(
