@@ -720,6 +720,43 @@ describe('MPEG-4 format', () => {
           });
         }
 
+        describe('mlpa', () => {
+          // Unlike the other codecs, the sample entry has the sample rate as a 32-bit integer
+          function trueHdFile(entryRate: number, sampleEntryChildren: Uint8Array = new Uint8Array()): Uint8Array {
+            const data = audioFile('mlpa', entryRate >>> 16, sampleEntryChildren);
+            const entry = Buffer.from(data).indexOf('mlpa') - 4;
+            new DataView(data.buffer, data.byteOffset).setUint16(entry + 34, entryRate & 0xffff);
+            return data;
+          }
+          const mlpSpecificBox = (rate: number) => box('dmlp', Uint8Array.of(rate << 4, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+
+          it.each([
+            { rate: 0, sampleRate: 48000 },
+            { rate: 1, sampleRate: 96000 },
+            { rate: 2, sampleRate: 192000 },
+            { rate: 8, sampleRate: 44100 },
+            { rate: 9, sampleRate: 88200 },
+            { rate: 10, sampleRate: 176400 }
+          ])('reads $sampleRate Hz from the MLP specific box', async ({ rate, sampleRate }) => {
+            const { format } = await mm.parseBuffer(trueHdFile(0, mlpSpecificBox(rate)), 'audio/mp4');
+            expect(format.codec).toBe('Dolby TrueHD');
+            expect(format.lossless).toBe(true);
+            expect(format.sampleRate).toBe(sampleRate);
+            expect(format.trackInfo[0].audio?.samplingFrequency).toBe(sampleRate);
+          });
+
+          it.each([
+            { name: 'is missing', children: undefined },
+            { name: 'is empty', children: box('dmlp') },
+            { name: 'has no sample rate', children: mlpSpecificBox(15) }
+          ])('reads the rate of the sample entry when the MLP specific box $name', async ({ children }) => {
+            for (const sampleRate of [44100, 192000]) {
+              const { format } = await mm.parseBuffer(trueHdFile(sampleRate, children), 'audio/mp4');
+              expect(format.sampleRate).toBe(sampleRate);
+            }
+          });
+        });
+
         describe.each(codecs)('$dataFormat', ({ dataFormat, specificBox }) => {
           it.each([
             { entryRate: 44100, sampleRate: 176400 },
@@ -1782,8 +1819,9 @@ describe('MPEG-4 format', () => {
 
         it.each([
           [0x69, 'MPEG-2 layer 3'],
-          [0x6b, 'MPEG-1 layer 3']
-        ])('identifies MPEG audio from object type indication %i', async (indication, codec) => {
+          [0x6b, 'MPEG-1 layer 3'],
+          [0xa9, 'DTS']
+        ])('identifies audio other than MPEG-4 from object type indication %i', async (indication, codec) => {
           const data = es(
             concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(indication, 0x15), new Uint8Array(11))))
           );
@@ -1794,6 +1832,7 @@ describe('MPEG-4 format', () => {
         });
 
         it.each([
+          ['.mp2', 'MPEG-1 layer 2'],
           ['samr', 'AMR'],
           ['sawb', 'AMR-WB'],
           ['agsm', 'GSM 06.10']

@@ -159,6 +159,10 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     lossy: true,
     format: 'QUALCOMM PureVoice'
   },
+  '.mp2': {
+    lossy: true,
+    format: 'MPEG-1 layer 2'
+  },
   '.mp3': {
     lossy: true,
     format: 'MPEG-1 layer 3'
@@ -191,6 +195,10 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
   fLaC: {
     lossy: false,
     format: 'FLAC'
+  },
+  mlpa: {
+    lossy: false,
+    format: 'Dolby TrueHD'
   },
   Opus: {
     lossy: true,
@@ -291,6 +299,7 @@ interface ILosslessConfig {
  * - https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt
  * - https://github.com/xiph/flac/blob/master/doc/isoflac.txt
  * - ISO/IEC 23003-5, PCM configuration box
+ * - Dolby TrueHD (MLP) bitstreams within the ISO base media file format, MLP specific box
  * @returns Values which the codec configuration has, undefined for the others
  */
 function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset: number): ILosslessConfig {
@@ -318,6 +327,12 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
           const { sampleRate, bitsPerSample } = BlockStreamInfo.get(config, BlockHeader.len);
           // FLAC has at least 4 bits per sample
           return { sampleRate: sampleRate || undefined, bitsPerSample: bitsPerSample < 4 ? undefined : bitsPerSample };
+        }
+
+        case 'dmlp': {
+          // Unlike the others, this box has no version and flags. The format info starts with 4 bits of sample rate.
+          const rate = payload.length > 0 ? payload[0] >>> 4 : 0xf;
+          return { sampleRate: rate === 0xf ? undefined : (rate & 8 ? 44100 : 48000) << (rate & 7) };
         }
 
         case 'pcmC':
@@ -379,12 +394,14 @@ function getEncoder(
 }
 
 /**
- * MPEG audio within an `mp4a` sample entry, by its object type indication (ISO/IEC 14496-1).
- * It covers layers I to III, layer III is the one used in practice: https://www.w3.org/TR/webcodecs-mp3-codec-registration/
+ * Audio other than MPEG-4 within an `mp4a` sample entry, by its object type indication (ISO/IEC 14496-1).
+ * Ref: https://mp4ra.org/registered-types/object-types
+ * That of MPEG audio covers layers I to III, layer III is the one used in practice: https://www.w3.org/TR/webcodecs-mp3-codec-registration/
  */
-const mpegAudioEncoders: { [objectTypeIndication: number]: IEncoder } = {
+const objectTypeEncoders: { [objectTypeIndication: number]: IEncoder } = {
   105: { lossy: true, format: 'MPEG-2 layer 3' },
-  107: { lossy: true, format: 'MPEG-1 layer 3' }
+  107: { lossy: true, format: 'MPEG-1 layer 3' },
+  169: { lossy: true, format: 'DTS' }
 };
 
 /** Names of the image formats QuickTime stores as video, by sample entry. */
@@ -1857,6 +1874,10 @@ export class MP4Parser extends BasicParser {
             if (audioConfig?.channels) {
               ssd.description.numAudioChannels = audioConfig.channels;
             }
+          } else if (ssd.dataFormat === 'mlpa') {
+            // The sample entry of MLP has the sample rate as a 32-bit integer, not as a fixed-point number
+            const { sampleRate } = readLosslessConfig(ssd.dataFormat, description, childOffset);
+            ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate * 65536;
           } else if (['alac', 'fLaC', 'ipcm', 'fpcm'].includes(ssd.dataFormat)) {
             const { sampleRate, bitsPerSample } = readLosslessConfig(ssd.dataFormat, description, childOffset);
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate;
@@ -1971,7 +1992,7 @@ export class MP4Parser extends BasicParser {
       if (streamType >>> 2 !== 5) {
         continue; // Not an audio stream
       }
-      const encoder = mpegAudioEncoders[objectTypeIndication];
+      const encoder = objectTypeEncoders[objectTypeIndication];
       if (encoder) {
         return { encoder };
       }
