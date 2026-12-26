@@ -451,22 +451,30 @@ and 5 is the highest.
 ratingToStars(rating: number | undefined): number
 ```
 
-##### `selectCover` function
+##### `getCover` function
 
-Selects a [cover image](#access-cover-art) by picture type, falling back to the
-first picture.
+Gets the [cover image](#access-cover-art): the front cover in `common.picture`, or else its first picture.
+Without any, it is the picture of a video track (`trackInfo.video.picture`).
 
 ```ts
-export function selectCover(pictures?: IPicture[]): IPicture | null
+export function getCover(metadata: Pick<IAudioMetadata, 'common' | 'format'>): IPicture | null
 ```
 
 ```js
-import { parseFile, selectCover } from 'music-metadata';
+import { parseFile, getCover } from 'music-metadata';
 
 (async () => {
-  const { common } = await parseFile(filePath);
-  const cover = selectCover(common.picture);
+  const metadata = await parseFile(filePath);
+  const cover = getCover(metadata);
 })();
+```
+
+##### `selectCover` function
+
+Deprecated, use [`getCover`](#getcover-function). Selects a cover from `common.picture` only.
+
+```ts
+export function selectCover(pictures?: IPicture[]): IPicture | null
 ```
 
 ##### `getSupportedMimeTypes` function
@@ -598,7 +606,7 @@ See [Supported formats](#supported-formats) for the supported formats.
 
 - `skipCovers`: `boolean` (default: `false`)
 
-  Skips embedded cover art to reduce memory use and processing. MP4 JPEG/PNG data
+  Skips embedded cover art, and the picture of a video track, to reduce memory use and processing. MP4 JPEG/PNG data
   is skipped before buffering and may exceed `maxMemoryAllocation`; buffered
   metadata remains subject to the limit.
 
@@ -730,6 +738,7 @@ Per-track properties from `ITrackInfo`:
 
 - `trackInfo.video.frameRate?: number` Frames per second, when known
 - `trackInfo.video.sphericalXml?: string` Raw Spherical Video V1 XML from MP4 or Matroska/WebM
+- `trackInfo.video.picture?: IPicture` First image of a track which holds JPEG or PNG images: a still image, or the first frame of a video; MP4 only
 - `trackInfo.video.flagInterlaced?: boolean`
 - `trackInfo.video.stereoMode?: number`
 - `trackInfo.video.pixelWidth?: number`
@@ -885,7 +894,7 @@ export interface IPicture {
 }
 ```
 
-Use [`selectCover`](#selectcover-function) to choose a cover from multiple pictures.
+Use [`getCover`](#getcover-function) to choose the cover.
 
 To display a picture in an HTML `img` element:
 ```js

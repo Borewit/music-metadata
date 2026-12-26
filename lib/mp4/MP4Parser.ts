@@ -1,14 +1,15 @@
 import { textDecode } from '@borewit/text-codec';
 import type { IGetToken } from '@tokenizer/token';
-import { createTokenizerView, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
+import { createTokenizerView, EndOfStreamError, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { detectImageType } from '../common/MediaFileType.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
 import { uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
-import { type AnyTagValue, type IChapter, type ITag, type ITrackInfo, TrackType } from '../type.js';
+import { type AnyTagValue, type IChapter, type IPicture, type ITag, type ITrackInfo, TrackType } from '../type.js';
 import { isLosslessWaveFormat, type WaveFormat, WaveFormatNameMap } from '../wav/WaveChunk.js';
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
@@ -84,6 +85,8 @@ interface ITrackDescription {
   tags: ITag[];
   soundSampleDescription: ISoundSampleDescription[];
   sampleDescriptions?: AtomToken.ISampleDescription[];
+  /** First image of a track which holds images */
+  picture?: IPicture;
   media: {
     header?: AtomToken.IAtomMdhd;
   };
@@ -513,6 +516,8 @@ export class MP4Parser extends BasicParser {
   private neroChaptersComplete = false;
   /** The chapters of the QuickTime chapter track, published once their audio sample offsets are known */
   private quickTimeChapters?: ITrackChapter[];
+  /** Number of bytes read for the pictures of the tracks */
+  private pictureBytesRead = 0;
   private hasVideoTrack = false;
   private hasAudioTrack = false;
   private remainingAtoms = 0;
@@ -533,6 +538,7 @@ export class MP4Parser extends BasicParser {
     this.neroChapters = [];
     this.neroChaptersComplete = false;
     this.quickTimeChapters = undefined;
+    this.pictureBytesRead = 0;
     this.trackDefaults.clear();
     this.movieHeader = undefined;
     this.pendingTags = [];
@@ -551,12 +557,15 @@ export class MP4Parser extends BasicParser {
     await this.parseRootAtoms(this.tokenizer.fileInfo.size ?? Number.POSITIVE_INFINITY);
     await this.parseSkippedFragments();
 
-    if (this.mediaDataRanges.length > 0 && supportsSeeking(this.tokenizer)) {
+    if (supportsSeeking(this.tokenizer)) {
       // Track references and sample tables may follow the media data in a trailing moov box.
       const tokenizer = this.tokenizer;
       const position = tokenizer.position;
       try {
-        await this.parseChapters(this.mediaDataRanges);
+        if (this.mediaDataRanges.length > 0) {
+          await this.parseChapters(this.mediaDataRanges);
+        }
+        await this.readTrackPictures();
       } finally {
         tokenizer.setPosition(position);
       }
@@ -1420,6 +1429,9 @@ export class MP4Parser extends BasicParser {
       if (track.sphericalXml) {
         info.video.sphericalXml = track.sphericalXml;
       }
+      if (track.picture) {
+        info.video.picture = track.picture;
+      }
       if (track.frameRate !== undefined) {
         info.video.frameRate = track.frameRate;
       }
@@ -1586,9 +1598,10 @@ export class MP4Parser extends BasicParser {
           }
 
           case 'stsz': {
-            // References and handlers may appear later; retain a bounded chapter prefix for any track.
+            // References and handlers may appear later; retain a bounded chapter prefix for any track,
+            // or the first size, which is that of the picture.
             const stsz = await this.readToken(
-              new AtomToken.StszAtom(payLoadLength, this.options.includeChapters ? this.maxChapterCount : 0)
+              new AtomToken.StszAtom(payLoadLength, this.options.includeChapters ? this.maxChapterCount : 1)
             );
             track.sampleSize = stsz.sampleSize;
             track.sampleCount = stsz.numberOfEntries;
@@ -1740,13 +1753,24 @@ export class MP4Parser extends BasicParser {
      */
     mdat: async (len: number) => {
       const range = { offset: this.tokenizer.position, end: this.tokenizer.position + len };
-      if (this.options.includeChapters) {
-        if (supportsSeeking(this.tokenizer)) {
+      if (supportsSeeking(this.tokenizer)) {
+        if (this.options.includeChapters) {
           this.assertRetainedEntryCapacity(this.mediaDataRanges.length, 'MP4 media-data range');
           this.mediaDataRanges.push(range);
-        } else {
+        }
+      } else {
+        if (this.options.includeChapters) {
+          // Reading the chapters passes the images in front of them
+          let { end } = range;
+          for (const { chapterList } of this.tracks.values()) {
+            for (const id of chapterList ?? []) {
+              end = Math.min(end, this.tracks.get(id)?.chunkOffsetTable[0] ?? end);
+            }
+          }
+          await this.readTrackPictures({ offset: range.offset, end });
           await this.parseChapters([range], true);
         }
+        await this.readTrackPictures(range);
       }
       await this.tokenizer.ignore(range.end - this.tokenizer.position);
     },
@@ -1969,6 +1993,50 @@ export class MP4Parser extends BasicParser {
         return { objectType: type, channels: readAacLcChannels(type, specific.body) };
       }
     }
+  }
+
+  /**
+   * Read the first image of each video track which holds JPEG or PNG images.
+   * @param range - Media data which a stream is about to pass; not set when any position can be read
+   */
+  private async readTrackPictures(range?: IMediaDataRange): Promise<void> {
+    if (this.options.skipCovers) {
+      return;
+    }
+    const tracks = [...this.tracks.values()]
+      .filter(track => this.isImageTrack(track) && track.chunkOffsetTable.length > 0)
+      .sort((left, right) => left.chunkOffsetTable[0] - right.chunkOffsetTable[0]);
+    for (const track of tracks) {
+      const [offset] = track.chunkOffsetTable;
+      const size = track.sampleSize || track.sampleSizeTable[0];
+      if (!size || (range && (offset < this.tokenizer.position || size > range.end - offset))) {
+        continue;
+      }
+      try {
+        // Any number of tracks can refer to the same data: the limit is that of all data read, image or not
+        this.validatePayloadLength(this.pictureBytesRead + size);
+        this.pictureBytesRead += size;
+        const data = await this.readToken(new Token.Uint8ArrayType(size), offset);
+        const format = detectImageType(data);
+        if (format === 'image/jpeg' || format === 'image/png') {
+          track.picture = { format, data };
+        }
+      } catch (error) {
+        if (!(error instanceof Mp4ContentError || error instanceof EndOfStreamError)) {
+          throw error;
+        }
+        this.addWarning(`Cannot read the picture of track ${track.header.trackId}: ${error.message}`);
+      }
+    }
+  }
+
+  private isImageTrack(track: ITrackDescription): boolean {
+    const [ssd] = track.soundSampleDescription;
+    if (!ssd || track.handler?.handlerType !== 'vide') {
+      return false;
+    }
+    const codec = this.readVideoCodecName(ssd, track.sampleDescriptions?.[0]?.description);
+    return codec === 'JPEG' || codec === 'PNG';
   }
 
   private async parseChapters(mediaDataRanges: IMediaDataRange[], forwardOnly = false): Promise<void> {

@@ -2244,3 +2244,181 @@ describe('OpenClaw integration: Matrix MP4 AAC duration', () => {
     }
   );
 });
+
+describe('picture of an MP4 video track', () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 2)]);
+
+  const words = (...values: number[]) => {
+    const buffer = Buffer.alloc(values.length * 4);
+    values.forEach((value, index) => {
+      buffer.writeUInt32BE(value, index * 4);
+    });
+    return buffer;
+  };
+
+  interface ITrack {
+    samples: Buffer[];
+    dataFormat?: string;
+    handler?: string;
+    /** IDs of the chapter tracks */
+    chapters?: number[];
+    /** Replaces the position in the file of the first sample */
+    offset?: number;
+    /** Replaces the size of the samples */
+    sizes?: number[];
+    /** Same size for all samples, without a table */
+    fixedSize?: number;
+  }
+
+  function trackBox(id: number, track: ITrack, offset: number): Buffer {
+    const { samples, dataFormat = 'jpeg', handler = 'vide', fixedSize = 0 } = track;
+    const sizes = track.sizes ?? samples.map(sample => sample.length);
+    const entry = box(dataFormat, words(0, 1), Buffer.alloc(70));
+    const stbl = box(
+      'stbl',
+      box('stsd', words(0, 1), entry),
+      fixedSize ? box('stsz', words(0, fixedSize, sizes.length)) : box('stsz', words(0, 0, sizes.length, ...sizes)),
+      box('stts', words(0, 1, sizes.length, 1000)),
+      box('stsc', words(0, 1, 1, Math.max(sizes.length, 1), 1)),
+      box('stco', words(0, 1, track.offset ?? offset))
+    );
+    return box(
+      'trak',
+      box('tkhd', words(1, 0, 0, id), Buffer.alloc(68)),
+      track.chapters ? box('tref', box('chap', Buffer.concat(track.chapters.map(id => words(id))))) : Buffer.alloc(0),
+      box(
+        'mdia',
+        box('mdhd', words(0, 0, 0, 1000, 1000 * sizes.length, 0)),
+        box('hdlr', words(0, 0), Buffer.from(handler), Buffer.alloc(13)),
+        box('minf', stbl)
+      )
+    );
+  }
+
+  /** An MP4 file of the given tracks: the media data has the samples of each track in turn */
+  function mp4(tracks: ITrack[], mediaDataFirst = false): Buffer {
+    const ftyp = box('ftyp', Buffer.from('isom'), words(0), Buffer.from('isom'));
+    const mdat = box('mdat', ...tracks.flatMap(track => track.samples));
+    const moov = (offset: number) =>
+      box(
+        'moov',
+        ...tracks.map((track, index) => {
+          const before = tracks.slice(0, index).flatMap(previous => previous.samples);
+          return trackBox(index + 1, track, offset + Buffer.concat(before).length);
+        })
+      );
+    const start = ftyp.length + 8 + (mediaDataFirst ? 0 : moov(0).length);
+    return Buffer.concat(mediaDataFirst ? [ftyp, mdat, moov(start)] : [ftyp, moov(start), mdat]);
+  }
+
+  const fromStream = (data: Buffer, options?: mm.IOptions) =>
+    mm.parseStream(Readable.from([data], { objectMode: false }), { mimeType: 'video/mp4', size: data.length }, options);
+  const fromData = (data: Buffer, options?: mm.IOptions) => mm.parseBuffer(data, 'video/mp4', options);
+  const pictures = ({ format }: mm.IAudioMetadata) => format.trackInfo.map(track => track.video?.picture);
+
+  describe.each([
+    ['a buffer', fromData],
+    ['a stream', fromStream]
+  ])('from %s', (_source, parse) => {
+    it.each([
+      ['image/jpeg', 'jpeg', jpeg],
+      ['image/png', 'png ', png]
+    ])('is the first image of the track: %s', async (mimeType, dataFormat, image) => {
+      const metadata = await parse(mp4([{ dataFormat, samples: [image, Buffer.from('another image')] }]));
+      expect(pictures(metadata)).toEqual([{ format: mimeType, data: Uint8Array.from(image) }]);
+      expect(metadata.common.picture, 'the picture is not a cover').toBeUndefined();
+      expect(metadata.quality.warnings).toEqual([]);
+    });
+
+    it('has the size which all images of the track have', async () => {
+      const metadata = await parse(mp4([{ samples: [jpeg, jpeg], fixedSize: jpeg.length }]));
+      expect(pictures(metadata)[0]?.data).toEqual(Uint8Array.from(jpeg));
+    });
+
+    it('is read for each track, in any order of the images', async () => {
+      const [first, second] = [{ samples: [jpeg] }, { samples: [png], dataFormat: 'png ' }];
+      const data = mp4([first, second]);
+      const [jpegOffset, pngOffset] = [data.indexOf(jpeg), data.indexOf(png)];
+      const swapped = mp4([
+        { ...second, samples: [jpeg], sizes: [png.length], offset: pngOffset },
+        { ...first, samples: [png], sizes: [jpeg.length], offset: jpegOffset }
+      ]);
+      expect(pictures(await parse(data)).map(picture => picture?.format)).toEqual(['image/jpeg', 'image/png']);
+      expect(pictures(await parse(swapped)).map(picture => picture?.format)).toEqual(['image/png', 'image/jpeg']);
+    });
+
+    it('is not read with skipCovers', async () => {
+      expect(pictures(await parse(mp4([{ samples: [jpeg] }]), { skipCovers: true }))).toEqual([undefined]);
+    });
+
+    it.each<[string, ITrack]>([
+      ['data which is no JPEG or PNG image', { samples: [Buffer.from('GIF89a no image of this track')] }],
+      ['an empty sample', { samples: [Buffer.alloc(0)] }],
+      ['no samples', { samples: [] }],
+      ['another codec', { samples: [jpeg], dataFormat: 'avc1' }],
+      ['another kind of track', { samples: [jpeg], handler: 'meta' }]
+    ])('is not set for %s', async (_case, track) => {
+      const metadata = await parse(mp4([track]));
+      expect(pictures(metadata)).toEqual([undefined]);
+      expect(metadata.quality.warnings).toEqual([]);
+    });
+
+    it('is limited in size, for all tracks together', async () => {
+      const track = { samples: [Buffer.concat([jpeg, Buffer.alloc(3000)])] };
+      const metadata = await parse(mp4([track, track]), { maxMemoryAllocation: 5000 });
+      expect(pictures(metadata).map(picture => picture?.format)).toEqual(['image/jpeg', undefined]);
+      expect(metadata.quality.warnings).toEqual([
+        { message: expect.stringContaining('Cannot read the picture of track 2: Metadata size 6208 exceeds') }
+      ]);
+      const large = { samples: [Buffer.concat([jpeg, Buffer.alloc(6000)])] };
+      const afterLarge = await parse(mp4([large, track]), { maxMemoryAllocation: 5000 });
+      expect(pictures(afterLarge).map(picture => picture?.format)).toEqual([undefined, 'image/jpeg']);
+    });
+
+    it('counts data which is no image for the size limit', async () => {
+      const noImage = { samples: [Buffer.alloc(3000)] };
+      const metadata = await parse(mp4([noImage, noImage, { samples: [jpeg] }]), { maxMemoryAllocation: 5000 });
+      expect(pictures(metadata).map(picture => picture?.format)).toEqual([undefined, undefined, 'image/jpeg']);
+      expect(metadata.quality.warnings).toEqual([
+        { message: expect.stringContaining('Cannot read the picture of track 2: Metadata size 6000 exceeds') }
+      ]);
+    });
+  });
+
+  it('is read when the media data comes first, but not from a stream, which has passed it', async () => {
+    const data = mp4([{ samples: [jpeg] }], true);
+    expect(pictures(await fromData(data))[0]?.format).toBe('image/jpeg');
+    expect(pictures(await fromStream(data))).toEqual([undefined]);
+  });
+
+  it('is not set when the image is outside the file', async () => {
+    const metadata = await fromData(mp4([{ samples: [jpeg], sizes: [5000] }]));
+    expect(pictures(metadata)).toEqual([undefined]);
+    expect(metadata.quality.warnings).toEqual([{ message: 'Cannot read the picture of track 1: End-Of-Stream' }]);
+    expect(pictures(await fromStream(mp4([{ samples: [jpeg], sizes: [5000] }])))).toEqual([undefined]);
+  });
+
+  it('is read from a stream with a large number of chapter track references', async () => {
+    const chapters = Array.from({ length: 200_000 }, (_, index) => 1000 + index);
+    const data = mp4([{ samples: [Buffer.from('audio')], handler: 'soun', chapters }, { samples: [jpeg] }]);
+    const metadata = await fromStream(data, { includeChapters: true });
+    expect(pictures(metadata)[1]?.format).toBe('image/jpeg');
+  });
+
+  it('is read from a stream when the chapters follow it', async () => {
+    const title = Buffer.concat([Buffer.from([0, 5]), Buffer.from('Intro')]);
+    const text = { samples: [title], dataFormat: 'text', handler: 'text' };
+    const data = mp4([{ samples: [Buffer.from('audio')], handler: 'soun', chapters: [3] }, { samples: [jpeg] }, text]);
+    const metadata = await fromStream(data, { includeChapters: true });
+    expect(pictures(metadata)[1]?.format).toBe('image/jpeg');
+    expect(metadata.common.chapters?.map(chapter => chapter.title)).toEqual(['Intro']);
+  });
+
+  it('is the first frame of a Motion JPEG video', async () => {
+    const file = path.join(samplePath, 'video', 'motion-jpeg-v3-a2.mov');
+    const [video, audio] = (await mm.parseFile(file)).format.trackInfo;
+    expect(video.video?.picture?.format).toBe('image/jpeg');
+    expect(audio.video).toBeUndefined();
+  });
+});

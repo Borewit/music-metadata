@@ -148,9 +148,19 @@ export function ratingToStars(rating: number | undefined): number {
 }
 
 /**
+ * Get the most likely cover image: a picture of the tags, otherwise the picture of a video track.
+ * @param metadata Metadata of the file
+ * @return Cover image, if any, otherwise null
+ */
+export function getCover({ common, format }: Pick<IAudioMetadata, 'common' | 'format'>): IPicture | null {
+  return selectCover(common.picture) ?? format.trackInfo.find(track => track.video?.picture)?.video?.picture ?? null;
+}
+
+/**
  * Select most likely cover image.
  * @param pictures Usually metadata.common.picture
  * @return Cover image, if any, otherwise null
+ * @deprecated Use `getCover`, which also finds the picture of a video track.
  */
 export function selectCover(pictures?: IPicture[]): IPicture | null {
   return (
