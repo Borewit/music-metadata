@@ -135,11 +135,8 @@ export class WaveParser extends BasicParser {
           // The Util Chunk, non-PCM Formats
           const fmt = await this.readToken<WaveChunk.IWaveFormat>(new WaveChunk.Format(header));
 
-          let subFormat = WaveChunk.WaveFormatNameMap[fmt.wFormatTag];
-          if (!subFormat) {
-            subFormat = `non-PCM (${fmt.wFormatTag})`;
-          }
-          this.metadata.setFormat('codec', subFormat);
+          const formatName = WaveChunk.waveFormats[fmt.wFormatTag]?.name ?? `non-PCM (${fmt.wFormatTag})`;
+          this.metadata.setFormat('codec', formatName);
           this.metadata.setFormat('lossless', WaveChunk.isLosslessWaveFormat(fmt.wFormatTag));
           this.metadata.setFormat('bitsPerSample', WaveChunk.getBitsPerSample(fmt));
           this.metadata.setFormat('sampleRate', fmt.nSamplesPerSec);

@@ -5,57 +5,47 @@ import { makeUnexpectedFileContentError } from '../ParseError.js';
 
 export class WaveContentError extends makeUnexpectedFileContentError('Wave') {}
 
+export interface IWaveFormatInfo {
+  name: string;
+  /** Uncompressed or lossless */
+  lossless: boolean;
+}
+
 /**
+ * Audio formats by WAVE format tag, which is also used in ASF, AVI and QuickTime files
  * Ref: https://msdn.microsoft.com/en-us/library/windows/desktop/dd317599(v=vs.85).aspx
  */
-export const WaveFormat = {
-  PCM: 0x0001,
-  ADPCM: 0x0002,
-  IEEE_FLOAT: 0x0003,
-  ALAW: 0x0006,
-  MULAW: 0x0007,
-  DVI_ADPCM: 0x0011,
-  GSM610: 0x0031,
-  // MPEG-4 and AAC Audio Types
-  MPEG_ADTS_AAC: 0x1600,
-  MPEG_LOAS: 0x1602,
-  RAW_AAC1: 0x00ff,
-  // Dolby Audio Types
-  DOLBY_AC3_SPDIF: 0x0092,
-  DVM: 0x2000,
-  RAW_SPORT: 0x0240,
-  ESST_AC3: 0x0241,
-  DRM: 0x0009,
-  DTS2: 0x2001,
-  MPEG: 0x0050,
-  MPEGLAYER3: 0x0055,
-  FLAC: 0xf1ac,
-  // The actual format is identified by the SubFormat GUID
-  EXTENSIBLE: 0xfffe
+export const waveFormats: Readonly<Record<number, IWaveFormatInfo | undefined>> = {
+  0x0001: { name: 'PCM', lossless: true },
+  0x0002: { name: 'ADPCM', lossless: false },
+  0x0003: { name: 'IEEE_FLOAT', lossless: true },
+  0x0006: { name: 'ALAW', lossless: false },
+  0x0007: { name: 'MULAW', lossless: false },
+  0x0009: { name: 'DRM', lossless: false },
+  0x000a: { name: 'WMA_VOICE', lossless: false },
+  0x0011: { name: 'DVI_ADPCM', lossless: false },
+  0x0031: { name: 'GSM610', lossless: false },
+  0x0050: { name: 'MPEG', lossless: false },
+  0x0055: { name: 'MPEGLAYER3', lossless: false },
+  0x0092: { name: 'DOLBY_AC3_SPDIF', lossless: false },
+  0x00ff: { name: 'RAW_AAC1', lossless: false },
+  0x0160: { name: 'WMA_V1', lossless: false },
+  0x0161: { name: 'WMA_V2', lossless: false }, // Windows Media Audio 2, 7, 8 and 9
+  0x0162: { name: 'WMA_PRO', lossless: false },
+  0x0163: { name: 'WMA_LOSSLESS', lossless: true },
+  0x0240: { name: 'RAW_SPORT', lossless: false },
+  0x0241: { name: 'ESST_AC3', lossless: false },
+  0x1600: { name: 'MPEG_ADTS_AAC', lossless: false },
+  0x1602: { name: 'MPEG_LOAS', lossless: false },
+  0x2000: { name: 'DVM', lossless: false },
+  0x2001: { name: 'DTS2', lossless: false },
+  0xf1ac: { name: 'FLAC', lossless: true }
 };
-export type WaveFormat = (typeof WaveFormat)[keyof typeof WaveFormat];
 
-export const WaveFormatNameMap = {
-  [WaveFormat.PCM]: 'PCM',
-  [WaveFormat.ADPCM]: 'ADPCM',
-  [WaveFormat.IEEE_FLOAT]: 'IEEE_FLOAT',
-  [WaveFormat.ALAW]: 'ALAW',
-  [WaveFormat.MULAW]: 'MULAW',
-  [WaveFormat.DVI_ADPCM]: 'DVI_ADPCM',
-  [WaveFormat.GSM610]: 'GSM610',
-  [WaveFormat.MPEG_ADTS_AAC]: 'MPEG_ADTS_AAC',
-  [WaveFormat.MPEG_LOAS]: 'MPEG_LOAS',
-  [WaveFormat.RAW_AAC1]: 'RAW_AAC1',
-  [WaveFormat.DOLBY_AC3_SPDIF]: 'DOLBY_AC3_SPDIF',
-  [WaveFormat.DVM]: 'DVM',
-  [WaveFormat.RAW_SPORT]: 'RAW_SPORT',
-  [WaveFormat.ESST_AC3]: 'ESST_AC3',
-  [WaveFormat.DRM]: 'DRM',
-  [WaveFormat.DTS2]: 'DTS2',
-  [WaveFormat.MPEG]: 'MPEG',
-  [WaveFormat.MPEGLAYER3]: 'MPEGLAYER3',
-  [WaveFormat.FLAC]: 'FLAC'
-};
+const formatTagPcm = 0x0001;
+
+/** The actual format is identified by the SubFormat GUID */
+const formatTagExtensible = 0xfffe;
 
 /**
  * "fmt"  sub-chunk describes the sound data's format
@@ -65,7 +55,7 @@ export interface IWaveFormat {
   /**
    * Effective format tag. For WAVE_FORMAT_EXTENSIBLE this is the tag from SubFormat.
    */
-  wFormatTag: WaveFormat;
+  wFormatTag: number;
   /**
    * Mono = 1, Stereo = 2, etc.
    */
@@ -103,8 +93,8 @@ function hasStandardSubFormatGuid(buf: Uint8Array, off: number): boolean {
 /**
  * Uncompressed or lossless WAVE formats.
  */
-export function isLosslessWaveFormat(wFormatTag: WaveFormat): boolean {
-  return wFormatTag === WaveFormat.PCM || wFormatTag === WaveFormat.IEEE_FLOAT || wFormatTag === WaveFormat.FLAC;
+export function isLosslessWaveFormat(wFormatTag: number): boolean {
+  return waveFormats[wFormatTag]?.lossless ?? false;
 }
 
 /**
@@ -113,7 +103,7 @@ export function isLosslessWaveFormat(wFormatTag: WaveFormat): boolean {
  */
 export function getBitsPerSample(format: IWaveFormat): number {
   if (
-    format.wFormatTag === WaveFormat.PCM &&
+    format.wFormatTag === formatTagPcm &&
     format.wValidBitsPerSample !== undefined &&
     format.wValidBitsPerSample > 0 &&
     format.wValidBitsPerSample <= format.wBitsPerSample
@@ -140,7 +130,7 @@ export class Format implements IGetToken<IWaveFormat> {
   public get(buf: Uint8Array, off: number): IWaveFormat {
     let wFormatTag = Token.UINT16_LE.get(buf, off);
     let wValidBitsPerSample: number | undefined;
-    if (wFormatTag === WaveFormat.EXTENSIBLE && this.len >= 40 && off + 40 <= buf.length) {
+    if (wFormatTag === formatTagExtensible && this.len >= 40 && off + 40 <= buf.length) {
       const cbSize = Token.UINT16_LE.get(buf, off + 16);
       if (cbSize >= 22) {
         wValidBitsPerSample = Token.UINT16_LE.get(buf, off + 18);
@@ -151,7 +141,7 @@ export class Format implements IGetToken<IWaveFormat> {
     }
 
     return {
-      wFormatTag: wFormatTag as WaveFormat,
+      wFormatTag,
       nChannels: Token.UINT16_LE.get(buf, off + 2),
       nSamplesPerSec: Token.UINT32_LE.get(buf, off + 4),
       nAvgBytesPerSec: Token.UINT32_LE.get(buf, off + 8),

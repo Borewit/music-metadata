@@ -10,7 +10,7 @@ import { uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { type AnyTagValue, type IChapter, type IPicture, type ITag, type ITrackInfo, TrackType } from '../type.js';
-import { isLosslessWaveFormat, type WaveFormat, WaveFormatNameMap } from '../wav/WaveChunk.js';
+import { isLosslessWaveFormat, waveFormats } from '../wav/WaveChunk.js';
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
@@ -373,9 +373,9 @@ function getWaveEncoder(dataFormat: string): IEncoder | undefined {
   if (!dataFormat.startsWith('ms')) {
     return undefined;
   }
-  const formatTag: WaveFormat = (dataFormat.charCodeAt(2) << 8) | dataFormat.charCodeAt(3);
+  const formatTag = (dataFormat.charCodeAt(2) << 8) | dataFormat.charCodeAt(3);
   // MP3 has the same name as in an MP4 file
-  const format = formatTag === 0x55 ? 'MPEG-1 layer 3' : WaveFormatNameMap[formatTag];
+  const format = formatTag === 0x55 ? 'MPEG-1 layer 3' : waveFormats[formatTag]?.name;
   // Microsoft ADPCM (2) and DVI/IMA ADPCM (0x11) store 4 bits per sample
   const bitsPerSample = formatTag === 0x02 || formatTag === 0x11 ? 4 : undefined;
   return format ? { lossy: !isLosslessWaveFormat(formatTag), format, bitsPerSample } : undefined;

@@ -537,6 +537,18 @@ describe('Parse RIFF/WAVE audio format', () => {
       expect(metadata.format.duration!, "file's duration is 3'31\"").toBe(format.numberOfSamples! / format.sampleRate!);
     });
 
+    it.each([
+      [0x0161, 'WMA_V2', false],
+      [0x0163, 'WMA_LOSSLESS', true],
+      [0x7fff, 'non-PCM (32767)', false]
+    ])('names format tag %i', async (formatTag, codec, lossless) => {
+      const buffer = fs.readFileSync(path.join(wavSamples, 'alaw.wav'));
+      buffer.writeUInt16LE(formatTag, buffer.indexOf('fmt ') + 8);
+      const { format } = await mm.parseBuffer(buffer, 'audio/wav');
+      expect(format.codec, 'format.codec').toBe(codec);
+      expect(format.lossless).toBe(lossless);
+    });
+
     it('parses A-law encoded (wFormatTag=0x0006)', async () => {
       const filePath = path.join(wavSamples, 'alaw.wav');
       const { format } = await mm.parseFile(filePath);

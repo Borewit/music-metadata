@@ -3,24 +3,17 @@ import * as Token from 'token-types';
 import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { type ITag, type ITrackInfo, TrackType } from '../type.js';
+import { waveFormats } from '../wav/WaveChunk.js';
 import AsfGuid from './AsfGuid.js';
 import * as AsfObject from './AsfObject.js';
 import { AsfContentParseError } from './AsfObject.js';
 
 const headerType = 'asf';
 
-/**
- * Whether the audio format tags used in ASF files are lossless
- */
-const losslessCodecs: Readonly<Record<string, boolean | undefined>> = {
-  '0x0001': true, // PCM
-  '0x000a': false, // Windows Media Audio Voice
-  '0x0055': false, // MPEG-1 layer 3
-  '0x0160': false, // Windows Media Audio V1
-  '0x0161': false, // Windows Media Audio V2, 7, 8 and 9
-  '0x0162': false, // Windows Media Audio Professional
-  '0x0163': true // Windows Media Audio Lossless
-};
+/** The codec ID of an audio stream is its WAVE format tag; undefined if the tag is not known */
+function isLossless(audioStream: AsfObject.IStreamPropertiesObject): boolean | undefined {
+  return waveFormats[Number(audioStream.codecId)]?.lossless;
+}
 
 /**
  * Windows Media Metadata Usage Guidelines
@@ -82,9 +75,7 @@ export class AsfParser extends BasicParser {
       }
       if (stream.audio) {
         track.audio = stream.audio;
-        if (stream.codecId !== undefined) {
-          track.lossless = losslessCodecs[stream.codecId];
-        }
+        track.lossless = isLossless(stream);
       }
       if (stream.video) {
         track.video = stream.video;
@@ -114,11 +105,9 @@ export class AsfParser extends BasicParser {
       this.metadata.addStreamInfo(track);
     }
     const audioStream = [...this.streams.values()].find(stream => stream.audio);
-    const audio = audioStream?.audio;
-    if (audio) {
-      if (audioStream?.codecId !== undefined) {
-        this.metadata.setFormat('lossless', losslessCodecs[audioStream.codecId]);
-      }
+    if (audioStream?.audio) {
+      const { audio } = audioStream;
+      this.metadata.setFormat('lossless', isLossless(audioStream));
       this.metadata.setFormat('sampleRate', audio.samplingFrequency);
       this.metadata.setFormat('numberOfChannels', audio.channels);
       if (audio.bitDepth !== undefined) {

@@ -100,9 +100,7 @@ function parseStream(data: Uint8Array, list: IChunk): { track: ITrackInfo; end?:
         } else if (track?.type === TrackType.audio && size >= waveFormatLength) {
           const format = new WaveChunk.Format({ chunkID: chunk.id, chunkSize: size }).get(data, offset);
           track.codecId = `0x${format.wFormatTag.toString(16).padStart(4, '0')}`;
-          track.codecName =
-            (WaveChunk.WaveFormatNameMap as Record<number, string>)[format.wFormatTag] ??
-            `non-PCM (${format.wFormatTag})`;
+          track.codecName = WaveChunk.waveFormats[format.wFormatTag]?.name ?? `non-PCM (${format.wFormatTag})`;
           track.lossless = WaveChunk.isLosslessWaveFormat(format.wFormatTag);
           track.bitrate = format.nAvgBytesPerSec * 8;
           track.audio = { samplingFrequency: format.nSamplesPerSec, channels: format.nChannels };
