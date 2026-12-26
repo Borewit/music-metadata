@@ -126,6 +126,11 @@ export interface IPageConsumer {
   calculateDuration(enfOfStream: boolean): void;
 
   /**
+   * Set the chapters from a cue sheet, if the codec has one
+   */
+  mapCueSheet?(): void;
+
+  /**
    * Force to parse pending segments
    */
   flush(): Promise<void>;

@@ -1,4 +1,4 @@
-import { getMaxChapterCount } from '../../common/Allocation.js';
+import { setChaptersByStart } from '../../common/Chapters.js';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import type { IChapter, IOptions } from '../../type.js';
 
@@ -34,7 +34,7 @@ export function mapVorbisChapters(metadata: INativeMetadataCollector, options: I
     entry[(match[2]?.toLowerCase() ?? 'time') as 'time' | 'name' | 'url'] = value;
   }
 
-  let chapters: IChapter[] = [];
+  const chapters: IChapter[] = [];
   for (const [number, { time, name, url }] of entries) {
     const start = time === undefined ? undefined : parseTime(time);
     if (start === undefined) {
@@ -43,22 +43,5 @@ export function mapVorbisChapters(metadata: INativeMetadataCollector, options: I
     }
     chapters.push({ title: name ?? '', start, ...(url ? { url: { url, description: '' } } : {}) });
   }
-  if (chapters.length === 0) {
-    return;
-  }
-  chapters.sort((left, right) => left.start - right.start);
-
-  chapters.forEach((chapter, index) => {
-    const end = index + 1 < chapters.length ? chapters[index + 1].start : metadata.format.duration;
-    if (end !== undefined && end > chapter.start) {
-      chapter.end = end;
-    }
-  });
-
-  const maxChapterCount = getMaxChapterCount(options);
-  if (chapters.length > maxChapterCount) {
-    metadata.addWarning(`Chapter count exceeds the ${maxChapterCount} chapter limit`);
-    chapters = chapters.slice(0, maxChapterCount);
-  }
-  metadata.setFormat('chapters', chapters);
+  setChaptersByStart(metadata, options, chapters, metadata.format.duration);
 }

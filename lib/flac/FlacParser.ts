@@ -9,6 +9,7 @@ import { mapVorbisChapters } from '../ogg/vorbis/VorbisChapters.js';
 import { VorbisDecoder } from '../ogg/vorbis/VorbisDecoder.js';
 import { addVorbisTag } from '../ogg/vorbis/VorbisTag.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
+import { type ICueSheet, mapCueSheetChapters, parseCueSheet } from './CueSheet.js';
 import type { IBlockStreamInfo } from './FlacToken.js';
 import * as Flac from './FlacToken.js';
 
@@ -20,6 +21,8 @@ export const malformedPicture = (message: string) => new MalformedPictureError(m
 
 export class FlacParser extends AbstractID3v1Parser {
   private streamInfo: IBlockStreamInfo | undefined;
+
+  private cueSheet?: ICueSheet;
 
   private metadataBuffer?: {
     tokenizer: IRandomAccessTokenizer;
@@ -71,6 +74,9 @@ export class FlacParser extends AbstractID3v1Parser {
       this.metadata.setFormat('bitrate', (8 * dataSize) / this.metadata.format.duration);
     }
     mapVorbisChapters(this.metadata, this.options);
+    if (!this.metadata.format.chapters) {
+      this.mapCueSheet();
+    }
   }
 
   protected override async readToken<T>(token: IGetToken<T>, position?: number): Promise<T> {
@@ -220,6 +226,9 @@ export class FlacParser extends AbstractID3v1Parser {
       case Flac.BlockType.VORBIS_COMMENT:
         return this.readComment(blockHeader.length);
       case Flac.BlockType.CUESHEET:
+        if (this.options.includeChapters) {
+          return this.addCueSheet(await this.readToken(new Uint8ArrayType(blockHeader.length)));
+        }
         break;
       case Flac.BlockType.PICTURE:
         await this.parsePicture(blockHeader.length);
@@ -291,6 +300,23 @@ export class FlacParser extends AbstractID3v1Parser {
         this.metadata.setFormat('tool', tag.value);
       }
       await this.addTag(tag.key, tag.value);
+    }
+  }
+
+  /** Keep the CUESHEET block, of which the chapters follow the comments and the duration */
+  public addCueSheet(data: Uint8Array): void {
+    const cueSheet = parseCueSheet(data);
+    if (cueSheet) {
+      this.cueSheet ??= cueSheet;
+    } else {
+      this.metadata.addWarning('Malformed FLAC cue sheet skipped');
+    }
+  }
+
+  /** Set the chapters from the CUESHEET block, if any */
+  public mapCueSheet(): void {
+    if (this.cueSheet) {
+      mapCueSheetChapters(this.metadata, this.options, this.cueSheet);
     }
   }
 

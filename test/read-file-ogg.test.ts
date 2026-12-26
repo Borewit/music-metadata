@@ -15,6 +15,7 @@ import type { IVorbisPicture } from '../lib/ogg/vorbis/Vorbis.js';
 import { VorbisStream } from '../lib/ogg/vorbis/VorbisStream.js';
 import { ParserFactory } from '../lib/ParserFactory.js';
 import type { IOptions } from '../lib/type.js';
+import { cueSheetBlock } from './helpers/flac-cuesheet.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
 
@@ -426,6 +427,51 @@ describe('Parse Ogg', () => {
           expect(metadata.common.title).toBe('audio.flac');
           expect(metadata.native.vorbis).toEqual(expect.arrayContaining([{ id: 'TITLE', value: 'audio.flac' }]));
         }
+      });
+
+      it('reads the chapters of a CUESHEET block with includeChapters', async () => {
+        const block = cueSheetBlock([
+          { number: 1, offset: 0, indexes: [[1, 0]] },
+          { number: 2, offset: 22_050, indexes: [[1, 0]] },
+          { number: 170, offset: 44_100 }
+        ]);
+        const packet = Buffer.concat([uint32(block.length), block]);
+        packet[0] = 0x85; // Last metadata block, CUESHEET
+        const { common, format } = await parseMetadataPacket(packet, { includeChapters: true });
+        const start = 22_050 / (format.sampleRate as number);
+        expect(common.chapters).toStrictEqual([
+          { title: '', start: 0, end: start, sampleOffset: 0 },
+          { title: '', start, end: start * 2, sampleOffset: 22_050 }
+        ]);
+        expect((await parseMetadataPacket(packet)).common.chapters).toBeUndefined();
+
+        const limited = await parseMetadataPacket(packet, { includeChapters: true, maxChapterCount: 1 });
+        expect(limited.common.chapters).toMatchObject([{ start: 0, end: start }]);
+        expect(limited.quality.warnings).toStrictEqual([{ message: 'Chapter count exceeds the 1 chapter limit' }]);
+      });
+
+      it('keeps the CUESHEET block of the first of two streams', async () => {
+        const cueSheet = (offset: number) => {
+          const block = cueSheetBlock([
+            { number: 1, offset, indexes: [[1, 0]] },
+            { number: 170, offset: 44_100 }
+          ]);
+          const packet = Buffer.concat([uint32(block.length), block]);
+          packet[0] = 0x85; // Last metadata block, CUESHEET
+          return packet;
+        };
+        const [first, second] = [cueSheet(100), cueSheet(200)];
+        const { common } = await mm.parseBuffer(
+          Buffer.concat([
+            page(identification, [51], 0, 2, 1),
+            page(identification, [51], 0, 2, 2),
+            page(first, lace(first), 1, 4, 1),
+            page(second, lace(second), 1, 4, 2)
+          ]),
+          'audio/ogg',
+          { includeChapters: true }
+        );
+        expect(common.chapters).toMatchObject([{ sampleOffset: 100 }]);
       });
 
       // This playable sample has a comments spanning 16 pages. Its final metadata
