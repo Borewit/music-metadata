@@ -303,3 +303,35 @@ export function uint8ArrayToHex(uint8Array: Uint8Array): string {
   }
   return hex;
 }
+
+/**
+ * Whether the bytes are well-formed UTF-8 with at least one character outside ASCII.
+ * Text in a single-byte encoding rarely is: there a byte above 0x7F is seldom followed by the bytes UTF-8 requires.
+ */
+export function isMultiByteUtf8(bytes: Uint8Array): boolean {
+  let multiByte = false;
+  for (let i = 0; i < bytes.length; ) {
+    const lead = bytes[i++];
+    if (lead < 0x80) {
+      continue;
+    }
+    // Number of continuation bytes; overlong forms (0xC0, 0xC1) and code points above U+10FFFF have none
+    const count = lead < 0xc2 || lead > 0xf4 ? 0 : lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+    if (count === 0) {
+      return false;
+    }
+    // The first continuation byte excludes overlong forms, surrogates and code points above U+10FFFF
+    let low = lead === 0xe0 ? 0xa0 : lead === 0xf0 ? 0x90 : 0x80;
+    let high = lead === 0xed ? 0x9f : lead === 0xf4 ? 0x8f : 0xbf;
+    for (let n = 0; n < count; ++n) {
+      const byte = bytes[i++];
+      if (byte === undefined || byte < low || byte > high) {
+        return false;
+      }
+      low = 0x80;
+      high = 0xbf;
+    }
+    multiByte = true;
+  }
+  return multiByte;
+}

@@ -5,6 +5,32 @@ import { dbToRatio, ratioToDb, toRatio } from '../lib/common/Util.js';
 import { FieldDecodingError } from '../lib/ParseError.js';
 
 describe('shared utility functionality', () => {
+  describe('isMultiByteUtf8', () => {
+    it.each([
+      ['two bytes', [0x4d, 0xc3, 0xb6]],
+      ['three bytes', [0xe6, 0x9d, 0xb1]],
+      ['four bytes', [0xf0, 0x9f, 0x8e, 0xb5]],
+      ['the last code point', [0xf4, 0x8f, 0xbf, 0xbf]]
+    ])('accepts %s', (_name, bytes) => {
+      expect(util.isMultiByteUtf8(Uint8Array.from(bytes))).toBe(true);
+    });
+
+    it.each([
+      ['no bytes', []],
+      ['ASCII only', [0x41, 0x42]],
+      ['ISO 8859-1', [0x4d, 0xf6, 0x74]],
+      ['a continuation byte without a lead byte', [0xb6]],
+      ['a sequence which is cut off', [0x4d, 0xc3]],
+      ['an overlong form of two bytes', [0xc0, 0xaf]],
+      ['an overlong form of three bytes', [0xe0, 0x80, 0xaf]],
+      ['a surrogate', [0xed, 0xa0, 0x80]],
+      ['a code point above U+10FFFF', [0xf4, 0x90, 0x80, 0x80]],
+      ['a valid sequence followed by an invalid byte', [0xc3, 0xb6, 0xff]]
+    ])('rejects %s', (_name, bytes) => {
+      expect(util.isMultiByteUtf8(Uint8Array.from(bytes))).toBe(false);
+    });
+  });
+
   describe('decodeUintBE', () => {
     for (let length = 1; length <= 6; length++) {
       it(`decodes ${length}-byte unsigned integers`, () => {

@@ -433,6 +433,37 @@ describe('Parse RIFF/WAVE audio format', () => {
       );
     });
 
+    describe('UTF-8 text without a CSET chunk', () => {
+      /** The sample with its title, "Mötley" in ISO 8859-1 and a padding byte, replaced by the same length in UTF-8 */
+      function withUtf8Title(file: string, title = 'Mötley\0'): Buffer {
+        const data = fs.readFileSync(path.join(wavSamples, file));
+        const tag = data.indexOf('INAM');
+        data.writeUInt32LE(8, tag + 4);
+        data.write(title, tag + 8, 8, 'utf8');
+        return data;
+      }
+
+      it('is read as UTF-8, as FFmpeg writes it', async () => {
+        const { common, quality } = await mm.parseBuffer(withUtf8Title('cest_latin1-default.wav'), 'audio/wav');
+        expect(common.title).toBe('Mötley');
+        expect(common.artist, 'the artist, in ISO 8859-1').toBe('Björk');
+        expect(quality.warnings).toStrictEqual([
+          { message: 'RIFF INFO tags without a CSET chunk are read as UTF-8, not as ISO 8859-1' }
+        ]);
+      });
+
+      it('is read as UTF-8 for text outside ISO 8859-1', async () => {
+        const { common } = await mm.parseBuffer(withUtf8Title('cest_latin1-default.wav', '東京\0\0'), 'audio/wav');
+        expect(common.title).toBe('東京');
+      });
+
+      it('is read as ISO 8859-1 when a CSET chunk says so', async () => {
+        const { common, quality } = await mm.parseBuffer(withUtf8Title('cest_latin1-zero.wav'), 'audio/wav');
+        expect(common.title).toBe('MÃ¶tley');
+        expect(quality.warnings).toStrictEqual([]);
+      });
+    });
+
     for (const sample of samples) {
       describe(sample.file, () => {
         for (const parser of Parsers) {
