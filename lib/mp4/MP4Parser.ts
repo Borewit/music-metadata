@@ -1875,9 +1875,10 @@ export class MP4Parser extends BasicParser {
               ssd.description.numAudioChannels = audioConfig.channels;
             }
           } else if (ssd.dataFormat === 'mlpa') {
-            // The sample entry of MLP has the sample rate as a 32-bit integer, not as a fixed-point number
+            // The sample entry of MLP has the sample rate as a 32-bit integer, not as a fixed-point number.
+            // Version 2 has it as a floating-point number, as for any other codec.
             const { sampleRate } = readLosslessConfig(ssd.dataFormat, description, childOffset);
-            ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate * 65536;
+            ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate * (version.version === 2 ? 1 : 65536);
           } else if (['alac', 'fLaC', 'ipcm', 'fpcm'].includes(ssd.dataFormat)) {
             const { sampleRate, bitsPerSample } = readLosslessConfig(ssd.dataFormat, description, childOffset);
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate;
