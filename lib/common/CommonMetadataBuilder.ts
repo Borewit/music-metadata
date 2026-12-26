@@ -269,16 +269,28 @@ export class CommonMetadataBuilder {
       }
 
       case 'replayGainAlbumMinMax':
-      case 'replayGainTrackMinMax':
-        tag.value = (tag.value as string).split(',', 2).map(v => Number.parseInt(v, 10));
+      case 'replayGainTrackMinMax': {
+        const minMax = (tag.value as string).split(',', 2).map(v => Number.parseInt(v, 10));
+        if (minMax.length !== 2 || minMax.some(Number.isNaN)) {
+          this.context.addWarning(`Invalid ReplayGain value for ${tagType}.${tag.id}`);
+          return;
+        }
+        tag.value = minMax;
         break;
+      }
 
       case 'replayGainUndo': {
         // MP3Gain writes "+004,+004,N", with W in place of N when the gain wrapped; aacgain writes "4,4"
         const [left, right, wrap] = (tag.value as string).split(',', 3);
+        const leftChannel = Number.parseInt(left, 10);
+        const rightChannel = Number.parseInt(right, 10);
+        if (Number.isNaN(leftChannel) || Number.isNaN(rightChannel)) {
+          this.context.addWarning(`Invalid ReplayGain value for ${tagType}.${tag.id}`);
+          return;
+        }
         tag.value = {
-          leftChannel: Number.parseInt(left, 10),
-          rightChannel: Number.parseInt(right, 10),
+          leftChannel,
+          rightChannel,
           ...(wrap?.trim().toUpperCase() === 'W' ? { wrap: true } : {})
         };
         break;

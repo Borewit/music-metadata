@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { MediaFile, parseBuffer, parseFile, type TagPatch, updateBuffer } from '../lib/index.js';
 import { samplePath } from './helpers/util.js';
 
@@ -98,4 +99,45 @@ describe('MP3Gain values', () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+});
+
+describe('MP3Gain values which do not hold two numbers', () => {
+  for (const [id, field, valid, read] of [
+    ['MP3GAIN_UNDO', 'replayGainUndo', '+004,-002,N', { leftChannel: 4, rightChannel: -2 }],
+    ['MP3GAIN_MINMAX', 'replayGainTrackMinMax', '052,204', [52, 204]],
+    ['MP3GAIN_ALBUM_MINMAX', 'replayGainAlbumMinMax', '007,210', [7, 210]]
+  ] as const) {
+    for (const value of ['abcd', '', '5', '5,x', 'x,5']) {
+      it(`${id} "${value}" is kept as a native tag only, with a warning`, async () => {
+        const collector = new MetadataCollector();
+        await collector.addTag('APEv2', id, value);
+        expect(collector.common).not.toHaveProperty(field);
+        const { native, quality } = collector.toCommonMetadata();
+        expect(native.APEv2).toStrictEqual([{ id, value }]);
+        expect(quality.warnings).toStrictEqual([{ message: `Invalid ReplayGain value for APEv2.${field}` }]);
+        await collector.addTag('APEv2', id, valid);
+        await collector.addTag('APEv2', id, value);
+        expect(collector.common[field]).toStrictEqual(read);
+      });
+    }
+
+    it(`${id} does not prevent saving another field`, async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'music-metadata-mp3gain-'));
+      const target = path.join(directory, 'output.ape');
+      try {
+        await writeFile(
+          target,
+          await updateBuffer(await sample('ape/monkeysaudio-date.ape'), { native: { [id]: 'abcd' } })
+        );
+        const file = await MediaFile.open(target);
+        file.metadata.common.title = 'Edited';
+        await file.save();
+        const { common } = await parseFile(target);
+        expect(common.title).toBe('Edited');
+        expect(common).not.toHaveProperty(field);
+      } finally {
+        await rm(directory, { recursive: true });
+      }
+    });
+  }
 });
