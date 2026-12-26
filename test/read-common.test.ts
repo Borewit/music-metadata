@@ -399,6 +399,31 @@ describe('Convert rating', () => {
   });
 });
 
+describe('function getCover()', () => {
+  const picture = (type?: string): mm.IPicture => ({ format: 'image/jpeg', data: new Uint8Array(), type });
+  const [back, front, video] = [picture('Cover (back)'), picture('Cover (front)'), picture()];
+  const metadata = (pictures?: mm.IPicture[], ...videoPictures: (mm.IPicture | undefined)[]) =>
+    ({
+      common: { picture: pictures },
+      format: { trackInfo: [{ audio: {} }, ...videoPictures.map(picture => ({ video: { picture } }))] }
+    }) as unknown as mm.IAudioMetadata;
+
+  it('selects the front cover of the tags, or else their first picture', () => {
+    expect(mm.getCover(metadata([back, front], video))).toBe(front);
+    expect(mm.getCover(metadata([back], video))).toBe(back);
+  });
+
+  it('falls back to the picture of a video track', () => {
+    expect(mm.getCover(metadata(undefined, undefined, video))).toBe(video);
+    expect(mm.getCover(metadata([], video))).toBe(video);
+  });
+
+  it('is null without any picture', () => {
+    expect(mm.getCover(metadata(undefined, undefined))).toBeNull();
+    expect(mm.getCover(metadata())).toBeNull();
+  });
+});
+
 describe('function selectCover()', () => {
   const back: mm.IPicture = { type: 'Cover (back)', format: 'image/jpeg', data: new Uint8Array([1]) };
 

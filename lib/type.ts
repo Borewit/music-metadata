@@ -654,6 +654,8 @@ export interface IVideoTrack {
   frameRate?: number;
   /** Raw Spherical Video V1 XML from an MP4 or Matroska/WebM video track. */
   sphericalXml?: string;
+  /** First image of a track which holds JPEG or PNG images: a still image, or the first frame of a video; MP4 only. */
+  picture?: IPicture;
   flagInterlaced?: boolean;
   stereoMode?: number;
   pixelWidth?: number;
@@ -1816,7 +1818,7 @@ export interface IOptions {
   id3v23Separator?: string;
 
   /**
-   * default: `false`, if set to `true`, it will skip parsing covers.
+   * default: `false`, if set to `true`, it will skip parsing covers, and the picture of a video track.
    */
   skipCovers?: boolean;
 
