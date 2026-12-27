@@ -31,6 +31,28 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     expect(format.duration).toBe(2);
   });
 
+  it('reads the checksum after the last sample without changing the audio rate', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+    const second = file.readUInt32LE(4) + 8;
+    const end = second + file.readUInt32LE(second + 4) + 8;
+    const checksum = Buffer.from('00112233445566778899aabbccddeeff', 'hex');
+    const trailer = Buffer.concat([
+      file.subarray(0, 32),
+      Buffer.from([0x67, 2, 0x80, 0xbb, 0, 0]), // ID_SAMPLE_RATE, 48000 Hz
+      Buffer.from([0x26, 8]), // ID_MD5_CHECKSUM
+      checksum
+    ]);
+    trailer.writeUInt32LE(trailer.length - 8, 4);
+    trailer.writeUInt32LE(88200, 16);
+    trailer.writeUInt32LE(0, 20);
+    const data = Buffer.concat([file.subarray(0, end), trailer, file.subarray(end)]);
+    const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/x-wavpack');
+    expect(format.audioMD5).toEqual(new Uint8Array(checksum));
+    expect(format.sampleRate).toBe(44100);
+    expect(format.duration).toBe(2);
+    expect(format.tagTypes).toContain('APEv2');
+  });
+
   describe('unknown sample counts', () => {
     it('measures a cut from its first audio index and ignores the original total', async () => {
       const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
