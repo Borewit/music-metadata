@@ -1,8 +1,8 @@
+import { textDecode } from '@borewit/text-codec';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { tryParseApeHeader } from '../apev2/APEv2Parser.js';
 import { BasicParser } from '../common/BasicParser.js';
-import { FourCcToken } from '../common/FourCC.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { BlockHeaderToken, type IBlockHeader, type IMetadataId, MetadataIdToken } from './WavPackToken.js';
 
@@ -47,8 +47,8 @@ export class WavPackParser extends BasicParser {
         this.physicalEof = true;
         break;
       }
-      const blockId = FourCcToken.get(preamble, 0);
-      if (blockId !== 'wvpk') {
+      // What follows the last block, such as a tag, doesn't need to be a FourCC
+      if (textDecode(preamble, 'latin1') !== 'wvpk') {
         break;
       }
 
