@@ -34,6 +34,7 @@ export class WavPackParser extends BasicParser {
 
   public async parseWavPackBlocks(): Promise<void> {
     let totalSamples: number | undefined;
+    let firstAudioIndex: number | undefined;
     let sampleExtent = 0;
     let groupIndex: number | undefined;
     let groupSamples = 0;
@@ -56,15 +57,21 @@ export class WavPackParser extends BasicParser {
       if (header.BlockID !== 'wvpk') {
         throw new WavPackContentError('Invalid WavPack Block-ID');
       }
-
-      if (header.blockIndex === 0 && !this.metadata.format.container) {
+      if (!this.metadata.format.container) {
         this.metadata.setFormat('container', 'WavPack');
+      }
+
+      // Metadata may precede the audio, and a cut can start at a nonzero sample index.
+      if (header.blockSamples > 0 && firstAudioIndex === undefined) {
+        firstAudioIndex = header.blockIndex;
+        sampleExtent = firstAudioIndex;
         this.metadata.setFormat('lossless', !header.flags.isHybrid);
-        // tagTypes: this.type,
         this.metadata.setFormat('bitsPerSample', header.flags.bitsPerSample);
-        this.sampleRate = header.flags.samplingRate;
+        if (header.flags.samplingRate > 0) {
+          this.sampleRate = header.flags.samplingRate;
+        }
         isDsd = header.flags.isDSD;
-        totalSamples = header.totalSamples > 0 ? header.totalSamples : undefined;
+        totalSamples = firstAudioIndex === 0 && header.totalSamples > 0 ? header.totalSamples : undefined;
         this.metadata.setFormat('numberOfChannels', header.flags.isMono ? 1 : 2);
         this.metadata.setFormat('codec', header.flags.isDSD ? 'DSD' : 'PCM');
       }
@@ -78,7 +85,7 @@ export class WavPackParser extends BasicParser {
         throw new WavPackContentError('WavPack block exceeds available input');
       }
 
-      if (header.blockIndex === 0) {
+      if (firstAudioIndex === undefined || header.blockIndex === 0 || header.blockIndex === firstAudioIndex) {
         await this.parseMetadataSubBlock(header, ignoreBytes);
       } else if ((await this.tokenizer.ignore(ignoreBytes)) !== ignoreBytes) {
         throw new EndOfStreamError();
@@ -106,8 +113,8 @@ export class WavPackParser extends BasicParser {
         this.audioDataSize += header.blockSize; // Count audio data for bit-rate calculation
       }
     }
-    if (totalSamples === undefined && complete && groupIndex === undefined && sampleExtent > 0) {
-      totalSamples = sampleExtent * (isDsd ? 8 : 1);
+    if (totalSamples === undefined && complete && groupIndex === undefined && firstAudioIndex !== undefined) {
+      totalSamples = (sampleExtent - firstAudioIndex) * (isDsd ? 8 : 1);
     } else if (totalSamples === undefined && (!complete || groupIndex !== undefined)) {
       this.metadata.addWarning('Cannot determine WavPack duration from incomplete or non-contiguous blocks');
     }
