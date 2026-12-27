@@ -1,3 +1,4 @@
+import { commonTagsKeys, type GenericTagId } from '../../common/GenericTagTypes.js';
 import { type InternalPatch, normalizeCommonPatch } from '../mapping/common.js';
 import { decodeAscii } from './bytes.js';
 import { type WriteChunk, writeBuffer } from './chunks.js';
@@ -132,9 +133,22 @@ export async function updateSourceBuffer<T>(
   }
 }
 
+/** The fields of a patch other than the common tags */
+const patchOnlyFields = ['disk', 'movementIndex', 'native', 'track'] as const satisfies readonly Exclude<
+  keyof TagPatch,
+  GenericTagId
+>[];
+true satisfies Exclude<keyof TagPatch, GenericTagId> extends (typeof patchOnlyFields)[number] ? true : never;
+const patchFields: ReadonlySet<string> = new Set([...commonTagsKeys, ...patchOnlyFields]);
+
 export function assertPatch(patch: TagPatch): void {
   if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
     throw new InvalidPatchError('patch must be an object');
+  }
+  // A misspelled field would otherwise be ignored without notice
+  const unknown = Object.keys(patch).filter(field => !patchFields.has(field));
+  if (unknown.length > 0) {
+    throw new InvalidPatchError(`Unknown patch field: ${unknown.join(', ')}`);
   }
 }
 

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { InvalidFileError, parseBuffer, updateBuffer, updateFile } from 'music-metadata';
+import { InvalidFileError, InvalidPatchError, parseBuffer, updateBuffer, updateFile } from 'music-metadata';
 import { fromBlob, fromBuffer, fromFile } from 'strtok3';
 import { updateBuffer as updateBrowserBuffer } from '../lib/core.js';
 import { writeBuffer } from '../lib/write/core/chunks.js';
@@ -65,6 +65,34 @@ describe('shared byte plumbing', () => {
   it('rejects invalid patches consistently before opening a source', async () => {
     for (const update of [updateBuffer, updateBrowserBuffer]) {
       await expect(update(original, null)).rejects.toThrow('patch must be an object');
+    }
+  });
+
+  it('rejects a field which is not a common tag, instead of ignoring it', async () => {
+    for (const update of [updateBuffer, updateBrowserBuffer]) {
+      // `composers` is the common tag; a patch built in a variable passes the type check
+      const patch = { title: 'Title', composer: 'Composer', albumm: 'Album' };
+      const result = update(original, patch);
+      await expect(result).rejects.toThrow(InvalidPatchError);
+      await expect(result).rejects.toThrow('Unknown patch field: composer, albumm');
+    }
+    const file = path.join(await fs.mkdtemp(path.join(tmpdir(), 'mm-patch-')), 'unknown-field.mp3');
+    try {
+      await fs.writeFile(file, original);
+      // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input
+      await expect(updateFile(file, { composer: 'Composer' } as any)).rejects.toThrow('Unknown patch field: composer');
+      expect(await fs.readFile(file), 'the file is left as it was').toEqual(Buffer.from(original));
+    } finally {
+      await fs.rm(path.dirname(file), { recursive: true });
+    }
+  });
+
+  it('accepts every field of the common tags of a file which is read', async () => {
+    const { common } = await parseBuffer(original);
+    for (const update of [updateBuffer, updateBrowserBuffer]) {
+      await expect(
+        update(original, { ...common, track: { no: 1, of: 2 }, disk: { no: 1, of: 1 }, native: {} })
+      ).resolves.toBeInstanceOf(Uint8Array);
     }
   });
 

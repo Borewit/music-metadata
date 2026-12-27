@@ -939,7 +939,8 @@ Deleting `metadata.common.title` omits `title` from the patch, so `updateFile`
 preserves the existing title tag. To remove it, call
 `await updateFile('track.flac', { title: null })`.
 
-For targeted edits, pass only the fields you want to change. If a patch
+For targeted edits, pass only the fields you want to change. An unknown field,
+such as a misspelled name, is rejected with an `InvalidPatchError`. If a patch
 includes both `date` and `year`, `date` takes precedence. To set the year to
 2021, pass `{ year: 2021 }` or update `date` to reflect the new year.
 
