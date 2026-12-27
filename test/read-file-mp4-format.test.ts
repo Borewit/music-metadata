@@ -489,12 +489,24 @@ describe('MPEG-4 format', () => {
         return concat(ftyp, moov, box('mdat', new Uint8Array(8)));
       }
 
+      const descriptor = (tag: number, body: Uint8Array) => concat(Uint8Array.of(tag, body.length), body);
+      const decoder = (specific: Uint8Array) =>
+        descriptor(4, concat(Uint8Array.of(0x40, 0x15), new Uint8Array(11), specific));
+      const es = (body: Uint8Array) => concat(new Uint8Array(4), descriptor(3, body));
+      const config = (specific: Uint8Array) => es(concat(new Uint8Array(3), decoder(descriptor(5, specific))));
+
       describe('sound sample description version 2', () => {
         /** Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html */
-        function file(dataFormat: string, sampleRate: number, channels: number, bitsPerChannel: number) {
+        function file(
+          dataFormat: string,
+          sampleRate: number,
+          channels: number,
+          bitsPerChannel: number,
+          sampleEntryChildren?: Uint8Array
+        ) {
           // The 16-byte sample entry base, the 8-byte version header and the 48 bytes of version 2
           const entrySize = 16 + 8 + 48;
-          const data = mp4({ handler: 'soun', dataFormat, entrySize, audioVersion: 2 });
+          const data = mp4({ handler: 'soun', dataFormat, entrySize, audioVersion: 2, sampleEntryChildren });
           const view = new DataView(data.buffer, data.byteOffset);
           const entry = Buffer.from(data.buffer, data.byteOffset, data.length).indexOf(dataFormat) - 4;
           view.setUint16(entry + 24, 3); // The fixed values of version 0: 3 channels, 16 bits
@@ -506,6 +518,14 @@ describe('MPEG-4 format', () => {
           view.setUint32(entry + 56, bitsPerChannel);
           return data;
         }
+
+        it('keeps the version 2 sample rate even when AAC-LC signals a higher rate', async () => {
+          const esds = box('esds', config(Uint8Array.of(0x10, 0x08))); // 96 kHz, mono
+          const { format } = await mm.parseBuffer(file('mp4a', 48000, 2, 0, esds), 'video/quicktime');
+          expect(format.sampleRate).toBe(48000);
+          // The channel count confirms that the decoder configuration was read.
+          expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: 48000, channels: 1 });
+        });
 
         it('reads the sample rate of Dolby TrueHD without an MLP specific box', async () => {
           const { format } = await mm.parseBuffer(file('mlpa', 48000, 2, 24), 'video/quicktime');
@@ -1793,11 +1813,6 @@ describe('MPEG-4 format', () => {
 
       describe('MPEG-4 decoder configuration bounds', () => {
         const als = Uint8Array.from([0xf8, 0x80]); // Escaped Audio Object Type 36.
-        const descriptor = (tag: number, body: Uint8Array) => concat(Uint8Array.of(tag, body.length), body);
-        const decoder = (specific: Uint8Array) =>
-          descriptor(4, concat(Uint8Array.of(0x40, 0x15), new Uint8Array(11), specific));
-        const es = (body: Uint8Array) => concat(new Uint8Array(4), descriptor(3, body));
-        const config = (specific: Uint8Array) => es(concat(new Uint8Array(3), decoder(descriptor(5, specific))));
         const parse = (children: Uint8Array, options = {}) =>
           mm.parseBuffer(
             mp4({
