@@ -113,11 +113,7 @@ Support maintenance and development by
   <h2>Sponsors</h2>
   <br />
   <a href="https://coderabbit.link/borewit">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="image/coderabbit-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="image/coderabbit-light.svg" />
-      <img src="image/coderabbit-light.svg" alt="CodeRabbit" width="360" />
-    </picture>
+    <img src="image/coderabbit.svg" alt="CodeRabbit" width="360" />
   </a>
   <br />
   <p>Code reviews powered by CodeRabbit</p>
