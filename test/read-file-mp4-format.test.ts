@@ -1811,6 +1811,39 @@ describe('MPEG-4 format', () => {
             options
           );
 
+        // FFmpeg halves rates that do not fit in the 16.16 sample entry. The AAC configuration keeps the full rate.
+        it.each([
+          { entryRate: 48000, specific: [0x10, 0x08], sampleRate: 96000, channels: 1 },
+          { entryRate: 44100, specific: [0x10, 0x90], sampleRate: 88200, channels: 2 },
+          { entryRate: 48000, specific: [0x17, 0x80, 0xbb, 0x80, 0x10], sampleRate: 96000, channels: 2 }
+        ])('reads AAC-LC at $sampleRate Hz from $specific', async ({ entryRate, specific, sampleRate, channels }) => {
+          const { format } = await mm.parseBuffer(
+            mp4({
+              handler: 'soun',
+              dataFormat: 'mp4a',
+              entrySize: 36,
+              audioLike: true,
+              audioSampleRate: entryRate,
+              sampleEntryChildren: box('esds', config(Uint8Array.from(specific)))
+            }),
+            'audio/mp4'
+          );
+          expect(format.sampleRate).toBe(sampleRate);
+          expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
+        });
+
+        it.each([
+          ['a truncated frequency index', [0x10]],
+          ['a truncated explicit frequency', [0x17, 0x80, 0xbb, 0x80]],
+          ['a reserved index', [0x16, 0x90]],
+          ['a lower core rate with implicit SBR', [0x13, 0x90, 0x56, 0xe5, 0xa0]],
+          ['another object type', [0x28, 0x10]]
+        ] as const)('keeps the sample entry rate for %s', async (_, specific) => {
+          const { format } = await parse(box('esds', config(Uint8Array.from(specific))));
+          expect(format.sampleRate).toBe(timeScale);
+          expect(format.trackInfo[0].audio?.samplingFrequency).toBe(timeScale);
+        });
+
         for (const type of [0, 2, 5, 29, 35, 63]) {
           it(`preserves the AAC fallback for Audio Object Type ${type}`, async () => {
             const specific =

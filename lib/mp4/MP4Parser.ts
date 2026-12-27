@@ -7,7 +7,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import { detectImageType } from '../common/MediaFileType.js';
 import { readProjectionBounds } from '../common/SphericalVideo.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
-import { uint8ArrayToHex } from '../common/Util.js';
+import { getBitAllignedNumber, uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import {
@@ -455,24 +455,32 @@ interface IAudioConfig {
   objectType?: number;
   encoder?: IEncoder;
   channels?: number;
+  sampleRate?: number;
 }
 
 /**
- * Channel count from an AAC-LC AudioSpecificConfig (ISO/IEC 14496-3). The count in the
- * sample entry is not reliable for AAC: some encoders leave it at the default of 2.
+ * AAC-LC AudioSpecificConfig (ISO/IEC 14496-3:2019, 1.6.3.4, Table 1.22).
+ * The 16.16 sample entry cannot hold rates above 65535 Hz. Leave lower rates alone:
+ * with implicit SBR the core frequency can be half the output rate.
  */
-function readAacLcChannels(objectType: number, config: Uint8Array): number | undefined {
+function readAudioSpecificConfig(objectType: number, config: Uint8Array): IAudioConfig {
   if (objectType !== 2 || config.length < 2) {
-    return undefined;
+    return { objectType };
   }
   const frequencyIndex = ((config[0] & 7) << 1) | (config[1] >>> 7);
-  let channelConfigByte = 1;
-  if (frequencyIndex === 15) {
-    if (config.length < 5) {
-      return undefined;
-    }
-    channelConfigByte = 4;
+  if (frequencyIndex === 15 && config.length < 5) {
+    return { objectType };
   }
+  const rate = frequencyIndex === 15 ? getBitAllignedNumber(config, 1, 1, 24) : [96000, 88200][frequencyIndex];
+  return {
+    objectType,
+    sampleRate: rate > 65535 ? rate : undefined,
+    channels: readAacLcChannels(config, frequencyIndex === 15 ? 4 : 1)
+  };
+}
+
+// Some encoders leave the channel count in the sample entry at the default of 2.
+function readAacLcChannels(config: Uint8Array, channelConfigByte: number): number | undefined {
   const channelConfig = (config[channelConfigByte] >>> 3) & 0xf;
   if (channelConfig >= 1 && channelConfig <= 7) {
     return channelConfig === 7 ? 8 : channelConfig;
@@ -1910,6 +1918,9 @@ export class MP4Parser extends BasicParser {
             if (audioConfig?.channels) {
               ssd.description.numAudioChannels = audioConfig.channels;
             }
+            if (version.version !== 2 && audioConfig?.sampleRate) {
+              ssd.description.sampleRate = audioConfig.sampleRate;
+            }
           } else if (ssd.dataFormat === 'mlpa') {
             // The sample entry of MLP has the sample rate as a 32-bit integer, not as a fixed-point number.
             // Version 2 has it as a floating-point number, as for any other codec.
@@ -2094,7 +2105,7 @@ export class MP4Parser extends BasicParser {
         if (type === 31) {
           return { objectType: 32 + ((specific.body[0] & 7) << 3) + (specific.body[1] >>> 5) };
         }
-        return { objectType: type, channels: readAacLcChannels(type, specific.body) };
+        return readAudioSpecificConfig(type, specific.body);
       }
     }
   }
