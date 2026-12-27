@@ -16,6 +16,9 @@ categories:
   - title: 🚀 Improvements
     when:
       label: improvement
+  - title: ⚡ Performance
+    when:
+      label: performance
   - title: 🔒 Security
     when:
       label: security
