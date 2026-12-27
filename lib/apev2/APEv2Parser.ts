@@ -1,11 +1,13 @@
 import { textDecode } from '@borewit/text-codec';
 import * as strtok3 from 'strtok3';
 import { StringType } from 'token-types';
-import { getMaxMetadataEntries, getTokenizerOptions, readBuffer } from '../common/Allocation.js';
+import { getMaxMetadataEntries, getTokenizerOptions, readBuffer, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { apeTagPreamble } from '../common/MediaFileType.js';
 import type { INativeMetadataCollector } from '../common/MetadataCollector.js';
 import * as util from '../common/Util.js';
+import { id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Header.js';
+import { getLyricsHeaderLength } from '../lyrics3/Lyrics3.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import type { IOptions } from '../type.js';
 import {
@@ -29,6 +31,10 @@ interface IApeInfo {
 }
 
 export class ApeContentError extends makeUnexpectedFileContentError('APEv2') {}
+
+function endsInTagFooter(buffer: Uint8Array, end: number): boolean {
+  return end >= TagFooter.len && TagFooter.get(buffer, end - TagFooter.len).ID === apeTagPreamble;
+}
 
 export function tryParseApeHeader(
   metadata: INativeMetadataCollector,
@@ -60,7 +66,9 @@ export class APEv2Parser extends BasicParser {
     if (footer.ID !== apeTagPreamble) {
       throw new ApeContentError('Unexpected APEv2 Footer ID preamble value');
     }
-    const apeParser = new APEv2Parser(metadata, strtok3.fromBuffer(buffer, getTokenizerOptions(options)), options);
+    // The footer's size covers the items and the footer: whatever precedes them isn't part of the tag
+    const tag = buffer.subarray(Math.max(0, buffer.length - footer.size));
+    const apeParser = new APEv2Parser(metadata, strtok3.fromBuffer(tag, getTokenizerOptions(options)), options);
     return apeParser.parseTags(footer);
   }
 
@@ -80,10 +88,20 @@ export class APEv2Parser extends BasicParser {
       return this.parseTags(footer);
     }
     if (this.tokenizer.fileInfo.size) {
-      // Try to read the APEv2 header using just the footer-header
-      const remaining = this.tokenizer.fileInfo.size - this.tokenizer.position; // ToDo: take ID3v1 into account
-      const buffer = await this.readTagValue(remaining);
-      return APEv2Parser.parseTagFooter(this.metadata, buffer, this.options);
+      // Without a header, the APEv2 tag is found by its footer, which an ID3v1 tag may follow
+      const remaining = this.tokenizer.fileInfo.size - this.tokenizer.position;
+      validateAllocation(remaining, this.options, message => new ApeContentError(message));
+      const buffer = new Uint8Array(remaining);
+      await this.tokenizer.peekBuffer(buffer);
+      let end = buffer.length;
+      if (!endsInTagFooter(buffer, end) && end >= id3v1TagLength && isID3v1Header(buffer, end - id3v1TagLength)) {
+        end -= id3v1TagLength;
+        end -= getLyricsHeaderLength(buffer.subarray(0, end));
+      }
+      if (endsInTagFooter(buffer, end)) {
+        await this.tokenizer.ignore(end); // Leave a following ID3v1 tag to its parser
+        return APEv2Parser.parseTagFooter(this.metadata, buffer.subarray(0, end), this.options);
+      }
     }
   }
 

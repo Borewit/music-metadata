@@ -7,7 +7,7 @@ import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBuffer } from '../lib/core.js';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { readSample, samplePath } from './helpers/util.js';
 
 describe('APEv2 tags', () => {
   describe('ReplayGain source priority', () => {
@@ -268,5 +268,68 @@ describe('APEv2 tags', () => {
         });
       }
     }
+  });
+
+  describe('files ending in an ID3v1 tag', () => {
+    const id3v1 = Buffer.alloc(128);
+    id3v1.write('TAG');
+    id3v1.write('ID3v1 title', 3);
+
+    /** Split a sample into its audio and the items and footer of its APEv2 tag, dropping the APEv2 header */
+    async function splitSample(name: string): Promise<{ audio: Buffer; footerOnlyTag: Buffer }> {
+      const file = await readSample(name);
+      const { size } = TagFooter.get(file, file.length - TagFooter.len);
+      return {
+        audio: file.subarray(0, file.length - size - TagFooter.len),
+        footerOnlyTag: file.subarray(file.length - size)
+      };
+    }
+
+    function parse(data: Buffer, mimeType: string, source: 'buffer' | 'stream') {
+      return source === 'buffer'
+        ? mm.parseBuffer(data, { mimeType })
+        : mm.parseStream(Readable.from([data], { objectMode: false }), { mimeType, size: data.length });
+    }
+
+    for (const [name, mimeType, container] of [
+      ['ape/monkeysaudio.ape', 'audio/ape', "Monkey's Audio"],
+      ['wavpack/unknown-count-zero.wv', 'audio/wavpack', 'WavPack'],
+      ['mpc/apev2.sv7.mpc', 'audio/musepack', 'Musepack, SV7'],
+      ['mpc/bach-goldberg-variatians-05.sv8.mpc', 'audio/musepack', 'Musepack, SV8']
+    ] as const) {
+      for (const source of ['buffer', 'stream'] as const) {
+        it(`parses ${name} without an APEv2 tag (${source})`, async () => {
+          const { audio } = await splitSample(name);
+          const { format, native } = await parse(Buffer.concat([audio, id3v1]), mimeType, source);
+          expect(format.container).toBe(container);
+          expect(native.APEv2).toBeUndefined();
+        });
+
+        it(`reads an APEv2 tag without header in ${name} (${source})`, async () => {
+          const { audio, footerOnlyTag } = await splitSample(name);
+          const data = Buffer.concat([audio, footerOnlyTag, id3v1]);
+          const { format, native } = await parse(data, mimeType, source);
+          expect(format.container).toBe(container);
+          expect(native.APEv2).toStrictEqual((await mm.parseFile(path.join(samplePath, name))).native.APEv2);
+        });
+
+        it(`reads an APEv2 tag which doesn't start right after the audio of ${name} (${source})`, async () => {
+          const { audio, footerOnlyTag } = await splitSample(name);
+          const expected = (await mm.parseFile(path.join(samplePath, name))).native.APEv2;
+          for (const gap of [id3v1, Buffer.alloc(4)]) {
+            const { native } = await parse(Buffer.concat([audio, gap, footerOnlyTag]), mimeType, source);
+            expect(native.APEv2).toStrictEqual(expected);
+          }
+        });
+      }
+    }
+
+    it('reads the ID3v1 tag of a Musepack file', async () => {
+      const { audio } = await splitSample('mpc/apev2.sv7.mpc');
+      for (const source of ['buffer', 'stream'] as const) {
+        const { common } = await parse(Buffer.concat([audio, id3v1]), 'audio/musepack', source);
+        expect(common.title, source).toBe('ID3v1 title');
+      }
+    });
   });
 });
