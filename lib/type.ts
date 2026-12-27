@@ -1443,6 +1443,7 @@ export type IITunesNativeTagMap = Record<
   | '----:com.apple.iTunes:LANGUAGE'
   | 'cprt'
   | '©cpy'
+  | '©swr'
   | '----:com.apple.iTunes:LICENSE'
   | '©too'
   | 'pgap'
