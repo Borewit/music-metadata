@@ -312,6 +312,15 @@ describe('APEv2 tags', () => {
           expect(format.container).toBe(container);
           expect(native.APEv2).toStrictEqual((await mm.parseFile(path.join(samplePath, name))).native.APEv2);
         });
+
+        it(`reads an APEv2 tag which doesn't start right after the audio of ${name} (${source})`, async () => {
+          const { audio, footerOnlyTag } = await splitSample(name);
+          const expected = (await mm.parseFile(path.join(samplePath, name))).native.APEv2;
+          for (const gap of [id3v1, Buffer.alloc(4)]) {
+            const { native } = await parse(Buffer.concat([audio, gap, footerOnlyTag]), mimeType, source);
+            expect(native.APEv2).toStrictEqual(expected);
+          }
+        });
       }
     }
 

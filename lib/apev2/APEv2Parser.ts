@@ -66,7 +66,9 @@ export class APEv2Parser extends BasicParser {
     if (footer.ID !== apeTagPreamble) {
       throw new ApeContentError('Unexpected APEv2 Footer ID preamble value');
     }
-    const apeParser = new APEv2Parser(metadata, strtok3.fromBuffer(buffer, getTokenizerOptions(options)), options);
+    // The footer's size covers the items and the footer: whatever precedes them isn't part of the tag
+    const tag = buffer.subarray(Math.max(0, buffer.length - footer.size));
+    const apeParser = new APEv2Parser(metadata, strtok3.fromBuffer(tag, getTokenizerOptions(options)), options);
     return apeParser.parseTags(footer);
   }
 
