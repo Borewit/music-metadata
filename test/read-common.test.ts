@@ -89,6 +89,18 @@ describe('GenericTagMap', () => {
     expect(!isSingleton('artists'), 'common tag "artists" is not a singleton').toBeTruthy();
   });
 
+  describe('track number and total', () => {
+    it.each([
+      ['1/10', { no: 1, of: 10 }],
+      ['1of10', { no: 1, of: 10 }],
+      ['1 of 10', { no: 1, of: 10 }],
+      ['01 OF 10', { no: 1, of: 10 }],
+      ['1', { no: 1, of: null }]
+    ])('reads %j as %j', (value, expected) => {
+      expect(CommonTagMapper.normalizeTrack(value)).toStrictEqual(expected);
+    });
+  });
+
   describe('common.artist / common.artists mapping', () => {
     it('joins artists', () => {
       expect(joinArtists(['David Bowie'])).toBe('David Bowie');
