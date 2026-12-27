@@ -1769,8 +1769,13 @@ export class MP4Parser extends BasicParser {
       this.movieHeader = mvhd;
       // The edit list of the chapter track is in the timescale of the movie
       this.nextStreamedChapterOffset = undefined;
-      this.metadata.setFormat('creationTime', mvhd.creationTime);
-      this.metadata.setFormat('modificationTime', mvhd.modificationTime);
+      // Zero, the Mac epoch, is what a muxer writes when it does not know the time
+      if (mvhd.creationTime.getTime() !== AtomToken.macEpoch) {
+        this.metadata.setFormat('creationTime', mvhd.creationTime);
+      }
+      if (mvhd.modificationTime.getTime() !== AtomToken.macEpoch) {
+        this.metadata.setFormat('modificationTime', mvhd.modificationTime);
+      }
     },
 
     chpl: async (len: number) => {

@@ -224,6 +224,9 @@ export interface IAtomMdhd extends IAtomMxhd {
   quality: number;
 }
 
+/** Mac Epoch (1 January 1904), in milliseconds since the Unix Epoch */
+export const macEpoch = -2082844800 * 1000;
+
 /**
  * Timestamp stored in seconds since Mac Epoch (1 January 1904)
  */
