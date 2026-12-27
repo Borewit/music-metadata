@@ -53,6 +53,23 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     expect(format.tagTypes).toContain('APEv2');
   });
 
+  it('rejects a short skip when a metadata trailer lacks its padding byte', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+    const audio = file.subarray(0, file.readUInt32LE(4) + 8);
+    const trailer = Buffer.from(file.subarray(0, 32));
+    trailer.writeUInt32LE(28, 4); // 24 header bytes plus a four-byte metadata sub-block
+    trailer.writeUInt32LE(44100, 16);
+    trailer.writeUInt32LE(0, 20);
+    const stream = Readable.from([audio, trailer, Buffer.from([0x40, 1, 0])], { objectMode: false });
+    const tokenizer = await fromStream(stream, { fileInfo: { mimeType: 'audio/x-wavpack' } });
+    tokenizer.ignore = length => tokenizer.readBuffer(new Uint8Array(length), { mayBeLess: true });
+    try {
+      await expect(mm.parseFromTokenizer(tokenizer)).rejects.toThrowError(EndOfStreamError);
+    } finally {
+      await tokenizer.close();
+    }
+  });
+
   describe('unknown sample counts', () => {
     it('measures a cut from its first audio index and ignores the original total', async () => {
       const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
