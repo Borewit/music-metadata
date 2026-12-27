@@ -19,6 +19,20 @@ export const compressionTypes = {
 
 export type CompressionTypeCode = keyof typeof compressionTypes;
 
+/** AIFF-C compression types which store the samples uncompressed. */
+export const uncompressedTypes: ReadonlySet<string> = new Set([
+  'NONE', // PCM, big-endian
+  'twos', // PCM, big-endian
+  'sowt', // PCM, little-endian
+  'raw ', // PCM, offset binary
+  'in24', // 24-bit PCM
+  'in32', // 32-bit PCM
+  'fl32', // 32-bit floating point
+  'FL32',
+  'fl64', // 64-bit floating point
+  'FL64'
+]);
+
 export class AiffContentError extends makeUnexpectedFileContentError('AIFF') {}
 
 /** The fixed fields preceding sound samples and optional alignment bytes in SSND. */

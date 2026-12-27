@@ -6,7 +6,7 @@ import { FourCcToken } from '../common/FourCC.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import * as iff from '../iff/index.js';
 import * as AiffToken from './AiffToken.js';
-import { AiffContentError, type CompressionTypeCode, compressionTypes } from './AiffToken.js';
+import { AiffContentError, type CompressionTypeCode, compressionTypes, uncompressedTypes } from './AiffToken.js';
 
 /**
  * AIFF - Audio Interchange File Format
@@ -119,6 +119,9 @@ export class AIFFParser extends BasicParser {
         }
         const common = await this.readToken<AiffToken.ICommon>(new AiffToken.Common(header, this.isCompressed));
         this.common = common;
+        if (common.compressionType && uncompressedTypes.has(common.compressionType)) {
+          this.metadata.setFormat('lossless', true);
+        }
         this.metadata.setFormat('bitsPerSample', common.sampleSize);
         const rate = common.sampleRate;
         this.metadata.setFormat('sampleRate', Number.isFinite(rate) && rate > 0 ? rate : undefined);

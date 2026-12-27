@@ -99,6 +99,25 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
       expect(format.container, 'format.container').toBe('AIFF-C');
       expect(format.codec, 'format.codec').toBe('32-bit floating point IEEE 32-bit float');
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
+      expect(format.lossless, 'format.lossless').toBe(true);
+    });
+
+    it.each(['NONE', 'sowt', 'twos'])('reports %s AIFF-C as lossless', async compressionType => {
+      const file = Buffer.alloc(42);
+      file.write('FORM');
+      file.writeUInt32BE(34, 4);
+      file.write('AIFC', 8);
+      file.write('COMM', 12);
+      file.writeUInt32BE(22, 16);
+      file.writeUInt16BE(1, 20); // Mono
+      file.writeUInt16BE(16, 26); // Bits per sample
+      file.set([0x40, 0x0b, 0xfa, 0x00], 28); // 8000 Hz, 80-bit extended
+      file.write(compressionType, 38);
+
+      const { format } = await mm.parseBuffer(file, 'audio/aiff');
+
+      expect(format.container).toBe('AIFF-C');
+      expect(format.lossless).toBe(true);
     });
   });
 
