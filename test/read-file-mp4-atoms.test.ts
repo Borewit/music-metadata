@@ -5,6 +5,7 @@ import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
 import * as mm from '../lib/index.js';
 import { Atom } from '../lib/mp4/Atom.js';
 import { MdhdAtom, Mp4ContentError, MvhdAtom, StszAtom, TrackHeaderAtom } from '../lib/mp4/AtomToken.js';
+import { type IMediaDataTrack, MediaDataTracks } from '../lib/mp4/MediaDataTracks.js';
 import { MP4Parser } from '../lib/mp4/MP4Parser.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { box } from './helpers/mp4-boxes.js';
@@ -734,6 +735,271 @@ describe('Stream with JPEG image tracks and many empty media-data boxes', () => 
   it('reads the pictures of 3 JPEG tracks when an empty mdat precedes the moov', async () => {
     const { format } = await parseCounted(craftedMp4(3, 500, true));
     expect(format.trackInfo.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
+  });
+});
+
+interface ITestTrack extends IMediaDataTrack {
+  image?: boolean;
+}
+
+describe('MP4 tracks which the reading of media data depends on', () => {
+  const lookup = (tracks: Map<number, ITestTrack>) => new MediaDataTracks(tracks, track => track.image === true);
+  const text = (offset: number): ITestTrack => ({ chunkOffsetTable: [offset], handler: { handlerType: 'text' } });
+
+  describe('image tracks', () => {
+    it('are sorted by their first chunk offset, without the tracks which hold no image or no chunk', () => {
+      const tracks = new Map<number, ITestTrack>([
+        [1, { image: true, chunkOffsetTable: [300] }],
+        [2, { chunkOffsetTable: [50] }],
+        [3, { image: true, chunkOffsetTable: [] }],
+        [4, { image: true, chunkOffsetTable: [100] }]
+      ]);
+      expect(lookup(tracks).getImageTracks()).toEqual([tracks.get(4), tracks.get(1)]);
+    });
+
+    it('are resolved again after a reset', () => {
+      const tracks = new Map<number, ITestTrack>([[1, { image: true, chunkOffsetTable: [300] }]]);
+      const mediaDataTracks = lookup(tracks);
+      expect(mediaDataTracks.getImageTracks()).toHaveLength(1);
+      tracks.set(2, { image: true, chunkOffsetTable: [100] });
+      expect(mediaDataTracks.getImageTracks(), 'before the reset').toHaveLength(1);
+      mediaDataTracks.reset();
+      expect(mediaDataTracks.getImageTracks(), 'after the reset').toEqual([tracks.get(2), tracks.get(1)]);
+    });
+
+    it('of a stream are each read once, as far as they start in front of the given offset', async () => {
+      const tracks = new Map<number, ITestTrack>(
+        [100, 200, 300].map((offset, index) => [index + 1, { image: true, chunkOffsetTable: [offset] }])
+      );
+      const mediaDataTracks = lookup(tracks);
+      let position = 0;
+      const offsets: number[] = [];
+      const read = async (track: ITestTrack) => {
+        offsets.push(track.chunkOffsetTable[0]);
+        track.picture = {};
+        position = track.chunkOffsetTable[0] + 10;
+      };
+      await mediaDataTracks.readImageTracksBefore(250, () => position, read);
+      expect(offsets, 'first media-data box').toEqual([100, 200]);
+      await mediaDataTracks.readImageTracksBefore(400, () => position, read);
+      expect(offsets, 'second media-data box').toEqual([100, 200, 300]);
+      await mediaDataTracks.readImageTracksBefore(500, () => position, read);
+      expect(offsets, 'third media-data box').toEqual([100, 200, 300]);
+    });
+
+    it('of a stream are offered again while they have no picture and the stream has not passed them', async () => {
+      const tracks = new Map<number, ITestTrack>([[1, { image: true, chunkOffsetTable: [100] }]]);
+      const mediaDataTracks = lookup(tracks);
+      let position = 0;
+      let reads = 0;
+      const read = async () => {
+        ++reads;
+      };
+      await mediaDataTracks.readImageTracksBefore(150, () => position, read);
+      await mediaDataTracks.readImageTracksBefore(300, () => position, read);
+      expect(reads, 'while the stream is in front of the track').toBe(2);
+      position = 150;
+      await mediaDataTracks.readImageTracksBefore(400, () => position, read);
+      await mediaDataTracks.readImageTracksBefore(500, () => position, read);
+      expect(reads, 'after the stream has passed the track').toBe(3);
+    });
+  });
+
+  describe('chapter track', () => {
+    it('is the first text track another track refers to', () => {
+      const tracks = new Map<number, ITestTrack>([
+        [1, { chunkOffsetTable: [500], chapterList: [9, 1, 2, 3, 4] }],
+        [2, { chunkOffsetTable: [80], handler: { handlerType: 'vide' } }],
+        [3, text(200)],
+        [4, text(100)]
+      ]);
+      const mediaDataTracks = lookup(tracks);
+      expect(mediaDataTracks.getChapterTrack()).toBe(tracks.get(3));
+      // Of all tracks referred to, also those which hold no chapters
+      expect(mediaDataTracks.getFirstChapterOffset()).toBe(80);
+    });
+
+    it('may have no handler, or hold subtitles', () => {
+      const untyped: ITestTrack = { chunkOffsetTable: [10] };
+      const subtitles: ITestTrack = { chunkOffsetTable: [10], handler: { handlerType: 'sbtl' } };
+      for (const chapterTrack of [untyped, subtitles]) {
+        const tracks = new Map<number, ITestTrack>([
+          [1, { chunkOffsetTable: [500], chapterList: [2] }],
+          [2, chapterTrack]
+        ]);
+        expect(lookup(tracks).getChapterTrack()).toBe(chapterTrack);
+      }
+    });
+
+    it('is not set without a reference to a track', () => {
+      const tracks = new Map<number, ITestTrack>([
+        [1, { chunkOffsetTable: [500], chapterList: [7] }],
+        [2, text(100)]
+      ]);
+      const mediaDataTracks = lookup(tracks);
+      expect(mediaDataTracks.getChapterTrack()).toBeUndefined();
+      expect(mediaDataTracks.getFirstChapterOffset()).toBe(Number.POSITIVE_INFINITY);
+    });
+
+    it('is resolved again after a reset', () => {
+      const tracks = new Map<number, ITestTrack>([[1, { chunkOffsetTable: [500], chapterList: [2] }]]);
+      const mediaDataTracks = lookup(tracks);
+      expect(mediaDataTracks.getChapterTrack()).toBeUndefined();
+      tracks.set(2, text(100));
+      mediaDataTracks.reset();
+      expect(mediaDataTracks.getChapterTrack()).toBe(tracks.get(2));
+      expect(mediaDataTracks.getFirstChapterOffset()).toBe(100);
+    });
+  });
+});
+
+describe('Stream with a chapter track and many empty media-data boxes', () => {
+  const words = (...values: number[]) => {
+    const buffer = Buffer.alloc(values.length * 4);
+    values.forEach((value, index) => {
+      buffer.writeUInt32BE(value, index * 4);
+    });
+    return buffer;
+  };
+  const titles = ['One', 'Two', 'Three'].map(title =>
+    Buffer.concat([Buffer.from([0, title.length]), Buffer.from(title)])
+  );
+  const audio = Buffer.alloc(32, 9);
+
+  /** A track with one sample in each chunk */
+  const track = (
+    id: number,
+    handler: string,
+    entry: Buffer,
+    samples: [offset: number, size: number][],
+    ...boxes: Buffer[]
+  ) =>
+    box(
+      'trak',
+      box('tkhd', words(1, 0, 0, id), Buffer.alloc(68)),
+      ...boxes,
+      box(
+        'mdia',
+        box('mdhd', words(0, 0, 0, 1000, 3000, 0)),
+        box('hdlr', words(0, 0), Buffer.from(handler), Buffer.alloc(13)),
+        box(
+          'minf',
+          box(
+            'stbl',
+            box('stsd', words(0, 1), entry),
+            box('stsz', words(0, 0, samples.length, ...samples.map(([, size]) => size))),
+            box('stts', words(0, 1, samples.length, 1000)),
+            box('stsc', words(0, 1, 1, 1, 1)),
+            box('stco', words(0, samples.length, ...samples.map(([offset]) => offset)))
+          )
+        )
+      )
+    );
+
+  const audioTrack = (offset: number) =>
+    track(
+      1,
+      'soun',
+      box('mp4a', words(0, 1, 0, 0), Buffer.from([0, 2, 0, 16, 0, 0, 0, 0]), words(44100 * 65536)),
+      [[offset, audio.length]],
+      box('tref', box('chap', words(2)))
+    );
+
+  const chapterTrack = (offset: number) => {
+    const samples = titles.map((title): [number, number] => {
+      const sample: [number, number] = [offset, title.length];
+      offset += title.length;
+      return sample;
+    });
+    return track(2, 'text', box('text', words(0, 1), Buffer.alloc(8)), samples);
+  };
+
+  /**
+   * An MP4 with an audio track and its chapter track.
+   * @param leading - Number of empty media-data boxes in front of the chapters
+   * @param trailing - Number of empty media-data boxes after the chapters
+   * @param split - Whether the chapter track is in a movie box of its own, after the first empty media-data box
+   */
+  const craftedMp4 = (leading: number, trailing: number, split = false) => {
+    const ftyp = box('ftyp', Buffer.from('isom'), words(0), Buffer.from('isom'));
+    const empty = (count: number) => Buffer.concat(Array.from({ length: count }, () => box('mdat')));
+    const titleBytes = titles.reduce((sum, title) => sum + title.length, 0);
+    const layout = (base: number) => {
+      const first = split
+        ? box('moov', audioTrack(base + titleBytes))
+        : box('moov', audioTrack(base + titleBytes), chapterTrack(base));
+      const second = split ? [box('mdat'), box('moov', chapterTrack(base))] : [];
+      return [ftyp, first, ...second, empty(leading)];
+    };
+    const base = Buffer.concat(layout(0)).length + 8;
+    return Buffer.concat([...layout(base), box('mdat', ...titles, audio), empty(trailing)]);
+  };
+
+  const parseCounted = async (data: Buffer) => {
+    const walk = vi.spyOn(
+      MP4Parser.prototype as unknown as { parseChapterTrack(): Promise<void> },
+      'parseChapterTrack'
+    );
+    try {
+      const { format } = await mm.parseStream(
+        Readable.from([data], { objectMode: false }),
+        { mimeType: 'audio/mp4', size: data.length },
+        { includeChapters: true }
+      );
+      return { chapters: format.chapters?.map(chapter => chapter.title), walks: walk.mock.calls.length };
+    } finally {
+      walk.mockRestore();
+    }
+  };
+
+  it('walks the chapter track once for the 500 empty mdat boxes in front of the chapters', async () => {
+    const { chapters, walks } = await parseCounted(craftedMp4(500, 0));
+    expect(chapters).toEqual(['One', 'Two', 'Three']);
+    // Once to find where the chapters start, once to read them
+    expect(walks).toBe(2);
+  });
+
+  it('does not walk the chapter track for the 500 empty mdat boxes after the chapters', async () => {
+    const { chapters, walks } = await parseCounted(craftedMp4(0, 500));
+    expect(chapters).toEqual(['One', 'Two', 'Three']);
+    expect(walks).toBe(1);
+  });
+
+  it('reads the chapters which a movie header after a media-data box adds to the edit of the chapter track', async () => {
+    const ftyp = box('ftyp', Buffer.from('isom'), words(0), Buffer.from('isom'));
+    const mvhd = (timeScale: number) => box('mvhd', words(0, 0, 0, timeScale, 3000), Buffer.alloc(80));
+    // An edit of 3000 ticks of the movie: one of the three chapters of a second at 3000 ticks a second, all at 1000
+    const edit = box('edts', box('elst', words(0, 1, 3000, 0, 0x10000)));
+    const [first, ...rest] = titles;
+    const layout = (base: number) => {
+      let offset = base + first.length + 8 + 108 + 8;
+      const samples = titles.map((title, index): [number, number] => {
+        const sample: [number, number] = [index === 0 ? base : offset, title.length];
+        offset += index === 0 ? 0 : title.length;
+        return sample;
+      });
+      const moov = box(
+        'moov',
+        mvhd(3000),
+        audioTrack(offset),
+        track(2, 'text', box('text', words(0, 1), Buffer.alloc(8)), samples, edit)
+      );
+      return [ftyp, moov];
+    };
+    const base = Buffer.concat(layout(0)).length + 8;
+    const data = Buffer.concat([
+      ...layout(base),
+      box('mdat', first),
+      box('moov', mvhd(1000)),
+      box('mdat', ...rest, audio)
+    ]);
+    const { chapters } = await parseCounted(data);
+    expect(chapters).toEqual(['One', 'Two', 'Three']);
+  });
+
+  it('reads the chapters of a chapter track which is registered after a media-data box', async () => {
+    const { chapters } = await parseCounted(craftedMp4(3, 3, true));
+    expect(chapters).toEqual(['One', 'Two', 'Three']);
   });
 });
 

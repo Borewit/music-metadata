@@ -26,6 +26,7 @@ import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
+import { MediaDataTracks } from './MediaDataTracks.js';
 
 const tagFormat = 'iTunes';
 // https://github.com/google/spatial-media/blob/master/docs/spherical-video-rfc.md#mp4
@@ -556,10 +557,10 @@ export class MP4Parser extends BasicParser {
   private quickTimeChapters?: ITrackChapter[];
   /** Number of bytes read for the pictures of the tracks */
   private pictureBytesRead = 0;
-  /** The image tracks sorted by their first chunk offset; built on first use and again after a track is registered */
-  private sortedImageTracks?: ITrackDescription[];
-  /** Index into {@link sortedImageTracks} of the next track whose picture may still be read from a stream */
-  private nextImageTrack = 0;
+  /** The image tracks and the chapter track, resolved again after a track is registered */
+  private mediaDataTracks = new MediaDataTracks(this.tracks, track => this.isImageTrack(track));
+  /** The lowest offset of the chapters a stream has not given yet; not set while the chapter track is not walked */
+  private nextStreamedChapterOffset?: number;
   private hasVideoTrack = false;
   private hasAudioTrack = false;
   private remainingAtoms = 0;
@@ -581,8 +582,8 @@ export class MP4Parser extends BasicParser {
     this.neroChaptersComplete = false;
     this.quickTimeChapters = undefined;
     this.pictureBytesRead = 0;
-    this.sortedImageTracks = undefined;
-    this.nextImageTrack = 0;
+    this.mediaDataTracks.reset();
+    this.nextStreamedChapterOffset = undefined;
     this.trackDefaults.clear();
     this.movieHeader = undefined;
     this.pendingTags = [];
@@ -1686,8 +1687,8 @@ export class MP4Parser extends BasicParser {
         this.assertRetainedEntryCapacity(this.tracks.size, 'MP4 track');
       }
       this.tracks.set(track.header.trackId, { ...track, header: track.header });
-      // The image tracks are sorted again when they are next needed
-      this.sortedImageTracks = undefined;
+      this.mediaDataTracks.reset();
+      this.nextStreamedChapterOffset = undefined;
     }
   }
 
@@ -1766,6 +1767,8 @@ export class MP4Parser extends BasicParser {
     mvhd: async (len: number) => {
       const mvhd = await this.readToken<AtomToken.IAtomMvhd>(new AtomToken.MvhdAtom(len));
       this.movieHeader = mvhd;
+      // The edit list of the chapter track is in the timescale of the movie
+      this.nextStreamedChapterOffset = undefined;
       this.metadata.setFormat('creationTime', mvhd.creationTime);
       this.metadata.setFormat('modificationTime', mvhd.modificationTime);
     },
@@ -1811,12 +1814,7 @@ export class MP4Parser extends BasicParser {
       } else {
         if (this.options.includeChapters) {
           // Reading the chapters passes the images in front of them
-          let { end } = range;
-          for (const { chapterList } of this.tracks.values()) {
-            for (const id of chapterList ?? []) {
-              end = Math.min(end, this.tracks.get(id)?.chunkOffsetTable[0] ?? end);
-            }
-          }
+          const end = Math.min(range.end, this.mediaDataTracks.getFirstChapterOffset());
           await this.readTrackPictures({ offset: range.offset, end });
           await this.parseChapters([range], true);
         }
@@ -2104,42 +2102,18 @@ export class MP4Parser extends BasicParser {
     if (this.options.skipCovers) {
       return;
     }
-    const tracks = this.getSortedImageTracks();
-    if (!range) {
-      // Any position can be read: consider every image track.
-      for (const track of tracks) {
+    if (range) {
+      await this.mediaDataTracks.readImageTracksBefore(
+        range.end,
+        () => this.tokenizer.position,
+        track => this.readTrackPicture(track, range)
+      );
+    } else {
+      // Any position can be read
+      for (const track of this.mediaDataTracks.getImageTracks()) {
         await this.readTrackPicture(track);
       }
-      return;
     }
-    // A stream is about to pass this media-data box. The tracks are sorted by their first chunk
-    // offset and the stream position only advances, so a track behind the position can never be
-    // read again. Walk from the first track which may still be read: a track starting beyond this
-    // box is left for a later box, and the walk resumes at the first track still ahead of the position.
-    let next = this.nextImageTrack;
-    let pending: number | undefined;
-    for (; next < tracks.length && tracks[next].chunkOffsetTable[0] < range.end; ++next) {
-      const track = tracks[next];
-      await this.readTrackPicture(track, range);
-      if (pending === undefined && !track.picture && track.chunkOffsetTable[0] >= this.tokenizer.position) {
-        pending = next;
-      }
-    }
-    this.nextImageTrack = pending ?? next;
-  }
-
-  /**
-   * The image tracks sorted by their first chunk offset.
-   * The list is built again after a track is registered, and the walk of a stream then restarts.
-   */
-  private getSortedImageTracks(): ITrackDescription[] {
-    if (!this.sortedImageTracks) {
-      this.sortedImageTracks = [...this.tracks.values()]
-        .filter(track => this.isImageTrack(track) && track.chunkOffsetTable.length > 0)
-        .sort((left, right) => left.chunkOffsetTable[0] - right.chunkOffsetTable[0]);
-      this.nextImageTrack = 0;
-    }
-    return this.sortedImageTracks;
   }
 
   /**
@@ -2180,29 +2154,22 @@ export class MP4Parser extends BasicParser {
   }
 
   private async parseChapters(mediaDataRanges: IMediaDataRange[], forwardOnly = false): Promise<void> {
-    for (const track of this.tracks.values()) {
-      for (const id of track.chapterList ?? []) {
-        const chapterTrack = this.tracks.get(id);
-        if (
-          !chapterTrack ||
-          chapterTrack === track ||
-          (chapterTrack.handler && !['text', 'sbtl'].includes(chapterTrack.handler.handlerType))
-        ) {
-          continue;
-        }
-        try {
-          await this.parseChapterTrack(chapterTrack, mediaDataRanges, forwardOnly);
-        } catch (error) {
-          // A broken QuickTime track must not hide an independently usable Nero list.
-          if (this.neroChapters.length === 0 || !(error instanceof Mp4ContentError)) {
-            throw error;
-          }
-          this.streamedChapterCount = undefined;
-          this.streamedChapters.clear();
-          this.addWarning(`Cannot read chapter track: ${error.message}`);
-        }
-        return;
+    const chapterTrack = this.mediaDataTracks.getChapterTrack();
+    // A box of a stream which ends in front of the next chapter has nothing to add
+    if (!chapterTrack || (forwardOnly && mediaDataRanges[0].end <= (this.nextStreamedChapterOffset ?? 0))) {
+      return;
+    }
+    try {
+      await this.parseChapterTrack(chapterTrack, mediaDataRanges, forwardOnly);
+    } catch (error) {
+      // A broken QuickTime track must not hide an independently usable Nero list.
+      if (this.neroChapters.length === 0 || !(error instanceof Mp4ContentError)) {
+        throw error;
       }
+      this.streamedChapterCount = undefined;
+      this.streamedChapters.clear();
+      this.nextStreamedChapterOffset = undefined;
+      this.addWarning(`Cannot read chapter track: ${error.message}`);
     }
   }
 
@@ -2221,6 +2188,7 @@ export class MP4Parser extends BasicParser {
     }
     const chapters: ITrackChapter[] = [];
     let selectedSampleCount = 0;
+    let nextOffset = Number.POSITIVE_INFINITY;
     let sampleIndex = 0;
     let timeRun = 0;
     let samplesInTimeRun = chapterTrack.timeToSampleTable[0]?.count ?? 0;
@@ -2284,7 +2252,11 @@ export class MP4Parser extends BasicParser {
               throw new Mp4ContentError('Chapter end exceeds Number.MAX_SAFE_INTEGER');
             }
           }
-          const deferred = forwardOnly && (this.streamedChapters.has(sampleIndex) || offset >= mediaDataRanges[0].end);
+          const streamed = forwardOnly && this.streamedChapters.has(sampleIndex);
+          const deferred = streamed || (forwardOnly && offset >= mediaDataRanges[0].end);
+          if (selected && deferred && !streamed) {
+            nextOffset = Math.min(nextOffset, offset);
+          }
           if (selected && !deferred) {
             if (
               !Number.isSafeInteger(offset) ||
@@ -2331,6 +2303,7 @@ export class MP4Parser extends BasicParser {
     }
     if (forwardOnly) {
       this.streamedChapterCount = selectedSampleCount;
+      this.nextStreamedChapterOffset = nextOffset;
     }
     // Published after the audio rate is known and the choice between QuickTime and Nero chapters is made
     if (!forwardOnly) {
