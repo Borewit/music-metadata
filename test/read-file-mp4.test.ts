@@ -923,6 +923,14 @@ describe('Parse MPEG-4', () => {
     expect(iTunes.date[0], 'moov.udta.date').toBe('2021-01-02T17:42:05Z');
   });
 
+  // FFmpeg writes a movie header (mvhd) with zero for both times when it is given no creation time
+  it('leaves out a creation and modified time which are not set', async () => {
+    const { format } = await mm.parseFile(path.join(mp4Samples, 'fragmented-duration.mp4'));
+
+    expect(format).not.toHaveProperty('creationTime');
+    expect(format).not.toHaveProperty('modificationTime');
+  });
+
   it('moov.udta.meta.ilst.rate mapping', async () => {
     const filePath = path.join(samplePath, 'mp4', 'rating', 'testcase.m4a');
     const { format, common } = await mm.parseFile(filePath);
