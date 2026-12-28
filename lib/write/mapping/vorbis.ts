@@ -25,6 +25,7 @@ const fieldName = textFieldName(vorbisTagMap, {
   labels: 'LABEL',
   catalogNumber: 'CATALOGNUMBER',
   releaseCountry: 'RELEASECOUNTRY',
+  key: 'KEY',
   acoustIdFingerprint: 'ACOUSTID_FINGERPRINT',
   musicIpFingerprint: 'MUSICIP_FINGERPRINT'
 });
@@ -93,7 +94,8 @@ const readAliases = {
   genres: ['STYLE'],
   labels: ['ORGANIZATION', 'PUBLISHER', 'DISCOGS_LABEL'],
   catalogNumber: ['DISCOGS_CATALOG', 'CATALOGID'],
-  releaseCountry: ['DISCOGS_COUNTRY']
+  releaseCountry: ['DISCOGS_COUNTRY'],
+  key: ['INITIALKEY']
 } as const;
 
 export interface VorbisPatchOptions {

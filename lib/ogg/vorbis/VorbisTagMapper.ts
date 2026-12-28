@@ -96,6 +96,7 @@ export const vorbisTagMap: INativeTagMap = {
   RATING: 'rating',
   BPM: 'bpm',
   KEY: 'key',
+  INITIALKEY: 'key',
   MOOD: 'mood',
   MEDIA: 'media',
   CATALOGNUMBER: 'catalogNumber',
