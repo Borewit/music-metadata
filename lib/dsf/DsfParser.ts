@@ -6,6 +6,7 @@ import {
   ChunkHeader,
   DsdChunk,
   FormatChunk,
+  FormatId,
   type IChunkHeader,
   type IDsdChunk,
   type IFormatChunk
@@ -89,6 +90,9 @@ export class DsfParser extends AbstractID3v1Parser {
           // least or most significant bit first
           const bitsPerSample = 1;
 
+          if (formatChunk.formatID === FormatId.dsdRaw) {
+            this.metadata.setFormat('codec', 'DSD');
+          }
           this.metadata.setFormat('numberOfChannels', formatChunk.channelNum);
           this.metadata.setFormat('sampleRate', formatChunk.samplingFrequency);
           this.metadata.setFormat('bitsPerSample', bitsPerSample);
