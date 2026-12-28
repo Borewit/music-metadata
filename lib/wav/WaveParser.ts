@@ -203,6 +203,9 @@ export class WaveParser extends BasicParser {
           if (bext.version >= 2 && token.len < 422) {
             this.metadata.addWarning('BWF v2 extension is missing loudness fields');
           }
+          if (token.hasUtf8) {
+            this.metadata.addWarning('BWF text fields are read as UTF-8, not as ASCII');
+          }
           for (const key of Object.keys(bext)) {
             await this.metadata.addTag('exif', `bext.${key}`, bext[key as keyof IBroadcastAudioExtensionChunk]);
           }

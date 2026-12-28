@@ -1,6 +1,7 @@
+import { textDecode } from '@borewit/text-codec';
 import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
-import { stripNulls } from '../common/Util.js';
+import { isMultiByteUtf8, stripNulls } from '../common/Util.js';
 
 export interface IBroadcastAudioExtensionChunk {
   description: string;
@@ -30,6 +31,9 @@ export class BroadcastAudioExtensionChunk implements IGetToken<IBroadcastAudioEx
 
   public readonly len: number;
 
+  /** Whether `get` read a text field as UTF-8 */
+  public hasUtf8 = false;
+
   /** @param length Size of the chunk, at least `minLength` */
   public constructor(length: number) {
     // Reserved bytes and CodingHistory are skipped by the RIFF reader.
@@ -39,11 +43,11 @@ export class BroadcastAudioExtensionChunk implements IGetToken<IBroadcastAudioEx
   public get(uint8array: Uint8Array, off: number): IBroadcastAudioExtensionChunk {
     const version = Token.UINT16_LE.get(uint8array, off + 346);
     const result: IBroadcastAudioExtensionChunk = {
-      description: stripNulls(new Token.StringType(256, 'ascii').get(uint8array, off)).trim(),
-      originator: stripNulls(new Token.StringType(32, 'ascii').get(uint8array, off + 256)).trim(),
-      originatorReference: stripNulls(new Token.StringType(32, 'ascii').get(uint8array, off + 288)).trim(),
-      originationDate: stripNulls(new Token.StringType(10, 'ascii').get(uint8array, off + 320)).trim(),
-      originationTime: stripNulls(new Token.StringType(8, 'ascii').get(uint8array, off + 330)).trim(),
+      description: this.readText(uint8array, off, 256),
+      originator: this.readText(uint8array, off + 256, 32),
+      originatorReference: this.readText(uint8array, off + 288, 32),
+      originationDate: this.readText(uint8array, off + 320, 10),
+      originationTime: this.readText(uint8array, off + 330, 8),
       timeReferenceLow: Token.UINT32_LE.get(uint8array, off + 338),
       timeReferenceHigh: Token.UINT32_LE.get(uint8array, off + 342),
       version
@@ -69,5 +73,13 @@ export class BroadcastAudioExtensionChunk implements IGetToken<IBroadcastAudioEx
       }
     }
     return result;
+  }
+
+  /** Read a text field: it should be ASCII, but applications such as FFmpeg write UTF-8 */
+  private readText(uint8array: Uint8Array, offset: number, length: number): string {
+    const field = uint8array.subarray(offset, offset + length);
+    const isUtf8 = isMultiByteUtf8(field);
+    this.hasUtf8 ||= isUtf8;
+    return stripNulls(textDecode(field, isUtf8 ? 'utf-8' : 'ascii')).trim();
   }
 }
