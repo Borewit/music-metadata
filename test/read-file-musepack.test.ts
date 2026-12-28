@@ -131,6 +131,28 @@ describe('Parse Musepack (.mpc)', () => {
       expect(format.numberOfChannels).toBe(2);
     });
 
+    it.each([
+      ['a last frame of 420 samples', 0x80000000 + (420 << 20), 10 * 1152 + 420],
+      ['a complete last frame', 0x80000000, 11 * 1152],
+      ['no true gapless, less the delay of the decoder', 0, 11 * 1152 - 481]
+    ])('counts the samples with %s', async (_name, word5, numberOfSamples) => {
+      const file = await readSample('mpc/apev2-no-header.sv7.mpc');
+      file.writeUInt32LE(word5, 20);
+      const { format } = await mm.parseBuffer(file, 'audio/musepack');
+      expect(format.numberOfSamples).toBe(numberOfSamples);
+      expect(format.duration!).closeTo(numberOfSamples / 44100, 1e-6);
+    });
+
+    it.each([0, 0x80000000])('reads a file without frames (word 5: %i)', async word5 => {
+      const file = await readSample('mpc/apev2-no-header.sv7.mpc');
+      file.writeUInt32LE(0, 4);
+      file.writeUInt32LE(word5, 20);
+      const { format } = await mm.parseBuffer(file, 'audio/musepack');
+      expect(format.numberOfSamples).toBe(0);
+      expect(format.duration).toBe(0);
+      expect(format.bitrate).toBeUndefined();
+    });
+
     it('reads each field of word 2', async () => {
       const header = SV7.Header.get(await sv7File(0xa9, 0x5c), 0);
       expect(header).toMatchObject({
@@ -142,6 +164,15 @@ describe('Parse Musepack (.mpc)', () => {
         maxBand: 28
       });
     });
+  });
+
+  it('leaves the beginning silence out of the SV8 sample count', async () => {
+    const file = await readSample('mpc/bach-goldberg-variatians-05.sv8.mpc');
+    expect(file.subarray(12, 16)).toStrictEqual(Buffer.from([0x81, 0xbb, 0x40, 0])); // 24000 samples, no silence
+    file[15] = 100;
+    const { format } = await mm.parseBuffer(file, 'audio/musepack');
+    expect(format.numberOfSamples).toBe(23900);
+    expect(format.duration).toBe(23900 / 48000);
   });
 
   describe('Parse Musepack, SV8 with APEv2 header', () => {
