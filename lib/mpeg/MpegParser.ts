@@ -820,7 +820,6 @@ export class MpegParser extends AbstractID3v1Parser {
         if (infoTag.lame.extended.album_gain) {
           this.metadata.setFormat('albumGain', infoTag.lame.extended.album_gain.adjustment);
         }
-        this.metadata.setFormat('duration', infoTag.lame.extended.music_length / 1000);
       }
     }
 

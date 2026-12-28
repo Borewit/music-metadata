@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
 import * as mm from '../lib/index.js';
+import { ExtendedLameHeader } from '../lib/mpeg/ExtendedLameHeader.js';
 import { MpegFrameHeader } from '../lib/mpeg/MpegFrameHeader.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { SourceStream, samplePath } from './helpers/util.js';
@@ -527,6 +528,21 @@ describe('MP3 duration', () => {
         expect(format.trackPeakLevel!, 'format.trackPeakLevel').closeTo(0.21857, 5 / 1000000);
         expect(format.trackGain, 'format.trackGain').toBe(6.8);
         expect(format.albumGain, 'format.albumGain').toBeUndefined();
+      });
+
+      it('reads the music length and both checksums', () => {
+        const file = fs.readFileSync(path.join(mp3SamplePath, 'lame-peak.mp3'));
+        const { music_length, music_crc, header_crc } = ExtendedLameHeader.get(file, file.indexOf('LAME') + 9);
+        expect(music_length, 'the file holds nothing but the audio').toBe(file.length);
+        expect(music_crc).toBe(0x6764); // CRC-16 of the frames after this one
+        expect(header_crc).toBe(0xde52); // CRC-16 of the first 190 bytes of this frame
+      });
+
+      it('does not take the music length, a number of bytes, for a duration', async () => {
+        const file = fs.readFileSync(path.join(mp3SamplePath, 'lame-peak.mp3'));
+        file.writeUInt32BE(0, file.indexOf('Info') + 12); // unknown number of bytes
+        const { format } = await mm.parseBuffer(file, 'audio/mpeg');
+        expect(format.duration).toBe(format.numberOfSamples! / 44100);
       });
     });
 
