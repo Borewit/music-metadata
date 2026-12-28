@@ -43,7 +43,8 @@ const formats: [name: string, file: string, aliases: Alias[]][] = [
       ['DISCOGS_LABEL', 'labels', ['Label']],
       ['DISCOGS_CATALOG', 'catalogNumber', ['CAT 1']],
       ['CATALOGID', 'catalogNumber', ['CAT 1']],
-      ['DISCOGS_COUNTRY', 'releaseCountry', 'NL']
+      ['DISCOGS_COUNTRY', 'releaseCountry', 'NL'],
+      ['INITIALKEY', 'key', '8A']
     ]
   ],
   [

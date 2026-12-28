@@ -196,6 +196,15 @@ describe('Shared Vorbis comment decoding', () => {
         });
       }
 
+      // Picard writes the key to KEY; Mp3tag writes it to INITIALKEY.
+      for (const key of ['KEY', 'INITIALKEY', 'initialkey']) {
+        it(`maps the musical key field ${key}`, async () => {
+          const { metadata, parse } = setup();
+          await parse(commentList('Vendor', [`${key}=8A`]));
+          expect(metadata.common.key).toBe('8A');
+        });
+      }
+
       for (const vendor of ['', 'Vendor']) {
         it(`accepts an empty list with vendor=${JSON.stringify(vendor)}`, async () => {
           const { metadata, parse } = setup();
