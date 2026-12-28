@@ -177,16 +177,14 @@ export class MpegParser extends AbstractID3v1Parser {
           this.metadata.setFormat('bitrate', (mpegSize * 8) / format.duration);
         }
       }
-      if (format.codecProfile === 'CBR' && !this.calculateEofDuration) {
+      // A Xing, Info or VBRI header gives the number of frames, without the frame which holds that header
+      if (format.codecProfile === 'CBR' && !this.calculateEofDuration && !format.duration) {
         if (this.samplesPerFrame !== null && format.bitrate && format.sampleRate) {
           // CBR frames can alternate between padded and unpadded sizes.
           const frameCount = Math.round((mpegSize * 8 * format.sampleRate) / (format.bitrate * this.samplesPerFrame));
           const numberOfSamples = frameCount * this.samplesPerFrame;
           this.metadata.setFormat('numberOfSamples', numberOfSamples);
-          if (!format.duration) {
-            const duration = numberOfSamples / format.sampleRate;
-            this.metadata.setFormat('duration', duration);
-          }
+          this.metadata.setFormat('duration', numberOfSamples / format.sampleRate);
         }
       }
     }
@@ -825,8 +823,9 @@ export class MpegParser extends AbstractID3v1Parser {
     }
 
     if (infoTag.streamSize && this.audioFrameHeader && infoTag.numFrames !== null) {
-      const duration = (infoTag.numFrames * this.audioFrameHeader.samplesPerFrame) / this.audioFrameHeader.samplingRate;
-      this.metadata.setFormat('duration', duration);
+      const numberOfSamples = infoTag.numFrames * this.audioFrameHeader.samplesPerFrame;
+      this.metadata.setFormat('numberOfSamples', numberOfSamples);
+      this.metadata.setFormat('duration', numberOfSamples / this.audioFrameHeader.samplingRate);
     }
 
     // Always finish the Info/Xing frame, even when its duration is known.

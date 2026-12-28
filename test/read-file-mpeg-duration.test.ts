@@ -499,6 +499,7 @@ describe('MP3 duration', () => {
               expect(format.sampleRate).toBe(44100);
               expect(format.numberOfChannels).toBe(2);
               expect(format.tool).toBe('LAME 3.100');
+              expect(format.numberOfSamples).toBe(5 * 1152);
               expect(format.duration).toBe((5 * 1152) / 44100);
               expect(quality.warnings).toHaveLength(0);
             });
@@ -549,7 +550,9 @@ describe('MP3 duration', () => {
 
         expect(format.container).toBe('MPEG');
         expect(format.codec, '(format.codec').toBe('MPEG 1 Layer 3');
-        expect(format.numberOfSamples, 'format.numberOfSamples').toBe(5760);
+        // The Info header counts 4 frames, which leaves out the frame of that header itself
+        expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4 * 1152);
+        expect(format.duration, 'format.duration').toBe((4 * 1152) / 44100);
       });
     }
   });
