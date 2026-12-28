@@ -8,7 +8,8 @@ import { BlockHeaderToken, type IBlockHeader, type IMetadataId, MetadataIdToken 
 
 export class WavPackContentError extends makeUnexpectedFileContentError('WavPack') {}
 
-const ID_MD5_CHECKSUM = 0x26;
+/** The MD5 of the audio; the alternative id is used when the audio is not stored as little-endian PCM, such as DSD */
+const MD5_CHECKSUM_IDS = [0x26, 0x29];
 
 /**
  * WavPack Parser
@@ -157,7 +158,7 @@ export class WavPackParser extends BasicParser {
         throw new WavPackContentError('Metadata sub-block exceeds its enclosing block');
       }
       remaining -= headerSize + dataSizeInWords * 2;
-      if (afterAudio && id.functionId !== ID_MD5_CHECKSUM) {
+      if (afterAudio && !MD5_CHECKSUM_IDS.includes(id.functionId)) {
         // Skip the entire payload, including any padding byte.
         if ((await this.tokenizer.ignore(dataSizeInWords * 2)) !== dataSizeInWords * 2) {
           throw new EndOfStreamError();
@@ -192,8 +193,11 @@ export class WavPackParser extends BasicParser {
         case 0x24: // ID_ALT_TRAILER: maybe used to embed original ID3 tag header
           break;
 
-        case ID_MD5_CHECKSUM:
-          this.metadata.setFormat('audioMD5', data);
+        case 0x26: // ID_MD5_CHECKSUM
+        case 0x29: // ID_ALT_MD5_CHECKSUM
+          if (data.length === 16) {
+            this.metadata.setFormat('audioMD5', data);
+          }
           break;
 
         case 0x2f: // ID_BLOCK_CHECKSUM
