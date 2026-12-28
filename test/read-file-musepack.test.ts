@@ -47,6 +47,7 @@ describe('Parse Musepack (.mpc)', () => {
         const { format, common } = await parser.parse(filePath, 'audio/musepac');
         // Check format
         expect(format.container).toStrictEqual('Musepack, SV7');
+        expect(format.lossless).toBe(false);
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfSamples).toBe(11940);
         expect(format.numberOfChannels).toBe(2);
@@ -152,6 +153,7 @@ describe('Parse Musepack (.mpc)', () => {
         const { format, common } = await parser.parse(filePath, 'audio/musepac');
         // Check format
         expect(format.container).toStrictEqual('Musepack, SV8');
+        expect(format.lossless).toBe(false);
         expect(format.sampleRate).toBe(48000);
         expect(format.numberOfSamples).toBe(24000);
         expect(format.numberOfChannels).toBe(2);

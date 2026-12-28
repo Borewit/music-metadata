@@ -16,6 +16,7 @@ export class MpcSv7Parser extends BasicParser {
       throw new MusepackContentError('Unexpected magic number');
     }
     this.metadata.setFormat('container', 'Musepack, SV7');
+    this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('sampleRate', header.sampleFrequency);
     const numberOfSamples = 1152 * (header.frameCount - 1) + header.lastFrameLength;
     this.metadata.setFormat('numberOfSamples', numberOfSamples);
