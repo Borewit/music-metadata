@@ -5,7 +5,7 @@ import { fromBuffer, fromFile, fromStream } from 'strtok3';
 import { Id3v2ContentError, Id3v2LimitError } from '../lib/id3v2/FrameParser.js';
 import type { IFormat, INativeTagDict } from '../lib/index.js';
 import * as mm from '../lib/index.js';
-import { parseBuffer, parseStream, UnexpectedFileContentError } from '../lib/index.js';
+import { parseBuffer, parseStream } from '../lib/index.js';
 import { BroadcastAudioExtensionChunk } from '../lib/wav/BwfChunk.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { samplePath } from './helpers/util.js';
@@ -1249,11 +1249,38 @@ describe('BWF loudness', () => {
     expect(result.maxShortTermLoudness).toBe(-2000);
   });
 
-  for (const length of [0, 347, 348, 412, 420, 421]) {
-    it(`rejects a ${length}-byte v2 header without consuming the next chunk`, async () => {
-      const data = length >= 348 ? header(2, [], length) : Buffer.alloc(length);
-      await expect(parseBuffer(wave(data), 'audio/wav')).rejects.toThrow(UnexpectedFileContentError);
-    });
+  for (const streamed of [false, true]) {
+    const parse = (data: Buffer) =>
+      streamed
+        ? parseStream(Readable.from([data], { objectMode: false }), 'audio/wav')
+        : parseBuffer(data, 'audio/wav');
+
+    for (const length of [0, 1, 347]) {
+      it(`skips a ${length}-byte chunk and reads the next chunk (stream=${streamed})`, async () => {
+        const { common, native, quality } = await parse(wave(Buffer.alloc(length, 'A')));
+        expect(common.title).toBe('Following title');
+        expect(native.exif.map(tag => tag.id)).toStrictEqual(['INAM']);
+        expect(quality.warnings).toStrictEqual([
+          { message: 'Ignore malformed chunk: RIFF/bext: too short to hold the base fields' }
+        ]);
+      });
+    }
+
+    for (const length of [348, 411, 412, 421]) {
+      it(`reads the other fields of a ${length}-byte v2 chunk without loudness (stream=${streamed})`, async () => {
+        const data = header(2, [], length);
+        data.write('Originator', 256, 'ascii');
+        const { common, native, quality } = await parse(wave(data));
+        const tags = Object.fromEntries(native.exif.map(tag => [tag.id, tag.value]));
+        expect(common.title).toBe('Following title');
+        expect(tags['bext.originator']).toBe('Originator');
+        expect('bext.umid' in tags).toBe(length >= 412);
+        for (const field of fields) {
+          expect(tags).not.toHaveProperty([`bext.${field}`]);
+        }
+        expect(quality.warnings).toStrictEqual([{ message: 'BWF v2 extension is missing loudness fields' }]);
+      });
+    }
   }
 });
 

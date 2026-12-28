@@ -1,7 +1,6 @@
 import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
 import { stripNulls } from '../common/Util.js';
-import { WaveContentError } from './WaveChunk.js';
 
 export interface IBroadcastAudioExtensionChunk {
   description: string;
@@ -26,21 +25,19 @@ export interface IBroadcastAudioExtensionChunk {
  * Ref: https://tech.ebu.ch/docs/tech/tech3285.pdf
  */
 export class BroadcastAudioExtensionChunk implements IGetToken<IBroadcastAudioExtensionChunk> {
+  /** Size of the fields which every version holds */
+  public static readonly minLength = 348;
+
   public readonly len: number;
 
+  /** @param length Size of the chunk, at least `minLength` */
   public constructor(length: number) {
-    if (length < 348) {
-      throw new WaveContentError('BWF extension is shorter than its 348-byte base header');
-    }
     // Reserved bytes and CodingHistory are skipped by the RIFF reader.
     this.len = Math.min(length, 422);
   }
 
   public get(uint8array: Uint8Array, off: number): IBroadcastAudioExtensionChunk {
     const version = Token.UINT16_LE.get(uint8array, off + 346);
-    if (version >= 2 && this.len < 422) {
-      throw new WaveContentError('BWF v2 extension is missing loudness fields');
-    }
     const result: IBroadcastAudioExtensionChunk = {
       description: stripNulls(new Token.StringType(256, 'ascii').get(uint8array, off)).trim(),
       originator: stripNulls(new Token.StringType(32, 'ascii').get(uint8array, off + 256)).trim(),
@@ -55,7 +52,7 @@ export class BroadcastAudioExtensionChunk implements IGetToken<IBroadcastAudioEx
     if (version >= 1 && this.len >= 412) {
       result.umid = new Token.Uint8ArrayType(64).get(uint8array, off + 348);
     }
-    if (version >= 2) {
+    if (version >= 2 && this.len >= 422) {
       const fields = [
         'loudnessValue',
         'loudnessRange',

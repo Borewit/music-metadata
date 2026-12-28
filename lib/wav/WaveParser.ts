@@ -193,8 +193,16 @@ export class WaveParser extends BasicParser {
 
         case 'bext': {
           // Broadcast Audio Extension chunk	https://tech.ebu.ch/docs/tech/tech3285.pdf
+          if (header.chunkSize < BroadcastAudioExtensionChunk.minLength) {
+            this.metadata.addWarning('Ignore malformed chunk: RIFF/bext: too short to hold the base fields');
+            await this.tokenizer.ignore(header.chunkSize);
+            break;
+          }
           const token = new BroadcastAudioExtensionChunk(header.chunkSize);
           const bext = await this.readToken(token);
+          if (bext.version >= 2 && token.len < 422) {
+            this.metadata.addWarning('BWF v2 extension is missing loudness fields');
+          }
           for (const key of Object.keys(bext)) {
             await this.metadata.addTag('exif', `bext.${key}`, bext[key as keyof IBroadcastAudioExtensionChunk]);
           }
