@@ -12,7 +12,77 @@ import { samplePath } from './helpers/util.js';
 const wavpackSamplePath = path.join(samplePath, 'wavpack');
 
 describe('Parse WavPack (audio/x-wavpack)', () => {
+  it('takes the audio format from the first block with samples after a metadata block', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+    const metadata = Buffer.alloc(36);
+    file.copy(metadata, 0, 0, 10);
+    metadata.writeUInt32LE(metadata.length - 8, 4);
+    metadata.writeUInt32LE(0xffffffff, 12);
+    metadata.writeUInt32LE(0xffffffff, 28);
+    metadata[33] = 1; // ID_DUMMY with one word of padding
+    const empty = await mm.parseBuffer(metadata, 'audio/x-wavpack');
+    expect(empty.format.container).toBe('WavPack');
+    expect(empty.format.sampleRate).toBeUndefined();
+    expect(empty.format.duration).toBeUndefined();
+
+    const { format } = await mm.parseBuffer(Buffer.concat([metadata, file]), 'audio/x-wavpack');
+    expect(format.bitsPerSample).toBe(16);
+    expect(format.sampleRate).toBe(44100);
+    expect(format.duration).toBe(2);
+  });
+
+  it('reads the checksum after the last sample without changing the audio rate', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+    const second = file.readUInt32LE(4) + 8;
+    const end = second + file.readUInt32LE(second + 4) + 8;
+    const checksum = Buffer.from('00112233445566778899aabbccddeeff', 'hex');
+    const trailer = Buffer.concat([
+      file.subarray(0, 32),
+      Buffer.from([0x67, 2, 0x80, 0xbb, 0, 0]), // ID_SAMPLE_RATE, 48000 Hz
+      Buffer.from([0x26, 8]), // ID_MD5_CHECKSUM
+      checksum
+    ]);
+    trailer.writeUInt32LE(trailer.length - 8, 4);
+    trailer.writeUInt32LE(88200, 16);
+    trailer.writeUInt32LE(0, 20);
+    const data = Buffer.concat([file.subarray(0, end), trailer, file.subarray(end)]);
+    const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/x-wavpack');
+    expect(format.audioMD5).toEqual(new Uint8Array(checksum));
+    expect(format.sampleRate).toBe(44100);
+    expect(format.duration).toBe(2);
+    expect(format.tagTypes).toContain('APEv2');
+  });
+
+  it('rejects a short skip when a metadata trailer lacks its padding byte', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+    const audio = file.subarray(0, file.readUInt32LE(4) + 8);
+    const trailer = Buffer.from(file.subarray(0, 32));
+    trailer.writeUInt32LE(28, 4); // 24 header bytes plus a four-byte metadata sub-block
+    trailer.writeUInt32LE(44100, 16);
+    trailer.writeUInt32LE(0, 20);
+    const stream = Readable.from([audio, trailer, Buffer.from([0x40, 1, 0])], { objectMode: false });
+    const tokenizer = await fromStream(stream, { fileInfo: { mimeType: 'audio/x-wavpack' } });
+    tokenizer.ignore = length => tokenizer.readBuffer(new Uint8Array(length), { mayBeLess: true });
+    try {
+      await expect(mm.parseFromTokenizer(tokenizer)).rejects.toThrowError(EndOfStreamError);
+    } finally {
+      await tokenizer.close();
+    }
+  });
+
   describe('unknown sample counts', () => {
+    it('measures a cut from its first audio index and ignores the original total', async () => {
+      const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+      const cut = file.subarray(file.readUInt32LE(4) + 8);
+      cut.writeUInt32LE(88200, 12);
+      const { format, quality } = await mm.parseStream(Readable.from([cut], { objectMode: false }), 'audio/x-wavpack');
+      expect(format.container).toBe('WavPack');
+      expect(format.sampleRate).toBe(44100);
+      expect(format.numberOfSamples).toBe(44100);
+      expect(format.duration).toBe(1);
+      expect(quality.warnings).toStrictEqual([]);
+    });
+
     it('derives duration from the optional sample-rate metadata', async () => {
       const file = Buffer.from(await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv')));
       const rate = Buffer.from([0x67, 2, 0x44, 0xac, 0, 0]); // odd-sized ID_SAMPLE_RATE, 44100 Hz
@@ -22,6 +92,17 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       const { format } = await mm.parseBuffer(data, 'audio/x-wavpack');
       expect(format.sampleRate).toBe(44100);
       expect(format.duration).toBe(2);
+    });
+    it('retains the sample rate from metadata preceding a cut', async () => {
+      const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+      const cut = file.subarray(file.readUInt32LE(4) + 8);
+      cut.writeUInt32LE((cut.readUInt32LE(24) | (15 << 23)) >>> 0, 24);
+      const metadata = Buffer.concat([cut.subarray(0, 32), Buffer.from([0x67, 2, 0x44, 0xac, 0, 0])]);
+      metadata.writeUInt32LE(metadata.length - 8, 4);
+      metadata.writeUInt32LE(0, 20); // no audio samples
+      const { format } = await mm.parseBuffer(Buffer.concat([metadata, cut]), 'audio/x-wavpack');
+      expect(format.sampleRate).toBe(44100);
+      expect(format.duration).toBe(1);
     });
     it('rejects a stream with a missing odd-size metadata padding byte', async () => {
       const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));

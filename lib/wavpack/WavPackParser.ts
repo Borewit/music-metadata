@@ -8,6 +8,8 @@ import { BlockHeaderToken, type IBlockHeader, type IMetadataId, MetadataIdToken 
 
 export class WavPackContentError extends makeUnexpectedFileContentError('WavPack') {}
 
+const ID_MD5_CHECKSUM = 0x26;
+
 /**
  * WavPack Parser
  */
@@ -34,6 +36,7 @@ export class WavPackParser extends BasicParser {
 
   public async parseWavPackBlocks(): Promise<void> {
     let totalSamples: number | undefined;
+    let firstAudioIndex: number | undefined;
     let sampleExtent = 0;
     let groupIndex: number | undefined;
     let groupSamples = 0;
@@ -56,15 +59,21 @@ export class WavPackParser extends BasicParser {
       if (header.BlockID !== 'wvpk') {
         throw new WavPackContentError('Invalid WavPack Block-ID');
       }
-
-      if (header.blockIndex === 0 && !this.metadata.format.container) {
+      if (!this.metadata.format.container) {
         this.metadata.setFormat('container', 'WavPack');
+      }
+
+      // Metadata may precede the audio, and a cut can start at a nonzero sample index.
+      if (header.blockSamples > 0 && firstAudioIndex === undefined) {
+        firstAudioIndex = header.blockIndex;
+        sampleExtent = firstAudioIndex;
         this.metadata.setFormat('lossless', !header.flags.isHybrid);
-        // tagTypes: this.type,
         this.metadata.setFormat('bitsPerSample', header.flags.bitsPerSample);
-        this.sampleRate = header.flags.samplingRate;
+        if (header.flags.samplingRate > 0) {
+          this.sampleRate = header.flags.samplingRate;
+        }
         isDsd = header.flags.isDSD;
-        totalSamples = header.totalSamples > 0 ? header.totalSamples : undefined;
+        totalSamples = firstAudioIndex === 0 && header.totalSamples > 0 ? header.totalSamples : undefined;
         this.metadata.setFormat('numberOfChannels', header.flags.isMono ? 1 : 2);
         this.metadata.setFormat('codec', header.flags.isDSD ? 'DSD' : 'PCM');
       }
@@ -78,8 +87,9 @@ export class WavPackParser extends BasicParser {
         throw new WavPackContentError('WavPack block exceeds available input');
       }
 
-      if (header.blockIndex === 0) {
-        await this.parseMetadataSubBlock(header, ignoreBytes);
+      if (header.blockSamples === 0 || header.blockIndex === firstAudioIndex) {
+        const afterAudio = header.blockSamples === 0 && firstAudioIndex !== undefined;
+        await this.parseMetadataSubBlock(header, ignoreBytes, afterAudio);
       } else if ((await this.tokenizer.ignore(ignoreBytes)) !== ignoreBytes) {
         throw new EndOfStreamError();
       }
@@ -106,8 +116,8 @@ export class WavPackParser extends BasicParser {
         this.audioDataSize += header.blockSize; // Count audio data for bit-rate calculation
       }
     }
-    if (totalSamples === undefined && complete && groupIndex === undefined && sampleExtent > 0) {
-      totalSamples = sampleExtent * (isDsd ? 8 : 1);
+    if (totalSamples === undefined && complete && groupIndex === undefined && firstAudioIndex !== undefined) {
+      totalSamples = (sampleExtent - firstAudioIndex) * (isDsd ? 8 : 1);
     } else if (totalSamples === undefined && (!complete || groupIndex !== undefined)) {
       this.metadata.addWarning('Cannot determine WavPack duration from incomplete or non-contiguous blocks');
     }
@@ -131,8 +141,13 @@ export class WavPackParser extends BasicParser {
    * Ref: http://www.wavpack.com/WavPack5FileFormat.pdf, 3.0 Metadata Sub-blocks
    * @param header Header
    * @param remainingLength Remaining length
+   * @param afterAudio A metadata-only block after audio must not redefine the audio format.
    */
-  private async parseMetadataSubBlock(header: IBlockHeader, remainingLength: number): Promise<void> {
+  private async parseMetadataSubBlock(
+    header: IBlockHeader,
+    remainingLength: number,
+    afterAudio: boolean
+  ): Promise<void> {
     let remaining = remainingLength;
     while (remaining > MetadataIdToken.len) {
       const id = await this.tokenizer.readToken<IMetadataId>(MetadataIdToken);
@@ -140,6 +155,14 @@ export class WavPackParser extends BasicParser {
       const headerSize = MetadataIdToken.len + (id.largeBlock ? Token.UINT24_LE.len : Token.UINT8.len);
       if (dataSizeInWords * 2 > remaining - headerSize) {
         throw new WavPackContentError('Metadata sub-block exceeds its enclosing block');
+      }
+      remaining -= headerSize + dataSizeInWords * 2;
+      if (afterAudio && id.functionId !== ID_MD5_CHECKSUM) {
+        // Skip the entire payload, including any padding byte.
+        if ((await this.tokenizer.ignore(dataSizeInWords * 2)) !== dataSizeInWords * 2) {
+          throw new EndOfStreamError();
+        }
+        continue;
       }
       const data = await this.readToken(new Token.Uint8ArrayType(dataSizeInWords * 2 - (id.isOddSize ? 1 : 0)));
       switch (id.functionId) {
@@ -169,7 +192,7 @@ export class WavPackParser extends BasicParser {
         case 0x24: // ID_ALT_TRAILER: maybe used to embed original ID3 tag header
           break;
 
-        case 0x26: // ID_MD5_CHECKSUM
+        case ID_MD5_CHECKSUM:
           this.metadata.setFormat('audioMD5', data);
           break;
 
@@ -180,7 +203,6 @@ export class WavPackParser extends BasicParser {
           break;
       }
 
-      remaining -= MetadataIdToken.len + (id.largeBlock ? Token.UINT24_LE.len : Token.UINT8.len) + dataSizeInWords * 2;
       if (id.isOddSize) {
         await this.tokenizer.ignore(1);
       }
