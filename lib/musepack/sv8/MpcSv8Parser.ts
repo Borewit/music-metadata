@@ -56,7 +56,12 @@ export class MpcSv8Parser extends BasicParser {
           return tryParseApeHeader(this.metadata, this.tokenizer, this.options);
 
         default:
-          throw new MusepackContentError(`Unexpected header: ${header.key}`);
+          // A key consists of two capital letters
+          if (!/^[A-Z]{2}$/.test(header.key)) {
+            throw new MusepackContentError(`Unexpected header: ${header.key}`);
+          }
+          await this.tokenizer.ignore(header.payloadLength);
+          break;
       }
       // biome-ignore lint/correctness/noConstantCondition: break is handled in the switch statement
     } while (true);

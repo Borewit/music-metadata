@@ -176,6 +176,30 @@ describe('Parse Musepack (.mpc)', () => {
     expect(format.duration).toBe(23900 / 48000);
   });
 
+  describe('SV8 packets with an unknown key', () => {
+    /** The SV8 sample with a packet of 8 bytes behind its stream header */
+    async function withPacket(key: string): Promise<Buffer> {
+      const file = await readSample('mpc/bach-goldberg-variatians-05.sv8.mpc');
+      return Buffer.concat([
+        file.subarray(0, 18),
+        Buffer.from(key),
+        Buffer.from([8, 1, 2, 3, 4, 5]),
+        file.subarray(18)
+      ]);
+    }
+
+    it('skips a packet with a key of two capital letters', async () => {
+      const { format, common } = await mm.parseBuffer(await withPacket('XY'), 'audio/musepack');
+      expect(format.numberOfSamples).toBe(24000);
+      expect(format.bitrate!).closeTo(32368, 1);
+      expect(common.title).toBe('Goldberg Variations, BWV 988: Variatio 4 a 1 Clav.');
+    });
+
+    it.each(['Xy', 'X1', '\0\0'])('rejects the key %j', async key => {
+      await expect(mm.parseBuffer(await withPacket(key), 'audio/musepack')).rejects.toThrowError(MusepackContentError);
+    });
+  });
+
   describe('Parse Musepack, SV8 with APEv2 header', () => {
     const filePath = path.join(mpcSamplePath, 'bach-goldberg-variatians-05.sv8.mpc');
 
