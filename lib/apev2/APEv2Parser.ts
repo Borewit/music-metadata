@@ -1,6 +1,6 @@
 import { textDecode } from '@borewit/text-codec';
 import * as strtok3 from 'strtok3';
-import { StringType } from 'token-types';
+import { StringType, UINT32_LE } from 'token-types';
 import { getMaxMetadataEntries, getTokenizerOptions, readBuffer, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { apeTagPreamble } from '../common/MediaFileType.js';
@@ -17,12 +17,18 @@ import {
   type IDescriptor,
   type IFooter,
   type IHeader,
+  type IOldHeader,
   type ITagItemHeader,
+  OldFormatFlag,
+  OldHeader,
   TagFooter,
   TagItemHeader
 } from './APEv2Token.js';
 
 const tagFormat = 'APEv2';
+
+/** The first version with an APE_DESCRIPTOR: 3.98 */
+const descriptorVersion = 3980;
 
 interface IApeInfo {
   descriptor?: IDescriptor;
@@ -109,17 +115,42 @@ export class APEv2Parser extends BasicParser {
   }
 
   public async parse(): Promise<void> {
-    const descriptor = await this.tokenizer.readToken<IDescriptor>(DescriptorParser);
+    const oldHeader = await this.tokenizer.peekToken<IOldHeader>(OldHeader);
 
-    if (descriptor.ID !== 'MAC ') {
+    if (oldHeader.ID !== 'MAC ') {
       throw new ApeContentError('Unexpected descriptor ID');
     }
+    if (oldHeader.version < descriptorVersion) {
+      return this.parseOld(oldHeader);
+    }
+
+    const descriptor = await this.tokenizer.readToken<IDescriptor>(DescriptorParser);
     this.ape.descriptor = descriptor;
     const lenExp = descriptor.descriptorBytes - DescriptorParser.len;
     const header = await (lenExp > 0 ? this.parseDescriptorExpansion(lenExp) : this.parseHeader());
 
     this.metadata.setAudioOnly();
     await this.tokenizer.ignore(header.forwardBytes);
+    return this.tryParseApeHeader();
+  }
+
+  /** Parse a file which is written before version 3.98 */
+  private async parseOld(header: IOldHeader): Promise<void> {
+    const start = this.tokenizer.position;
+    this.metadata.setAudioOnly();
+    this.setFormat(header);
+
+    const { formatFlags, totalFrames } = header;
+    await this.tokenizer.ignore(OldHeader.len + (formatFlags & OldFormatFlag.hasPeakLevel ? 4 : 0));
+    const seekElements =
+      formatFlags & OldFormatFlag.hasSeekElements ? await this.tokenizer.readToken<number>(UINT32_LE) : totalFrames;
+    if (totalFrames > 0 && seekElements >= totalFrames) {
+      // The size of the audio is not stored: skip up to the last frame, of which the seek table holds the position
+      const wavHeaderBytes = formatFlags & OldFormatFlag.createWavHeader ? 0 : header.wavHeaderBytes;
+      await this.tokenizer.ignore(wavHeaderBytes + (totalFrames - 1) * UINT32_LE.len);
+      const lastFrame = await this.tokenizer.readToken<number>(UINT32_LE);
+      await this.tokenizer.ignore(Math.max(0, start + lastFrame - this.tokenizer.position));
+    }
     return this.tryParseApeHeader();
   }
 
@@ -226,9 +257,8 @@ export class APEv2Parser extends BasicParser {
     return this.parseHeader();
   }
 
-  private async parseHeader(): Promise<{ forwardBytes: number }> {
-    const header = await this.tokenizer.readToken(Header);
-    // ToDo before
+  /** @return The duration in seconds */
+  private setFormat(header: IHeader): number {
     this.metadata.setFormat('lossless', true);
     this.metadata.setFormat('container', "Monkey's Audio");
     this.metadata.setFormat('codec', "Monkey's Audio");
@@ -239,6 +269,12 @@ export class APEv2Parser extends BasicParser {
     this.metadata.setFormat('numberOfSamples', APEv2Parser.calculateNumberOfSamples(header));
     const duration = APEv2Parser.calculateDuration(header);
     this.metadata.setFormat('duration', duration);
+    return duration;
+  }
+
+  private async parseHeader(): Promise<{ forwardBytes: number }> {
+    const header = await this.tokenizer.readToken(Header);
+    const duration = this.setFormat(header);
 
     if (!this.ape.descriptor) {
       throw new ApeContentError('Missing APE descriptor');
