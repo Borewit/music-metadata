@@ -2,6 +2,7 @@ import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.
 import { BasicParser } from '../common/BasicParser.js';
 import { projectionTypes, readProjectionBounds, type SphericalVideo } from '../common/SphericalVideo.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
+import { findLast } from '../common/Util.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
 import type { AnyTagValue, ITag, ITrackInfo, IVideoTrack } from '../type.js';
@@ -805,8 +806,8 @@ export class MatroskaParser extends BasicParser {
     const targetsSelectedAudio = (candidate: IAlbumCandidate) =>
       selectedAudioUid !== undefined && candidate.targetUIDs.includes(selectedAudioUid);
     const selected =
-      this.albumCandidates.findLast(targetsSelectedAudio) ??
-      this.albumCandidates.findLast(candidate => candidate.untargeted) ??
+      findLast(this.albumCandidates, targetsSelectedAudio) ??
+      findLast(this.albumCandidates, candidate => candidate.untargeted) ??
       this.albumCandidates[this.albumCandidates.length - 1];
     if (this.metadata.common.album === undefined) {
       await this.metadata.postMap('matroska', { id: 'album', value: selected.value });

@@ -11,6 +11,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
 import { inflate } from '../common/Inflate.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
+import { findLast } from '../common/Util.js';
 import type { AnyTagValue, IChapter, ITag } from '../type.js';
 import { mergeChainedTags } from './ChainedTags.js';
 import {
@@ -133,7 +134,7 @@ export class ID3v2Parser extends BasicParser {
         await this.mapRecordingDate(tags);
       }
       // The release date frame takes priority over a user defined one, regardless of frame order
-      const releaseDate = tags.findLast(tag => tag.id === 'TDRL')?.value;
+      const releaseDate = findLast(tags, tag => tag.id === 'TDRL')?.value;
       if (Array.isArray(releaseDate) && releaseDate.at(-1)) {
         await this.metadata.postMap(this.headerType, { id: 'releaseDate', value: releaseDate.at(-1) });
       }
@@ -189,9 +190,10 @@ export class ID3v2Parser extends BasicParser {
 
   private async mapRecordingDate(tags: ITag[]): Promise<void> {
     const text = (id: string) =>
-      (tags.findLast(tag => tag.id === id && (tag.value as string[]).at(-1))?.value as string[] | undefined)?.at(-1);
+      (findLast(tags, tag => tag.id === id && (tag.value as string[]).at(-1))?.value as string[] | undefined)?.at(-1);
     // Explicit timestamps take priority over the legacy components, regardless of frame order.
-    const discogs = tags.findLast(
+    const discogs = findLast(
+      tags,
       tag =>
         tag.id === 'TXXX' &&
         (tag.value as ITextTag).description.toUpperCase() === 'DISCOGS_RELEASED' &&

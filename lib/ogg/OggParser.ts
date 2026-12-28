@@ -5,6 +5,7 @@ import { getMaxMemoryAllocation, getMaxMetadataEntries, readToken } from '../com
 import { BasicParser } from '../common/BasicParser.js';
 import { type INativeMetadataCollector, MetadataCollector } from '../common/MetadataCollector.js';
 import { createAudioTrackInfo, normalizeBitrate } from '../common/TrackInfo.js';
+import { findLast } from '../common/Util.js';
 import { FieldDecodingError, makeUnexpectedFileContentError, UnexpectedFileContentError } from '../ParseError.js';
 import { type IOptions, TrackType } from '../type.js';
 import { OggStreamMetadata } from './OggStreamMetadata.js';
@@ -542,7 +543,7 @@ export class OggParser extends BasicParser {
       const tail = new Map<OggStream, IPageHeader>();
       for (const stream of open) {
         const current = stream.lastPageHeader as IPageHeader;
-        const header = pages.findLast(page => page.streamSerialNumber === stream.streamSerial);
+        const header = findLast(pages, page => page.streamSerialNumber === stream.streamSerial);
         if (
           !header ||
           header.version !== 0 ||
