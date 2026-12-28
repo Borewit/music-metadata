@@ -208,6 +208,26 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     ]);
   });
 
+  it.each([
+    ['UTF-8, as FFmpeg writes', 'Título ☃', ['AIFF text chunks are read as UTF-8, not as ASCII']],
+    ['ASCII', 'Title', []]
+  ])('reads text in %s', async (_encoding, text, warnings) => {
+    const chunk = (id: string, data: Buffer) => {
+      const header = Buffer.alloc(8);
+      header.write(id);
+      header.writeUInt32BE(data.length, 4);
+      return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
+    };
+    const bytes = Buffer.from(text);
+    const file = chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('NAME', bytes), chunk('(c) ', bytes)]));
+
+    const { common, quality } = await mm.parseBuffer(file, 'audio/aiff');
+
+    expect(common.title).toBe(text);
+    expect(common.copyright).toBe(text);
+    expect(quality.warnings.map(({ message }) => message)).toStrictEqual(warnings);
+  });
+
   it('does not loop on a chunk length of 0 (CWE-835)', async () => {
     const filePath = path.join(aiffSamplePath, 'CWE-835-01.aiff');
 

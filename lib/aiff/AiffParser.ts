@@ -1,8 +1,10 @@
+import { textDecode } from '@borewit/text-codec';
 import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { FourCcToken } from '../common/FourCC.js';
+import { isMultiByteUtf8 } from '../common/Util.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import * as iff from '../iff/index.js';
 import * as AiffToken from './AiffToken.js';
@@ -19,6 +21,7 @@ export class AIFFParser extends BasicParser {
   private isCompressed: boolean | null = null;
   private soundDataBytes: number | undefined;
   private soundDataComplete = false;
+  private utf8TextWarned = false;
   private common: AiffToken.ICommon | undefined;
 
   public async parse(): Promise<void> {
@@ -168,7 +171,14 @@ export class AIFFParser extends BasicParser {
   }
 
   public async readTextChunk(header: iff.IChunkHeader): Promise<number> {
-    const value = await this.readToken(new Token.StringType(header.chunkSize, 'ascii'));
+    const bytes = await this.readToken(new Token.Uint8ArrayType(header.chunkSize));
+    // The text should be ASCII, but applications such as FFmpeg write UTF-8
+    const isUtf8 = isMultiByteUtf8(bytes);
+    if (isUtf8 && !this.utf8TextWarned) {
+      this.utf8TextWarned = true;
+      this.metadata.addWarning('AIFF text chunks are read as UTF-8, not as ASCII');
+    }
+    const value = textDecode(bytes, isUtf8 ? 'utf-8' : 'ascii');
     let valueCount = 1;
     for (let offset = value.indexOf('\0'); offset >= 0; offset = value.indexOf('\0', offset + 1)) {
       ++valueCount;
