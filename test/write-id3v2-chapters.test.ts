@@ -63,21 +63,24 @@ describe('ID3v2 chapter writing', () => {
     expect((await parseBuffer(again, { path: file })).common.chapters).toEqual(read(chapters));
   });
 
-  it.each([3, 4] as const)('writes the subtitle and comments of a chapter to ID3v2.%i', async id3Version => {
+  it.each([3, 4] as const)('writes the subtitles and comments of a chapter to ID3v2.%i', async id3Version => {
     const list: IChapter[] = [
       {
         ...chapters[0],
-        subtitle: 'Subtitle — 副題',
+        subtitles: ['Subtitle — 副題'],
         comments: [
           { language: 'eng', descriptor: '', text: 'First' },
           { descriptor: 'note', text: 'Second — 二' }
         ]
       },
-      { ...chapters[1], subtitle: '', comments: [{ descriptor: 'empty' }] },
-      // Several values
-      { ...chapters[2], subtitle: 'One\0Two' }
+      { ...chapters[1], subtitles: [], comments: [{ descriptor: 'empty' }] },
+      { ...chapters[2], subtitles: ['One', '', 'Two'] }
     ];
-    const expected = [list[0], { ...list[1], comments: [{ descriptor: 'empty', text: '' }] }, list[2]];
+    const expected = [
+      list[0],
+      { ...list[1], subtitles: undefined, comments: [{ descriptor: 'empty', text: '' }] },
+      list[2]
+    ];
     const { common } = await parseBuffer(await updateBuffer(audio, { chapters: list }, { id3Version }));
     expect(common.chapters).toEqual(expected);
     // Written again from what was read, the result is the same
@@ -263,7 +266,8 @@ describe('ID3v2 chapter writing', () => {
     ['an end beyond 32 bits of milliseconds', [{ ...one, end: 4294967.296 }], 'between 0 and 4294967295'],
     ['a time scale of zero', [{ ...one, timeScale: 0 }], 'Invalid chapter time scale'],
     ['a title which is not a string', [{ ...one, title: 1 }], 'title must be a string'],
-    ['a subtitle which is not a string', [{ ...one, subtitle: ['a'] }], 'subtitle must be a string'],
+    ['subtitles which are not a list', [{ ...one, subtitles: 'a' }], 'subtitles must be an array'],
+    ['a subtitle which is not a string', [{ ...one, subtitles: [1] }], 'must be a string'],
     ['a comment which is not an object', [{ ...one, comments: [1] }], 'Each comment must be'],
     [
       'the same id twice',

@@ -11,7 +11,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
 import { type InflateBudget, inflate } from '../common/Inflate.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
-import { findLast } from '../common/Util.js';
+import { findLast, splitText } from '../common/Util.js';
 import type { AnyTagValue, IChapter, ITag } from '../type.js';
 import { mergeChainedTags } from './ChainedTags.js';
 import {
@@ -425,7 +425,7 @@ export class ID3v2Parser extends BasicParser {
       chapters.push({
         id,
         title,
-        subtitle: typeof subtitle === 'string' ? subtitle : undefined,
+        subtitles: typeof subtitle === 'string' && subtitle !== '' ? this.splitSubtitles(subtitle) : undefined,
         comments: chap.comments,
         url: frames.get('WXXX') as IChapter['url'],
         start: chap.info.startTime / 1000,
@@ -435,6 +435,21 @@ export class ID3v2Parser extends BasicParser {
     }
 
     return chapters.length ? chapters : undefined;
+  }
+
+  /** Split the subtitles of a chapter, which are separated by NUL characters, within the entry limits */
+  private splitSubtitles(text: string): string[] {
+    // The text itself is counted as one entry already
+    const available = getMaxTotalEntries(this.options) - this.entryCount + 1;
+    const limit = Math.min(getMaxMetadataEntries(this.options), available);
+    const validateCount = (count: number) => {
+      if (count > limit) {
+        throw new Id3v2LimitError('Chapter subtitle count exceeds entry limit');
+      }
+    };
+    const subtitles = splitText(text, '\0', 'TIT3', validateCount, { keepEmpty: true });
+    this.entryCount += subtitles.length - 1;
+    return subtitles;
   }
 }
 

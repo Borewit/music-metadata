@@ -1671,9 +1671,9 @@ export interface IChapter {
   title: string;
 
   /**
-   * Subtitle, of ID3v2 chapters only
+   * Subtitle(s), of ID3v2 chapters only
    */
-  subtitle?: string;
+  subtitles?: string[];
 
   /**
    * Comments, of ID3v2 chapters only

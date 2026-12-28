@@ -185,7 +185,7 @@ describe('write chapters to Vorbis comments', () => {
       UnsupportedFeatureError
     ],
     ['a URL description', [{ title: '', start: 0, url: { url: 'a', description: 'b' } }], UnsupportedFeatureError],
-    ['a subtitle', [{ title: '', start: 0, subtitle: 'a' }], UnsupportedFeatureError],
+    ['a subtitle', [{ title: '', start: 0, subtitles: ['a'] }], UnsupportedFeatureError],
     ['comments', [{ title: '', start: 0, comments: [{ text: 'a' }] }], UnsupportedFeatureError]
   ])('rejects %s', async (_, chapters, error) => {
     const input = await readSample(samples[0]);

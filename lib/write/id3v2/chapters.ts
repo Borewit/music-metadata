@@ -86,8 +86,8 @@ export function makeChapterFrames(
     if (typeof chapter.title !== 'string') {
       throw new InvalidPatchError('An ID3 chapter title must be a string');
     }
-    if (chapter.subtitle !== undefined && typeof chapter.subtitle !== 'string') {
-      throw new InvalidPatchError('An ID3 chapter subtitle must be a string');
+    if (chapter.subtitles !== undefined && !Array.isArray(chapter.subtitles)) {
+      throw new InvalidPatchError('ID3 chapter subtitles must be an array');
     }
     const id = chapter.id ?? unusedId(`chp${index}`, 1);
     ids.push(id);
@@ -97,11 +97,9 @@ export function makeChapterFrames(
     UINT32_BE.put(times, 8, noOffset);
     UINT32_BE.put(times, 12, noOffset);
     const embedded = [
-      // The reader returns several values of a title or subtitle as one text, separated by NUL characters
+      // The reader returns several values of a title as one text, separated by NUL characters
       ...(chapter.title === '' ? [] : makeFrames('TIT2', chapter.title.split('\0'), textEncoding, version)),
-      ...(chapter.subtitle === undefined
-        ? []
-        : makeFrames('TIT3', chapter.subtitle.split('\0'), textEncoding, version)),
+      ...makeFrames('TIT3', chapter.subtitles ?? null, textEncoding, version),
       ...makeFrames('COMM', normalizeComments(chapter.comments) ?? null, textEncoding, version),
       ...(chapter.url
         ? makeFrames(`WXXX:${chapter.url.description ?? ''}`, chapter.url.url, textEncoding, version)
