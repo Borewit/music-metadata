@@ -310,45 +310,32 @@ import fs from 'fs';
 ##### `parseFromTokenizer` function
 Reads metadata through a [strtok3](https://github.com/Borewit/strtok3) `ITokenizer` for custom data sources, including S3 objects and HTTP range requests.
 
-Use [streaming-http-token-reader](https://github.com/Borewit/streaming-http-token-reader)
+Use [@tokenizer/http](https://github.com/Borewit/tokenizer-http)
 for chunked HTTP(S) reads with [HTTP range requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests).
 
 ```ts
 parseFromTokenizer(tokenizer: ITokenizer, options?: IOptions): Promise<IAudioMetadata>
 ```
 
-````js
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+```js
 import { S3Client } from '@aws-sdk/client-s3';
-import { makeTokenizer } from '@tokenizer/s3';
-import { parseFromTokenizer as mmParseFromTokenizer } from 'music-metadata';
+import { makeChunkedTokenizerFromS3 } from '@tokenizer/s3';
+import { parseFromTokenizer } from 'music-metadata';
 
-const s3 = new S3Client({
-  region: 'eu-west-2',
-  credentials: fromNodeProviderChain(),
+const s3 = new S3Client({ region: 'eu-west-2' });
+
+const tokenizer = await makeChunkedTokenizerFromS3(s3, {
+  Bucket: 'music-metadata',
+  Key: 'path/to/audio/file.mp3'
 });
 
-async function makeS3TestDataTokenizer(key, options) {
-  return await makeTokenizer(s3, {
-    Bucket: 'music-metadata',
-    Key: key,
-  }, options);
+try {
+  const metadata = await parseFromTokenizer(tokenizer);
+  console.log(metadata);
+} finally {
+  await tokenizer.close();
 }
-
-async function readMetadata() {
-  try {
-    const tokenizer = await makeS3TestDataTokenizer('path/to/audio/file.mp3', { disableChunked: false });
-
-    const metadata = await mmParseFromTokenizer(tokenizer);
-
-    console.log(metadata);
-  } catch (error) {
-    console.error('Error parsing metadata:', error.message);
-  }
-}
-
-readMetadata();
-````
+```
 
 See [strtok3](https://github.com/Borewit/strtok3) for the `ITokenizer` interface,
 and [@tokenizer/s3](https://github.com/Borewit/tokenizer-s3) and the
