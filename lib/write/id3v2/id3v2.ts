@@ -1,3 +1,4 @@
+import { textDecode } from '@borewit/text-codec';
 import { TokenWriter } from 'strtok3';
 import { UINT8, UINT32_BE } from 'token-types';
 import { inflate } from '../../common/Inflate.js';
@@ -51,6 +52,8 @@ interface FoundAudio {
   offset: number;
 }
 const SEARCH_BLOCK = 64 * 1024;
+/** A chapter offset which is not given */
+const NO_FILE_OFFSET = 0xffffffff;
 
 function ratingBody(data: Uint8Array, unsynchronised: boolean, hasLengthIndicator: boolean): Uint8Array {
   const body = unsynchronised ? ID3v2Parser.removeUnsyncBytes(data) : data;
@@ -59,12 +62,10 @@ function ratingBody(data: Uint8Array, unsynchronised: boolean, hasLengthIndicato
 
 /**
  * Frames which are not carried over to a replacement tag, although the tag mapper does not map them:
- * the chapter frames, user-defined text, the seek point index, which holds a position in the file,
- * the frames the reader turns into common fields by other means,
+ * the chapter frames, user-defined text, the frames the reader turns into common fields by other means,
  * and the ID3v2.3 frames which ID3v2.4 has no place for.
  */
 const NOT_CARRIED = new Set([
-  'ASPI',
   'CHAP',
   'CTOC',
   'EQUA',
@@ -150,7 +151,8 @@ function collectReplacedFrames(
   body: Uint8Array,
   ratings: boolean,
   version: Id3Version,
-  lyrics: Frame[]
+  lyrics: Frame[],
+  chapters: Frame[]
 ): void {
   const tag = ID3v2Header.get(header, 0);
   const major = tag.version.major;
@@ -185,6 +187,12 @@ function collectReplacedFrames(
       return;
     }
     const id = major === 2 ? id3v22FrameIds[frameHeader.id] : frameHeader.id;
+    if (id === 'CHAP' && !encoded && frameDataBytes.length === frameHeader.length) {
+      // Not carried, as the patch supplies the chapters: kept for the byte offsets, which it does not hold.
+      // Copied, as removing the unsynchronisation changes the bytes in place
+      chapters.push({ id, flags: 0, data: Uint8Array.from(plain()) });
+      return;
+    }
     if (
       !id ||
       !/^[A-Z0-9]{4}$/.test(id) ||
@@ -438,11 +446,77 @@ async function detectAudio(source: ByteSource, offset: number, end: number): Pro
   }
 }
 
+/**
+ * Position in a frame body of the fields which hold a byte offset from the start of the file:
+ * the start and end offset of a chapter, and the data start of a seek point index, whose points are relative to it.
+ */
+function fileOffsetFields({ id, data }: Frame): number[] {
+  if (id === 'ASPI') {
+    return data.length >= 4 ? [0] : [];
+  }
+  const times = data.indexOf(0) + 1;
+  return times > 0 && data.length >= times + 16 ? [times + 8, times + 12] : [];
+}
+
+/** Body of a frame as it is without unsynchronisation, undefined if it cannot be decoded or holds nothing: a frame cannot be empty */
+function plainBody(frame: Frame): Uint8Array | undefined {
+  try {
+    const data = decodeFrameData(frame);
+    return data.length > 0 ? data : undefined;
+  } catch {
+    return;
+  }
+}
+
+/** The element id and the times of a chapter frame, which tell whether it is still the same part of the audio */
+function chapterKey(frame: Frame): string | undefined {
+  const [startOffset] = fileOffsetFields(frame);
+  return startOffset === undefined ? undefined : textDecode(frame.data.subarray(0, startOffset), 'latin1');
+}
+
+/** Give chapters which are written again the byte offsets they have in the file, unless their times changed. */
+function restoreChapterOffsets(chapters: Frame[], stored: Frame[]): void {
+  const offsets = new Map<string | undefined, Uint8Array>();
+  for (const frame of stored) {
+    const key = chapterKey(frame);
+    if (key !== undefined) {
+      offsets.set(key, frame.data.subarray(key.length, key.length + 8));
+    }
+  }
+  for (const frame of chapters) {
+    const key = chapterKey(frame);
+    const found = offsets.get(key);
+    if (key !== undefined && found) {
+      frame.data.set(found, key.length);
+    }
+  }
+}
+
+/** Move the byte offsets into the audio along with the audio, in frames which hold those of the file. */
+function shiftFileOffsets(frames: Frame[], audioOffset: number, shift: number): void {
+  for (const frame of frames) {
+    for (const field of fileOffsetFields(frame)) {
+      const offset = UINT32_BE.get(frame.data, field);
+      // An offset before the audio does not point into it
+      if (offset !== NO_FILE_OFFSET && offset >= audioOffset) {
+        UINT32_BE.put(frame.data, field, Math.min(offset + shift, NO_FILE_OFFSET));
+      }
+    }
+  }
+}
+
+/** How the audio moves in the file which holds an embedded tag */
+export interface AudioMove {
+  /** Offset of the audio in the file which is read */
+  offset: number;
+  shift: number;
+}
+
 export async function buildId3Update(
   source: ByteSource,
   patch: InternalPatch,
   options: WriteOptions,
-  embedded = false
+  embedded?: AudioMove
 ) {
   if (options.id3TextEncoding !== undefined && !['utf-8', 'utf-16'].includes(options.id3TextEncoding)) {
     throw new InvalidPatchError('id3TextEncoding must be utf-8 or utf-16');
@@ -459,6 +533,8 @@ export async function buildId3Update(
   let oldLength = 0;
   /** The un-synchronized lyrics frames of each tag which is replaced */
   const replacedLyrics: Frame[][] = [];
+  /** The chapter frames of the tags which are replaced */
+  const storedChapters: Frame[] = [];
   /** The frames of the tags, by major version */
   const tags = new Map<number, Frame[][]>();
   let audioEnd = source.size;
@@ -503,7 +579,7 @@ export async function buildId3Update(
       const body = await source.read(tagOffset + 10, length);
       const lyrics: Frame[] = [];
       replacedLyrics.push(lyrics);
-      collectReplacedFrames(frames, header, body, !!patch.rating?.length, version, lyrics);
+      collectReplacedFrames(frames, header, body, !!patch.rating?.length, version, lyrics, storedChapters);
     } else {
       // An ID3v2.3 tag is edited as such only on request: otherwise it is to be replaced by an ID3v2.4 tag
       if (header[3] !== version) {
@@ -601,6 +677,8 @@ export async function buildId3Update(
       audioOffset = audio.offset;
     }
   }
+  /** The frames whose byte offsets are those of the file */
+  const storedFrames = new Set(frames);
   // A patch replaces one key at a time: decode the description of a frame once, not for each key
   const descriptions = new WeakMap<Uint8Array, string | undefined>();
   const descriptionOf = (frame: Frame): string | undefined => {
@@ -625,13 +703,37 @@ export async function buildId3Update(
     retained.splice(Math.min(index, retained.length), 0, ...makeNew(key, value));
     frames.splice(0, frames.length, ...retained);
   };
+  if (patch.chapters !== undefined) {
+    for (const frame of frames) {
+      const data = frame.id === 'CHAP' ? plainBody(frame) : undefined;
+      if (data) {
+        storedChapters.push({ ...frame, data });
+      }
+    }
+  }
   applyId3Patch(frames, patch, replace, options.id3TextEncoding, version, options.id3v23Separator, replacedLyrics);
+  if (patch.chapters !== undefined) {
+    const chapters = frames.filter(frame => frame.id === 'CHAP');
+    restoreChapterOffsets(chapters, storedChapters);
+    for (const frame of chapters) {
+      storedFrames.add(frame);
+    }
+  }
   for (const [key, value] of Object.entries(patch.native ?? {})) {
     replace(key, value);
   }
 
-  const encoded = frames.map(frame => encodeFrame(frame, version));
-  const length = encoded.reduce((sum, frame) => sum + frame.length, 0);
+  // Offsets given by the caller are written as they are
+  const offsetFrames = frames.filter(frame => storedFrames.has(frame) && (frame.id === 'CHAP' || frame.id === 'ASPI'));
+  for (const frame of offsetFrames) {
+    // Without unsynchronisation the size of the frame does not depend on the offsets
+    const data = frame.flags & 3 ? plainBody(frame) : undefined;
+    if (data) {
+      frame.data = data;
+      frame.flags &= ~3;
+    }
+  }
+  const length = frames.reduce((sum, frame) => sum + 10 + frame.data.length, 0);
   const padding = options.padding ?? 0;
   if (!Number.isSafeInteger(padding) || padding < 0) {
     throw new InvalidPatchError('padding must be a non-negative integer');
@@ -640,12 +742,24 @@ export async function buildId3Update(
   if (bodyLength > MAX_TAG_SIZE) {
     throw new InvalidPatchError('ID3 tag exceeds 64 MiB');
   }
+  const { offset: movedFrom, shift } = embedded ?? { offset: audioOffset, shift: bodyLength + 10 - audioOffset };
+  if (shift !== 0) {
+    if (offsetFrames.some(frame => frame.flags & 0x4c)) {
+      throw new UnsupportedFeatureError('Cannot correct the byte offsets of compressed, encrypted or grouped frames');
+    }
+    // A damaged frame, which could not be decoded, is kept as it is
+    shiftFileOffsets(
+      offsetFrames.filter(frame => !(frame.flags & 3)),
+      movedFrom,
+      shift
+    );
+  }
   const writer = new TokenWriter(bodyLength + 10);
   writer.writeBuffer(Uint8Array.of(73, 68, 51, version, 0));
   writer.writeToken(UINT8, 0);
   writer.writeToken(UINT32SYNCSAFE, bodyLength);
-  for (const frame of encoded) {
-    writer.writeBuffer(frame);
+  for (const frame of frames) {
+    writer.writeBuffer(encodeFrame(frame, version));
   }
   writer.writeZeros(bodyLength - length);
   return {

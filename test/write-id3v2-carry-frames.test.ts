@@ -221,15 +221,8 @@ describe('frames without a common field are carried over by replaceId3', () => {
     expect(framesOf(await updateBuffer(source, {}, { replaceId3: true, padding: 0 }))).toEqual([['MCDI', mcdi]]);
   });
 
-  it('does not carry a frame of a data length indicator only, or the seek point index', async () => {
-    const source = tag(
-      4,
-      Buffer.concat([
-        frame(4, 'GEOB', Buffer.alloc(4), 1),
-        frame(4, 'ASPI', Buffer.from([0, 0, 4, 0, 0, 0, 16, 0, 0, 1, 8, 0x80])),
-        frame(4, 'PRIV', priv)
-      ])
-    );
+  it('does not carry a frame of a data length indicator only', async () => {
+    const source = tag(4, Buffer.concat([frame(4, 'GEOB', Buffer.alloc(4), 1), frame(4, 'PRIV', priv)]));
     const output = await updateBuffer(source, {}, { replaceId3: true, padding: 0 });
     expect(framesOf(output)).toEqual([['PRIV', priv]]);
     // The tag which is written can be updated

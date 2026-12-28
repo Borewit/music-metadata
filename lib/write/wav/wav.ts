@@ -32,7 +32,7 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
   let tag: Uint8Array = new Uint8Array(0);
   let hasTag = false;
   let hasFormat = false;
-  let hasData = false;
+  let dataChunk: Extract<WriteChunk, { source: ByteSource }> | undefined;
   let count = 0;
   for (let offset = 12; offset < end; ) {
     if (++count > MAX_CHUNKS) {
@@ -67,9 +67,6 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
         }
         hasFormat = true;
       }
-      if (id === 'data') {
-        hasData = true;
-      }
       if (id === 'LIST' && size >= 4 && decodeAscii(await source.read(offset + 8, 4)) === 'INFO') {
         info.push({ index: chunks.length, offset: offset + 8, size });
       }
@@ -87,19 +84,28 @@ export async function buildWavUpdate(source: ByteSource, patch: InternalPatch, o
           length: offset + length - dateEnd
         });
       } else {
-        chunks.push({ source, offset, length });
+        const chunk = { source, offset, length };
+        chunks.push(chunk);
+        if (id === 'data') {
+          dataChunk ??= chunk;
+        }
       }
     }
     offset += length;
   }
-  if (!hasFormat || !hasData) {
+  if (!hasFormat || !dataChunk) {
     throw new InvalidFileError('WAV requires fmt and data chunks');
   }
   patch = await removeInfoFields(source, chunks, info, patch);
+  // The ID3 chunk is written behind the audio: only what is removed before the audio moves it
+  const dataOffset = chunks
+    .slice(0, chunks.indexOf(dataChunk))
+    .reduce((sum, chunk) => sum + chunk.length, header.length);
+  const move = { offset: dataChunk.offset + 8, shift: dataOffset - dataChunk.offset };
   const tagSource = await openSource(tag);
   let update: Awaited<ReturnType<typeof buildId3Update>>;
   try {
-    update = await buildId3Update(tagSource, patch, options, true);
+    update = await buildId3Update(tagSource, patch, options, move);
     // Zero bytes may follow the tag within its chunk, as padding
     if (tag.subarray(tag.length - update.audioLength).some(byte => byte !== 0)) {
       throw new InvalidFileError('Unexpected bytes after WAV ID3 tag');
