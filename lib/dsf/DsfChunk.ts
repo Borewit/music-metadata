@@ -69,6 +69,11 @@ export const ChannelType = {
 };
 export type ChannelType = (typeof ChannelType)[keyof typeof ChannelType];
 
+/** The only format which the specification defines */
+export const FormatId = {
+  dsdRaw: 0
+};
+
 /**
  * Interface to format chunk payload chunk
  */

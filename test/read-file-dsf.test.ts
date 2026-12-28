@@ -14,6 +14,7 @@ describe('Parse Sony DSF (DSD Stream File)', () => {
 
     // format chunk information
     expect(format.container).toBe('DSF');
+    expect(format.codec).toBe('DSD (raw)');
     expect(format.lossless).toBe(true);
     expect(format.numberOfChannels).toBe(2);
     expect(format.bitsPerSample).toBe(1);
@@ -40,6 +41,16 @@ describe('Parse Sony DSF (DSD Stream File)', () => {
 
     expect(format.bitsPerSample).toBe(1);
     expect(format.bitrate).toBe(11289600);
+    expect(format.duration).toBe(0.1);
+  });
+
+  it('reports no codec for a format ID which is not defined', async () => {
+    const data = await readFile(path.join(dsfSamplePath, '2L-110_stereo-5644k-1b_04_0.1-sec.dsf'));
+    data.writeUInt32LE(1, 44);
+
+    const { format } = await mm.parseBuffer(data, 'audio/dsf');
+
+    expect(format.codec).toBeUndefined();
     expect(format.duration).toBe(0.1);
   });
 });
