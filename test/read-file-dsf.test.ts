@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import * as mm from '../lib/index.js';
@@ -28,5 +29,17 @@ describe('Parse Sony DSF (DSD Stream File)', () => {
     expect(common.title).toBe('Kyrie');
     expect(common.artist).toBe('CANTUS (Tove Ramlo-Ystad) & Frode Fjellheim');
     expect(common.trackNumber).toStrictEqual(4);
+  });
+
+  it('reports one bit per sample when the data is stored most significant bit first', async () => {
+    const data = await readFile(path.join(dsfSamplePath, '2L-110_stereo-5644k-1b_04_0.1-sec.dsf'));
+    // "Bits per sample" of the fmt chunk is 8 for this bit order
+    data.writeUInt32LE(8, 60);
+
+    const { format } = await mm.parseBuffer(data, 'audio/dsf');
+
+    expect(format.bitsPerSample).toBe(1);
+    expect(format.bitrate).toBe(11289600);
+    expect(format.duration).toBe(0.1);
   });
 });
