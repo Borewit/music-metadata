@@ -407,14 +407,13 @@ export class MpegParser extends AbstractID3v1Parser {
       offset + 7 <= length &&
       buffer[offset] === 0xff &&
       (buffer[offset + 1] & 0xe0) === 0xe0 &&
-      AdtsFrameHeader.matches(buffer.subarray(offset, offset + 4))
+      AdtsFrameHeader.matches(buffer, offset)
     ) {
-      const header = new AdtsFrameHeader(buffer.subarray(offset, offset + 4));
-      if ((header.samplingRate ?? undefined) !== sampleRate) {
+      if ((AdtsFrameHeader.samplingRateAt(buffer, offset) ?? undefined) !== sampleRate) {
         break;
       }
-      const frameLength = header.frameLength + common.getBitAllignedNumber(buffer, offset + 4, 0, 11);
-      if (frameLength <= header.headerLength || offset + frameLength > length) {
+      const frameLength = AdtsFrameHeader.frameLengthAt(buffer, offset);
+      if (frameLength <= AdtsFrameHeader.headerLengthAt(buffer, offset) || offset + frameLength > length) {
         break;
       }
       offset += frameLength;
