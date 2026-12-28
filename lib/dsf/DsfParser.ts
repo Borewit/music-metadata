@@ -85,13 +85,17 @@ export class DsfParser extends AbstractID3v1Parser {
 
           const formatChunk = await this.tokenizer.readToken<IFormatChunk>(FormatChunk);
 
+          // A DSD sample is one bit. "Bits per sample" is 1 or 8, and tells the bit order of the data bytes:
+          // least or most significant bit first
+          const bitsPerSample = 1;
+
           this.metadata.setFormat('numberOfChannels', formatChunk.channelNum);
           this.metadata.setFormat('sampleRate', formatChunk.samplingFrequency);
-          this.metadata.setFormat('bitsPerSample', formatChunk.bitsPerSample);
+          this.metadata.setFormat('bitsPerSample', bitsPerSample);
           this.metadata.setFormat('numberOfSamples', Number(formatChunk.sampleCount));
           this.metadata.setFormat('duration', Number(formatChunk.sampleCount) / formatChunk.samplingFrequency);
 
-          const bitrate = formatChunk.bitsPerSample * formatChunk.samplingFrequency * formatChunk.channelNum;
+          const bitrate = bitsPerSample * formatChunk.samplingFrequency * formatChunk.channelNum;
 
           this.metadata.setFormat('bitrate', bitrate);
 
