@@ -291,6 +291,20 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       expect(BlockHeaderToken.get(data, 0).totalSamples).toBe(-1);
     });
   });
+  it.each([
+    [2, 4, 20],
+    [1, 4, 12],
+    [2, 0, 24]
+  ])(
+    'subtracts the shift from the stored bytes per sample (%i, shift %i)',
+    async (storedBytes, shift, bitsPerSample) => {
+      const file = Buffer.from(await readFile(path.join(wavpackSamplePath, 'unknown-count-multichannel.wv')));
+      const flags = file.readUInt32LE(24) & ~0x3e003; // BYTES_STORED and SHIFT_MASK
+      file.writeUInt32LE((flags | storedBytes | (shift << 13)) >>> 0, 24);
+      const { format } = await mm.parseBuffer(file, 'audio/x-wavpack');
+      expect(format.bitsPerSample).toBe(bitsPerSample);
+    }
+  );
   describe('number of channels', () => {
     for (const parser of Parsers) {
       it(`adds up the channels of the blocks of a multichannel file (${parser.description})`, async () => {

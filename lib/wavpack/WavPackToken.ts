@@ -100,7 +100,8 @@ export const BlockHeaderToken: IGetToken<IBlockHeader> = {
       blockSamples: Token.UINT32_LE.get(buf, off + 20),
       // various flags for id and decoding
       flags: {
-        bitsPerSample: (1 + getBitAllignedNumber(flags, 0, 2)) * 8,
+        // The bytes stored per sample, without the bits by which the decoded data is shifted left
+        bitsPerSample: (1 + getBitAllignedNumber(flags, 0, 2)) * 8 - getBitAllignedNumber(flags, 13, 5),
         isMono: isBitSet(flags, 2),
         isHybrid: isBitSet(flags, 3),
         isJointStereo: isBitSet(flags, 4),
