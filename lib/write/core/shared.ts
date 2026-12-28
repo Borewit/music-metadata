@@ -20,11 +20,14 @@ export interface WriteUpdate {
  * Prepare one ordered chunk plan for file and buffer writers on both platforms.
  * Container builders retain responsibility for layout, validation and metadata.
  * A builder is loaded when its format is first written, so a bundle can leave the other formats out of its initial code.
+ * @param inflateLimit Number of bytes to which the compressed ID3v2 frames could decompress when the file was read.
+ *   Not one of the options, as these are given by the caller
  */
 export async function buildUpdate(
   source: ByteSource,
   patch: InternalPatch,
-  options: WriteOptions
+  options: WriteOptions,
+  inflateLimit?: number
 ): Promise<WriteUpdate> {
   const format = await detectFormat(source);
   assertSupported(format);
@@ -79,7 +82,13 @@ export async function buildUpdate(
           ...(await (await import('../flac/flac.js')).buildFlacUpdate(source, patch, options)),
           format: 'flac' as const
         }
-      : await (await import('../id3v2/id3v2.js')).buildId3Update(source, shadowed?.patch ?? patch, options);
+      : await (await import('../id3v2/id3v2.js')).buildId3Update(
+          source,
+          shadowed?.patch ?? patch,
+          options,
+          undefined,
+          inflateLimit
+        );
   const end = update.audioOffset + update.audioLength;
   return {
     format: update.format,

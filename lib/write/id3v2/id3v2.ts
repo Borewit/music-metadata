@@ -1,7 +1,7 @@
 import { textDecode } from '@borewit/text-codec';
 import { TokenWriter } from 'strtok3';
 import { UINT8, UINT32_BE } from 'token-types';
-import { inflate } from '../../common/Inflate.js';
+import { type InflateBudget, inflate } from '../../common/Inflate.js';
 import { apeTagPreamble } from '../../common/MediaFileType.js';
 import { isID3v1Header } from '../../id3v1/ID3v1Header.js';
 import { mergeChainedTags } from '../../id3v2/ChainedTags.js';
@@ -248,7 +248,7 @@ function collectReplacedFrames(
 async function readFrameBody(
   { flags, data }: Frame,
   version: Id3Version,
-  budget: { left: number }
+  budget: InflateBudget
 ): Promise<Uint8Array | undefined> {
   if (flags & 4) {
     return; // Encrypted
@@ -261,8 +261,16 @@ async function readFrameBody(
   return flags & 8 ? inflate(body, budget) : Uint8Array.from(body);
 }
 
-/** Merge the frames of successive tags of the same version, as the parser does */
-async function mergeChainedFrames(tags: Frame[][], version: Id3Version, separator?: string): Promise<Frame[]> {
+/**
+ * Merge the frames of successive tags of the same version, as the parser does
+ * @param inflateLimit Number of bytes to which the frames could decompress when these were read
+ */
+async function mergeChainedFrames(
+  tags: Frame[][],
+  version: Id3Version,
+  separator?: string,
+  inflateLimit = 0
+): Promise<Frame[]> {
   if (tags.length === 1) {
     return tags[0];
   }
@@ -273,7 +281,7 @@ async function mergeChainedFrames(tags: Frame[][], version: Id3Version, separato
     }
   };
   const parser = new FrameParser(version, warnings, 100_000, separator);
-  const decode = async (frame: Frame, budget: { left: number }) => {
+  const decode = async (frame: Frame, budget: InflateBudget) => {
     const { id } = frame;
     let value: AnyTagValue | null | undefined;
     warned = false;
@@ -291,7 +299,8 @@ async function mergeChainedFrames(tags: Frame[][], version: Id3Version, separato
   };
   const decoded: Awaited<ReturnType<typeof decode>>[][] = [];
   // The decompressed frames of all tags share the limit, as in the reader
-  const budget = { left: MAX_TAG_SIZE };
+  // Beyond it a frame is not recognized as one which replaces another, and both are kept
+  const budget: InflateBudget = { left: Math.max(inflateLimit, MAX_TAG_SIZE) };
   for (const frames of tags) {
     const tag: Awaited<ReturnType<typeof decode>>[] = [];
     for (const frame of frames) {
@@ -516,7 +525,8 @@ export async function buildId3Update(
   source: ByteSource,
   patch: InternalPatch,
   options: WriteOptions,
-  embedded?: AudioMove
+  embedded?: AudioMove,
+  inflateLimit?: number
 ) {
   if (options.id3TextEncoding !== undefined && !['utf-8', 'utf-16'].includes(options.id3TextEncoding)) {
     throw new InvalidPatchError('id3TextEncoding must be utf-8 or utf-16');
@@ -664,7 +674,7 @@ export async function buildId3Update(
   }
   const frames: Frame[] = [];
   for (const chain of tags.values()) {
-    for (const frame of await mergeChainedFrames(chain, version, options.id3v23Separator)) {
+    for (const frame of await mergeChainedFrames(chain, version, options.id3v23Separator, inflateLimit)) {
       frames.push(frame);
     }
   }

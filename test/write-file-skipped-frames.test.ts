@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { MediaFile, parseFile } from '../lib/index.js';
+import { MediaFile, parseFile, updateBuffer, type WriteOptions } from '../lib/index.js';
 import { UINT32SYNCSAFE } from '../lib/tokens/id3v2.js';
 
 const audio = Buffer.concat(Array.from({ length: 4 }, () => Buffer.from([255, 251, 144, 196, ...new Uint8Array(413)])));
@@ -72,6 +72,38 @@ describe('MediaFile.save() of a file with frames which were skipped for the allo
       const { common } = await parseFile(file);
       expect(common.title).toBe('New title');
       expect(common.album).toBe('Album');
+    });
+  });
+
+  describe('successive tags which decompress to more than 64 MiB', () => {
+    const priv = (owner: string, value: string, size = 0) =>
+      frame('PRIV', Buffer.concat([Buffer.from(`${owner}\0${value}`), Buffer.alloc(size)]), true);
+    const input = Buffer.concat([
+      tag(text('TIT2', 'Title'), priv('app', 'old')),
+      tag(priv('large', '', 65 * 1024 * 1024), priv('app', 'new')),
+      audio
+    ]);
+    const options = { maxMemoryAllocation: 128 * 1024 * 1024 };
+
+    it('are merged with the limit the file was opened with', async () => {
+      await writeFile(file, input);
+      const mediaFile = await MediaFile.open(file, options);
+      mediaFile.metadata.common.title = 'New title';
+      await mediaFile.save();
+      const { common, native } = await parseFile(file, options);
+      expect(common.title).toBe('New title');
+      const values = native['ID3v2.4']
+        .filter(({ id }) => id === 'PRIV')
+        .map(({ value }) => value as { owner_identifier: string; data: Uint8Array })
+        .filter(({ owner_identifier }) => owner_identifier === 'app')
+        .map(({ data }) => Buffer.from(data).toString());
+      expect(values).toEqual(['new']);
+    });
+
+    it('cannot get another limit through the options of an update', async () => {
+      const patch = { title: 'New title' };
+      const writeOptions = { inflateLimit: options.maxMemoryAllocation } as WriteOptions;
+      expect(await updateBuffer(input, patch, writeOptions)).toEqual(await updateBuffer(input, patch));
     });
   });
 
