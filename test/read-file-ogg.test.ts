@@ -747,7 +747,11 @@ describe('Parse Ogg', () => {
               // Last page absolute granule position: 128180 samples at 44.1 kHz.
               expect(format.numberOfSamples).toBe(128180);
               expect(format.duration).toBe(128180 / 44100);
+              // The two header pages take 181 of the 338414 bytes
+              expect(format.bitrate).toBe(((338414 - 181) * 8) / (128180 / 44100));
+              expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
             } else {
+              expect(format.bitrate).toBeUndefined();
               expect(format.numberOfSamples).toBeUndefined();
               expect(format.duration).toBeUndefined();
             }
