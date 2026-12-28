@@ -406,9 +406,11 @@ export class OggParser extends BasicParser {
         duration &&
         duration > 0 &&
         stream.sizeKnown &&
-        (stream.pageConsumer?.constructor === VorbisStream || stream.metadata.format.codec === 'FLAC')
+        (stream.pageConsumer?.constructor === VorbisStream ||
+          stream.pageConsumer instanceof SpeexStream ||
+          stream.metadata.format.codec === 'FLAC')
       ) {
-        // The identification header only holds a nominal bitrate, and that of FLAC none
+        // The identification header only holds a nominal bitrate, which Speex may leave out, and that of FLAC none
         stream.metadata.setFormat('bitrate', (stream.audioBytes * 8) / duration);
       }
       const format = stream.metadata.format;
