@@ -91,7 +91,7 @@ export class DsfParser extends AbstractID3v1Parser {
           const bitsPerSample = 1;
 
           if (formatChunk.formatID === FormatId.dsdRaw) {
-            this.metadata.setFormat('codec', 'DSD (raw)');
+            this.metadata.setFormat('codec', 'DSD');
           }
           this.metadata.setFormat('numberOfChannels', formatChunk.channelNum);
           this.metadata.setFormat('sampleRate', formatChunk.samplingFrequency);
