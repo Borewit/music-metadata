@@ -818,6 +818,19 @@ describe('Parse ASF', () => {
       });
     });
 
+    it.each([
+      [128639, 128639],
+      [0xffffffff, undefined] // FFmpeg writes -1 if it does not know the bitrate
+    ])('reads a maximum bitrate of %i as %s', async (maximumBitrate, bitrate) => {
+      const payload = new Uint8Array(80);
+      new DataView(payload.buffer).setUint32(76, maximumBitrate, true);
+      const { format } = await mm.parseBuffer(
+        asf(object(AsfGuid.FilePropertiesObject, payload), audioStream(1)),
+        asfMimeType
+      );
+      expect(format.bitrate).toBe(bitrate);
+    });
+
     it('does not use broadcasting file duration for overall bitrate', async () => {
       const payload = new Uint8Array(80);
       const view = new DataView(payload.buffer);

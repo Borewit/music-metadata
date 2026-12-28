@@ -133,7 +133,10 @@ export class AsfParser extends BasicParser {
               this.metadata.setFormat('containerDuration', duration);
             }
           }
-          this.metadata.setFormat('bitrate', fpo.maximumBitrate);
+          if (fpo.maximumBitrate !== 0xffffffff) {
+            // FFmpeg writes -1 if it does not know the bitrate
+            this.metadata.setFormat('bitrate', fpo.maximumBitrate);
+          }
           break;
         }
 
