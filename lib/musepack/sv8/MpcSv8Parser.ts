@@ -26,9 +26,11 @@ export class MpcSv8Parser extends BasicParser {
         case 'SH': {
           // Stream Header
           const sh = await sv8reader.readStreamHeader(header.payloadLength);
-          this.metadata.setFormat('numberOfSamples', sh.sampleCount);
+          // The sample count includes the samples to skip at the beginning, as of a file cut by mpccut
+          const numberOfSamples = Math.max(0, sh.sampleCount - sh.beginningOfSilence);
+          this.metadata.setFormat('numberOfSamples', numberOfSamples);
           this.metadata.setFormat('sampleRate', sh.sampleFrequency);
-          this.metadata.setFormat('duration', sh.sampleCount / sh.sampleFrequency);
+          this.metadata.setFormat('duration', numberOfSamples / sh.sampleFrequency);
           this.metadata.setFormat('numberOfChannels', sh.channelCount);
           break;
         }
