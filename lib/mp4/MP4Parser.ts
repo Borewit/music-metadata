@@ -1231,7 +1231,8 @@ export class MP4Parser extends BasicParser {
       throw new Mp4ContentError(`Unsupported type-set != 0: ${header.type.set}`);
     }
     const bodyLength = length - AtomToken.DataAtomHeader.len;
-    if (this.options.skipCovers && (header.type.type === 13 || header.type.type === 14)) {
+    const isCover = header.type.type === 13 || header.type.type === 14 || (header.type.type === 0 && tagKey === 'covr');
+    if (this.options.skipCovers && isCover) {
       const body = createTokenizerView(this.tokenizer, bodyLength);
       try {
         await body.consumeRemainder();
@@ -1275,7 +1276,8 @@ export class MP4Parser extends BasicParser {
             break;
           }
 
-          default:
+          default: // binary data, kept as native tag only
+            await this.addTag(tagKey, Uint8Array.from(dataAtom.value), scope);
         }
         break;
 

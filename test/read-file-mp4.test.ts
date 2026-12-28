@@ -489,6 +489,40 @@ describe('Parse MPEG-4', () => {
     });
   });
 
+  describe('values without a type (type 0)', () => {
+    const bytes = Uint8Array.of(0, 1, 0xfe, 0xff);
+    const value = box('data', Buffer.concat([Buffer.alloc(8), bytes]));
+    const freeform = (mean: string, name: string) =>
+      box(
+        '----',
+        Buffer.concat([
+          box('mean', Buffer.concat([Buffer.alloc(4), Buffer.from(mean)])),
+          box('name', Buffer.concat([Buffer.alloc(4), Buffer.from(name)])),
+          value
+        ])
+      );
+    const parse = (item: Buffer) =>
+      mm.parseBuffer(box('moov', box('udta', box('meta', Buffer.concat([Buffer.alloc(4), box('ilst', item)])))), {
+        mimeType: 'audio/mp4'
+      });
+
+    it('reads the bytes of a freeform item', async () => {
+      const { native, quality } = await parse(freeform('com.stems', 'vpch'));
+      expect(native.iTunes).toStrictEqual([{ id: '----:com.stems:vpch', value: bytes }]);
+      expect(quality.warnings).toStrictEqual([]);
+    });
+
+    it.each([
+      ['----:com.apple.iTunes:LABEL', freeform('com.apple.iTunes', 'LABEL')],
+      ['©nam', box('©nam', value)]
+    ])('does not map the bytes of %s to a common tag', async (id, item) => {
+      const { native, common } = await parse(item);
+      expect(native.iTunes).toStrictEqual([{ id, value: bytes }]);
+      expect(common.labels).toBeUndefined();
+      expect(common.title).toBeUndefined();
+    });
+  });
+
   describe('metadata value locales', () => {
     for (const locale of [0, 1, 0x000100ff, 0xffffffff]) {
       for (const offset of [0, 5]) {

@@ -1,5 +1,5 @@
 import { CaseInsensitiveTagMap } from '../common/CaseInsensitiveTagMap.js';
-import type { INativeTagMap } from '../common/GenericTagTypes.js';
+import type { IGenericTag, INativeTagMap } from '../common/GenericTagTypes.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
 import type { ITag } from '../type.js';
 import { iTunesPrefix, textAtoms } from './MP4TextAtoms.js';
@@ -74,6 +74,11 @@ export const tagType = 'iTunes';
 export class MP4TagMapper extends CaseInsensitiveTagMap {
   public constructor() {
     super([tagType], mp4TagMap);
+  }
+
+  /** A value of an unknown type is binary: it can't be mapped to a common tag */
+  public mapGenericTag(tag: ITag, warnings: IWarningCollector): IGenericTag | null {
+    return tag.value instanceof Uint8Array ? null : super.mapGenericTag(tag, warnings);
   }
 
   protected postMap(tag: ITag, _warnings: IWarningCollector): void {
