@@ -99,13 +99,46 @@ describe('LRC lyrics parser', () => {
       const lyrics = parseLrc(
         '[ar:Artist]\r\n[ti:Title]\r\n[offset:+100]\r\nPlain\r\n[00:01.00]Line\r\n[00:02.00]\r\n'
       );
+      // The +100 offset makes the lines appear 100 ms sooner
       expect(lyrics.syncText).toStrictEqual([
-        { timestamp: 1000, text: 'Line' },
-        { timestamp: 2000, text: '' }
+        { timestamp: 900, text: 'Line' },
+        { timestamp: 1900, text: '' }
       ]);
       expect(lyrics.text).toBe('Plain\nLine\n');
       expect(lyrics.timeStampFormat).toBe(TimestampFormat.milliseconds);
       expect(lyrics.contentType).toBe(LyricsContentType.lyrics);
+    });
+
+    it('applies a negative offset, and does not shift a line before zero', () => {
+      expect(parseLrc('[offset:-250]\n[00:01.00]Later').syncText).toStrictEqual([{ timestamp: 1250, text: 'Later' }]);
+      expect(parseLrc('[offset:+2000]\n[00:01.00]Early\n[00:03.00]Next').syncText).toStrictEqual([
+        { timestamp: 0, text: 'Early' },
+        { timestamp: 1000, text: 'Next' }
+      ]);
+    });
+
+    it('applies the offset to the words of enhanced LRC', () => {
+      const lyrics = parseLrc('[offset:+500]\n[00:10.00]<00:10.00>Hello <00:10.80>world', undefined, undefined, true);
+      expect(lyrics.syncText).toStrictEqual([
+        { timestamp: 9500, text: 'Hello ' },
+        { timestamp: 10300, text: 'world\n' }
+      ]);
+    });
+
+    it('ignores an offset which is not a safe integer', () => {
+      expect(parseLrc('[offset:99999999999999999999]\n[00:01.00]Line').syncText).toStrictEqual([
+        { timestamp: 1000, text: 'Line' }
+      ]);
+    });
+
+    it('keeps the order of repeated lines when the offset shifts them to zero', () => {
+      const lyrics = parseLrc('[offset:+4000]\n[00:01.00][00:03.00]Chorus\n[00:02.00]Verse\n(spoken)');
+      expect(lyrics.syncText).toStrictEqual([
+        { timestamp: 0, text: 'Chorus' },
+        { timestamp: 0, text: 'Verse' },
+        { timestamp: 0, text: 'Chorus' }
+      ]);
+      expect(lyrics.text).toBe('Chorus\nVerse\n(spoken)\nChorus');
     });
 
     it('limits the number of decoded entries, counting repeated lines', () => {

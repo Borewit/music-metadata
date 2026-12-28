@@ -15,6 +15,8 @@ const TIME_TAG_REGEX = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]/g;
 const WORD_TIME_TAG_REGEX = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
 // LRC ID tag, like `[ar:Artist]` or `[offset:+100]`. Other bracketed text, like `[Verse 1: Name]`, is lyrics.
 const ID_TAG_REGEX = /^\[(?:al|ar|au|by|id|la|length|lr|offset|re|ti|tool|ve|#):[^\]]*]$/i;
+// The offset ID tag, in milliseconds: a positive value makes the lyrics appear sooner
+const OFFSET_TAG_REGEX = /^\[offset:\s*([+-]?\d+)\s*]$/i;
 
 export class LyricsContentError extends makeUnexpectedFileContentError('lyrics') {}
 
@@ -138,6 +140,8 @@ function parseWords(text: string, maxWords: number): ILrcWord[] | undefined {
  * A line carrying several time tags, like `[00:12.00][01:15.30]Chorus`, yields one entry per tag;
  * in that case the entries are ordered by timestamp, otherwise source order is kept.
  *
+ * The `[offset:]` ID tag shifts every timestamp: a positive value, in milliseconds, makes the
+ * lyrics appear sooner, and no timestamp goes below zero.
  * `text` holds the lyrics without time tags. A line without a time tag is not part of `syncText`,
  * but is kept in `text`, after the timed line it follows. ID tags, like `[ar:Artist]`, and blank lines are skipped.
  * @param lrcString
@@ -165,6 +169,7 @@ export function parseLrc(
   }
   const entries: ILrcEntry[] = [];
   const leading: string[] = [];
+  let offsetMs = 0;
   let repeatedLines = false;
   // The number of entries of `syncText`: a line, or each of its words
   let entryCount = 0;
@@ -184,7 +189,13 @@ export function parseLrc(
     const match = line.match(LEADING_TIME_TAGS_REGEX);
     if (!match) {
       const text = line.trim();
-      if (text.length > 0 && !ID_TAG_REGEX.test(text)) {
+      const offsetMatch = OFFSET_TAG_REGEX.exec(text);
+      if (offsetMatch) {
+        const offset = Number.parseInt(offsetMatch[1], 10);
+        if (Number.isSafeInteger(offset)) {
+          offsetMs = offset;
+        }
+      } else if (text.length > 0 && !ID_TAG_REGEX.test(text)) {
         addLine(text);
         (entries.length > 0 ? entries[entries.length - 1].untimed : leading).push(text);
       }
@@ -216,6 +227,17 @@ export function parseLrc(
   if (repeatedLines) {
     // Array.prototype.sort is stable: equal timestamps keep source order
     entries.sort((a, b) => (a.timestamp as number) - (b.timestamp as number));
+  }
+
+  if (offsetMs !== 0) {
+    // A positive offset makes the lyrics appear sooner, so it is subtracted;
+    // a line cannot start before the track does. Applied after sorting, to keep the order of the lines.
+    for (const entry of entries) {
+      entry.timestamp = Math.max(0, (entry.timestamp as number) - offsetMs);
+      for (const word of entry.words ?? []) {
+        word.timestamp = Math.max(0, (word.timestamp as number) - offsetMs);
+      }
+    }
   }
 
   const textLines = leading;
