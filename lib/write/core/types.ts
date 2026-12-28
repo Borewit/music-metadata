@@ -285,16 +285,15 @@ export interface WriteOptions {
    * Other trailing metadata (such as APE) is preserved. MP3, ADTS AAC and WAV ID3 chunks only.
    *
    * A frame which is read into no common field is carried over to the new tag, converted to its version:
-   * application data (`GEOB`, `PRIV`), the CD table of contents (`MCDI`), `TLEN`.
+   * application data (`GEOB`, `PRIV`), the CD table of contents (`MCDI`), `TLEN`, the seek point index (`ASPI`).
    * A key in `native` replaces such a frame or, with `null`, removes it.
    * Not carried over are:
    * - chapter frames (`CHAP`, `CTOC`), which are written from `chapters`;
    * - user-defined text frames (`TXXX`);
-   * - the audio seek point index (`ASPI`), which holds a position in the file;
    * - compressed, encrypted and grouped frames;
    * - the frames ID3v2.4 has no place for: `EQUA`, `RVAD`, `TSIZ`, `TRDA`;
    * - ID3v2.2 frames with a different layout in ID3v2.4, and frames which cannot be decoded;
-   * - with `id3Version: 3`, the frames which ID3v2.4 added, such as `RVA2`,
+   * - with `id3Version: 3`, the frames which ID3v2.4 added, such as `RVA2` and `ASPI`,
    *   and `USER`, `OWNE` and `COMR` with text in UTF-8 or UTF-16BE.
    */
   replaceId3?: boolean;

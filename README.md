@@ -1189,6 +1189,7 @@ A chapter is written with its `id`, title, start, end, URL and image; times are 
 A chapter without an `end` ends where the next one starts, and the last chapter requires one.
 At most 255 chapters are written. `null` or `[]` removes the chapters.
 Omitted `chapters` preserves the existing frames, unless `replaceId3` replaces the tag which holds them.
+Byte offsets stored in the tag are kept correct for chapters with the same `id`, start and end.
 
 `MediaFile.save({ replaceId3: true })` keeps the chapters of an ID3v2.3 tag it replaces.
 
