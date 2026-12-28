@@ -20,6 +20,7 @@ export interface IExtendedLameHeader {
   track_peak?: number | null;
   track_gain?: IReplayGain;
   album_gain?: IReplayGain;
+  /** Size in bytes of the audio, including the frame of this header */
   music_length: number;
   music_crc: number;
   header_crc: number;
@@ -42,9 +43,9 @@ export const ExtendedLameHeader: IGetToken<IExtendedLameHeader> = {
       track_peak: track_peak === 0 ? null : track_peak / 2 ** 23,
       track_gain: ReplayGain.get(buf, 6),
       album_gain: ReplayGain.get(buf, 8),
-      music_length: Token.UINT32_BE.get(buf, off + 20),
-      music_crc: Token.UINT8.get(buf, off + 24),
-      header_crc: Token.UINT16_BE.get(buf, off + 24)
+      music_length: Token.UINT32_BE.get(buf, off + 19),
+      music_crc: Token.UINT16_BE.get(buf, off + 23),
+      header_crc: Token.UINT16_BE.get(buf, off + 25)
     };
   }
 };
