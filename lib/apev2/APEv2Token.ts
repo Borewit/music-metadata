@@ -152,6 +152,63 @@ export const Header: IGetToken<IHeader> = {
 };
 
 /**
+ * APE_HEADER_OLD: the header of a file which is written before version 3.98. It has no APE_DESCRIPTOR
+ */
+export interface IOldHeader extends IHeader {
+  // should equal 'MAC '
+  ID: string;
+  // version number * 1000 (3.81 = 3810)
+  version: number;
+  // the number of bytes of the original WAV header, stored behind this header
+  wavHeaderBytes: number;
+}
+
+/** Format flags of APE_HEADER_OLD */
+export const OldFormatFlag = {
+  is8Bit: 1,
+  /** A UINT32 with the peak level follows the header */
+  hasPeakLevel: 4,
+  is24Bit: 8,
+  /** A UINT32 with the number of elements in the seek table follows the header and the peak level */
+  hasSeekElements: 16,
+  /** The original WAV header is not stored */
+  createWavHeader: 32
+};
+
+const compressionLevelExtraHigh = 4000;
+
+function getOldBlocksPerFrame(version: number, compressionLevel: number): number {
+  if (version >= 3950) {
+    return 73728 * 4;
+  }
+  return version >= 3900 || (version >= 3800 && compressionLevel === compressionLevelExtraHigh) ? 73728 : 9216;
+}
+
+export const OldHeader: IGetToken<IOldHeader> = {
+  len: 32,
+
+  get: (buf, off) => {
+    const version = Token.UINT16_LE.get(buf, off + 4);
+    const compressionLevel = Token.UINT16_LE.get(buf, off + 6);
+    const formatFlags = Token.UINT16_LE.get(buf, off + 8);
+    return {
+      ID: FourCcToken.get(buf, off),
+      version,
+      compressionLevel,
+      formatFlags,
+      blocksPerFrame: getOldBlocksPerFrame(version, compressionLevel),
+      bitsPerSample: formatFlags & OldFormatFlag.is8Bit ? 8 : formatFlags & OldFormatFlag.is24Bit ? 24 : 16,
+      channel: Token.UINT16_LE.get(buf, off + 10),
+      sampleRate: Token.UINT32_LE.get(buf, off + 12),
+      wavHeaderBytes: Token.UINT32_LE.get(buf, off + 16),
+      // UINT32 at 20: the number of bytes behind the audio of the original WAV file
+      totalFrames: Token.UINT32_LE.get(buf, off + 24),
+      finalFrameBlocks: Token.UINT32_LE.get(buf, off + 28)
+    };
+  }
+};
+
+/**
  * APE Tag Header/Footer Version 2.0
  * TAG: describes all the properties of the file [optional]
  */

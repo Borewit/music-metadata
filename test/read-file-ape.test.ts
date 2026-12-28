@@ -51,6 +51,96 @@ describe("Parse APE (Monkey's Audio)", () => {
     });
   }
 
+  // APE_HEADER_OLD: https://github.com/fernandotcl/monkeys-audio/blob/master/src/MACLib/APEHeader.h
+  describe('Files written before version 3.98', () => {
+    interface OldFile {
+      version: number;
+      level?: number;
+      flags?: number;
+      frames?: number;
+      wavHeaderBytes?: number;
+    }
+
+    /** An old file of 48 kHz with 1000 blocks in its last frame, followed by the APEv2 tag of the sample */
+    async function oldFile({ version, level = 2000, flags = 0, frames = 3, wavHeaderBytes = 44 }: OldFile) {
+      const sample = await readSample('ape/monkeysaudio.ape');
+      const tag = sample.subarray([16, 20, 24, 32].reduce((sum, field) => sum + sample.readUInt32LE(field), 52 + 24));
+
+      const header = Buffer.alloc(32);
+      header.write('MAC ');
+      header.writeUInt16LE(version, 4);
+      header.writeUInt16LE(level, 6);
+      header.writeUInt16LE(flags, 8);
+      header.writeUInt16LE(2, 10); // nChannels
+      header.writeUInt32LE(48000, 12); // nSampleRate
+      header.writeUInt32LE(wavHeaderBytes, 16); // nHeaderBytes
+      header.writeUInt32LE(6, 20); // nTerminatingBytes
+      header.writeUInt32LE(frames, 24); // nTotalFrames
+      header.writeUInt32LE(1000, 28); // nFinalFrameBlocks
+
+      const peakLevel = Buffer.alloc(flags & 4 ? 4 : 0, 0x7f);
+      const seekElements = Buffer.alloc(flags & 16 ? 4 : 0);
+      if (seekElements.length > 0) {
+        seekElements.writeUInt32LE(frames + 2);
+      }
+      const wavHeader = Buffer.alloc(flags & 32 ? 0 : wavHeaderBytes, 0x52);
+      const seekTable = Buffer.alloc(4 * (seekElements.length > 0 ? frames + 2 : frames));
+      const start = [header, peakLevel, seekElements, wavHeader, seekTable].reduce((sum, part) => sum + part.length, 0);
+      for (let frame = 0; frame < frames; ++frame) {
+        seekTable.writeUInt32LE(start + frame * 5000, frame * 4);
+      }
+      const audio = Buffer.alloc(frames * 5000 - 2000, 0x55);
+      return Buffer.concat([header, peakLevel, seekElements, wavHeader, seekTable, audio, Buffer.alloc(6), tag]);
+    }
+
+    it.each([
+      [3970, 2000, 73728 * 4],
+      [3950, 1000, 73728 * 4],
+      [3930, 2000, 73728],
+      [3890, 4000, 73728],
+      [3890, 3000, 9216],
+      [3790, 4000, 9216]
+    ])('version %i with compression level %i has %i blocks per frame', async (version, level, blocksPerFrame) => {
+      const { format, common } = await mm.parseBuffer(await oldFile({ version, level }), 'audio/ape');
+      expect(format.container).toBe("Monkey's Audio");
+      expect(format.lossless).toBe(true);
+      expect(format.sampleRate).toBe(48000);
+      expect(format.numberOfChannels).toBe(2);
+      expect(format.numberOfSamples).toBe(2 * blocksPerFrame + 1000);
+      expect(format.duration).toBe((2 * blocksPerFrame + 1000) / 48000);
+      expect(common.title).toBe('07. Shadow On The Sun');
+    });
+
+    it.each([
+      ['no flags', 0, 16],
+      ['8-bit', 1, 8],
+      ['24-bit and a peak level', 8 + 4, 24],
+      ['the number of seek elements', 16, 16],
+      ['a peak level, the number of seek elements and no WAV header', 4 + 16 + 32, 16]
+    ])('reads the header with %s', async (_name, flags, bitsPerSample) => {
+      const { format, common } = await mm.parseBuffer(await oldFile({ version: 3970, flags }), 'audio/ape');
+      expect(format.bitsPerSample).toBe(bitsPerSample);
+      expect(format.numberOfSamples).toBe(2 * 73728 * 4 + 1000);
+      expect(common.title).toBe('07. Shadow On The Sun');
+    });
+
+    it('buffers no more than the last frame to find the tag', async () => {
+      const file = await oldFile({ version: 3970, frames: 20 });
+      const { common } = await mm.parseBuffer(file, 'audio/ape', {
+        maxMemoryAllocation: file.length - (32 + 44 + 4 * 20 + 19 * 5000)
+      });
+      expect(common.artist).toBe('Audioslave');
+    });
+
+    it('reads the tag of a file behind an ID3v2 tag', async () => {
+      const id3v2 = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 20, ...new Uint8Array(20)]);
+      const file = Buffer.concat([id3v2, await oldFile({ version: 3970 })]);
+      const { format, common } = await mm.parseBuffer(file, 'audio/ape');
+      expect(format.numberOfSamples).toBe(2 * 73728 * 4 + 1000);
+      expect(common.title).toBe('07. Shadow On The Sun');
+    });
+  });
+
   it('gives no bitrate for a file without audio', async () => {
     const file = await readSample('ape/monkeysaudio.ape');
     file.writeUInt32LE(0, 60); // nFinalFrameBlocks
