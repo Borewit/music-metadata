@@ -273,4 +273,12 @@ describe('shared utility functionality', () => {
       expect(toRatio('+1.e-1')).toStrictEqual({ dB: -10, ratio: 0.1 });
     });
   });
+
+  it('findLast gets the last item which matches', () => {
+    const items = [{ id: 1 }, { id: 2 }, { id: 1 }];
+    expect(util.findLast(items, item => item.id === 1)).toBe(items[2]);
+    expect(util.findLast(items, item => item.id === 2)).toBe(items[1]);
+    expect(util.findLast(items, item => item.id === 3)).toBeUndefined();
+    expect(util.findLast([], () => true)).toBeUndefined();
+  });
 });

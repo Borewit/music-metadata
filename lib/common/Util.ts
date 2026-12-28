@@ -336,3 +336,15 @@ export function isMultiByteUtf8(bytes: Uint8Array): boolean {
   }
   return multiByte;
 }
+
+/**
+ * Get the last item which matches, as `Array.prototype.findLast`, which older browsers do not have
+ */
+export function findLast<T>(items: readonly T[], matches: (item: T) => unknown): T | undefined {
+  for (let index = items.length - 1; index >= 0; --index) {
+    if (matches(items[index])) {
+      return items[index];
+    }
+  }
+  return undefined;
+}
