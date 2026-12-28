@@ -1672,10 +1672,15 @@ export class MP4Parser extends BasicParser {
 
           case 'stco':
           case 'co64': {
+            // Pictures use only the first offset. Keep checking every 64-bit offset for safe integer range.
             const token =
               child.header.name === 'co64'
                 ? new AtomToken.Co64Atom(payLoadLength, AtomToken.maxMp4StructureEntries)
-                : new AtomToken.StcoAtom(payLoadLength, AtomToken.maxMp4StructureEntries);
+                : new AtomToken.StcoAtom(
+                    payLoadLength,
+                    AtomToken.maxMp4StructureEntries,
+                    this.options.includeChapters ? undefined : 1
+                  );
             const stco = await this.readToken(token);
 
             track.chunkOffsetTable = stco.entries; // remember chunk offsets
@@ -1683,8 +1688,14 @@ export class MP4Parser extends BasicParser {
           }
 
           case 'stsc': {
-            // sample-to-Chunk box
-            const stsc = await this.readToken(new AtomToken.StscAtom(payLoadLength, AtomToken.maxMp4StructureEntries));
+            // Only chapter extraction needs the sample-to-chunk runs.
+            const stsc = await this.readToken(
+              new AtomToken.StscAtom(
+                payLoadLength,
+                AtomToken.maxMp4StructureEntries,
+                this.options.includeChapters ? undefined : 0
+              )
+            );
 
             track.sampleToChunkTable = stsc.entries;
             break;

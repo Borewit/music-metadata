@@ -732,7 +732,8 @@ class SimpleTableAtom<T> implements IGetToken<ITableAtom<T>> {
   public constructor(
     len: number,
     token: IGetToken<T>,
-    private readonly maxEntries = maxMp4StructureEntries
+    private readonly maxEntries = maxMp4StructureEntries,
+    private readonly maxRetainedEntries = maxEntries
   ) {
     this.len = len;
     this.token = token;
@@ -745,7 +746,15 @@ class SimpleTableAtom<T> implements IGetToken<ITableAtom<T>> {
       version: Token.INT8.get(buf, off + 0),
       flags: Token.INT24_BE.get(buf, off + 1),
       numberOfEntries: nrOfEntries,
-      entries: readTokenTable(buf, this.token, off + 8, this.len - 8, nrOfEntries, this.maxEntries)
+      entries: readTokenTable(
+        buf,
+        this.token,
+        off + 8,
+        this.len - 8,
+        nrOfEntries,
+        this.maxEntries,
+        this.maxRetainedEntries
+      )
     };
   }
 }
@@ -803,8 +812,8 @@ export const SampleToChunkToken: IGetToken<ISampleToChunk> = {
  * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap2/qtff2.html#//apple_ref/doc/uid/TP40000939-CH204-25706
  */
 export class StscAtom extends SimpleTableAtom<ISampleToChunk> {
-  public constructor(len: number, maxEntries?: number) {
-    super(len, SampleToChunkToken, maxEntries);
+  public constructor(len: number, maxEntries?: number, maxRetainedEntries?: number) {
+    super(len, SampleToChunkToken, maxEntries, maxRetainedEntries);
   }
 }
 
@@ -874,8 +883,8 @@ export class StszAtom implements IGetToken<IStszAtom> {
  * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap2/qtff2.html#//apple_ref/doc/uid/TP40000939-CH204-25715
  */
 export class StcoAtom extends SimpleTableAtom<number> {
-  public constructor(len: number, maxEntries?: number) {
-    super(len, Token.UINT32_BE, maxEntries);
+  public constructor(len: number, maxEntries?: number, maxRetainedEntries?: number) {
+    super(len, Token.UINT32_BE, maxEntries, maxRetainedEntries);
   }
 }
 
@@ -1002,7 +1011,8 @@ function readTokenTable<T>(
   off: number,
   remainingLen: number,
   numberOfEntries: number,
-  maxEntries = maxMp4StructureEntries
+  maxEntries: number,
+  maxRetainedEntries: number
 ): T[] {
   if (remainingLen === 0) {
     return [];
@@ -1017,8 +1027,8 @@ function readTokenTable<T>(
   }
 
   const entries: T[] = [];
-  // parse offset-table
-  for (let n = 0; n < numberOfEntries; ++n) {
+  const retainedCount = Math.min(numberOfEntries, maxRetainedEntries);
+  for (let n = 0; n < retainedCount; ++n) {
     entries.push(token.get(buf, off));
     off += token.len;
   }

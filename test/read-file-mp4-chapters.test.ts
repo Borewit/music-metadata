@@ -1080,6 +1080,27 @@ describe('MPEG-4 chapters', () => {
           const metadata = await mm.parseBuffer(audiobook({ refs: [], neroVersion: 1 }), 'audio/mp4');
           expect(metadata.format.chapters).toBeUndefined();
         });
+        it('only retains the first 32-bit chunk offset and no chunk runs unless chapters are requested', async () => {
+          const data = audiobook({ grouped: false });
+          const read = async (options: mm.IOptions) => {
+            const parser = new MP4Parser(new MetadataCollector(), fromBuffer(data), options);
+            await parser.parse();
+            return Reflect.get(parser, 'tracks').get(2);
+          };
+          const full = await read({ includeChapters: true });
+          expect(full.chunkOffsetTable).toHaveLength(3);
+          expect(full.sampleToChunkTable.length).toBeGreaterThan(0);
+          const track = await read({});
+          expect(track.chunkOffsetTable).toStrictEqual([full.chunkOffsetTable[0]]);
+          expect(track.sampleToChunkTable).toStrictEqual([]);
+        });
+
+        it('checks the entire chunk table even when only the first offset is needed', () => {
+          const payload = Buffer.concat([u32(0), u32(2), u32(1), u32(2)]);
+          expect(() => new StcoAtom(payload.length, 1, 1).get(payload, 0)).toThrow('exceeds entry limit');
+          expect(() => new StcoAtom(payload.length - 4, 2, 1).get(payload, 0)).toThrow('mismatch number-of-entries');
+        });
+
         it('decodes unsigned 32-bit chunk offsets above 2 GiB', () => {
           const payload = Buffer.concat([u32(0), u32(1), u32(0x80000000)]);
           expect(new StcoAtom(payload.length).get(payload, 0).entries).toStrictEqual([0x80000000]);
