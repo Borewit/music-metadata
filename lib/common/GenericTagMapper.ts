@@ -30,11 +30,13 @@ export class CommonTagMapper implements IGenericTagMapper {
     return Number.isNaN(cleaned) ? null : cleaned;
   }
 
-  // TODO: a string of 1of1 would fail to be converted
   // converts 1/10 to no : 1, of : 10
-  // or 1 to no : 1, of : 0
+  // or 1 to no : 1, of : null
+  // Without a slash, "of" between two numbers separates them as well: 1of10, 1 of 10
   public static normalizeTrack(origVal: number | string) {
-    const split = origVal.toString().split('/', 2);
+    const text = origVal.toString();
+    const pair = text.includes('/') ? null : /^\s*(\d+)\s*of\s*(\d+)/i.exec(text);
+    const split = pair ? pair.slice(1) : text.split('/', 2);
     return {
       no: Number.parseInt(split[0], 10) || null,
       of: Number.parseInt(split[1], 10) || null
