@@ -52,9 +52,12 @@ export class APEv2Parser extends BasicParser {
    * @return {number} duration in seconds
    */
   public static calculateDuration(ah: IHeader): number {
-    let duration = ah.totalFrames > 1 ? ah.blocksPerFrame * (ah.totalFrames - 1) : 0;
-    duration += ah.finalFrameBlocks;
-    return duration / ah.sampleRate;
+    return APEv2Parser.calculateNumberOfSamples(ah) / ah.sampleRate;
+  }
+
+  /** Number of samples per channel, which are called blocks by Monkey's Audio */
+  private static calculateNumberOfSamples(ah: IHeader): number {
+    return (ah.totalFrames > 1 ? ah.blocksPerFrame * (ah.totalFrames - 1) : 0) + ah.finalFrameBlocks;
   }
 
   private static parseTagFooter(
@@ -233,17 +236,24 @@ export class APEv2Parser extends BasicParser {
     this.metadata.setFormat('bitsPerSample', header.bitsPerSample);
     this.metadata.setFormat('sampleRate', header.sampleRate);
     this.metadata.setFormat('numberOfChannels', header.channel);
-    this.metadata.setFormat('duration', APEv2Parser.calculateDuration(header));
+    this.metadata.setFormat('numberOfSamples', APEv2Parser.calculateNumberOfSamples(header));
+    const duration = APEv2Parser.calculateDuration(header);
+    this.metadata.setFormat('duration', duration);
 
     if (!this.ape.descriptor) {
       throw new ApeContentError('Missing APE descriptor');
+    }
+
+    const frameDataBytes = this.ape.descriptor.apeFrameDataBytesHigh * 2 ** 32 + this.ape.descriptor.apeFrameDataBytes;
+    if (duration > 0) {
+      this.metadata.setFormat('bitrate', (frameDataBytes * 8) / duration);
     }
 
     return {
       forwardBytes:
         this.ape.descriptor.seekTableBytes +
         this.ape.descriptor.headerDataBytes +
-        this.ape.descriptor.apeFrameDataBytes +
+        frameDataBytes +
         this.ape.descriptor.terminatingDataBytes
     };
   }
