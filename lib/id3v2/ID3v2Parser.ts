@@ -9,7 +9,7 @@ import {
 } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
-import { inflate } from '../common/Inflate.js';
+import { type InflateBudget, inflate } from '../common/Inflate.js';
 import type { IWarningCollector } from '../common/MetadataCollector.js';
 import type { AnyTagValue, IChapter, ITag } from '../type.js';
 import { mergeChainedTags } from './ChainedTags.js';
@@ -307,7 +307,7 @@ export class ID3v2Parser extends BasicParser {
   private async decodeFrame(
     data: Uint8Array,
     { id, flags }: IFrameHeader,
-    budget: { left: number }
+    budget: InflateBudget
   ): Promise<Uint8Array | undefined> {
     if (flags?.format.encryption) {
       this.metadata.addWarning(`Encrypted ID3v2 frame ${id} skipped`);

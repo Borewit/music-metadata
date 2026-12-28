@@ -63,8 +63,15 @@ export class FileTagSnapshot {
    * @param native - Native tags as these were read, to keep the time tags of stored LRC text
    * @param container - Container of the file, as the parser reports it
    * @param chaptersIncomplete - Whether the chapters were cut at `maxChapterCount`
+   * @param framesSkipped - Whether compressed ID3v2 frames were skipped, as these exceed `maxMemoryAllocation`
    */
-  constructor(common: CommonTags, native: INativeTags = {}, container?: string, chaptersIncomplete = false) {
+  constructor(
+    common: CommonTags,
+    native: INativeTags = {},
+    container?: string,
+    chaptersIncomplete = false,
+    readonly framesSkipped = false
+  ) {
     this.chaptersIncomplete = chaptersIncomplete;
     this.loadedChapters = new Set(common.chapters);
     this.flac = container === 'FLAC';
@@ -338,6 +345,12 @@ export async function writeFileTags(
   previousSave?: Promise<void>
 ): Promise<WriteResult> {
   assertPatch(input);
+  if (snapshot?.framesSkipped) {
+    // The model lacks their values, or holds those of an earlier tag, which would be written over them
+    throw new UnsupportedFeatureError(
+      'Cannot save a file of which compressed ID3v2 frames were skipped: open the file with a higher maxMemoryAllocation'
+    );
+  }
   // The options of this save: the caller may change its object while the save is pending.
   // Each option is read by name, as an options object can give its values through accessors.
   options = {
