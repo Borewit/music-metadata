@@ -128,7 +128,7 @@
     "@borewit/text-codec": "^1.0.0",
     "@tokenizer/token": "^1.0.0",
     "media-typer": "^2.0.0",
-    "strtok3": "^10.10.1",
+    "strtok3": "^10.11.0",
     "token-types": "^6.2.2",
     "win-guid": "^0.2.1"
   },
