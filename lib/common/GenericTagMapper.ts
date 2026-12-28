@@ -33,7 +33,8 @@ export class CommonTagMapper implements IGenericTagMapper {
   // converts 1/10 and 1of10 to no : 1, of : 10
   // or 1 to no : 1, of : null
   public static normalizeTrack(origVal: number | string) {
-    const split = origVal.toString().split(/\s*(?:\/|of)\s*/i, 2);
+    // Whitespace around the separator is left to parseInt: matching it here backtracks on a long run of spaces
+    const split = origVal.toString().split(/\/|of/i, 2);
     return {
       no: Number.parseInt(split[0], 10) || null,
       of: Number.parseInt(split[1], 10) || null
