@@ -325,6 +325,18 @@ describe('Parse Ogg', () => {
       }
     });
 
+    it.each([
+      // The identification header has no bitrate
+      ['female_scrub.spx', undefined, 8456],
+      ['audio.speex.ogg', 29600, 31540]
+    ])('calculates the bitrate of %s with the duration option', async (filename, nominalBitrate, bitrate) => {
+      const filePath = path.join(oggSamplePath, filename);
+      expect((await mm.parseFile(filePath)).format.bitrate).toBe(nominalBitrate);
+      const { format } = await mm.parseFile(filePath, { duration: true });
+      expect(format.bitrate!).closeTo(bitrate, 1);
+      expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
+    });
+
     describe("decode: 'speex-with-comments.spx'", () => {
       const filePath = path.join(oggSamplePath, 'speex-with-comments.spx');
 
