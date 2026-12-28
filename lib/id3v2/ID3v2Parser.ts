@@ -413,6 +413,9 @@ export class ID3v2Parser extends BasicParser {
       // TIT2 is recommended, not required; keep untitled chapters navigable.
       const title = (frames.get('TIT2') as IChapter['title'] | undefined) ?? '';
 
+      // A text which cannot be decoded has no string value
+      const subtitle = frames.get('TIT3');
+
       if (chapters.length >= maxChapterCount) {
         this.metadata.addWarning(`Chapter count exceeds the ${maxChapterCount} chapter limit`);
         break;
@@ -420,6 +423,8 @@ export class ID3v2Parser extends BasicParser {
       chapters.push({
         id,
         title,
+        subtitle: typeof subtitle === 'string' ? subtitle : undefined,
+        comments: chap.comments,
         url: frames.get('WXXX') as IChapter['url'],
         start: chap.info.startTime / 1000,
         end: chap.info.endTime / 1000,

@@ -175,13 +175,13 @@ interface CustomTagPatch {
    * as ID3v2 chapter frames, or as Vorbis chapter comments (FLAC and Ogg).
    * The same values are accepted from ICommonTagsResult.chapters.
    * Undefined preserves existing chapters, null/[] removes them, an array replaces.
-   * ID3v2: at most 255 chapters, with their id, title, start, end, URL and image.
+   * ID3v2: at most 255 chapters, with their id, title, subtitle, comments, start, end, URL and image.
    * Vorbis: at most 1000 chapters in order of their start, with their title, start and URL.
-   * An explicit end must match the next start; images and URL descriptions are unsupported.
+   * An explicit end must match the next start; subtitles, comments, images and URL descriptions are unsupported.
    * MP4: uses each chapter's timeScale (default 1). Nero supports at most 255 chapters and 255 UTF-8 bytes per title,
    * QuickTime 65535 bytes per title. Starts must increase and come before the movie duration.
    * Explicit ends must match the next start (Nero also requires the final end
-   * to match movie duration); URLs/images are unsupported.
+   * to match movie duration); subtitles, comments, URLs and images are unsupported.
    * Replacing/removing chapters retires dedicated QuickTime chapter
    * tracks, but leaves their media bytes intact. Select QuickTime output with
    * WriteOptions.mp4ChapterFormat; Nero is the default.

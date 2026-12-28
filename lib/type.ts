@@ -1670,6 +1670,16 @@ export interface IChapter {
   title: string;
 
   /**
+   * Subtitle, of ID3v2 chapters only
+   */
+  subtitle?: string;
+
+  /**
+   * Comments, of ID3v2 chapters only
+   */
+  comments?: IComment[];
+
+  /**
    * URL
    */
   url?: IUrl;

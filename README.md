@@ -1163,7 +1163,7 @@ The option selects the chapter encoding, not the audio codec or lyrics encoding.
 
 With `MediaFile`, edit `file.metadata.common.chapters` and call `file.save({ mp4ChapterFormat: 'nero' })` or `file.save({ mp4ChapterFormat: 'quicktime' })`. A save without an explicit chapter-format option preserves unchanged chapters, so editing lyrics alone does not regenerate them. An explicit option writes the loaded or edited `common.chapters` in the selected representation. Chapters are only loaded when the file is opened with `includeChapters: true`, for example `MediaFile.open(path, { includeChapters: true })`; without it there are no chapters to convert and the existing ones are left as they are.
 
-Timestamps use each chapter's `timeScale`, defaulting to seconds. A Nero list holds up to 255 chapters and 255 UTF-8 bytes per title; QuickTime has no chapter limit and up to 65,535 bytes per title. Starts must increase and come before the movie duration. URLs and chapter pictures are unsupported. Omitted `chapters` preserves existing chapter metadata; `null` or `[]` removes it. For `updateFile` and `updateBuffer`, the format option alone does not write chapters: include `chapters` in the common metadata or patch.
+Timestamps use each chapter's `timeScale`, defaulting to seconds. A Nero list holds up to 255 chapters and 255 UTF-8 bytes per title; QuickTime has no chapter limit and up to 65,535 bytes per title. Starts must increase and come before the movie duration. Subtitles, comments, URLs and pictures of chapters are unsupported. Omitted `chapters` preserves existing chapter metadata; `null` or `[]` removes it. For `updateFile` and `updateBuffer`, the format option alone does not write chapters: include `chapters` in the common metadata or patch.
 
 QuickTime supports delayed first chapters and a final chapter that ends before the movie. A Nero list stores no ends: an explicit end must match the next start, or the movie duration for the final chapter. To convert a final chapter which ends before the movie to Nero, omit its `end`, which extends it to the end of the movie; keep QuickTime to retain the shorter end. See the [chapter API reference](doc/common_metadata.md#chapters) for chapter fields.
 
@@ -1185,7 +1185,7 @@ await updateFile('podcast.mp3', {
 });
 ```
 
-A chapter is written with its `id`, title, start, end, URL and image; times are stored in milliseconds.
+A chapter is written with its `id`, title, subtitle, comments, start, end, URL and image; times are stored in milliseconds.
 A chapter without an `end` ends where the next one starts, and the last chapter requires one.
 At most 255 chapters are written. `null` or `[]` removes the chapters.
 Omitted `chapters` preserves the existing frames, unless `replaceId3` replaces the tag which holds them.
@@ -1198,7 +1198,7 @@ FLAC and Ogg files, such as Opus, store `common.chapters` as [chapter comments](
 
 A chapter is written with its title, start and URL; times are stored in milliseconds.
 The comments hold no end: an `end` must match the start of the next chapter, and that of the last chapter is not stored.
-At most 1000 chapters are written, in the order of their start. Pictures and URL descriptions are unsupported.
+At most 1000 chapters are written, in the order of their start. Subtitles, comments, pictures and URL descriptions are unsupported.
 Omitted `chapters` preserves the existing comments; `null` or `[]` removes them.
 A FLAC `CUESHEET` block is left unchanged.
 

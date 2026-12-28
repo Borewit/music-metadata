@@ -3,6 +3,7 @@ import { TokenWriter } from 'strtok3';
 import { UINT32_BE } from 'token-types';
 import type { IChapter } from '../../type.js';
 import { InvalidPatchError } from '../core/errors.js';
+import { normalizeComments } from '../core/patch.js';
 import { encodeFrame, type Frame, type Id3TextEncoding, type Id3Version, makeFrames } from './frames.js';
 
 /** The table of contents counts its chapters in one byte */
@@ -85,6 +86,9 @@ export function makeChapterFrames(
     if (typeof chapter.title !== 'string') {
       throw new InvalidPatchError('An ID3 chapter title must be a string');
     }
+    if (chapter.subtitle !== undefined && typeof chapter.subtitle !== 'string') {
+      throw new InvalidPatchError('An ID3 chapter subtitle must be a string');
+    }
     const id = chapter.id ?? unusedId(`chp${index}`, 1);
     ids.push(id);
     const times = new Uint8Array(16);
@@ -94,6 +98,11 @@ export function makeChapterFrames(
     UINT32_BE.put(times, 12, noOffset);
     const embedded = [
       ...(chapter.title === '' ? [] : makeFrames('TIT2', chapter.title, textEncoding, version)),
+      // The reader returns several values as one text, separated by NUL characters
+      ...(chapter.subtitle === undefined
+        ? []
+        : makeFrames('TIT3', chapter.subtitle.split('\0'), textEncoding, version)),
+      ...makeFrames('COMM', normalizeComments(chapter.comments) ?? null, textEncoding, version),
       ...(chapter.url
         ? makeFrames(`WXXX:${chapter.url.description ?? ''}`, chapter.url.url, textEncoding, version)
         : []),
