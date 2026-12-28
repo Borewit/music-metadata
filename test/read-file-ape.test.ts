@@ -127,7 +127,7 @@ describe("Parse APE (Monkey's Audio)", () => {
     it('buffers no more than the last frame to find the tag', async () => {
       const file = await oldFile({ version: 3970, frames: 20 });
       const { common } = await mm.parseBuffer(file, 'audio/ape', {
-        maxMemoryAllocation: file.length - 20 * 5000 + 5000
+        maxMemoryAllocation: file.length - (32 + 44 + 4 * 20 + 19 * 5000)
       });
       expect(common.artist).toBe('Audioslave');
     });
