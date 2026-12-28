@@ -1284,6 +1284,24 @@ describe('BWF loudness', () => {
   }
 });
 
+describe('BWF text fields', () => {
+  it.each([
+    ['UTF-8, as FFmpeg writes', 'Entrevista en Málaga', ['BWF text fields are read as UTF-8, not as ASCII']],
+    ['ASCII', 'Interview', []]
+  ])('reads text in %s', async (_encoding, text, warnings) => {
+    const bext = header();
+    bext.write(text, 0);
+    bext.write(text, 256);
+    bext.write(text, 288);
+    const { native, quality } = await parseBuffer(wave(bext), 'audio/wav');
+    const tags = mm.orderTags(native.exif);
+    expect(tags['bext.description']).toStrictEqual([text]);
+    expect(tags['bext.originator']).toStrictEqual([text]);
+    expect(tags['bext.originatorReference']).toStrictEqual([text]);
+    expect(quality.warnings.map(({ message }) => message)).toStrictEqual(warnings);
+  });
+});
+
 describe('BWF origination date', () => {
   it.each([
     ['2017-01-16', '2017-01-16'],
