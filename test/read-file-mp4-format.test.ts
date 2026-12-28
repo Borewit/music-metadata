@@ -1871,6 +1871,38 @@ describe('MPEG-4 format', () => {
           });
         }
 
+        // AAC-LC with channelConfiguration 0. The sample entry says stereo, the PCE describes the speakers.
+        it.each([
+          ['mono', [0x11, 0x80, 0x04, 0xc4, 0, 0, 0, 0], 1],
+          ['quad', [0x11, 0x80, 0x04, 0xc4, 0x04, 0, 0x21, 0x10, 0], 4],
+          ['a 5.1 layout', [0x11, 0x80, 0x04, 0xc8, 0x05, 0, 0x01, 0x08, 0x80, 0], 6],
+          ['a 6.1 layout', [0x11, 0x80, 0x04, 0xc8, 0x48, 0, 0x20, 0, 0xc4, 0x40, 0], 7],
+          ['an explicit frequency', [0x17, 0x80, 0x5d, 0xc0, 0, 0x04, 0xc8, 0x05, 0, 0x01, 0x08, 0x80, 0], 6],
+          ['a core coder delay and mixdowns', [0x11, 0x82, 0, 0x60, 0x13, 0x20, 0x14, 0x04, 0x21, 0, 0x84, 0x40, 0], 6]
+        ] as const)('counts the AAC channels in a program config element with %s', async (_, specific, channels) => {
+          const { format } = await parse(box('esds', config(Uint8Array.from(specific))));
+          expect(format.numberOfChannels).toBe(channels);
+          expect(format.trackInfo[0].audio?.channels).toBe(channels);
+        });
+
+        it.each([
+          ['another profile', [0x11, 0x80, 0x08, 0xc4, 0, 0, 0, 0]],
+          ['a reserved frequency index', [0x11, 0x80, 0x07, 0x44, 0, 0, 0, 0]],
+          ['no channels', [0x11, 0x80, 0x04, 0xc0, 0, 0, 0, 0]]
+        ] as const)('ignores an AAC-LC program config element with %s', async (_, specific) => {
+          const { format } = await parse(box('esds', config(Uint8Array.from(specific))));
+          expect(format.numberOfChannels).toBe(2);
+        });
+
+        it('keeps the sample entry channel count for an incomplete AAC program config element', async () => {
+          const specific = Uint8Array.of(0x11, 0x80, 0x04, 0xc4, 0x04, 0, 0x21, 0x10, 1, 0x41);
+          for (let length = 2; length < specific.length; ++length) {
+            const { format } = await parse(box('esds', config(specific.subarray(0, length))));
+            expect(format.numberOfChannels).toBe(2);
+            expect(format.trackInfo[0].audio?.channels).toBe(2);
+          }
+        });
+
         it.each([
           [0x69, 'MPEG-2 layer 3'],
           [0x6b, 'MPEG-1 layer 3'],
