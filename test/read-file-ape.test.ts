@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { IPicture } from '../lib/index.js';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { readSample, samplePath } from './helpers/util.js';
 
 describe("Parse APE (Monkey's Audio)", () => {
   function checkFormat(format: mm.IFormat) {
@@ -10,6 +10,8 @@ describe("Parse APE (Monkey's Audio)", () => {
     expect(format.sampleRate, 'format.sampleRate = 44.1 [kHz]').toBe(44100);
     expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
     expect(format.duration, 'duration [sec]').toBe(1.2134240362811792);
+    expect(format.numberOfSamples, 'format.numberOfSamples').toBe(53512);
+    expect(format.bitrate, '83688 bytes of frame data').toBe((83688 * 8) / 1.2134240362811792);
     expect(format.hasAudio, 'format.hasAudio').toBe(true);
     expect(format.hasVideo, 'format.hasVideo').toBe(false);
   }
@@ -48,4 +50,15 @@ describe("Parse APE (Monkey's Audio)", () => {
       checkNative(mm.orderTags(native.APEv2));
     });
   }
+
+  it('gives no bitrate for a file without audio', async () => {
+    const file = await readSample('ape/monkeysaudio.ape');
+    file.writeUInt32LE(0, 60); // nFinalFrameBlocks
+    file.writeUInt32LE(0, 64); // nTotalFrames
+    const { format, common } = await mm.parseBuffer(file, 'audio/ape');
+    expect(format.numberOfSamples).toBe(0);
+    expect(format.duration).toBe(0);
+    expect(format.bitrate).toBeUndefined();
+    expect(common.title, 'the tag after the audio').toBe('07. Shadow On The Sun');
+  });
 });
