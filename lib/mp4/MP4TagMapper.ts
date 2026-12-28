@@ -54,6 +54,7 @@ const mp4TagMap: INativeTagMap = {
   tves: 'tvEpisode',
   pcst: 'podcast',
   '©cpy': 'copyright',
+  '©swr': 'encodedBy',
   pgap: 'gapless',
   [`${iTunesPrefix}NOTES`]: 'comments',
   // Additional mappings:

@@ -814,6 +814,72 @@ describe('Parse MPEG-4', () => {
         expect(format.container).toBe('qt');
       });
     }
+
+    it('reads the user data text of a movie', async () => {
+      const { common, native } = await mm.parseFile(path.join(mp4Samples, 'sample_640x360.mov'));
+      expect(native.iTunes).toStrictEqual([{ id: '©swr', value: 'Lavf57.83.100' }]);
+      expect(common.encodedBy).toBe('Lavf57.83.100');
+    });
+  });
+
+  describe('QuickTime user data text', () => {
+    const undetermined = 0x55c4; // ISO 639-2/T 'und'
+    const text = (value: string | Buffer, language = undetermined, sizeOffset = 0): Buffer => {
+      const data = Buffer.from(value as string);
+      const header = Buffer.alloc(4);
+      header.writeUInt16BE(data.length + sizeOffset);
+      header.writeUInt16BE(language, 2);
+      return Buffer.concat([header, data]);
+    };
+    const parse = (...userData: Buffer[]) =>
+      mm.parseBuffer(box('moov', box('udta', Buffer.concat(userData))), 'video/quicktime');
+
+    it('maps the text to common tags', async () => {
+      const { common } = await parse(
+        box('©nam', text('Título')),
+        box('©ART', text('Artist')),
+        box('©day', text('2021-05-04')),
+        box('©cpy', text('Copyright'))
+      );
+      expect(common).toMatchObject({ title: 'Título', artist: 'Artist', year: 2021, copyright: 'Copyright' });
+    });
+
+    for (const [encoding, data, language] of [
+      ['UTF-16', Buffer.from('feff00c90074', 'hex'), undetermined],
+      ['Mac OS Roman', Buffer.from('8374', 'hex'), 0],
+      ['Mac OS Roman, unspecified language', Buffer.from('8374', 'hex'), 0x7fff]
+    ] as const) {
+      it(`decodes ${encoding}`, async () => {
+        const { common } = await parse(box('©nam', text(data, language)));
+        expect(common.title).toBe('Ét');
+      });
+    }
+
+    it('reads the first of several languages', async () => {
+      const list = Buffer.concat([text('Title', 0x15c7), text('Titre', 0x1a41)]);
+      const { common, native } = await parse(box('©nam', list));
+      expect(common.title).toBe('Title');
+      expect(native.iTunes).toHaveLength(1);
+    });
+
+    it('prefers a metadata item', async () => {
+      const item = box(
+        '©nam',
+        box('data', Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from('Item')]))
+      );
+      const meta = box('meta', Buffer.concat([Buffer.alloc(4), box('ilst', item)]));
+      const { common, native } = await parse(meta, box('©nam', text('User data')), box('©alb', text('Album')));
+      expect(common.title).toBe('Item');
+      expect(common.album).toBe('Album');
+      expect(native.iTunes.filter(tag => tag.id === '©nam')).toHaveLength(1);
+    });
+
+    it('skips an invalid text', async () => {
+      const { common, quality } = await parse(box('©nam', text('Title', undetermined, 9)), box('©ART', text('Artist')));
+      expect(common.title).toBeUndefined();
+      expect(common.artist).toBe('Artist');
+      expect(quality.warnings).toContainEqual({ message: 'Invalid user data text: ©nam' });
+    });
   });
 
   describe("Dashed atom-ID's", () => {

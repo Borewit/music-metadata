@@ -27,6 +27,7 @@ import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
 import { MediaDataTracks } from './MediaDataTracks.js';
+import { readUserDataText } from './UserDataText.js';
 
 const tagFormat = 'iTunes';
 // https://github.com/google/spatial-media/blob/master/docs/spherical-video-rfc.md#mp4
@@ -58,6 +59,8 @@ interface IMetadataTag {
   id: string;
   value: AnyTagValue;
   scope?: Atom;
+  /** Whether the tag is QuickTime user data text, rather than a metadata item */
+  userData?: boolean;
   /** The track which holds the tag; not set for a tag of the movie */
   track?: Pick<ITrackDescription, 'soundSampleDescription' | 'handler' | 'tags'>;
 }
@@ -816,7 +819,10 @@ export class MP4Parser extends BasicParser {
       const singleAudioTrack =
         tags.some(tag => tag.track) && [...this.tracks.values()].filter(isAudioTrack).length === 1;
       const movieTagIds = new Set(tags.filter(tag => !tag.track).map(tag => tag.id));
-      for (const tag of tags) {
+      // The items of a metadata box take precedence over user data text: add that text first, the last value is kept
+      const movieItemIds = new Set(tags.filter(tag => !tag.track && !tag.userData).map(tag => tag.id));
+      const userDataTags = tags.filter(tag => tag.userData && !movieItemIds.has(tag.id));
+      for (const tag of [...userDataTags, ...tags.filter(tag => !tag.userData)]) {
         if (tag.track) {
           // The tag of a track is kept with that track
           this.metadata.reserveTagValue(tag.value);
@@ -1022,6 +1028,12 @@ export class MP4Parser extends BasicParser {
         case 'ilst':
         case '<id>':
           return this.parseMetadataItemData(atom);
+        case 'udta':
+          // '©com' is the composer in user data, but a comment as metadata item: it is not read
+          if (/^moov\.udta\.©(?!com)/.test(atom.atomPath)) {
+            return this.parseUserDataText(atom.header.name, remaining);
+          }
+          break;
         case 'moov':
           switch (atom.header.name) {
             case 'trak':
@@ -1123,6 +1135,21 @@ export class MP4Parser extends BasicParser {
 
   private addWarning(message: string) {
     this.metadata.addWarning(message);
+  }
+
+  /**
+   * Parse user data text of the movie, which is a tag that starts with '©'
+   * Ref: https://developer.apple.com/documentation/quicktime-file-format/user_data_atoms
+   */
+  private async parseUserDataText(id: string, length: number): Promise<void> {
+    this.validatePayloadLength(length);
+    const text = readUserDataText(await this.readToken(new Token.Uint8ArrayType(length)));
+    if (text === undefined) {
+      this.addWarning(`Invalid user data text: ${id}`);
+    } else if (text.length > 0) {
+      this.assertRetainedEntryCapacity(this.pendingTags.length, 'MP4 metadata value', this.maxMetadataEntries);
+      this.pendingTags.push({ id, value: text, userData: true });
+    }
   }
 
   /**
