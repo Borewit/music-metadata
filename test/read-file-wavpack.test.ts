@@ -53,6 +53,36 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     expect(format.tagTypes).toContain('APEv2');
   });
 
+  it('reads the checksum of DSD audio, which is stored under the alternative id', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'DSD128.wv'));
+    const checksum = Buffer.from('7b8ffd0fb04737248e7b0805de170e86', 'hex');
+    const trailer = Buffer.concat([
+      file.subarray(0, 32),
+      Buffer.from([0x29, 8]), // ID_ALT_MD5_CHECKSUM
+      checksum
+    ]);
+    trailer.writeUInt32LE(trailer.length - 8, 4);
+    trailer.writeUInt32LE(0, 16);
+    trailer.writeUInt32LE(0, 20); // no audio samples
+    const { format } = await mm.parseBuffer(Buffer.concat([file, trailer]), 'audio/x-wavpack');
+    expect(format.audioMD5).toEqual(new Uint8Array(checksum));
+    expect(format.codec).toBe('DSD');
+    expect(format.sampleRate).toBe(5644800);
+  });
+
+  it('ignores a checksum which is not 16 bytes long', async () => {
+    const file = await readFile(path.join(wavpackSamplePath, 'DSD128.wv'));
+    for (const id of [0x26, 0x29]) {
+      const trailer = Buffer.concat([file.subarray(0, 32), Buffer.from([id, 1, 0xab, 0xcd])]);
+      trailer.writeUInt32LE(trailer.length - 8, 4);
+      trailer.writeUInt32LE(0, 16);
+      trailer.writeUInt32LE(0, 20); // no audio samples
+      const { format } = await mm.parseBuffer(Buffer.concat([file, trailer]), 'audio/x-wavpack');
+      expect(format.audioMD5).toBeUndefined();
+      expect(format.duration).toBeCloseTo(0.1);
+    }
+  });
+
   it('rejects a short skip when a metadata trailer lacks its padding byte', async () => {
     const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
     const audio = file.subarray(0, file.readUInt32LE(4) + 8);
