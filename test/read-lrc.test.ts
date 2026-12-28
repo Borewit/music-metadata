@@ -117,6 +117,20 @@ describe('LRC lyrics parser', () => {
       ]);
     });
 
+    it('applies the offset to the words of enhanced LRC', () => {
+      const lyrics = parseLrc('[offset:+500]\n[00:10.00]<00:10.00>Hello <00:10.80>world', undefined, undefined, true);
+      expect(lyrics.syncText).toStrictEqual([
+        { timestamp: 9500, text: 'Hello ' },
+        { timestamp: 10300, text: 'world\n' }
+      ]);
+    });
+
+    it('ignores an offset which is not a safe integer', () => {
+      expect(parseLrc('[offset:99999999999999999999]\n[00:01.00]Line').syncText).toStrictEqual([
+        { timestamp: 1000, text: 'Line' }
+      ]);
+    });
+
     it('keeps the order of repeated lines when the offset shifts them to zero', () => {
       const lyrics = parseLrc('[offset:+4000]\n[00:01.00][00:03.00]Chorus\n[00:02.00]Verse\n(spoken)');
       expect(lyrics.syncText).toStrictEqual([
