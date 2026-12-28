@@ -485,19 +485,45 @@ function readAacLcChannels(config: Uint8Array, channelConfigByte: number): numbe
   if (channelConfig >= 1 && channelConfig <= 7) {
     return channelConfig === 7 ? 8 : channelConfig;
   }
-  if (channelConfig === 0 && config.length > channelConfigByte + 1) {
-    const pceByte = channelConfigByte + 1;
-    if ((config[pceByte] & 0x80) !== 0) {
-      const profile = config[pceByte] >>> 6;
-      if (profile === 0) {
-        const channels = (config[pceByte] >> 1) & 0x7;
-        if (channels > 0) {
-          return channels;
-        }
-      }
+  return channelConfig === 0 ? readProgramConfigChannels(config, channelConfigByte) : undefined;
+}
+
+// ISO/IEC 14496-3, Tables 4.1 and 4.2: GASpecificConfig and program_config_element.
+function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number): number | undefined {
+  // Three flags follow channelConfiguration. dependsOnCoreCoder adds a 14-bit delay.
+  let bit = (channelConfigByte + 1) * 8 + (config[channelConfigByte] & 2 ? 14 : 0);
+  const read = (width: number) => {
+    const start = bit;
+    bit += width;
+    return bit <= config.length * 8 ? getBitAllignedNumber(config, 0, start, width) : 0;
+  };
+
+  bit += 4; // element_instance_tag
+  if (read(2) !== 1 || read(4) > 12) {
+    return undefined; // Expected AAC-LC and a valid sampling frequency index
+  }
+  const elements = read(4) + read(4) + read(4); // front, side and back
+  const lfe = read(2);
+  const associatedData = read(3);
+  const coupling = read(4);
+  for (const width of [4, 4, 3]) {
+    if (read(1)) {
+      bit += width; // mono, stereo and matrix mixdown fields
     }
   }
-  return undefined;
+
+  // Check the whole PCE, including the byte-aligned comment, before trusting the counts.
+  const comment = Math.ceil((bit + 5 * elements + 4 * (lfe + associatedData) + 5 * coupling) / 8);
+  if (comment >= config.length || comment + 1 + config[comment] > config.length) {
+    return undefined;
+  }
+
+  let channels = lfe;
+  for (let i = 0; i < elements; i++) {
+    channels += 1 + read(1); // single channel or channel pair
+    bit += 4; // element tag
+  }
+  return channels || undefined;
 }
 
 /*
