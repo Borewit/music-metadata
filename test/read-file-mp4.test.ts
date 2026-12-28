@@ -615,7 +615,7 @@ describe('Parse MPEG-4', () => {
 
         const metadata = await mm.parseBuffer(edited, 'audio/mp4');
         const dates = metadata.nativeTyped.iTunes?.date;
-        expectTypeOf(dates).toEqualTypeOf<(string | number | mm.IPicture)[] | undefined>();
+        expectTypeOf(dates).toEqualTypeOf<(string | number | mm.IPicture | Uint8Array)[] | undefined>();
         expect(dates).toBeDefined();
         expect(dates).not.toHaveLength(0);
         expect(dates).toStrictEqual(original.nativeTyped.iTunes?.[sourceId]);

@@ -334,7 +334,9 @@ describe('function orderTags()', () => {
     expectTypeOf(asf['WM/IsCompilation']).toEqualTypeOf<
       (string | number | bigint | boolean | Uint8Array)[] | undefined
     >();
-    expectTypeOf(iTunes.covr).toEqualTypeOf<(string | number | mm.IPicture)[] | undefined>();
+    // Values without a data type are bytes, whatever the identifier.
+    expectTypeOf(iTunes.covr).toEqualTypeOf<(string | number | mm.IPicture | Uint8Array)[] | undefined>();
+    expectTypeOf(iTunes.date).toEqualTypeOf<(string | number | mm.IPicture | Uint8Array)[] | undefined>();
     expectTypeOf(riff.COMM).toEqualTypeOf<string[] | undefined>();
     expectTypeOf(riff['bext.version']).toEqualTypeOf<number[] | undefined>();
     expectTypeOf(riff['bext.umid']).toEqualTypeOf<(Uint8Array | undefined)[] | undefined>();
