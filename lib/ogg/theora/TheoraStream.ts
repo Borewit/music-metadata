@@ -76,7 +76,10 @@ export class TheoraStream implements Ogg.IPageConsumer {
     }
     const idHeader = IdentificationHeader.get(pageData, 0);
     this.identification = idHeader;
-    this.metadata.setFormat('bitrate', idHeader.nombr);
+    // Zero: the encoder did not give a nominal bitrate
+    if (idHeader.nombr > 0) {
+      this.metadata.setFormat('bitrate', idHeader.nombr);
+    }
     this.metadata.setFormat('hasVideo', true);
     // The picture is a region of the coded frame, of which the size is a multiple of 16
     const squarePixels = idHeader.aspn === 0 || idHeader.aspd === 0;

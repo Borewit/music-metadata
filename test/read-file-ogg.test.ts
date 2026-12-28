@@ -352,6 +352,15 @@ describe('Parse Ogg', () => {
       expect(format.hasVideo, 'format.hasVideo').toBe(true);
       expect(format.duration!, 'format.duration').closeTo(5.758548752834467, 1 / 1000000);
     });
+
+    it('omits the bitrate if the identification header does not specify one', async () => {
+      const filePath = path.join(oggSamplePath, 'theora-320x180.ogv');
+
+      const { format } = await mm.parseFile(filePath);
+
+      expect(format.codec, 'format.codec').toStrictEqual('Theora');
+      expect(format.bitrate, 'format.bitrate').toBeUndefined();
+    });
   });
 
   describe('Parsing Ogg/Flac', () => {
