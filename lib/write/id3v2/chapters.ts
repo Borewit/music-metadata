@@ -97,8 +97,8 @@ export function makeChapterFrames(
     UINT32_BE.put(times, 8, noOffset);
     UINT32_BE.put(times, 12, noOffset);
     const embedded = [
-      ...(chapter.title === '' ? [] : makeFrames('TIT2', chapter.title, textEncoding, version)),
-      // The reader returns several values as one text, separated by NUL characters
+      // The reader returns several values of a title or subtitle as one text, separated by NUL characters
+      ...(chapter.title === '' ? [] : makeFrames('TIT2', chapter.title.split('\0'), textEncoding, version)),
       ...(chapter.subtitle === undefined
         ? []
         : makeFrames('TIT3', chapter.subtitle.split('\0'), textEncoding, version)),

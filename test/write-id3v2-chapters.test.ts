@@ -85,6 +85,12 @@ describe('ID3v2 chapter writing', () => {
     expect((await parseBuffer(again)).common.chapters).toEqual(expected);
   });
 
+  it.each([3, 4] as const)('writes a title with several values back to ID3v2.%i', async id3Version => {
+    const list: IChapter[] = [{ ...chapters[0], title: 'One\0Two' }];
+    const { common } = await parseBuffer(await updateBuffer(audio, { chapters: list }, { id3Version }));
+    expect(common.chapters).toEqual(list);
+  });
+
   it('writes one ordered top-level table of contents which lists the chapters', async () => {
     const frames = chapterFrames(await updateBuffer(audio, { chapters }));
     expect(frames.map(({ id, element }) => [id, element])).toEqual([
