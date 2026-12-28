@@ -64,13 +64,15 @@ export class FileTagSnapshot {
    * @param container - Container of the file, as the parser reports it
    * @param chaptersIncomplete - Whether the chapters were cut at `maxChapterCount`
    * @param framesSkipped - Whether compressed ID3v2 frames were skipped, as these exceed `maxMemoryAllocation`
+   * @param inflateLimit - The `maxMemoryAllocation` with which the file was read
    */
   constructor(
     common: CommonTags,
     native: INativeTags = {},
     container?: string,
     chaptersIncomplete = false,
-    readonly framesSkipped = false
+    readonly framesSkipped = false,
+    readonly inflateLimit?: number
   ) {
     this.chaptersIncomplete = chaptersIncomplete;
     this.loadedChapters = new Set(common.chapters);
@@ -447,7 +449,7 @@ export async function writeFileTags(
         }
         normalized.chapters = snapshot.withoutLoadedEnds(normalized.chapters, explicitFormat);
       }
-      const update = await buildUpdate(source, normalized, options);
+      const update = await buildUpdate(source, normalized, options, snapshot?.inflateLimit);
       const result = await writeChunks(filePath, source, update.chunks, {
         atomic: options.atomic ?? true,
         stageToFile: update.stageToFile,

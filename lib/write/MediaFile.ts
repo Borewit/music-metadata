@@ -14,7 +14,8 @@ export class MediaFile {
   private constructor(
     private readonly filePath: string,
     public readonly metadata: IAudioMetadata,
-    framesSkipped: boolean
+    framesSkipped: boolean,
+    inflateLimit: number
   ) {
     this.snapshot = new FileTagSnapshot(
       metadata.common,
@@ -26,7 +27,8 @@ export class MediaFile {
           message
         )
       ),
-      framesSkipped
+      framesSkipped,
+      inflateLimit
     );
   }
 
@@ -38,7 +40,7 @@ export class MediaFile {
     // The options which `parseFile` uses itself are read by name, as an object can give these through accessors
     const parseOptions: IPrivateOptions = { ...options, maxMemoryAllocation, signal: options.signal, inflateBudget };
     const metadata = await parseFile(path, parseOptions);
-    return new MediaFile(path, metadata, !!inflateBudget.exceeded);
+    return new MediaFile(path, metadata, !!inflateBudget.exceeded, maxMemoryAllocation);
   }
 
   /** Apply the current common tags as a patch, in save-call order. */
