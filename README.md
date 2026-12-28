@@ -1069,6 +1069,9 @@ Replacement preserves audio. To copy tags from another source, assign its parsed
 object to `file.metadata.common` before saving. Native tags and format properties
 still describe the original file; reopen it to inspect saved tags.
 
+`save()` rejects when compressed ID3v2 frames were skipped because they exceed `maxMemoryAllocation`,
+as their values would be lost: open the file with a higher limit.
+
 #### Format limits
 
 Ogg writing supports a single Vorbis, Opus, Speex or FLAC stream only; chained and multiplexed

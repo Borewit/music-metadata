@@ -3,6 +3,7 @@ import type { IWmPicture } from './asf/AsfObject.js';
 import type { AttributeParser } from './asf/AsfUtil.js';
 import type { IChannelDescription } from './caf/CafToken.js';
 import type { TagType } from './common/GenericTagTypes.js';
+import type { InflateBudget } from './common/Inflate.js';
 import type {
   ICustomDataTag,
   Chapter as ID3v2Chapter,
@@ -1928,7 +1929,7 @@ export interface IPrivateOptions extends IOptions {
   hasID3v1?: boolean;
   apeHeader?: IApeHeader;
   /** Number of bytes which may still be decompressed, shared by all ID3v2 tags of the input */
-  inflateBudget?: { left: number };
+  inflateBudget?: InflateBudget;
 }
 
 export interface IMetadataEventTag {

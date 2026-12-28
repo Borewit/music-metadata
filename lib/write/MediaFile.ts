@@ -1,6 +1,8 @@
 import { resolve } from 'node:path';
+import { getMaxMemoryAllocation } from '../common/Allocation.js';
+import type { InflateBudget } from '../common/Inflate.js';
 import { parseFile } from '../parseFile.js';
-import type { IAudioMetadata, IOptions } from '../type.js';
+import type { IAudioMetadata, IOptions, IPrivateOptions } from '../type.js';
 import type { WriteOptions, WriteResult } from './core/types.js';
 import { FileTagSnapshot, writeFileTags } from './file.js';
 
@@ -11,7 +13,8 @@ export class MediaFile {
 
   private constructor(
     private readonly filePath: string,
-    public readonly metadata: IAudioMetadata
+    public readonly metadata: IAudioMetadata,
+    framesSkipped: boolean
   ) {
     this.snapshot = new FileTagSnapshot(
       metadata.common,
@@ -22,13 +25,20 @@ export class MediaFile {
         /^(Chapter count exceeds the \d+ chapter limit|Warning limit of \d+ exceeded, further warnings are omitted)$/.test(
           message
         )
-      )
+      ),
+      framesSkipped
     );
   }
 
-  static async open(filePath: string, options?: IOptions): Promise<MediaFile> {
+  static async open(filePath: string, options: IOptions = {}): Promise<MediaFile> {
     const path = resolve(filePath);
-    return new MediaFile(path, await parseFile(path, options));
+    const maxMemoryAllocation = getMaxMemoryAllocation(options);
+    // Tells whether frames were skipped, also when the warning on it is omitted
+    const inflateBudget: InflateBudget = { left: maxMemoryAllocation };
+    // The options which `parseFile` uses itself are read by name, as an object can give these through accessors
+    const parseOptions: IPrivateOptions = { ...options, maxMemoryAllocation, signal: options.signal, inflateBudget };
+    const metadata = await parseFile(path, parseOptions);
+    return new MediaFile(path, metadata, !!inflateBudget.exceeded);
   }
 
   /** Apply the current common tags as a patch, in save-call order. */
