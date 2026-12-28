@@ -132,8 +132,39 @@ export class DsdiffParser extends BasicParser {
         }
         break;
 
+      case 'DST':
+        await this.readFrameInformation(header);
+        break;
+
       default:
         break;
+    }
+  }
+
+  /**
+   * The size of the compressed sound data does not tell its duration, but the DST Frame Information Chunk does.
+   * That is the first chunk within the DST Sound Data Chunk. Ref: DSDIFF 1.5, section 3.4.1
+   */
+  private async readFrameInformation(soundData: IChunkHeader64): Promise<void> {
+    if (soundData.chunkSize < BigInt(ChunkHeader64.len)) {
+      return;
+    }
+    const header = await this.readToken(ChunkHeader64);
+    if (header.chunkID !== 'FRTE') {
+      return;
+    }
+    this.validateChunkSize(header, soundData.chunkSize - BigInt(ChunkHeader64.len));
+    this.requireChunkSize(header, Token.UINT32_BE.len + Token.UINT16_BE.len);
+    const numberOfFrames = await this.readToken<number>(Token.UINT32_BE);
+    const frameRate = await this.readToken<number>(Token.UINT16_BE);
+    if (numberOfFrames === 0 || frameRate === 0) {
+      return;
+    }
+    const duration = numberOfFrames / frameRate;
+    this.metadata.setFormat('duration', duration);
+    this.metadata.setFormat('bitrate', (Number(soundData.chunkSize) * 8) / duration);
+    if (this.metadata.format.sampleRate) {
+      this.metadata.setFormat('numberOfSamples', (numberOfFrames * this.metadata.format.sampleRate) / frameRate);
     }
   }
 

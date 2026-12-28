@@ -37,6 +37,62 @@ describe('Parse Philips DSDIFF', () => {
     expect(common.trackNumber, 'common.track').toStrictEqual(4);
   });
 
+  // DSDIFF 1.5, sections 3.2 and 3.4: http://www.sonicstudio.com/pdf/dsd/DSDIFF_1.5_Spec.pdf
+  describe('DST compression', () => {
+    const chunk = (id: string, ...payload: Buffer[]) => {
+      const data = Buffer.concat(payload);
+      return dffChunk(id, BigInt(data.length), Buffer.concat([data, Buffer.alloc(data.length % 2)]));
+    };
+    const uint32 = (value: number) => Buffer.from([value >>> 24, value >>> 16, value >>> 8, value]);
+    const uint16 = (value: number) => Buffer.from([value >>> 8, value]);
+
+    /** A stereo DSD64 file with the given chunks in its DST Sound Data Chunk */
+    const dstFile = (...soundData: Buffer[]) =>
+      dff(
+        Buffer.concat([
+          chunk('FVER', uint32(0x01050000)),
+          chunk(
+            'PROP',
+            Buffer.from('SND '),
+            chunk('FS  ', uint32(2822400)),
+            chunk('CHNL', uint16(2), Buffer.from('SLFTSRGT')),
+            chunk('CMPR', Buffer.from('DST \x0bDST Encoded'))
+          ),
+          chunk('DST ', ...soundData)
+        ])
+      );
+    const frames = Array.from({ length: 6 }, (_, index) => chunk('DSTF', Buffer.alloc(1001 + index, 0x55)));
+
+    it('reads the duration from the frame information', async () => {
+      const { format } = await mm.parseBuffer(dstFile(chunk('FRTE', uint32(6), uint16(75)), ...frames), 'audio/dsd');
+      expect(format.container).toBe('DSDIFF/DSD');
+      expect(format.codec).toBe('DST (DST Encoded)');
+      expect(format.lossless).toBe(true);
+      expect(format.duration).toBe(6 / 75);
+      expect(format.numberOfSamples).toBe((6 * 2822400) / 75);
+      const soundDataSize = 18 + frames.reduce((sum, frame) => sum + frame.length, 0);
+      expect(format.bitrate).toBe((soundDataSize * 8) / (6 / 75));
+    });
+
+    it.each([
+      ['no chunks', []],
+      ['no frames', [chunk('FRTE', uint32(0), uint16(75))]],
+      ['no frame rate', [chunk('FRTE', uint32(6), uint16(0)), ...frames]],
+      ['no frame information', frames]
+    ])('gives no duration with %s', async (_name, soundData) => {
+      const { format } = await mm.parseBuffer(dstFile(...soundData), 'audio/dsd');
+      expect(format.sampleRate).toBe(2822400);
+      expect(format.duration).toBeUndefined();
+      expect(format.bitrate).toBeUndefined();
+    });
+
+    it('rejects frame information which exceeds the sound data', async () => {
+      await expect(mm.parseBuffer(dstFile(dffChunk('FRTE', 7n, Buffer.alloc(6))), 'audio/dsd')).rejects.toThrowError(
+        DsdiffContentParseError
+      );
+    });
+  });
+
   describe('DSDIFF chunk lengths (GHSA-5pwx-m48f-hw27)', () => {
     const poc = dff(dffChunk('ID3 ', 0x7fffffffffffffffn), 256n);
 
