@@ -268,6 +268,25 @@ function supportsSeeking(tokenizer: ITokenizer): tokenizer is ITokenizer & Pick<
   return tokenizer.supportsRandomAccess() && 'setPosition' in tokenizer && typeof tokenizer.setPosition === 'function';
 }
 
+/** Media payloads are disjoint and in file order. Chapter chunks need not be. */
+function containsChapterSample(ranges: IMediaDataRange[], offset: number, size: number): boolean {
+  let low = 0;
+  let high = ranges.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const range = ranges[mid];
+    if (offset < range.offset) {
+      high = mid;
+    } else if (offset > range.end) {
+      low = mid + 1;
+    } else {
+      // An empty sample may start exactly at the end of the payload.
+      return size <= range.end - offset;
+    }
+  }
+  return false;
+}
+
 /**
  * Iterate the child boxes of a sample entry.
  * @param data Sample entry
@@ -1030,6 +1049,8 @@ export class MP4Parser extends BasicParser {
       this.fragmentsOnly = true;
       tokenizer.setPosition(skipped.end);
       await this.parseRootAtoms(end - skipped.end);
+      // Either replay pass can append earlier media ranges after those from the end of the file.
+      this.mediaDataRanges.sort((a, b) => a.offset - b.offset);
     } finally {
       this.fragmentsOnly = false;
       tokenizer.setPosition(end);
@@ -2353,7 +2374,7 @@ export class MP4Parser extends BasicParser {
               !Number.isSafeInteger(offset) ||
               !Number.isSafeInteger(size) ||
               size < 0 ||
-              !mediaDataRanges.some(range => offset >= range.offset && size <= range.end - offset)
+              !containsChapterSample(mediaDataRanges, offset, size)
             ) {
               throw new Mp4ContentError('Chapter chunk exceeding media data bounds');
             }

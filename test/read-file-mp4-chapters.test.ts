@@ -400,12 +400,20 @@ describe('MPEG-4 chapters', () => {
         });
       }
 
-      for (const location of ['header', 'moov', 'crossing boundary'] as const) {
+      for (const location of ['header', 'moov', 'crossing boundary', 'gap between payloads'] as const) {
         it(`rejects a chapter sample in ${location} and restores the position`, async () => {
-          const { buffer, chapterTable, payloadOffset, payloadEnd, moovOffset } = fixture();
-          const offset =
-            location === 'header' ? payloadOffset - 1 : location === 'moov' ? moovOffset + 8 : payloadEnd - 1;
-          buffer.writeUInt32BE(offset, chapterTable);
+          const { buffer, chapterTable, payloadOffset, payloadEnd, moovOffset } = fixture(
+            true,
+            false,
+            location === 'gap between payloads'
+          );
+          const offsets = {
+            header: payloadOffset - 1,
+            moov: moovOffset + 8,
+            'crossing boundary': payloadEnd - 1,
+            'gap between payloads': payloadEnd + 1
+          };
+          buffer.writeUInt32BE(offsets[location], chapterTable);
           const tokenizer = fromBuffer(buffer, { fileInfo: { mimeType: 'audio/mp4' } });
           await expect(mm.parseFromTokenizer(tokenizer, { includeChapters: true })).rejects.toSatisfy(
             error => error instanceof Mp4ContentError && /Chapter chunk exceeding media data bounds/.test(error.message)
@@ -1249,6 +1257,42 @@ describe('MPEG-4 chapters', () => {
             });
           }
         }
+        it('finds chapters in a trailing movie after replaying indexed fragments', async () => {
+          const buffer = audiobook({ trailing: true });
+          const start = find(buffer, 'mdat')[0].start;
+          const padding = box('mdat', Buffer.alloc(5));
+          const first = Buffer.concat([buffer.subarray(0, start), box('moof'), box('free'), padding, padding]);
+          // A misplaced mdat in the last fragment is also visited during the replay.
+          const traf = box('traf', fullBox('tfhd', u32(3)), fullBox('trun', u32(1)));
+          const prefix = Buffer.concat([first, box('moof', padding, traf), padding]);
+          for (const table of find(buffer, 'stco')) {
+            const at = table.start + 16;
+            if (buffer.readUInt32BE(at - 4)) {
+              buffer.writeUInt32BE(buffer.readUInt32BE(at) + prefix.length - start, at);
+            }
+          }
+          const tfra = fullBox('tfra', u32(3), u32(0), u32(1), u32(0), u32(first.length), Buffer.of(1, 1, 1));
+          const index = box('mfra', tfra, fullBox('mfro', u32(8 + tfra.length + 16)));
+          const input = Buffer.concat([prefix, buffer.subarray(start), index]);
+          const metadata = await mm.parseBuffer(input, 'audio/mp4', { includeChapters: true });
+          expect(chapterList(metadata)).toStrictEqual(expected);
+        });
+
+        it('reads seekable chapter chunks in playback order across media boxes', async () => {
+          const buffer = audiobook({ grouped: false, fixed: true });
+          const at = find(buffer, 'stco').at(-1)!.start + 16;
+          const first = buffer.readUInt32BE(at);
+          const second = buffer.readUInt32BE(at + 4);
+          const mdat = find(buffer, 'mdat')[0].start;
+          // Put the second sample in its own box and reference it first.
+          buffer.writeUInt32BE(second - mdat, mdat);
+          buffer.writeUInt32BE(second + 8, at);
+          buffer.writeUInt32BE(first, at + 4);
+          const input = Buffer.concat([buffer.subarray(0, second), box('mdat', buffer.subarray(second))]);
+          const { format } = await mm.parseBuffer(input, 'audio/mp4', { includeChapters: true });
+          expect(format.chapters.map(chapter => chapter.title)).toStrictEqual(['Chapter 2', 'Chapter 1']);
+        });
+
         it('rejects chapter samples that move backwards in a forward-only stream', async () => {
           const buffer = audiobook({ grouped: false });
           const at = buffer.indexOf('stco', buffer.indexOf('stco') + 4) + 12;
