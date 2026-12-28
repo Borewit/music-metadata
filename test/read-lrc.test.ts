@@ -99,13 +99,24 @@ describe('LRC lyrics parser', () => {
       const lyrics = parseLrc(
         '[ar:Artist]\r\n[ti:Title]\r\n[offset:+100]\r\nPlain\r\n[00:01.00]Line\r\n[00:02.00]\r\n'
       );
+      // The +100 offset makes the lines appear 100 ms sooner
       expect(lyrics.syncText).toStrictEqual([
-        { timestamp: 1000, text: 'Line' },
-        { timestamp: 2000, text: '' }
+        { timestamp: 900, text: 'Line' },
+        { timestamp: 1900, text: '' }
       ]);
       expect(lyrics.text).toBe('Plain\nLine\n');
       expect(lyrics.timeStampFormat).toBe(TimestampFormat.milliseconds);
       expect(lyrics.contentType).toBe(LyricsContentType.lyrics);
+    });
+
+    it('applies a negative offset, and does not shift a line before zero', () => {
+      expect(parseLrc('[offset:-250]\n[00:01.00]Later').syncText).toStrictEqual([
+        { timestamp: 1250, text: 'Later' }
+      ]);
+      expect(parseLrc('[offset:+2000]\n[00:01.00]Early\n[00:03.00]Next').syncText).toStrictEqual([
+        { timestamp: 0, text: 'Early' },
+        { timestamp: 1000, text: 'Next' }
+      ]);
     });
 
     it('limits the number of decoded entries, counting repeated lines', () => {
