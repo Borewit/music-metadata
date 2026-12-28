@@ -15,7 +15,7 @@ The mapping of native tags to common tags is in the [tag mapping viewer](https:/
 - `timeScale`: timestamp units per second for `start` and `end`. Divide timestamps by `timeScale ?? 1` to get seconds. Omitted `timeScale` means **1** (seconds), not milliseconds or the audio sample rate.
 - `sampleOffset`: optional zero-based audio sample position. Convert it to seconds with `sampleOffset / format.sampleRate`; it is not a timestamp scale.
 - `id`: optional internal chapter reference.
-- `subtitle`: optional chapter subtitle, ID3v2 only.
+- `subtitles`: optional chapter subtitles (`string[]`), ID3v2 only.
 - `comments`: optional chapter comments (`IComment[]`), ID3v2 only.
 - `url`: optional chapter URL (`IUrl`).
 - `image`: optional embedded chapter picture (`IPicture`).

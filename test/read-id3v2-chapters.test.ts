@@ -210,7 +210,7 @@ describe('ID3v2 chapter boundaries', () => {
         });
       }
 
-      it('reads the subtitle and all comments of a chapter, apart from those of the file', async () => {
+      it('reads the subtitles and all comments of a chapter, apart from those of the file', async () => {
         const comment = (text: string) => frame('COMM', Buffer.from(`\0${text}`, 'latin1'));
         const metadata = await parse(
           frame('TIT3', Buffer.from('\0File subtitle')),
@@ -220,7 +220,7 @@ describe('ID3v2 chapter boundaries', () => {
             Buffer.concat([
               Buffer.from('one\0'),
               Buffer.alloc(16),
-              frame('TIT3', Buffer.from('\0Subtitle')),
+              frame('TIT3', Buffer.from('\0One\0Two')),
               comment('eng\0First'),
               comment('XXXnote\0Second')
             ])
@@ -232,8 +232,8 @@ describe('ID3v2 chapter boundaries', () => {
           { language: 'eng', descriptor: '', text: 'First' },
           { descriptor: 'note', text: 'Second' }
         ];
-        expect(common.chapters?.[0]).toMatchObject({ id: 'one', title: '', subtitle: 'Subtitle', comments });
-        expect(common.chapters?.[1].subtitle).toBeUndefined();
+        expect(common.chapters?.[0]).toMatchObject({ id: 'one', title: '', subtitles: ['One', 'Two'], comments });
+        expect(common.chapters?.[1].subtitles).toBeUndefined();
         expect(common.chapters?.[1].comments).toBeUndefined();
         expect(common.subtitles).toStrictEqual(['File subtitle']);
         expect(common.comments).toStrictEqual([{ language: 'eng', descriptor: 'file', text: 'File comment' }]);
@@ -250,8 +250,20 @@ describe('ID3v2 chapter boundaries', () => {
           // Half a UTF-16 code unit
           chapterOf(frame('TIT3', Buffer.from([2, 0x41])), frame('COMM', Buffer.alloc(0)))
         );
-        expect(format.chapters?.[0].subtitle).toBeUndefined();
+        expect(format.chapters?.[0].subtitles).toBeUndefined();
         expect(format.chapters?.[0].comments).toBeUndefined();
+      });
+
+      it('limits the subtitles of a chapter, and those of all chapters together', async () => {
+        const subtitles = (count: number) => chapterOf(frame('TIT3', Buffer.from(`\0${'a\0'.repeat(count)}`)));
+        const options = { maxMetadataEntries: 2 };
+        const { format } = await parseWithOptions(options, subtitles(2));
+        expect(format.chapters?.[0].subtitles).toStrictEqual(['a', 'a']);
+        await expect(parseWithOptions(options, subtitles(3))).rejects.toThrow('Chapter subtitle count');
+        // The table of contents lists the same chapter twice
+        const contents = frame('CTOC', Buffer.from('toc\0\x03\x02one\0one\0'));
+        await expect(parse(subtitles(40_000), contents)).resolves.toBeDefined();
+        await expect(parse(subtitles(60_000), contents)).rejects.toThrow('Chapter subtitle count');
       });
 
       it('applies maxMetadataEntries to the comments of a chapter', async () => {

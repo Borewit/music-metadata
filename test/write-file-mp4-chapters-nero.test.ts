@@ -647,7 +647,7 @@ describe('MP4 Nero chapter writing', () => {
     it.each([
       { title: '', start: 0, url: { url: 'https://example.com', description: '' } },
       { title: '', start: 0, image: { format: 'image/png', data: new Uint8Array() } },
-      { title: '', start: 0, subtitle: 'a' },
+      { title: '', start: 0, subtitles: ['a'] },
       { title: '', start: 0, comments: [{ text: 'a' }] },
       { title: '', start: 0, end: 0 },
       { title: '', start: 0, end: 5 }

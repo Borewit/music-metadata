@@ -1188,7 +1188,7 @@ await updateFile('podcast.mp3', {
 });
 ```
 
-A chapter is written with its `id`, title, subtitle, comments, start, end, URL and image; times are stored in milliseconds.
+A chapter is written with its `id`, title, subtitles, comments, start, end, URL and image; times are stored in milliseconds.
 A chapter without an `end` ends where the next one starts, and the last chapter requires one.
 At most 255 chapters are written. `null` or `[]` removes the chapters.
 Omitted `chapters` preserves the existing frames, unless `replaceId3` replaces the tag which holds them.
