@@ -855,14 +855,12 @@ describe('Parse MPEG-4', () => {
       });
     }
 
-    for (const sizeOffset of [0, 4]) {
-      it(`reads the first of several languages, with a header of ${sizeOffset} bytes in the size`, async () => {
-        const list = Buffer.concat([text('Title', 0x15c7, sizeOffset), text('Titre', 0x1a41, sizeOffset)]);
-        const { common, native } = await parse(box('©nam', list));
-        expect(common.title).toBe('Title');
-        expect(native.iTunes).toHaveLength(1);
-      });
-    }
+    it('reads the first of several languages', async () => {
+      const list = Buffer.concat([text('Title', 0x15c7), text('Titre', 0x1a41)]);
+      const { common, native } = await parse(box('©nam', list));
+      expect(common.title).toBe('Title');
+      expect(native.iTunes).toHaveLength(1);
+    });
 
     it('prefers a metadata item', async () => {
       const item = box(

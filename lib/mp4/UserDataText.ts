@@ -18,26 +18,12 @@ export function readUserDataText(list: Uint8Array): string | undefined {
   if (list.length < headerLength) {
     return undefined;
   }
-  // The size includes the header according to the specification, while FFmpeg for one writes the length of the text
-  const start = sizesIncludeHeader(list) ? 0 : headerLength;
-  const end = start + Token.UINT16_BE.get(list, 0);
+  // The size is the length of the text, without the header
+  const end = headerLength + Token.UINT16_BE.get(list, 0);
   if (end > list.length) {
     return undefined;
   }
   return trimRightNull(decodeText(list.subarray(headerLength, end), Token.UINT16_BE.get(list, 2)));
-}
-
-/** Whether the texts fill the list exactly if each size includes the header */
-function sizesIncludeHeader(list: Uint8Array): boolean {
-  let offset = 0;
-  while (offset + headerLength <= list.length) {
-    const size = Token.UINT16_BE.get(list, offset);
-    if (size < headerLength) {
-      return false;
-    }
-    offset += size;
-  }
-  return offset === list.length;
 }
 
 function decodeText(text: Uint8Array, language: number): string {
