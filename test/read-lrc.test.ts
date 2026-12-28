@@ -110,13 +110,21 @@ describe('LRC lyrics parser', () => {
     });
 
     it('applies a negative offset, and does not shift a line before zero', () => {
-      expect(parseLrc('[offset:-250]\n[00:01.00]Later').syncText).toStrictEqual([
-        { timestamp: 1250, text: 'Later' }
-      ]);
+      expect(parseLrc('[offset:-250]\n[00:01.00]Later').syncText).toStrictEqual([{ timestamp: 1250, text: 'Later' }]);
       expect(parseLrc('[offset:+2000]\n[00:01.00]Early\n[00:03.00]Next').syncText).toStrictEqual([
         { timestamp: 0, text: 'Early' },
         { timestamp: 1000, text: 'Next' }
       ]);
+    });
+
+    it('keeps the order of repeated lines when the offset shifts them to zero', () => {
+      const lyrics = parseLrc('[offset:+4000]\n[00:01.00][00:03.00]Chorus\n[00:02.00]Verse\n(spoken)');
+      expect(lyrics.syncText).toStrictEqual([
+        { timestamp: 0, text: 'Chorus' },
+        { timestamp: 0, text: 'Verse' },
+        { timestamp: 0, text: 'Chorus' }
+      ]);
+      expect(lyrics.text).toBe('Chorus\nVerse\n(spoken)\nChorus');
     });
 
     it('limits the number of decoded entries, counting repeated lines', () => {

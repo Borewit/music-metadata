@@ -224,20 +224,20 @@ export function parseLrc(
     repeatedLines ||= tagCount > 1;
   }
 
+  if (repeatedLines) {
+    // Array.prototype.sort is stable: equal timestamps keep source order
+    entries.sort((a, b) => (a.timestamp as number) - (b.timestamp as number));
+  }
+
   if (offsetMs !== 0) {
     // A positive offset makes the lyrics appear sooner, so it is subtracted;
-    // a line cannot start before the track does
+    // a line cannot start before the track does. Applied after sorting, to keep the order of the lines.
     for (const entry of entries) {
       entry.timestamp = Math.max(0, (entry.timestamp as number) - offsetMs);
       for (const word of entry.words ?? []) {
         word.timestamp = Math.max(0, (word.timestamp as number) - offsetMs);
       }
     }
-  }
-
-  if (repeatedLines) {
-    // Array.prototype.sort is stable: equal timestamps keep source order
-    entries.sort((a, b) => (a.timestamp as number) - (b.timestamp as number));
   }
 
   const textLines = leading;
