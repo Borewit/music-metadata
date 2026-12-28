@@ -42,6 +42,11 @@ Reports within scope are assessed using the attacker's capabilities, the
 conditions required to trigger the behavior, user interaction, and the
 consequences for the consuming application.
 
+Severity is scored for local parsing, where a user has to open or import the
+crafted file. In CVSS 3.1 terms, this means a local attack vector (`AV:L`) with
+user interaction required (`UI:R`). Applications which parse files automatically
+or receive them over a network should assess their own exposure.
+
 CVE assessment requires evidence of exploitability and security impact. This
 policy describes the project's report handling and maintenance commitments; it
 does not determine other parties' vulnerability classifications or CVE assignment
