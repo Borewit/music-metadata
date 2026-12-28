@@ -63,6 +63,28 @@ describe('ID3v2 chapter writing', () => {
     expect((await parseBuffer(again, { path: file })).common.chapters).toEqual(read(chapters));
   });
 
+  it.each([3, 4] as const)('writes the subtitle and comments of a chapter to ID3v2.%i', async id3Version => {
+    const list: IChapter[] = [
+      {
+        ...chapters[0],
+        subtitle: 'Subtitle — 副題',
+        comments: [
+          { language: 'eng', descriptor: '', text: 'First' },
+          { descriptor: 'note', text: 'Second — 二' }
+        ]
+      },
+      { ...chapters[1], subtitle: '', comments: [{ descriptor: 'empty' }] },
+      // Several values
+      { ...chapters[2], subtitle: 'One\0Two' }
+    ];
+    const expected = [list[0], { ...list[1], comments: [{ descriptor: 'empty', text: '' }] }, list[2]];
+    const { common } = await parseBuffer(await updateBuffer(audio, { chapters: list }, { id3Version }));
+    expect(common.chapters).toEqual(expected);
+    // Written again from what was read, the result is the same
+    const again = await updateBuffer(audio, { chapters: common.chapters }, { id3Version });
+    expect((await parseBuffer(again)).common.chapters).toEqual(expected);
+  });
+
   it('writes one ordered top-level table of contents which lists the chapters', async () => {
     const frames = chapterFrames(await updateBuffer(audio, { chapters }));
     expect(frames.map(({ id, element }) => [id, element])).toEqual([
@@ -235,6 +257,8 @@ describe('ID3v2 chapter writing', () => {
     ['an end beyond 32 bits of milliseconds', [{ ...one, end: 4294967.296 }], 'between 0 and 4294967295'],
     ['a time scale of zero', [{ ...one, timeScale: 0 }], 'Invalid chapter time scale'],
     ['a title which is not a string', [{ ...one, title: 1 }], 'title must be a string'],
+    ['a subtitle which is not a string', [{ ...one, subtitle: ['a'] }], 'subtitle must be a string'],
+    ['a comment which is not an object', [{ ...one, comments: [1] }], 'Each comment must be'],
     [
       'the same id twice',
       [

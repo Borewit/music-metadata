@@ -183,6 +183,9 @@ export function chapterUpdate(
     if (chapter.url !== undefined || chapter.image !== undefined) {
       throw new UnsupportedFeatureError('MP4 chapters do not support URLs or pictures');
     }
+    if (chapter.subtitle !== undefined || chapter.comments !== undefined) {
+      throw new UnsupportedFeatureError('MP4 chapters do not support subtitles or comments');
+    }
     const next = starts[i + 1];
     const limit = next ?? movieEnd;
     let end = chapter.end === undefined ? limit : timestamp(chapter.end, chapter.timeScale ?? 1);

@@ -62,6 +62,9 @@ export function makeChapterComments(chapters: readonly IChapter[]): VorbisCommen
     if (chapter.image !== undefined || chapter.url?.description) {
       throw new UnsupportedFeatureError('Vorbis chapters do not support pictures or URL descriptions');
     }
+    if (chapter.subtitle !== undefined || chapter.comments !== undefined) {
+      throw new UnsupportedFeatureError('Vorbis chapters do not support subtitles or comments');
+    }
     if (typeof chapter.title !== 'string' || (chapter.url !== undefined && typeof chapter.url?.url !== 'string')) {
       throw new InvalidPatchError('The title and the URL of a Vorbis chapter must be strings');
     }

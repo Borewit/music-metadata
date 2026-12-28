@@ -210,6 +210,58 @@ describe('ID3v2 chapter boundaries', () => {
         });
       }
 
+      it('reads the subtitle and all comments of a chapter, apart from those of the file', async () => {
+        const comment = (text: string) => frame('COMM', Buffer.from(`\0${text}`, 'latin1'));
+        const metadata = await parse(
+          frame('TIT3', Buffer.from('\0File subtitle')),
+          comment('engfile\0File comment'),
+          frame(
+            'CHAP',
+            Buffer.concat([
+              Buffer.from('one\0'),
+              Buffer.alloc(16),
+              frame('TIT3', Buffer.from('\0Subtitle')),
+              comment('eng\0First'),
+              comment('XXXnote\0Second')
+            ])
+          ),
+          chapterFrame('two', 1000)
+        );
+        const { common, native } = metadata.toCommonMetadata();
+        const comments = [
+          { language: 'eng', descriptor: '', text: 'First' },
+          { descriptor: 'note', text: 'Second' }
+        ];
+        expect(common.chapters?.[0]).toMatchObject({ id: 'one', title: '', subtitle: 'Subtitle', comments });
+        expect(common.chapters?.[1].subtitle).toBeUndefined();
+        expect(common.chapters?.[1].comments).toBeUndefined();
+        expect(common.subtitles).toStrictEqual(['File subtitle']);
+        expect(common.comments).toStrictEqual([{ language: 'eng', descriptor: 'file', text: 'File comment' }]);
+        const [one, two] = native[`ID3v2.${major}`].filter(tag => tag.id === 'CHAP').map(tag => tag.value as Chapter);
+        expect(one.comments).toStrictEqual(comments);
+        expect(two).not.toHaveProperty('comments');
+      });
+
+      const chapterOf = (...frames: Buffer[]) =>
+        frame('CHAP', Buffer.concat([Buffer.from('one\0'), Buffer.alloc(16), ...frames]));
+
+      it('leaves out a subtitle which cannot be decoded and an empty comment frame', async () => {
+        const { format } = await parse(
+          // Half a UTF-16 code unit
+          chapterOf(frame('TIT3', Buffer.from([2, 0x41])), frame('COMM', Buffer.alloc(0)))
+        );
+        expect(format.chapters?.[0].subtitle).toBeUndefined();
+        expect(format.chapters?.[0].comments).toBeUndefined();
+      });
+
+      it('applies maxMetadataEntries to the comments of a chapter', async () => {
+        const comments = ['1', '2', '3'].map(text => frame('COMM', Buffer.from(`\0eng\0${text}`)));
+        const options = { maxMetadataEntries: 2 };
+        const { format } = await parseWithOptions(options, chapterOf(...comments.slice(1)));
+        expect(format.chapters?.[0].comments).toHaveLength(2);
+        await expect(parseWithOptions(options, chapterOf(...comments))).rejects.toThrow(Id3v2ContentError);
+      });
+
       it('preserves chapter titles, times and table-of-contents ordering', async () => {
         function chapter(id: string, start: number): Buffer {
           const info = Buffer.alloc(16, 0xff);

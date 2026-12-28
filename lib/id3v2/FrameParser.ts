@@ -57,7 +57,10 @@ export interface IGeneralEncapsulatedObject {
 export type Chapter = {
   label: string;
   info: IChapterInfo;
+  /** Embedded frames by id; of several frames with the same id, the last one */
   frames: Map<string, unknown>;
+  /** All embedded comments, absent without any */
+  comments?: IComment[];
 };
 
 export type TableOfContents = {
@@ -566,11 +569,15 @@ export class FrameParser {
           throw new Id3v2ContentError('Truncated CHAP header');
         }
 
+        const comments: IComment[] = [];
         const chapter: Chapter = {
           label: elementId(uint8Array.subarray(0, fzero)),
           info: ChapterInfo.get(uint8Array, fzero + 1),
-          frames: this.readEmbeddedFrames(uint8Array, fzero + 1 + ChapterInfo.len, includeCovers)
+          frames: this.readEmbeddedFrames(uint8Array, fzero + 1 + ChapterInfo.len, includeCovers, comments)
         };
+        if (comments.length > 0) {
+          chapter.comments = comments;
+        }
         output = chapter;
         break;
       }
@@ -628,7 +635,13 @@ export class FrameParser {
     return output;
   }
 
-  private readEmbeddedFrames(data: Uint8Array, offset: number, includeCovers: boolean): Map<string, unknown> {
+  /** @param comments Gets each comment, as the map holds one frame per id */
+  private readEmbeddedFrames(
+    data: Uint8Array,
+    offset: number,
+    includeCovers: boolean,
+    comments?: IComment[]
+  ): Map<string, unknown> {
     const frames = new Map<string, unknown>();
     const headerLength = getFrameHeaderLength(this.major);
     while (offset < data.length) {
@@ -668,6 +681,10 @@ export class FrameParser {
         throw new Id3v2LimitError(`Embedded frame value count exceeds limit ${limit}`);
       }
       frames.set(frame.id, value);
+      if (comments && frame.id === 'COMM' && value) {
+        this.validateTextValues(comments.length + 1, 'Embedded COMM');
+        comments.push(value as IComment);
+      }
     }
     return frames;
   }

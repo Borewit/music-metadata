@@ -184,7 +184,9 @@ describe('write chapters to Vorbis comments', () => {
       [{ title: '', start: 0, image: { format: 'image/png', data: new Uint8Array(1) } }],
       UnsupportedFeatureError
     ],
-    ['a URL description', [{ title: '', start: 0, url: { url: 'a', description: 'b' } }], UnsupportedFeatureError]
+    ['a URL description', [{ title: '', start: 0, url: { url: 'a', description: 'b' } }], UnsupportedFeatureError],
+    ['a subtitle', [{ title: '', start: 0, subtitle: 'a' }], UnsupportedFeatureError],
+    ['comments', [{ title: '', start: 0, comments: [{ text: 'a' }] }], UnsupportedFeatureError]
   ])('rejects %s', async (_, chapters, error) => {
     const input = await readSample(samples[0]);
     await expect(updateBuffer(input, { chapters: chapters as IChapter[] })).rejects.toBeInstanceOf(error);
