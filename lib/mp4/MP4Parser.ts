@@ -1231,7 +1231,8 @@ export class MP4Parser extends BasicParser {
       throw new Mp4ContentError(`Unsupported type-set != 0: ${header.type.set}`);
     }
     const bodyLength = length - AtomToken.DataAtomHeader.len;
-    if (this.options.skipCovers && (header.type.type === 13 || header.type.type === 14)) {
+    const isCover = header.type.type === 13 || header.type.type === 14 || (header.type.type === 0 && tagKey === 'covr');
+    if (this.options.skipCovers && isCover) {
       const body = createTokenizerView(this.tokenizer, bodyLength);
       try {
         await body.consumeRemainder();
@@ -1249,6 +1250,16 @@ export class MP4Parser extends BasicParser {
     switch (dataAtom.type.type) {
       case 0: // reserved: Reserved for use where no type needs to be indicated
         switch (tagKey) {
+          case 'covr': {
+            const format = detectImageType(dataAtom.value);
+            if (format) {
+              await this.addTag(tagKey, { format, data: Uint8Array.from(dataAtom.value) }, scope);
+            } else if (bodyLength > 0) {
+              this.addWarning('Ignoring cover art with an unknown image format');
+            }
+            break;
+          }
+
           case 'trkn':
           case 'disk': {
             // 16-bit number and total, the value may end after the number

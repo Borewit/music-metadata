@@ -416,7 +416,7 @@ describe('Parse MPEG-4', () => {
         )
       );
     }
-    for (const imageType of [13, 14]) {
+    for (const imageType of [0, 13, 14]) {
       for (const streamed of [false, true]) {
         it(`skips artwork bodies before allocation (type=${imageType}, stream=${streamed})`, async () => {
           const body = Buffer.alloc(4096);
@@ -444,6 +444,23 @@ describe('Parse MPEG-4', () => {
           );
         });
       }
+    }
+    it.each([
+      ['image/jpeg', [0xff, 0xd8, 0xff, 0xe0]],
+      ['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]]
+    ])('detects the format of untyped %s artwork', async (format, signature) => {
+      const data = Uint8Array.from(signature);
+      const { common, quality } = await mm.parseBuffer(metadata(Buffer.concat([Buffer.alloc(8), data])), 'audio/mp4');
+      expect(common.picture).toStrictEqual([{ format, data }]);
+      expect(common.title).toBe('Following title');
+      expect(quality.warnings).toStrictEqual([]);
+    });
+    it('warns about untyped artwork of an unknown format', async () => {
+      const { common, quality } = await mm.parseBuffer(metadata(Buffer.alloc(12)), 'audio/mp4');
+      expect(common.picture).toBeUndefined();
+      expect(quality.warnings).toStrictEqual([{ message: 'Ignoring cover art with an unknown image format' }]);
+    });
+    for (const imageType of [13, 14]) {
       it(`extracts the accepted artwork bytes (type=${imageType})`, async () => {
         const image = Buffer.from([42, 43, 44]);
         const header = Buffer.alloc(8);
