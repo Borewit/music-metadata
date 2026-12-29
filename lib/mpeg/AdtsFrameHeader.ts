@@ -6,7 +6,7 @@ import * as common from '../common/Util.js';
  */
 export class AdtsFrameHeader {
   private static readonly profiles = ['AAC Main', 'AAC LC', 'AAC SSR', 'AAC LTP'];
-  private static readonly samplingRates = [
+  static readonly samplingRates = [
     96000,
     88200,
     64000,

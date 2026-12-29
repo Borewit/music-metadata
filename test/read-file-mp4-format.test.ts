@@ -1859,11 +1859,79 @@ describe('MPEG-4 format', () => {
           expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
         });
 
+        // SBR doubles the sample rate of the core, PS turns its single channel into stereo.
+        it.each(['he-aac.m4a', 'he-aac-v2.m4a'])(
+          'reads the rate and the channels which %s is played with',
+          async file => {
+            const { format } = await mm.parseFile(path.join(mp4Samples, file));
+            expect(format).toMatchObject({ sampleRate: 44100, numberOfChannels: 2 });
+            expect(format.trackInfo[0].audio).toMatchObject({
+              samplingFrequency: 22050,
+              outputSamplingFrequency: 44100,
+              channels: 2
+            });
+          }
+        );
+
+        it.each([
+          {
+            name: 'six channels, which PS cannot have',
+            specific: [0x13, 0xb0, 0x56, 0xe5, 0xa5, 0x48, 0x80],
+            channels: 6
+          },
+          {
+            // As afconvert writes it for quadraphonic audio
+            name: 'a program config element',
+            specific: [0x13, 0x80, 0x05, 0xc4, 0x04, 0x00, 0x21, 0x10, 0x00, 0x56, 0xe5, 0xa0],
+            channels: 4
+          },
+          {
+            name: 'a comment before it which holds the same bytes',
+            specific: [0x13, 0x80, 0x05, 0xc4, 0x04, 0x00, 0x21, 0x10, 0x03, 0x56, 0xe5, 0x98, 0x56, 0xe5, 0xa0],
+            channels: 4
+          },
+          { name: 'an explicit core rate', specific: [0x17, 0x80, 0x2b, 0x11, 0x10, 0x56, 0xe5, 0xa0], channels: 2 },
+          { name: 'eight channels', specific: [0x13, 0xb8, 0x56, 0xe5, 0xa0], channels: 8 },
+          { name: 'a reserved channel number', specific: [0x13, 0xc0, 0x56, 0xe5, 0xa0], channels: 2 },
+          {
+            name: 'an explicit output rate and PS behind it',
+            specific: [0x13, 0x88, 0x56, 0xe5, 0xf8, 0x05, 0x62, 0x25, 0x48, 0x80],
+            channels: 2
+          },
+          { name: 'an explicit output rate', specific: [0x13, 0x88, 0x56, 0xe5, 0xf8, 0x05, 0x62, 0x20], channels: 1 },
+          { name: 'PS which is not present', specific: [0x13, 0x88, 0x56, 0xe5, 0xa5, 0x48, 0x00], channels: 1 },
+          { name: 'bytes which are not PS', specific: [0x13, 0x88, 0x56, 0xe5, 0xa5, 0x40, 0x80], channels: 1 }
+        ])('reads the rate of SBR with $name', async ({ specific, channels }) => {
+          const { format } = await mm.parseBuffer(
+            mp4({
+              handler: 'soun',
+              dataFormat: 'mp4a',
+              entrySize: 36,
+              audioLike: true,
+              audioSampleRate: 22050,
+              sampleEntryChildren: box('esds', config(Uint8Array.from(specific)))
+            }),
+            'audio/mp4'
+          );
+          expect(format).toMatchObject({ sampleRate: 44100, numberOfChannels: channels });
+        });
+
         it.each([
           ['a truncated frequency index', [0x10]],
           ['a truncated explicit frequency', [0x17, 0x80, 0xbb, 0x80]],
           ['a reserved index', [0x16, 0x90]],
-          ['a lower core rate with implicit SBR', [0x13, 0x90, 0x56, 0xe5, 0xa0]],
+          ['a lower core rate with implicit SBR', [0x13, 0x90]],
+          ['an extension which says that SBR is not present', [0x13, 0x90, 0x56, 0xe5, 0x18]],
+          ['a truncated extension', [0x13, 0x90, 0x56, 0xe5]],
+          ['a reserved index in the extension', [0x13, 0x90, 0x56, 0xe5, 0xe8]],
+          ['a truncated explicit rate in the extension', [0x13, 0x90, 0x56, 0xe5, 0xf8, 0x05, 0x62]],
+          ['an object type without an extension', [0x13, 0x90, 0x56, 0xe1, 0x98]],
+          ['bytes which are no extension', [0x13, 0x90, 0x12, 0xe5, 0x98]],
+          ['an explicit core rate with the bytes of an extension', [0x17, 0x80, 0x56, 0xe5, 0x90]],
+          [
+            'a comment with the bytes of an extension',
+            [0x13, 0x80, 0x05, 0xc4, 0x04, 0x00, 0x21, 0x10, 0x03, 0x56, 0xe5, 0x98]
+          ],
           ['another object type', [0x28, 0x10]]
         ] as const)('keeps the sample entry rate for %s', async (_, specific) => {
           const { format } = await parse(box('esds', config(Uint8Array.from(specific))));

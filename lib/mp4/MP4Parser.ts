@@ -7,9 +7,10 @@ import { BasicParser } from '../common/BasicParser.js';
 import { detectImageType } from '../common/MediaFileType.js';
 import { readProjectionBounds } from '../common/SphericalVideo.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
-import { getBitAllignedNumber, uint8ArrayToHex } from '../common/Util.js';
+import { getBitAllignedNumber, isBitSet, uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
+import { AdtsFrameHeader } from '../mpeg/AdtsFrameHeader.js';
 import {
   type AnyTagValue,
   type IChapter,
@@ -89,6 +90,8 @@ interface ISoundSampleDescription {
     compressionId?: number;
     packetSize?: number;
     sampleRate: number;
+    /** Sample rate of the output, when SBR gives another one */
+    outputSampleRate?: number;
   };
   /** Packets of audio which is stored in blocks, from sound sample description version 1 */
   packet?: { samples: number; bytes: number };
@@ -484,6 +487,7 @@ interface IAudioConfig {
   encoder?: IEncoder;
   channels?: number;
   sampleRate?: number;
+  outputSampleRate?: number;
 }
 
 /**
@@ -500,24 +504,53 @@ function readAudioSpecificConfig(objectType: number, config: Uint8Array): IAudio
     return { objectType };
   }
   const rate = frequencyIndex === 15 ? getBitAllignedNumber(config, 1, 1, 24) : [96000, 88200][frequencyIndex];
+  const { channels, end } = readAacLcChannels(config, frequencyIndex === 15 ? 4 : 1);
+  const extension = readSbrExtension(config.subarray(end));
   return {
     objectType,
     sampleRate: rate > 65535 ? rate : undefined,
-    channels: readAacLcChannels(config, frequencyIndex === 15 ? 4 : 1)
+    outputSampleRate: extension?.sampleRate,
+    channels: extension?.isStereo && channels === 1 ? 2 : channels
+  };
+}
+
+/**
+ * HE-AAC can announce its extensions behind the AAC-LC configuration (ISO/IEC 14496-3:2019, 1.6.2.1, Table 1.19).
+ * SBR gives the sample rate of the output, PS turns the single channel of the core into stereo.
+ */
+function readSbrExtension(data: Uint8Array): { sampleRate?: number; isStereo: boolean } | undefined {
+  // The sync word 0x2b7, object type 5 for SBR, and the flag that SBR is present
+  if (data[0] !== 0x56 || data[1] !== 0xe5 || !isBitSet(data, 2, 0)) {
+    return undefined;
+  }
+  const frequencyIndex = getBitAllignedNumber(data, 2, 1, 4);
+  // Index 15 is followed by the sample rate itself, in 24 bits
+  const explicit = frequencyIndex === 15;
+  if (explicit && data.length < 6) {
+    return undefined;
+  }
+  // The sync word 0x548 and the flag that PS is present
+  const ps = explicit ? 5 : 2;
+  return {
+    sampleRate:
+      (explicit ? getBitAllignedNumber(data, 2, 5, 24) : AdtsFrameHeader.samplingRates[frequencyIndex]) || undefined,
+    isStereo: getBitAllignedNumber(data, ps, 5, 11) === 0x548 && isBitSet(data, ps + 2, 0)
   };
 }
 
 // Some encoders leave the channel count in the sample entry at the default of 2.
-function readAacLcChannels(config: Uint8Array, channelConfigByte: number): number | undefined {
+// GASpecificConfig stops at the byte `end`, where the extensions can start.
+function readAacLcChannels(config: Uint8Array, channelConfigByte: number): { channels?: number; end: number } {
   const channelConfig = (config[channelConfigByte] >>> 3) & 0xf;
+  const end = channelConfigByte + 1;
   if (channelConfig >= 1 && channelConfig <= 7) {
-    return channelConfig === 7 ? 8 : channelConfig;
+    return { channels: channelConfig === 7 ? 8 : channelConfig, end };
   }
-  return channelConfig === 0 ? readProgramConfigChannels(config, channelConfigByte) : undefined;
+  return channelConfig === 0 ? readProgramConfigChannels(config, channelConfigByte) : { end };
 }
 
 // ISO/IEC 14496-3, Tables 4.1 and 4.2: GASpecificConfig and program_config_element.
-function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number): number | undefined {
+function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number): { channels?: number; end: number } {
   // Three flags follow channelConfiguration. dependsOnCoreCoder adds a 14-bit delay.
   let bit = (channelConfigByte + 1) * 8 + (config[channelConfigByte] & 2 ? 14 : 0);
   const read = (width: number) => {
@@ -528,7 +561,7 @@ function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number
 
   bit += 4; // element_instance_tag
   if (read(2) !== 1 || read(4) > 12) {
-    return undefined; // Expected AAC-LC and a valid sampling frequency index
+    return { end: config.length }; // Expected AAC-LC and a valid sampling frequency index
   }
   const elements = read(4) + read(4) + read(4); // front, side and back
   const lfe = read(2);
@@ -542,8 +575,9 @@ function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number
 
   // Check the whole PCE, including the byte-aligned comment, before trusting the counts.
   const comment = Math.ceil((bit + 5 * elements + 4 * (lfe + associatedData) + 5 * coupling) / 8);
-  if (comment >= config.length || comment + 1 + config[comment] > config.length) {
-    return undefined;
+  const end = comment + 1 + config[comment];
+  if (comment >= config.length || end > config.length) {
+    return { end: config.length };
   }
 
   let channels = lfe;
@@ -551,7 +585,7 @@ function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number
     channels += 1 + read(1); // single channel or channel pair
     bit += 4; // element tag
   }
-  return channels || undefined;
+  return { channels: channels || undefined, end };
 }
 
 /*
@@ -723,7 +757,7 @@ export class MP4Parser extends BasicParser {
         this.metadata.setFormat('numberOfChannels', undefined);
       }
       if (ssd.description && audioTrack.media.header) {
-        this.metadata.setFormat('sampleRate', ssd.description.sampleRate);
+        this.metadata.setFormat('sampleRate', ssd.description.outputSampleRate ?? ssd.description.sampleRate);
         this.metadata.setFormat('bitsPerSample', ssd.description.sampleSize);
         this.metadata.setFormat('numberOfChannels', ssd.description.numAudioChannels);
 
@@ -1562,6 +1596,9 @@ export class MP4Parser extends BasicParser {
           if (ssd.description.sampleRate > 0) {
             info.audio.samplingFrequency = ssd.description.sampleRate;
           }
+          if (ssd.description.outputSampleRate) {
+            info.audio.outputSamplingFrequency = ssd.description.outputSampleRate;
+          }
           if (ssd.description.numAudioChannels > 0) {
             info.audio.channels = ssd.description.numAudioChannels;
           }
@@ -2025,6 +2062,7 @@ export class MP4Parser extends BasicParser {
             if (version.version !== 2 && audioConfig?.sampleRate) {
               ssd.description.sampleRate = audioConfig.sampleRate;
             }
+            ssd.description.outputSampleRate = audioConfig?.outputSampleRate;
           } else if (ssd.dataFormat === 'mlpa') {
             // The sample entry of MLP has the sample rate as a 32-bit integer, not as a fixed-point number.
             // Version 2 has it as a floating-point number, as for any other codec.
