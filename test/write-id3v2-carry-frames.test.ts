@@ -229,7 +229,7 @@ describe('frames without a common field are carried over by replaceId3', () => {
     expect((await parseBuffer(await updateBuffer(output, { title: 'Title' }))).common.title).toBe('Title');
   });
 
-  it('carries the synchronised lyrics of ID3v2.2, which the common lyrics do not hold', async () => {
+  it('writes the synchronised lyrics of ID3v2.2 from the common lyrics on replacement', async () => {
     const lyrics = Buffer.concat([
       Buffer.of(0),
       latin('eng'),
@@ -237,8 +237,11 @@ describe('frames without a common field are carried over by replaceId3', () => {
       latin('\0Line\0'),
       Buffer.of(0, 0, 3, 232)
     ]);
-    const output = await updateBuffer(tag(2, frame(2, 'SLT', lyrics)), {}, { replaceId3: true, padding: 0 });
-    expect(framesOf(output)).toEqual([['SYLT', lyrics]]);
+    const source = tag(2, frame(2, 'SLT', lyrics));
+    expect(framesOf(await updateBuffer(source, {}, { replaceId3: true, padding: 0 }))).toEqual([]);
+    const { common } = await parseBuffer(source);
+    const output = await updateBuffer(source, { lyrics: common.lyrics }, { replaceId3: true, padding: 0 });
+    expect(framesOf(output).map(([id]) => id)).toEqual(['SYLT']);
     expect((await parseBuffer(output)).common.lyrics?.[0].syncText).toEqual([{ text: 'Line', timestamp: 1000 }]);
   });
 

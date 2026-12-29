@@ -377,6 +377,7 @@ export class FrameParser {
         output = decodeUintBE(uint8Array);
         break;
 
+      case 'SLT':
       case 'SYLT': {
         if (uint8Array.length < SyncTextHeader.len) {
           this.warningCollector.addWarning(`id3v2.${this.major} type=${type} frame has a truncated header`);
@@ -403,7 +404,7 @@ export class FrameParser {
               this.warningCollector.addWarning(`id3v2.${this.major} type=${type} frame has a truncated timestamp`);
               break;
             }
-            this.validateTextValues(result.syncText.length + 1, 'SYLT');
+            this.validateTextValues(result.syncText.length + 1, type);
             const timestamp = Token.UINT32_BE.get(uint8Array, 0);
             uint8Array = uint8Array.subarray(Token.UINT32_BE.len);
             result.syncText.push({

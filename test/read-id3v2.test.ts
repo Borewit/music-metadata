@@ -16,7 +16,7 @@ import { FieldDecodingError } from '../lib/ParseError.js';
 import { UINT32SYNCSAFE as syncSafeToken } from '../lib/tokens/id3v2.js';
 import { syncSafe } from './helpers/id3v2.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { sampleFile, samplePath } from './helpers/util.js';
 
 describe('ID3v2', () => {
   describe('truncated SYLT frame', () => {
@@ -984,6 +984,22 @@ describe('ID3v2', () => {
   });
 
   describe('Lyrics', () => {
+    it('reads synchronised ID3v2.2 lyrics as SLT and as common lyrics', async () => {
+      const { common, native } = await mm.parseFile(sampleFile('mp3/id3v2.2-synced-lyrics.mp3'));
+      const lyrics = {
+        language: 'zho',
+        descriptor: '原文',
+        contentType: LyricsContentType.lyrics,
+        timeStampFormat: TimestampFormat.milliseconds,
+        syncText: [
+          { text: '春', timestamp: 25 },
+          { text: '风', timestamp: 150 }
+        ]
+      };
+      expect(native['ID3v2.2']).toStrictEqual([{ id: 'SLT', value: lyrics }]);
+      expect(common.lyrics).toStrictEqual([lyrics]);
+    });
+
     describe('ID3v2.2 ULT lyrics mapping', () => {
       it('exposes the fixture lyrics as normalized common values while preserving native fields', async () => {
         const { common, native } = await mm.parseFile(path.join(samplePath, 'mp3/id3v2.2.mp3'));
