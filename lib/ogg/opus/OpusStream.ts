@@ -38,7 +38,8 @@ export class OpusStream extends VorbisStream {
     if (this.idHeader.magicSignature !== 'OpusHead') {
       throw new OpusContentError('Illegal ogg/Opus magic-signature');
     }
-    this.metadata.setFormat('sampleRate', this.idHeader.inputSampleRate);
+    // RFC 7845, 5.1: an input sample rate of 0 is unspecified; Opus is decoded at 48 kHz
+    this.metadata.setFormat('sampleRate', this.idHeader.inputSampleRate || 48000);
     this.metadata.setFormat('numberOfChannels', this.idHeader.channelCount);
     this.metadata.setAudioOnly();
   }

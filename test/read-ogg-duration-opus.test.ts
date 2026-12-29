@@ -316,11 +316,14 @@ describe('Opus duration tail lookup', () => {
     expect(actual.format.trackInfo[1].duration).toBe(58);
   });
 
-  it('reads the duration when the header leaves the input sample rate unspecified', async () => {
+  it('reads the duration and a sample rate of 48 kHz when the header leaves the input sample rate unspecified', async () => {
     const input = Buffer.concat([page(1, 0, 2, 0, identification(0)), ...opusPages().slice(1)]);
     for (const metadata of [await parseBuffer(input, 'audio/ogg', { duration: true }), await parseSequential(input)]) {
       expect(metadata.format.duration).toBe(48);
       expect(metadata.format.numberOfSamples).toBe(48 * sampleRate);
+      // RFC 7845, 5.1: unspecified, where Opus is decoded at 48 kHz
+      expect(metadata.format.sampleRate).toBe(48000);
+      expect(metadata.format.trackInfo[0].audio?.samplingFrequency).toBe(48000);
     }
   });
 
