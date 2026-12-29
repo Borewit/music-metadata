@@ -104,7 +104,7 @@ class OggStream {
           this.pageConsumer = new VorbisStream(this.metadata, this.options);
           break;
         case 'OpusHea': // Ogg/Opus
-          this.pageConsumer = new OpusStream(this.metadata, this.options, tokenizer);
+          this.pageConsumer = new OpusStream(this.metadata, this.options);
           break;
         case 'Speex  ': // Ogg/Speex
           this.pageConsumer = new SpeexStream(this.metadata, this.options, tokenizer);
@@ -417,13 +417,17 @@ export class OggParser extends BasicParser {
       if (format.hasAudio) {
         const track = createAudioTrackInfo(format);
         track.id = stream.streamSerial;
-        // The summary's Opus estimate uses the file size. Count only the pages of this
-        // stream, which the final page lookup gives without reading the pages in between.
-        if (format.codec === 'Opus') {
-          delete track.bitrate;
-          if (track.duration && track.duration > 0 && stream.closed && stream.sizeKnown) {
-            track.bitrate = (stream.pageBytes * 8) / track.duration;
+        if (stream.pageConsumer instanceof OpusStream && duration !== undefined) {
+          let bitrate: number | undefined;
+          if (duration > 0 && (stream.closed || endOfStream) && stream.sizeKnown) {
+            // Only the track rate includes the header pages.
+            track.bitrate = (stream.pageBytes * 8) / duration;
+            if (stream.pageConsumer.isMetadataComplete) {
+              bitrate = (stream.audioBytes * 8) / duration;
+            }
           }
+          // A stream that sets the summary duration must also replace the previous stream's bitrate.
+          stream.metadata.setFormat('bitrate', bitrate);
         }
         if (format.codec === 'Opus' && track.audio) {
           track.audio.outputSamplingFrequency = 48000;
