@@ -13,13 +13,13 @@ const audioPageSize = 4096;
 const page = (serial: number, sequence: number, flags: number, granule: number, packets: Uint8Array[]) =>
   oggPage(serial, sequence, flags, granule, Buffer.concat(packets), laceValues(packets));
 
-function identification(): Buffer {
+function identification(bitrate: number): Buffer {
   const data = Buffer.alloc(30);
   data[0] = 1;
   data.write('vorbis', 1);
   data[11] = 2; // Channels
   data.writeUInt32LE(sampleRate, 12);
-  data.writeInt32LE(128000, 20); // Nominal bitrate
+  data.writeInt32LE(bitrate, 20); // Nominal bitrate
   data[29] = 1; // Framing flag
   return data;
 }
@@ -48,8 +48,11 @@ function audio(length = audioPageSize): Buffer {
   return Buffer.alloc(length);
 }
 
-function vorbisPages(serial = 1, finalSequence = 49): Buffer[] {
-  const pages = [page(serial, 0, 2, 0, [identification()]), page(serial, 1, 0, 0, [comments('Tail lookup'), setup()])];
+function vorbisPages(serial = 1, finalSequence = 49, bitrate = 128000): Buffer[] {
+  const pages = [
+    page(serial, 0, 2, 0, [identification(bitrate)]),
+    page(serial, 1, 0, 0, [comments('Tail lookup'), setup()])
+  ];
   for (let sequence = 2; sequence <= finalSequence; ++sequence) {
     pages.push(page(serial, sequence, sequence === finalSequence ? 4 : 0, (sequence - 1) * sampleRate, [audio()]));
   }
@@ -73,6 +76,26 @@ async function parseWithReadCount(data: Uint8Array, options: IOptions = {}) {
 
 describe('Vorbis duration tail lookup', () => {
   const data = Buffer.concat(vorbisPages());
+
+  it.each([0, -1])('ignores a nominal bitrate of %i but still measures the audio pages', async bitrate => {
+    const pages = vorbisPages(1, 49, bitrate);
+    const input = Buffer.concat(pages);
+    const { format } = await parseBuffer(input, 'audio/ogg');
+    expect(format.bitrate).toBeUndefined();
+    expect(format.trackInfo[0].bitrate).toBeUndefined();
+    const measured = await parseBuffer(input, 'audio/ogg', { duration: true });
+    expect(measured.format.bitrate).toBe(((input.length - pages[0].length - pages[1].length) * 8) / 48);
+  });
+
+  it('does not inherit the nominal bitrate of another logical stream', async () => {
+    const first = vorbisPages(1, 2);
+    const second = vorbisPages(2, 2, -1);
+    const input = Buffer.concat([first[0], second[0], ...first.slice(1), ...second.slice(1)]);
+    const { format } = await parseBuffer(input, 'audio/ogg');
+    expect(format.trackInfo[0].bitrate).toBe(128000);
+    expect(format.trackInfo[1].bitrate).toBeUndefined();
+    expect(format.bitrate).toBeUndefined();
+  });
 
   it('takes the duration from the final page without reading the pages in between one by one', async () => {
     const expected = await parseSequential(data, true);
