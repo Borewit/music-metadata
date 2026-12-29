@@ -80,7 +80,7 @@ Each tag type links to the common tags it maps to.
 
 Supported lyric formats:
 - [LRC](https://en.wikipedia.org/wiki/LRC_(file_format))
-- Synchronized lyrics (SYLT)
+- Synchronized lyrics (SLT, SYLT)
 - Unsynchronized lyrics (USLT)
 
 Also reads [MusicBrainz](https://musicbrainz.org/) tags written by
@@ -1080,6 +1080,8 @@ streams are unsupported.
 MP3, ADTS AAC and WAV write [ID3v2.4](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.4). Existing ID3v2.2/2.3 tags require
 `replaceId3: true`, which discards unspecified common fields and removes trailing
 ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved.
+To keep synchronized lyrics from ID3v2.2 (`SLT`) when replacing a tag with `updateFile` or `updateBuffer`,
+include `lyrics: metadata.common.lyrics` in the patch. They are written as `SYLT`.
 Frames which hold no common field, such as application data (`GEOB`, `PRIV`), are carried over to the new tag;
 the `replaceId3` option of `WriteOptions` documents which frames are not. Without this
 option, `null` only removes the ID3v2 field, so a value may remain in ID3v1.

@@ -25,6 +25,7 @@ const identifiers: Record<string, string[]> = {
   // ID3v2.2
   COM: ['language', 'descriptor'],
   PIC: ['type', 'description'],
+  SLT: ['language', 'descriptor'],
   TXX: ['description'],
   ULT: ['language', 'descriptor'],
   WXX: ['description']

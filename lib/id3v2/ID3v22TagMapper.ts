@@ -14,6 +14,7 @@ export const id3v22TagMap: INativeTagMap = {
   TAL: 'album',
   TYE: 'year',
   COM: 'comments',
+  SLT: 'lyrics',
   ULT: 'lyrics',
   ...prefixTags('IPL:', involvedPeopleTags),
   TRK: 'trackNumber',

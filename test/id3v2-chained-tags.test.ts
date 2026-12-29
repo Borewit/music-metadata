@@ -27,7 +27,9 @@ function tag(major: number, ...frames: Frame[]): Buffer {
       } else {
         size.writeUInt32BE(data.length);
       }
-      return Buffer.concat([latin(id), size, Buffer.alloc(2), data]);
+      return major === 2
+        ? Buffer.concat([latin(id), size.subarray(1), data])
+        : Buffer.concat([latin(id), size, Buffer.alloc(2), data]);
     })
   );
   const header = Buffer.concat([latin('ID3'), Buffer.of(major, 0, 0), Buffer.alloc(4)]);
@@ -40,6 +42,20 @@ const mp3 = (...tags: Buffer[]) => Buffer.concat([...tags, frame, frame, frame, 
 const parse = (data: Uint8Array) => parseBuffer(data, 'audio/mpeg');
 
 describe('Successive ID3v2 tags', () => {
+  it('replaces only the SLT frame with the same language and descriptor', async () => {
+    const slt = (language: string, descriptor: string, line: string): Frame => [
+      'SLT',
+      latin(`\0${language}\x02\x01${descriptor}\0${line}\0\0\0\0\x01`)
+    ];
+    const { common } = await parse(
+      mp3(
+        tag(2, slt('eng', 'A', 'Old'), slt('fra', 'A', 'Bonjour'), slt('eng', 'B', 'Hi')),
+        tag(2, slt('eng', 'A', 'Hello'))
+      )
+    );
+    expect(common.lyrics?.map(lyrics => lyrics.syncText[0].text)).toEqual(['Bonjour', 'Hi', 'Hello']);
+  });
+
   for (const major of [3, 4]) {
     it(`lets the last ID3v2.${major} tag replace the same frames of the earlier ones`, async () => {
       const { common, native, format } = await parse(

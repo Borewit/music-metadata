@@ -935,6 +935,7 @@ export interface IID3v22NativeTagMap {
   TYE: string;
   GP1: string;
   COM: IComment;
+  SLT: ILyricsTag;
   ULT: IComment;
   PIC: IPicture;
   CNT: number;
