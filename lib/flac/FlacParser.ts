@@ -4,6 +4,7 @@ import { Uint8ArrayType } from 'token-types';
 import { getMaxMemoryAllocation, getMaxMetadataEntries, validateAllocation } from '../common/Allocation.js';
 import { FourCcToken } from '../common/FourCC.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
+import { id3v1TagLength } from '../id3v1/ID3v1Header.js';
 import { type IVorbisPicture, VorbisPictureToken } from '../ogg/vorbis/Vorbis.js';
 import { mapVorbisChapters } from '../ogg/vorbis/VorbisChapters.js';
 import { VorbisDecoder } from '../ogg/vorbis/VorbisDecoder.js';
@@ -57,11 +58,17 @@ export class FlacParser extends AbstractID3v1Parser {
 
     this.metadataBuffer = undefined;
     const audioOffset = this.tokenizer.position;
+    const { size } = this.tokenizer.fileInfo;
+    // A binary tag may contain what looks like a frame header. Stop both the scan and the bitrate at the tag.
+    const audioEnd =
+      size === undefined
+        ? undefined
+        : this.leaveOutApeTag(audioOffset, size - (this.options.hasID3v1 ? id3v1TagLength : 0));
     // Duration scan: recover sample extent from FLAC frame headers when STREAMINFO
     // totalSamples is unknown (0) and duration was explicitly requested.
     if (this.options.duration && !this.metadata.format.duration && this.streamInfo) {
       try {
-        await this.scanFramesForDuration();
+        await this.scanFramesForDuration(audioEnd);
       } finally {
         // Leave trailing tags available to the post-header parser on seekable inputs.
         if (isRandomAccessTokenizer(this.tokenizer)) {
@@ -69,8 +76,8 @@ export class FlacParser extends AbstractID3v1Parser {
         }
       }
     }
-    if (this.tokenizer.fileInfo.size && this.metadata.format.duration) {
-      const dataSize = this.tokenizer.fileInfo.size - audioOffset;
+    if (audioEnd !== undefined && audioEnd > audioOffset && this.metadata.format.duration) {
+      const dataSize = audioEnd - audioOffset;
       this.metadata.setFormat('bitrate', (8 * dataSize) / this.metadata.format.duration);
     }
     mapVorbisChapters(this.metadata, this.options);
@@ -117,7 +124,7 @@ export class FlacParser extends AbstractID3v1Parser {
    * CRC-8, tracking the last frame number / coded sample number. Gated behind
    * `duration: true`; traverses the remaining input, including streams of unknown size.
    */
-  private async scanFramesForDuration(): Promise<void> {
+  private async scanFramesForDuration(audioEnd?: number): Promise<void> {
     const sampleRate = this.metadata.format.sampleRate;
     const streamInfo = this.streamInfo;
     if (!sampleRate || !streamInfo) {
@@ -143,14 +150,12 @@ export class FlacParser extends AbstractID3v1Parser {
     let retained = 0;
     while (true) {
       const remaining =
-        this.tokenizer.fileInfo.size === undefined
-          ? data.length - retained
-          : Math.max(0, this.tokenizer.fileInfo.size - this.tokenizer.position);
+        audioEnd === undefined ? data.length - retained : Math.max(0, audioEnd - this.tokenizer.position);
       const read = await this.tokenizer.readBuffer(data.subarray(retained), {
         length: Math.min(data.length - retained, remaining),
         mayBeLess: true
       });
-      const atEnd = read === 0 || this.tokenizer.position === this.tokenizer.fileInfo.size;
+      const atEnd = read === 0 || this.tokenizer.position === audioEnd;
       const scanData = data.subarray(0, retained + read);
       const scanEnd = atEnd ? scanData.length : Math.max(0, scanData.length - overlap);
 
