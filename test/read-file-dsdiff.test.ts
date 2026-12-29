@@ -63,6 +63,26 @@ describe('Parse Philips DSDIFF', () => {
       );
     const frames = Array.from({ length: 6 }, (_, index) => chunk('DSTF', Buffer.alloc(1001 + index, 0x55)));
 
+    it.each([
+      ['a terminating zero', 'DSD ', 'not compressed\0', 'DSD (not compressed)'],
+      ['padding spaces', 'DST ', 'DST Encoded   ', 'DST (DST Encoded)']
+    ])('reads a compression name with %s counted in its length', async (_name, id, name, codec) => {
+      const file = dff(
+        Buffer.concat([
+          chunk('FVER', uint32(0x01050000)),
+          chunk(
+            'PROP',
+            Buffer.from('SND '),
+            chunk('FS  ', uint32(2822400)),
+            chunk('CHNL', uint16(1), Buffer.from('C   ')),
+            chunk('CMPR', Buffer.from(id), Buffer.from([name.length]), Buffer.from(name, 'latin1'))
+          )
+        ])
+      );
+      const { format } = await mm.parseBuffer(file, 'audio/dsd');
+      expect(format.codec).toBe(codec);
+    });
+
     it('reads the duration from the frame information', async () => {
       const { format } = await mm.parseBuffer(dstFile(chunk('FRTE', uint32(6), uint16(75)), ...frames), 'audio/dsd');
       expect(format.container).toBe('DSDIFF/DSD');
