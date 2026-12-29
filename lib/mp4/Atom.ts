@@ -1,4 +1,4 @@
-import type { ITokenizer } from 'strtok3';
+import { EndOfStreamError, type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import * as AtomToken from './AtomToken.js';
 import { Header, Mp4ContentError } from './AtomToken.js';
 
@@ -13,7 +13,8 @@ export class Atom {
     dataHandler: AtomDataHandler,
     parent: Atom | null,
     remaining: number,
-    reserveAtom: () => void = () => undefined
+    reserveAtom: () => void = () => undefined,
+    peekedHeader?: AtomToken.IAtomHeader
   ): Promise<Atom> {
     let depth = 0;
     for (let ancestor = parent; ancestor; ancestor = ancestor.parent) {
@@ -27,7 +28,12 @@ export class Atom {
     if (remaining < AtomToken.Header.len) {
       throw new Mp4ContentError('Truncated atom header');
     }
-    const header = await tokenizer.readToken<AtomToken.IAtomHeader>(AtomToken.Header);
+    // On seekable input, advance past the header already read by the root box check.
+    const cached = peekedHeader && isRandomAccessTokenizer(tokenizer) ? peekedHeader : undefined;
+    if (cached && (await tokenizer.ignore(Header.len)) !== Header.len) {
+      throw new EndOfStreamError();
+    }
+    const header = cached ?? (await tokenizer.readToken(Header));
     const extended = header.length === 1n;
     if (extended) {
       if (remaining < 16) {
