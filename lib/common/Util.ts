@@ -131,16 +131,18 @@ function swapBytes<T extends Uint8Array>(uint8Array: T): T {
 export function decodeString(uint8Array: Uint8Array, encoding: StringEncoding): string {
   // annoying workaround for a double BOM issue
   // https://github.com/leetreveil/musicmetadata/issues/84
-  if (uint8Array[0] === 0xff && uint8Array[1] === 0xfe) {
-    // little endian
-    return decodeString(uint8Array.subarray(2), encoding);
-  }
-  if (encoding === 'utf-16le' && uint8Array[0] === 0xfe && uint8Array[1] === 0xff) {
-    // BOM, indicating big endian decoding
-    if ((uint8Array.length & 1) !== 0) {
-      throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
+  if (encoding === 'utf-16le') {
+    if (uint8Array[0] === 0xff && uint8Array[1] === 0xfe) {
+      // little endian
+      return decodeString(uint8Array.subarray(2), encoding);
     }
-    return decodeString(swapBytes(uint8Array), encoding);
+    if (uint8Array[0] === 0xfe && uint8Array[1] === 0xff) {
+      // BOM, indicating big endian decoding
+      if ((uint8Array.length & 1) !== 0) {
+        throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
+      }
+      return decodeString(swapBytes(Uint8Array.from(uint8Array)), encoding);
+    }
   }
   if (encoding === 'utf-16be') {
     // There is no native UTF-16BE decoder; swap to UTF-16LE and decode that.

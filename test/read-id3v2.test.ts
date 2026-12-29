@@ -92,6 +92,29 @@ describe('ID3v2', () => {
     });
   });
 
+  describe('BOM handling in COMM frames', () => {
+    it('preserves leading 0xFF 0xFE bytes in Latin-1 ($00) COMM text', () => {
+      const parser = new FrameParser(3, { addWarning: () => expect.fail('Unexpected warning') });
+      const data = Uint8Array.of(0x00, 0x65, 0x6e, 0x67, 0x00, 0xff, 0xfe, 0x41);
+      expect(parser.readData(data, 'COMM', false)).toStrictEqual({
+        language: 'eng',
+        descriptor: '',
+        text: 'ÿþA'
+      });
+    });
+
+    it('decodes UTF-16 ($01) big-endian BOM in COMM text without mutating the input buffer', () => {
+      const parser = new FrameParser(3, { addWarning: () => expect.fail('Unexpected warning') });
+      const data = Uint8Array.of(0x01, 0x65, 0x6e, 0x67, 0x00, 0x00, 0xfe, 0xff, 0x00, 0x41);
+      expect(parser.readData(data, 'COMM', false)).toStrictEqual({
+        language: 'eng',
+        descriptor: '',
+        text: 'A'
+      });
+      expect([...data]).toStrictEqual([0x01, 0x65, 0x6e, 0x67, 0x00, 0x00, 0xfe, 0xff, 0x00, 0x41]);
+    });
+  });
+
   describe('Unterminated user-text descriptions', () => {
     for (const major of [3, 4]) {
       for (const parser of Parsers) {

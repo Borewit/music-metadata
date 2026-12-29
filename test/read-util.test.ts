@@ -281,4 +281,23 @@ describe('shared utility functionality', () => {
     expect(util.findLast(items, item => item.id === 3)).toBeUndefined();
     expect(util.findLast([], () => true)).toBeUndefined();
   });
+
+  describe('decodeString', () => {
+    it('preserves leading 0xFF 0xFE bytes for non-UTF-16LE encodings', () => {
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0x41]), 'latin1')).toBe('ÿþA');
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0x41]), 'utf8')).toBe('\ufffd\ufffdA');
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0x00, 0x41]), 'utf-16be')).toBe('\ufffeA');
+    });
+
+    it('strips single and double little-endian BOMs for utf-16le', () => {
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0x41, 0x00]), 'utf-16le')).toBe('A');
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0xff, 0xfe, 0x41, 0x00]), 'utf-16le')).toBe('A');
+    });
+
+    it('decodes big-endian BOM for utf-16le without mutating the input buffer', () => {
+      const bytes = Uint8Array.from([0xfe, 0xff, 0x00, 0x41]);
+      expect(util.decodeString(bytes, 'utf-16le')).toBe('A');
+      expect([...bytes]).toStrictEqual([0xfe, 0xff, 0x00, 0x41]);
+    });
+  });
 });
