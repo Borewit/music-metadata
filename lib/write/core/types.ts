@@ -356,4 +356,50 @@ export interface WriteResult {
   atomic: boolean;
 }
 
+/** Options of `planUpdate`: the write options, without those on how `updateFile` saves the file */
+export type PlanOptions = Omit<WriteOptions, 'atomic' | 'backup' | 'dryRun'>;
+
+/** New bytes of an updated file */
+export interface UpdateBytes {
+  /** Position in the updated file */
+  position: number;
+  data: Uint8Array;
+}
+
+/** Bytes which the updated file takes from the original */
+export interface UpdateRange {
+  /** Position in the updated file */
+  position: number;
+  /** Position in the original */
+  offset: number;
+  length: number;
+}
+
+/** Distinguish the two kinds with `'data' in part`; there is no other kind. */
+export type UpdatePart = UpdateBytes | UpdateRange;
+
+/** What to write to save the updated file */
+export interface UpdatePlan {
+  /** Container format of the file. */
+  format: WriteResult['format'];
+  /** Padding bytes in the resulting metadata section. */
+  paddingBytes: number;
+  /**
+   * - `none`: the updated file has the same bytes. This depends on the options as well, such as `padding`.
+   * - `patch`: write the parts with `data` into the original, and set its size to `size`.
+   *   An interruption leaves a damaged file: `rewrite` is always possible instead.
+   * - `rewrite`: write all parts to a new file, and replace the original by it.
+   *
+   * There is no other action.
+   */
+  action: 'none' | 'patch' | 'rewrite';
+  /** Size of the updated file. */
+  size: number;
+  /**
+   * The entire updated file, in order and without gaps. The ranges are in the order of the original, and do not overlap.
+   * Do not rely on the number of parts or their sizes.
+   */
+  parts: UpdatePart[];
+}
+
 export type CommonTags = ICommonTagsResult;
