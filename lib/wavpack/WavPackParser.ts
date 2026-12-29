@@ -158,57 +158,39 @@ export class WavPackParser extends BasicParser {
         throw new WavPackContentError('Metadata sub-block exceeds its enclosing block');
       }
       remaining -= headerSize + dataSizeInWords * 2;
-      if (afterAudio && !MD5_CHECKSUM_IDS.includes(id.functionId)) {
-        // Skip the entire payload, including any padding byte.
-        if ((await this.tokenizer.ignore(dataSizeInWords * 2)) !== dataSizeInWords * 2) {
-          throw new EndOfStreamError();
-        }
-        continue;
-      }
-      const data = await this.readToken(new Token.Uint8ArrayType(dataSizeInWords * 2 - (id.isOddSize ? 1 : 0)));
-      switch (id.functionId) {
-        case 0x0: // ID_DUMMY: could be used to pad WavPack blocks
-          break;
-
-        case 0xe: {
-          // ID_DSD_BLOCK
-          // https://github.com/dbry/WavPack/issues/71#issuecomment-483094813
-          if (data.length < 1) {
-            throw new WavPackContentError('Truncated WavPack DSD metadata');
-          }
-          const mp = 2 ** Token.UINT8.get(data, 0);
-          this.dsdMultiplier = mp * 8;
-          if (!header.flags.isDSD) {
-            throw new WavPackContentError('Only expect DSD block if DSD-flag is set');
-          }
-          break;
-        }
-        case 0x27:
-          if (data.length < 3) {
-            throw new WavPackContentError('Truncated WavPack sample rate');
-          }
-          this.sampleRate = Token.UINT24_LE.get(data, 0);
-          break;
-
-        case 0x24: // ID_ALT_TRAILER: maybe used to embed original ID3 tag header
-          break;
-
-        case 0x26: // ID_MD5_CHECKSUM
-        case 0x29: // ID_ALT_MD5_CHECKSUM
-          if (data.length === 16) {
-            this.metadata.setFormat('audioMD5', data);
-          }
-          break;
-
-        case 0x2f: // ID_BLOCK_CHECKSUM
-          break;
-
-        default:
-          break;
+      const size = dataSizeInWords * 2 - (id.isOddSize ? 1 : 0);
+      if (size < 0) {
+        throw new WavPackContentError('Invalid WavPack metadata sub-block size');
       }
 
-      if (id.isOddSize) {
-        await this.tokenizer.ignore(1);
+      // The DSD rate is followed by compressed audio. Read only the fields we use.
+      let read = 0;
+      if (MD5_CHECKSUM_IDS.includes(id.functionId) && size === 16) {
+        this.metadata.setFormat('audioMD5', await this.readToken(new Token.Uint8ArrayType(16)));
+        read = 16;
+      } else if (!afterAudio && id.functionId === 0xe) {
+        // ID_DSD_BLOCK: https://github.com/dbry/WavPack/issues/71#issuecomment-483094813
+        if (size < 1) {
+          throw new WavPackContentError('Truncated WavPack DSD metadata');
+        }
+        if (!header.flags.isDSD) {
+          throw new WavPackContentError('Only expect DSD block if DSD-flag is set');
+        }
+        this.dsdMultiplier = 2 ** (await this.readToken(Token.UINT8)) * 8;
+        read = Token.UINT8.len;
+      } else if (!afterAudio && id.functionId === 0x27) {
+        // ID_SAMPLE_RATE
+        if (size < 3) {
+          throw new WavPackContentError('Truncated WavPack sample rate');
+        }
+        this.sampleRate = await this.readToken(Token.UINT24_LE);
+        read = Token.UINT24_LE.len;
+      }
+
+      // Skip unused data and the padding byte of an odd-sized sub-block.
+      const skip = dataSizeInWords * 2 - read;
+      if (skip > 0 && (await this.tokenizer.ignore(skip)) !== skip) {
+        throw new EndOfStreamError();
       }
     }
     if (remaining !== 0) {
