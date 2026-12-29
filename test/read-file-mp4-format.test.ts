@@ -863,6 +863,18 @@ describe('MPEG-4 format', () => {
           });
         });
 
+        it('reads the number of channels from the ALAC configuration', async () => {
+          // Apple writes 2 channels in the sample entry of an MP4 file, whatever their number is
+          const { format } = await mm.parseFile(path.join(mp4Samples, 'alac-mono.m4a'));
+          expect(format.numberOfChannels).toBe(1);
+          expect(format.trackInfo[0].audio?.channels).toBe(1);
+        });
+
+        it('keeps the channels of the sample entry when the ALAC configuration has none', async () => {
+          const { format } = await mm.parseBuffer(audioFile('alac', 48000, alacSpecificBox(48000)), 'audio/mp4');
+          expect(format.numberOfChannels).toBe(2);
+        });
+
         it('keeps the rate of the sample entry when STREAMINFO declares another length', async () => {
           const child = flacSpecificBox(96000);
           child[8 + 4 + 3] = 35;
