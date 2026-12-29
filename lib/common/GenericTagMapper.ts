@@ -30,16 +30,23 @@ export class CommonTagMapper implements IGenericTagMapper {
     return Number.isNaN(cleaned) ? null : cleaned;
   }
 
+  /**
+   * Split the text of a number and a total: `1/10`, `1of10` or `1 of 10`; a total after a slash comes first
+   * @return Text of the number and of the total, the total is undefined if there is no separator
+   */
+  public static splitNumberPair(text: string): [no: string, of: string | undefined] {
+    const [no, of] = text.split('/', 2);
+    const pair = /^\s*(\d+)\s*of\s*(\d+)/i.exec(no);
+    return pair ? [pair[1], of ?? pair[2]] : [no, of];
+  }
+
   // converts 1/10 to no : 1, of : 10
   // or 1 to no : 1, of : null
-  // Without a slash, "of" between two numbers separates them as well: 1of10, 1 of 10
   public static normalizeTrack(origVal: number | string) {
-    const text = origVal.toString();
-    const pair = text.includes('/') ? null : /^\s*(\d+)\s*of\s*(\d+)/i.exec(text);
-    const split = pair ? pair.slice(1) : text.split('/', 2);
+    const [no, of] = CommonTagMapper.splitNumberPair(origVal.toString());
     return {
-      no: Number.parseInt(split[0], 10) || null,
-      of: Number.parseInt(split[1], 10) || null
+      no: Number.parseInt(no, 10) || null,
+      of: Number.parseInt(of ?? '', 10) || null
     };
   }
 

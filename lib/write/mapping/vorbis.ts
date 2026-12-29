@@ -1,3 +1,4 @@
+import { CommonTagMapper } from '../../common/GenericTagMapper.js';
 import { isSingleton } from '../../common/GenericTagTypes.js';
 import { VorbisMovement } from '../../common/VorbisMovement.js';
 import { isLrc } from '../../lrc/LyricsParser.js';
@@ -353,16 +354,17 @@ function applyNumberPair(
     return;
   }
   const stored = findFieldValue(comments, numberField);
-  const separator = stored?.indexOf('/') ?? -1;
+  const [storedNo, storedOf] = CommonTagMapper.splitNumberPair(stored ?? '');
   let no: number | string | null | undefined = pair.no;
   let of: number | string | null | undefined = pair.of;
-  if (stored != null && separator >= 0) {
+  if (storedOf !== undefined) {
     // The combined field is split: what the patch does not change, is written as it was
     if (no === undefined) {
-      no = stored.slice(0, separator).trim() || null;
+      no = storedNo.trim() || null;
     }
     if (of === undefined && totalFields.every(field => findFieldValue(comments, field) === undefined)) {
-      of = stored.slice(separator + 1).trim() || null;
+      // The reader takes a total of zero as absent
+      of = Number.parseInt(storedOf, 10) ? storedOf.trim() : null;
     }
   }
   if (no !== undefined) {

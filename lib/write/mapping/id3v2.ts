@@ -1,4 +1,5 @@
 import { textDecode, textEncode } from '@borewit/text-codec';
+import { CommonTagMapper } from '../../common/GenericTagMapper.js';
 import { getListSeparator } from '../../id3v2/FrameParser.js';
 import { id3v24TagMap, isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
 import { isLrc } from '../../lrc/LyricsParser.js';
@@ -98,7 +99,7 @@ function previousNumberPair(frames: Frame[], id: string): (string | undefined)[]
   for (const frame of frames) {
     if (frame.id === id) {
       // A frame can be unsynchronised or start with a data length indicator
-      const [number, total] = decodeText(decodeFrameData(frame)).split('\0')[0].split('/');
+      const [number, total = ''] = CommonTagMapper.splitNumberPair(decodeText(decodeFrameData(frame)).split('\0')[0]);
       // The reader takes a number or a total of zero as absent
       no = Number.parseInt(number, 10) ? number : no;
       of ||= Number.parseInt(total, 10) ? total : undefined;
