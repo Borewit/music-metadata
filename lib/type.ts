@@ -1365,6 +1365,7 @@ export type IAsfNativeTagMap = Record<
 /**
  * Native MP4/iTunes values, including indexed mdta metadata.
  * The data atom type determines the value, independently of the tag identifier.
+ * Values without a data type (type 0) are provided as Uint8Array.
  */
 export type IITunesNativeTagMap = Record<
   | 'mdta:title'
@@ -1497,11 +1498,11 @@ export type IITunesNativeTagMap = Record<
   | 'rate'
   | '----:com.apple.iTunes:iTunNORM'
   | '----:com.apple.iTunes:iTunSMPB',
-  string | number | IPicture
+  string | number | IPicture | Uint8Array
 > & {
   /** An out-of-range proprietary genre index can produce undefined. */
   gnre: string | number | IPicture | undefined;
-  date: string | number | IPicture;
+  date: string | number | IPicture | Uint8Array;
 };
 
 /**

@@ -1307,7 +1307,8 @@ export class MP4Parser extends BasicParser {
             break;
           }
 
-          default:
+          default: // binary data, kept as native tag only
+            await this.addTag(tagKey, Uint8Array.from(dataAtom.value), scope);
         }
         break;
 
