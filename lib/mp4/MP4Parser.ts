@@ -813,8 +813,9 @@ export class MP4Parser extends BasicParser {
    */
   private async parseRootAtoms(remainingFileSize: number): Promise<void> {
     while (remainingFileSize > 0) {
+      let token: AtomToken.IAtomHeader;
       try {
-        const token = await this.tokenizer.peekToken<AtomToken.IAtomHeader>(AtomToken.Header);
+        token = await this.tokenizer.peekToken(AtomToken.Header);
         if (token.name === '\0\0\0\0') {
           const errMsg = `Error at offset=${this.tokenizer.position}: box.id=0`;
           this.addWarning(errMsg);
@@ -835,7 +836,8 @@ export class MP4Parser extends BasicParser {
         (atom, remaining) => this.handleAtom(atom, remaining),
         null,
         remainingFileSize,
-        () => this.reserveAtom()
+        () => this.reserveAtom(),
+        token
       );
       // Release the root tree budget; each table is limited separately.
       this.remainingAtoms = atomsBeforeRoot;

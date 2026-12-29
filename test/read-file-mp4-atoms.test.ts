@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer, fromStream } from 'strtok3';
 import * as mm from '../lib/index.js';
 import { Atom } from '../lib/mp4/Atom.js';
-import { MdhdAtom, Mp4ContentError, MvhdAtom, StszAtom, TrackHeaderAtom } from '../lib/mp4/AtomToken.js';
+import { Header, MdhdAtom, Mp4ContentError, MvhdAtom, StszAtom, TrackHeaderAtom } from '../lib/mp4/AtomToken.js';
 import { type IMediaDataTrack, MediaDataTracks } from '../lib/mp4/MediaDataTracks.js';
 import { MP4Parser } from '../lib/mp4/MP4Parser.js';
 import { Parsers } from './helpers/metadata-parsers.js';
@@ -589,6 +589,30 @@ describe('MPEG-4 atoms and limits', () => {
       );
       expect(format.container).toBe('M4A');
       expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
+    });
+
+    it('reads each root header once on seekable input, including extended and size-zero boxes', async () => {
+      const data = Buffer.concat([
+        box('free'),
+        box('mdat', Buffer.alloc(4), 20n, true),
+        box('date', Buffer.from('2026'), 0n)
+      ]);
+      const read = vi.spyOn(Header, 'get');
+      try {
+        const { native } = await mm.parseBuffer(data, 'audio/mp4');
+        expect(native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
+        expect(read).toHaveBeenCalledTimes(3);
+      } finally {
+        read.mockRestore();
+      }
+    });
+
+    it('rejects a short skip of a peeked header before reading the payload', async () => {
+      const tokenizer = fromBuffer(box('date', Buffer.from('2026')));
+      tokenizer.fileInfo.mimeType = 'audio/mp4';
+      const ignore = tokenizer.ignore.bind(tokenizer);
+      tokenizer.ignore = length => ignore(length - 1);
+      await expect(mm.parseFromTokenizer(tokenizer)).rejects.toThrow(EndOfStreamError);
     });
 
     it('dispatches large media payloads without applying the metadata limit', async () => {

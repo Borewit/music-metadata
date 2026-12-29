@@ -71,9 +71,10 @@ describe('Fragmented MPEG-4', () => {
       const countFragments = async (options: mm.IOptions) => {
         let fragments = 0;
         const tokenizer = fromBuffer(data);
-        const readBuffer = tokenizer.readBuffer.bind(tokenizer);
-        tokenizer.readBuffer = async (buffer, readOptions) => {
-          const bytesRead = await readBuffer(buffer, readOptions);
+        // The buffer tokenizer also routes readBuffer through peekBuffer.
+        const peekBuffer = tokenizer.peekBuffer.bind(tokenizer);
+        tokenizer.peekBuffer = async (buffer, readOptions) => {
+          const bytesRead = await peekBuffer(buffer, readOptions);
           if (bytesRead === 8 && Buffer.from(buffer.subarray(4, 8)).toString('latin1') === 'moof') {
             ++fragments;
           }
