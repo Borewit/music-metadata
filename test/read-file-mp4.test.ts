@@ -7,7 +7,12 @@ import * as mm from '../lib/index.js';
 import { DataAtomHeader, Mp4ContentError } from '../lib/mp4/AtomToken.js';
 import { Parsers } from './helpers/metadata-parsers.js';
 import { box } from './helpers/mp4-boxes.js';
-import { makeByteReadableStreamFromFile, makeDefaultReadableStreamFromFile, samplePath } from './helpers/util.js';
+import {
+  makeByteReadableStreamFromFile,
+  makeDefaultReadableStreamFromFile,
+  readSample,
+  samplePath
+} from './helpers/util.js';
 
 const mp4Samples = path.join(samplePath, 'mp4');
 
@@ -34,6 +39,25 @@ describe('Parse MPEG-4', () => {
         expect(metadata.quality.warnings).toHaveLength(0);
       });
     }
+
+    it.each([
+      ['UTF-16BE', 'Café 🎵 mix', Buffer.from('Café 🎵 mix', 'utf16le').swap16()],
+      ['little endian UTF-16 with a byte order mark', 'Café 🎵 mi', Buffer.from('\ufeffCafé 🎵 mi', 'utf16le')]
+    ])('decodes a title which is %s', async (_, title, text) => {
+      const sample = await readSample('mp4/mdta-tags.m4b');
+      const original = box('data', Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from('Indexed metadata sample'));
+      const offset = sample.indexOf(original);
+      expect(offset).toBeGreaterThanOrEqual(0);
+      // The incomplete code unit at the end keeps the size of the atom the same
+      const replacement = box('data', Buffer.from([0, 0, 0, 2, 0, 0, 0, 0]), text, Buffer.from([0]));
+      expect(replacement).toHaveLength(original.length);
+      replacement.copy(sample, offset);
+
+      const { common, native, quality } = await mm.parseBuffer(sample, 'audio/mp4');
+      expect(common.title).toBe(title);
+      expect(mm.orderTags(native.iTunes)['mdta:title']).toStrictEqual([title]);
+      expect(quality.warnings).toHaveLength(0);
+    });
 
     function keys(names: string[], namespace = 'mdta'): Buffer {
       const header = Buffer.alloc(8);
