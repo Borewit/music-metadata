@@ -504,9 +504,8 @@ function readAudioSpecificConfig(objectType: number, config: Uint8Array): IAudio
     return { objectType };
   }
   const rate = frequencyIndex === 15 ? getBitAllignedNumber(config, 1, 1, 24) : [96000, 88200][frequencyIndex];
-  const channelConfigByte = frequencyIndex === 15 ? 4 : 1;
-  const channels = readAacLcChannels(config, channelConfigByte);
-  const extension = readSbrExtension(config.subarray(channelConfigByte + 1));
+  const { channels, end } = readAacLcChannels(config, frequencyIndex === 15 ? 4 : 1);
+  const extension = readSbrExtension(config.subarray(end));
   return {
     objectType,
     sampleRate: rate > 65535 ? rate : undefined,
@@ -520,28 +519,29 @@ function readAudioSpecificConfig(objectType: number, config: Uint8Array): IAudio
  * SBR gives the sample rate of the output, PS turns the single channel of the core into stereo.
  */
 function readSbrExtension(data: Uint8Array): { sampleRate?: number; isStereo: boolean } | undefined {
-  // The sync word 0x2b7 and object type 5, SBR, on a byte boundary. A program config element can precede them.
-  const sync = data.findIndex((byte, index) => byte === 0x56 && data[index + 1] === 0xe5);
-  if (sync < 0 || !isBitSet(data, sync + 2, 0)) {
+  // The sync word 0x2b7, object type 5 for SBR, and the flag that SBR is present
+  if (data[0] !== 0x56 || data[1] !== 0xe5 || !isBitSet(data, 2, 0)) {
     return undefined;
   }
   return {
-    sampleRate: AdtsFrameHeader.samplingRates[getBitAllignedNumber(data, sync + 2, 1, 4)] ?? undefined,
-    isStereo: getBitAllignedNumber(data, sync + 2, 5, 11) === 0x548 && isBitSet(data, sync + 4, 0)
+    sampleRate: AdtsFrameHeader.samplingRates[getBitAllignedNumber(data, 2, 1, 4)] ?? undefined,
+    isStereo: getBitAllignedNumber(data, 2, 5, 11) === 0x548 && isBitSet(data, 4, 0)
   };
 }
 
 // Some encoders leave the channel count in the sample entry at the default of 2.
-function readAacLcChannels(config: Uint8Array, channelConfigByte: number): number | undefined {
+// GASpecificConfig stops at the byte `end`, where the extensions can start.
+function readAacLcChannels(config: Uint8Array, channelConfigByte: number): { channels?: number; end: number } {
   const channelConfig = (config[channelConfigByte] >>> 3) & 0xf;
+  const end = channelConfigByte + 1;
   if (channelConfig >= 1 && channelConfig <= 7) {
-    return channelConfig === 7 ? 8 : channelConfig;
+    return { channels: channelConfig === 7 ? 8 : channelConfig, end };
   }
-  return channelConfig === 0 ? readProgramConfigChannels(config, channelConfigByte) : undefined;
+  return channelConfig === 0 ? readProgramConfigChannels(config, channelConfigByte) : { end };
 }
 
 // ISO/IEC 14496-3, Tables 4.1 and 4.2: GASpecificConfig and program_config_element.
-function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number): number | undefined {
+function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number): { channels?: number; end: number } {
   // Three flags follow channelConfiguration. dependsOnCoreCoder adds a 14-bit delay.
   let bit = (channelConfigByte + 1) * 8 + (config[channelConfigByte] & 2 ? 14 : 0);
   const read = (width: number) => {
@@ -552,7 +552,7 @@ function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number
 
   bit += 4; // element_instance_tag
   if (read(2) !== 1 || read(4) > 12) {
-    return undefined; // Expected AAC-LC and a valid sampling frequency index
+    return { end: config.length }; // Expected AAC-LC and a valid sampling frequency index
   }
   const elements = read(4) + read(4) + read(4); // front, side and back
   const lfe = read(2);
@@ -566,8 +566,9 @@ function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number
 
   // Check the whole PCE, including the byte-aligned comment, before trusting the counts.
   const comment = Math.ceil((bit + 5 * elements + 4 * (lfe + associatedData) + 5 * coupling) / 8);
-  if (comment >= config.length || comment + 1 + config[comment] > config.length) {
-    return undefined;
+  const end = comment + 1 + config[comment];
+  if (comment >= config.length || end > config.length) {
+    return { end: config.length };
   }
 
   let channels = lfe;
@@ -575,7 +576,7 @@ function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number
     channels += 1 + read(1); // single channel or channel pair
     bit += 4; // element tag
   }
-  return channels || undefined;
+  return { channels: channels || undefined, end };
 }
 
 /*

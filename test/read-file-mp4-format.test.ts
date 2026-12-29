@@ -1885,7 +1885,14 @@ describe('MPEG-4 format', () => {
             specific: [0x13, 0x80, 0x05, 0xc4, 0x04, 0x00, 0x21, 0x10, 0x00, 0x56, 0xe5, 0xa0],
             channels: 4
           },
+          {
+            name: 'a comment before it which holds the same bytes',
+            specific: [0x13, 0x80, 0x05, 0xc4, 0x04, 0x00, 0x21, 0x10, 0x03, 0x56, 0xe5, 0x98, 0x56, 0xe5, 0xa0],
+            channels: 4
+          },
           { name: 'an explicit core rate', specific: [0x17, 0x80, 0x2b, 0x11, 0x10, 0x56, 0xe5, 0xa0], channels: 2 },
+          { name: 'eight channels', specific: [0x13, 0xb8, 0x56, 0xe5, 0xa0], channels: 8 },
+          { name: 'a reserved channel number', specific: [0x13, 0xc0, 0x56, 0xe5, 0xa0], channels: 2 },
           { name: 'PS which is not present', specific: [0x13, 0x88, 0x56, 0xe5, 0xa5, 0x48, 0x00], channels: 1 },
           { name: 'bytes which are not PS', specific: [0x13, 0x88, 0x56, 0xe5, 0xa5, 0x40, 0x80], channels: 1 }
         ])('reads the rate of SBR with $name', async ({ specific, channels }) => {
@@ -1914,6 +1921,10 @@ describe('MPEG-4 format', () => {
           ['an object type without an extension', [0x13, 0x90, 0x56, 0xe1, 0x98]],
           ['bytes which are no extension', [0x13, 0x90, 0x12, 0xe5, 0x98]],
           ['an explicit core rate with the bytes of an extension', [0x17, 0x80, 0x56, 0xe5, 0x90]],
+          [
+            'a comment with the bytes of an extension',
+            [0x13, 0x80, 0x05, 0xc4, 0x04, 0x00, 0x21, 0x10, 0x03, 0x56, 0xe5, 0x98]
+          ],
           ['another object type', [0x28, 0x10]]
         ] as const)('keeps the sample entry rate for %s', async (_, specific) => {
           const { format } = await parse(box('esds', config(Uint8Array.from(specific))));
