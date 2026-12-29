@@ -1,4 +1,5 @@
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
+import { TagFooter } from '../apev2/APEv2Token.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { ID3v1Parser } from './ID3v1Parser.js';
 import { scanAppendingHeaders } from './TrailingTags.js';
@@ -49,6 +50,17 @@ export abstract class AbstractID3v1Parser extends BasicParser {
    * Parse the container-specific audio payload.
    */
   public abstract parseAudioData(): Promise<void>;
+
+  /** Move the end of the audio to the start of an APEv2 tag which is found at the end of the file. */
+  protected leaveOutApeTag(start: number, end: number): number {
+    const apeHeader = this.options.apeHeader;
+    if (!apeHeader) {
+      return end;
+    }
+    // The offset is that of the first item, after the optional header
+    const apeStart = apeHeader.offset - (apeHeader.footer.flags.containsHeader ? TagFooter.len : 0);
+    return apeStart > start ? Math.min(end, apeStart) : end;
+  }
 
   protected finalize() {
     return;

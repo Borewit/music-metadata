@@ -603,6 +603,29 @@ describe('Parse FLAC Vorbis comment', () => {
   });
 
   describe('bounded FLAC duration scan', () => {
+    it('does not scan a trailing tag for frame headers or count it towards the audio bitrate', async () => {
+      const input = syntheticFlac(verbatimFrame(0));
+      const tag = Buffer.alloc(128);
+      tag.write('TAG');
+      tag.write('One frame', 3);
+      frameHeader([0xff, 0xf8, 0xc9, 0x08, 42]).copy(tag, 97); // Part of the ID3v1 comment
+      const { format, common } = await parseBuffer(Buffer.concat([input, tag]), 'audio/flac', { duration: true });
+      expect(common.title).toBe('One frame');
+      expect(format.numberOfSamples).toBe(4096);
+      expect(format.bitrate).toBe(((input.length - 42) * 8) / (4096 / 44100));
+      expect(format.overallBitrate).toBe(((input.length + tag.length) * 8) / (4096 / 44100));
+    });
+
+    it('leaves an APEv2 tag and its optional header out of the audio bitrate', async () => {
+      const input = await readSample('flac/libFLAC.flac');
+      const file = await readSample('wavpack/unknown-count-zero.wv');
+      const tag = file.subarray(file.indexOf('APETAGEX'));
+      const { format: untagged } = await parseBuffer(input, 'audio/flac');
+      const { format, common } = await parseBuffer(Buffer.concat([input, tag]), 'audio/flac');
+      expect(common.title).toBe('Duration assessment');
+      expect(format.bitrate).toBe(untagged.bitrate);
+    });
+
     for (const parser of Parsers.filter(parser => parser.randomRead)) {
       it(`retains trailing ID3v1 tags after duration recovery (${parser.description})`, async () => {
         const data = fs.readFileSync(path.join(flacFilePath, 'test-unknown-duration.flac'));
