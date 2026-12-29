@@ -796,3 +796,14 @@ describe('number tags which hold no number', () => {
     });
   }
 });
+describe('bpm', () => {
+  it('keeps a decimal bpm, as DJ software writes it', async () => {
+    const vorbis = new MetadataCollector();
+    await vorbis.addTag('vorbis', 'BPM', '128.5');
+    expect(vorbis.common.bpm).toBe(128.5);
+
+    const id3v2 = new MetadataCollector();
+    await id3v2.addTag('ID3v2.4', 'TBPM', '128.5');
+    expect(id3v2.common.bpm).toBe(128.5);
+  });
+});

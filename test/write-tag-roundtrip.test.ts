@@ -281,6 +281,16 @@ it.each(fieldCases)('reads back $field written to $fixture', async ({ fixture, m
   expect(actualValue(common, field)).toEqual(normalizedExpected(field));
 });
 
+// MP4 stores the tempo as a 16-bit integer
+it.each(cases.filter(testCase => testCase.format !== 'mp4'))(
+  'reads back a decimal bpm written to $fixture',
+  async ({ fixture, mimeType }) => {
+    const output = await updateBuffer(await inputFor(fixture), { bpm: 128.5 });
+    const { common } = await parseBuffer(output, { mimeType });
+    expect(common.bpm).toBe(128.5);
+  }
+);
+
 it.each(writeOnlyCases)(
   'writes $field to $fixture without mapping it back to common',
   async ({ format, fixture, mimeType, field }) => {

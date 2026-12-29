@@ -186,7 +186,13 @@ export class CommonMetadataBuilder {
         return;
       }
 
-      case 'bpm':
+      case 'bpm': {
+        // DJ software writes a decimal bpm, like '128.5'; keep it as written
+        const bpm = typeof tag.value === 'number' ? tag.value : Number.parseFloat(tag.value as string);
+        tag.value = Number.isFinite(bpm) ? bpm : null;
+        break;
+      }
+
       case 'originalYear':
         tag.value = CommonTagMapper.toIntOrNull(tag.value as string);
         break;
