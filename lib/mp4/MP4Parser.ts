@@ -333,15 +333,18 @@ interface ILosslessConfig {
  * The 16.16 fixed-point sample rate of an AudioSampleEntry cannot hold more than 65535 Hz:
  * a file of 96 or 192 kHz has 48 kHz there. The number of bits is 16 in most sample entries.
  * Apple writes 2 channels there for every ALAC track of an MP4 file.
+ * PCM above 65535 Hz has its actual rate in a sampling rate box, before or after the PCM configuration box.
  *
  * Ref:
  * - https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt
  * - https://github.com/xiph/flac/blob/master/doc/isoflac.txt
+ * - ISO/IEC 14496-12:2026, 12.2.3, sampling rate box
  * - ISO/IEC 23003-5, PCM configuration box
  * - Dolby TrueHD (MLP) bitstreams within the ISO base media file format, MLP specific box
  * @returns Values which the codec configuration has, undefined for the others
  */
 function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset: number): ILosslessConfig {
+  const pcm: ILosslessConfig = {};
   try {
     for (const { name, payload } of sampleEntryChildren(sampleEntry, offset)) {
       // The configuration follows the version and flags of the box
@@ -378,14 +381,21 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
           return { sampleRate: rate === 0xf ? undefined : (rate & 8 ? 44100 : 48000) << (rate & 7) };
         }
 
+        case 'srat':
+          if (config.length >= 4) {
+            pcm.sampleRate = Token.UINT32_BE.get(config, 0) || undefined;
+          }
+          break;
+
         case 'pcmC':
-          return { bitsPerSample: config[1] || undefined };
+          pcm.bitsPerSample = config[1] || undefined;
+          break;
       }
     }
   } catch {
     // Without a readable codec configuration, the values of the sample entry are kept
   }
-  return {};
+  return pcm;
 }
 
 /**
@@ -1783,7 +1793,9 @@ export class MP4Parser extends BasicParser {
             const stsd = await this.readToken(new AtomToken.StsdAtom(payLoadLength, AtomToken.maxMp4StructureEntries));
 
             track.sampleDescriptions = stsd.table;
-            track.soundSampleDescription = stsd.table.map(dfEntry => this.parseSoundSampleDescription(dfEntry));
+            track.soundSampleDescription = stsd.table.map(dfEntry =>
+              this.parseSoundSampleDescription(dfEntry, stsd.header.version)
+            );
             break;
           }
 
@@ -2009,9 +2021,13 @@ export class MP4Parser extends BasicParser {
 
   /**
    * @param sampleDescription
+   * @param boxVersion Version of the sample description box
    * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-128916
    */
-  private parseSoundSampleDescription(sampleDescription: AtomToken.ISampleDescription): ISoundSampleDescription {
+  private parseSoundSampleDescription(
+    sampleDescription: AtomToken.ISampleDescription,
+    boxVersion: number
+  ): ISoundSampleDescription {
     const ssd: ISoundSampleDescription = {
       dataFormat: sampleDescription.dataFormat,
       dataReferenceIndex: sampleDescription.dataReferenceIndex
@@ -2025,7 +2041,7 @@ export class MP4Parser extends BasicParser {
       const version = AtomToken.SoundSampleDescriptionVersion.get(description, offset);
       offset += AtomToken.SoundSampleDescriptionVersion.len;
 
-      // Version 1 adds four fields to version 0; version 2 is a layout of its own
+      // Version 1 of QuickTime adds four fields to version 0; version 2 is a layout of its own
       const token = [
         AtomToken.SoundSampleDescriptionV0,
         AtomToken.SoundSampleDescriptionV0,
@@ -2034,8 +2050,10 @@ export class MP4Parser extends BasicParser {
       if (token) {
         if (description.length >= offset + token.len) {
           ssd.description = token.get(description, offset);
-          const childOffset = offset + token.len + (version.version === 1 ? 16 : 0);
-          if (version.version === 1 && childOffset <= description.length) {
+          // ISO/IEC 14496-12 has a version 1 without these fields, in a sample description box of version 1
+          const hasPacketFields = version.version === 1 && boxVersion !== 1;
+          const childOffset = offset + token.len + (hasPacketFields ? 16 : 0);
+          if (hasPacketFields && childOffset <= description.length) {
             // Samples per packet, bytes per packet, bytes per frame (a packet of each channel), bytes per sample
             const samples = Token.UINT32_BE.get(description, offset + token.len);
             const bytes = Token.UINT32_BE.get(description, offset + token.len + 8);

@@ -377,6 +377,7 @@ describe('MPEG-4 format', () => {
         spec?: ITrackSpec
       ): Uint8Array {
         const header = new Uint8Array(8);
+        header[0] = spec?.sampleDescriptionVersion ?? 0;
         new DataView(header.buffer).setUint32(4, entries); // entry_count
 
         const entry = new Uint8Array(entrySize + (spec?.sampleEntryChildren?.length ?? 0));
@@ -410,6 +411,7 @@ describe('MPEG-4 format', () => {
         audioSampleRate?: number;
         sampleEntryChildren?: Uint8Array;
         audioVersion?: number;
+        sampleDescriptionVersion?: number;
         handlerAfterMinf?: boolean;
         metadataHandler?: string;
         metadataBeforeMedia?: boolean;
@@ -602,6 +604,33 @@ describe('MPEG-4 format', () => {
         it('keeps the bits of the sample entry without a PCM configuration', async () => {
           const { format } = await mm.parseBuffer(pcmFile('ipcm'), 'audio/mp4');
           expect(format.bitsPerSample).toBe(16);
+        });
+
+        it.each([
+          { file: 'pcm-192khz.m4a', writer: 'afconvert', order: 'after', sampleRate: 192000 },
+          { file: 'pcm-96khz.mp4', writer: 'FFmpeg', order: 'before', sampleRate: 96000 }
+        ])(
+          'reads the sampling rate box $order the PCM configuration, as $writer writes it',
+          async ({ file, sampleRate }) => {
+            // The sample entry has 48000 Hz and 16 bits
+            const { format } = await mm.parseFile(path.join(mp4Samples, file));
+            expect(format.sampleRate).toBe(sampleRate);
+            expect(format.bitsPerSample).toBe(24);
+            expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, bitDepth: 24 });
+          }
+        );
+
+        it.each([
+          { name: 'is truncated', length: 4 },
+          { name: 'has no sample rate', length: 8 }
+        ])('keeps the rate of the sample entry when the sampling rate box $name', async ({ length }) => {
+          const children = concat(
+            box('srat', new Uint8Array(length)),
+            box('pcmC', new Uint8Array([0, 0, 0, 0, 1, 24]))
+          );
+          const { format } = await mm.parseBuffer(pcmFile('ipcm', children), 'audio/mp4');
+          expect(format.sampleRate).toBe(timeScale);
+          expect(format.bitsPerSample).toBe(24);
         });
 
         it('does not take uncompressed video for PCM', async () => {
@@ -2085,6 +2114,22 @@ describe('MPEG-4 format', () => {
               audioLike: true,
               audioVersion: 1,
               sampleEntryChildren: concat(box('free'), box('esds', config(als)))
+            }),
+            'audio/mp4'
+          );
+          expect(format.codec).toBe('MPEG-4/ALS');
+        });
+
+        it('handles audio sample entry version 1, which lacks the fields of QuickTime', async () => {
+          const { format } = await mm.parseBuffer(
+            mp4({
+              handler: 'soun',
+              dataFormat: 'mp4a',
+              entrySize: 36,
+              audioLike: true,
+              audioVersion: 1,
+              sampleDescriptionVersion: 1,
+              sampleEntryChildren: box('esds', config(als))
             }),
             'audio/mp4'
           );
