@@ -1003,6 +1003,33 @@ describe('Stream with a chapter track and many empty media-data boxes', () => {
   });
 });
 
+describe('Errors where a box at the top level is expected', () => {
+  const file = fs.readFileSync(path.join(mp4Samples, 'alac.m4a'));
+
+  it.each([
+    ['a failed read', new Error('Service Unavailable')],
+    ['an aborted read', new DOMException('The operation was aborted', 'AbortError')]
+  ])('rejects with the error of %s of the movie box at the end of the file', async (_name, error) => {
+    const moov = file.indexOf('moov') - 4;
+    const tokenizer = fromBuffer(file, { fileInfo: { mimeType: 'audio/mp4' } });
+    const peekBuffer = tokenizer.peekBuffer.bind(tokenizer);
+    tokenizer.peekBuffer = async (buffer, options) => {
+      if ((options?.position ?? tokenizer.position) >= moov) {
+        throw error;
+      }
+      return peekBuffer(buffer, options);
+    };
+    await expect(mm.parseFromTokenizer(tokenizer)).rejects.toBe(error);
+  });
+
+  it('warns when the file ends within the header of a box', async () => {
+    const { format, common, quality } = await mm.parseBuffer(Buffer.concat([file, Buffer.alloc(4, 1)]), 'audio/mp4');
+    expect(format.codec).toBe('ALAC');
+    expect(common.title).toBeDefined();
+    expect(quality.warnings).toStrictEqual([{ message: `Error at offset=${file.length}: End-Of-Stream` }]);
+  });
+});
+
 describe('Parse MP4 with an atom that runs past the end of the file', () => {
   it('reports the atom name, offset and sizes', async () => {
     // A 16-byte ftyp precedes an mdat declaring 32 bytes, with only 12 available.
