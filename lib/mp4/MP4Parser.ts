@@ -523,9 +523,18 @@ function readSbrExtension(data: Uint8Array): { sampleRate?: number; isStereo: bo
   if (data[0] !== 0x56 || data[1] !== 0xe5 || !isBitSet(data, 2, 0)) {
     return undefined;
   }
+  const frequencyIndex = getBitAllignedNumber(data, 2, 1, 4);
+  // Index 15 is followed by the sample rate itself, in 24 bits
+  const explicit = frequencyIndex === 15;
+  if (explicit && data.length < 6) {
+    return undefined;
+  }
+  // The sync word 0x548 and the flag that PS is present
+  const ps = explicit ? 5 : 2;
   return {
-    sampleRate: AdtsFrameHeader.samplingRates[getBitAllignedNumber(data, 2, 1, 4)] ?? undefined,
-    isStereo: getBitAllignedNumber(data, 2, 5, 11) === 0x548 && isBitSet(data, 4, 0)
+    sampleRate:
+      (explicit ? getBitAllignedNumber(data, 2, 5, 24) : AdtsFrameHeader.samplingRates[frequencyIndex]) || undefined,
+    isStereo: getBitAllignedNumber(data, ps, 5, 11) === 0x548 && isBitSet(data, ps + 2, 0)
   };
 }
 
