@@ -1,5 +1,6 @@
 import { getMaxMetadataEntries, validateAllocation } from '../../common/Allocation.js';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
+import { normalizeBitrate } from '../../common/TrackInfo.js';
 import { makeUnexpectedFileContentError } from '../../ParseError.js';
 import type { IOptions } from '../../type.js';
 import type { IPageConsumer, IPageHeader } from '../OggToken.js';
@@ -146,7 +147,8 @@ export class VorbisStream implements IPageConsumer {
       const idHeader = IdentificationHeader.get(pageData, CommonHeader.len);
 
       this.metadata.setFormat('sampleRate', idHeader.sampleRate);
-      this.metadata.setFormat('bitrate', idHeader.bitrateNominal);
+      // Vorbis I, section 4.2.2: bitrate hints are meaningful only when positive.
+      this.metadata.setFormat('bitrate', normalizeBitrate(idHeader.bitrateNominal));
       this.metadata.setFormat('numberOfChannels', idHeader.channelMode);
     } else {
       throw new VorbisContentError('First Ogg page should be type 1: the identification header');
