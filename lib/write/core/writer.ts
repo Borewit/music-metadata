@@ -1,13 +1,12 @@
 import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { WriteChunk } from './chunks.js';
+import { getLength, maxPieceSize, readPieces, type WriteChunk, writeBuffer } from './chunks.js';
 import { WriteError } from './errors.js';
+import { planChunks } from './plan.js';
 import type { ByteSource } from './source.shared.js';
 
 export type { WriteChunk } from './chunks.js';
-
-const COPY_CHUNK_SIZE = 1024 * 1024;
 
 export interface AtomicWriteOptions {
   atomic: boolean;
@@ -38,9 +37,9 @@ export async function writeChunks(
   chunks: readonly WriteChunk[],
   options: AtomicWriteOptions
 ): Promise<AtomicWriteResult> {
-  const totalBytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const totalBytes = getLength(chunks);
 
-  if (totalBytes === source.size && (await matchesSource(source, chunks))) {
+  if ((await planChunks(source, chunks)).action === 'none') {
     return { bytesWritten: 0, atomic: false };
   }
 
@@ -62,19 +61,14 @@ export async function writeChunks(
   filePath = await fs.realpath(filePath);
   if (!options.atomic && !options.stageToFile) {
     // Stage before opening the destination: source ranges may reference it.
-    const parts: Uint8Array[] = [];
-    for (const chunk of chunks) {
-      parts.push(chunk instanceof Uint8Array ? chunk : await chunk.source.read(chunk.offset, chunk.length));
-    }
+    const data = await writeBuffer(chunks);
     try {
       if (options.backup) {
         await backupFile(filePath);
       }
       const target = await fs.open(filePath, 'r+');
       try {
-        for (const part of parts) {
-          await writeAll(target, part);
-        }
+        await writeAll(target, data);
         await target.truncate(totalBytes);
         await target.sync();
       } finally {
@@ -116,20 +110,8 @@ export async function writeChunks(
     }
     // Keep staged data private until the ownership check has passed.
     handle = await fs.open(temporaryPath, 'wx', mode === undefined ? 0o666 : mode & 0o600);
-    for (const chunk of chunks) {
-      if (chunk instanceof Uint8Array) {
-        await writeAll(handle, chunk);
-        continue;
-      }
-      let remaining = chunk.length;
-      let offset = chunk.offset;
-      while (remaining > 0) {
-        const length = Math.min(remaining, COPY_CHUNK_SIZE);
-        const data = await chunk.source.read(offset, length);
-        await writeAll(handle, data);
-        offset += data.length;
-        remaining -= data.length;
-      }
+    for await (const piece of readPieces(chunks)) {
+      await writeAll(handle, piece);
     }
     await handle.sync();
     const staged = await handle.stat();
@@ -222,27 +204,6 @@ function toWriteError(filePath: string, error: unknown): WriteError {
   return error instanceof WriteError ? error : new WriteError(`Failed to write '${filePath}'`, { cause: error });
 }
 
-async function matchesSource(source: ByteSource, chunks: readonly WriteChunk[]): Promise<boolean> {
-  let offset = 0;
-  for (const chunk of chunks) {
-    // An unchanged source range is already at its output position, including the usual audio payload.
-    if (chunk instanceof Uint8Array || chunk.source !== source || chunk.offset !== offset) {
-      for (let start = 0; start < chunk.length; start += COPY_CHUNK_SIZE) {
-        const length = Math.min(COPY_CHUNK_SIZE, chunk.length - start);
-        const planned =
-          chunk instanceof Uint8Array
-            ? chunk.subarray(start, start + length)
-            : await chunk.source.read(chunk.offset + start, length);
-        if (Buffer.compare(planned, await source.read(offset + start, length)) !== 0) {
-          return false;
-        }
-      }
-    }
-    offset += chunk.length;
-  }
-  return true;
-}
-
 async function backupFile(filePath: string): Promise<void> {
   let stat: Awaited<ReturnType<typeof fs.stat>>;
   try {
@@ -298,7 +259,7 @@ async function copyContents(from: string, to: string, mode?: number, expected?: 
         expected.started = true;
         await target.truncate(0);
       }
-      const buffer = new Uint8Array(COPY_CHUNK_SIZE);
+      const buffer = new Uint8Array(maxPieceSize);
       for (;;) {
         const { bytesRead } = await source.read(buffer, 0, buffer.length);
         if (bytesRead === 0) {

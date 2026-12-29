@@ -273,7 +273,7 @@ describe('MP4 metadata', () => {
       const read = source.read.bind(source);
       source.read = async (offset, length) => {
         expect(length).toBeLessThanOrEqual(1024 * 1024);
-        if (length === 1024 * 1024 && ++largeReads === 2 && fail) {
+        if (length > 512 * 1024 && ++largeReads === 2 && fail) {
           throw new Error('Staging failed');
         }
         return read(offset, length);

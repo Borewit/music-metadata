@@ -18,9 +18,14 @@ export type {
   NumberPair,
   NumberPairPatch,
   Picture,
+  PlanOptions,
   SynchronizedLyricsText,
   TagPatch,
   TextPatch,
+  UpdateBytes,
+  UpdatePart,
+  UpdatePlan,
+  UpdateRange,
   WriteOptions,
   WriteResult
 } from './core/types.js';

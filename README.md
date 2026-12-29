@@ -1004,6 +1004,38 @@ import { updateBuffer } from 'music-metadata';
 const updatedBytes = await updateBuffer(originalBytes, { album: 'New album' });
 ```
 
+#### Save the file yourself
+
+`planUpdate` tells what to write, without writing it.
+Use it when `updateFile` cannot reach the file, for example in cloud storage or in a mobile app, or when another component copies the audio.
+It reads the original through a random-access [tokenizer](https://github.com/Borewit/strtok3), in Node.js and browsers:
+
+```js
+import { planUpdate } from 'music-metadata';
+
+const plan = await planUpdate(tokenizer, { album: 'New album' });
+if (plan.action !== 'none') {
+  for (const part of plan.parts) {
+    if ('data' in part) {
+      // Write part.data
+    } else {
+      // Copy part.length bytes of the original, from part.offset
+    }
+  }
+}
+```
+
+| `action`  | To save the update                                                                  |
+|-----------|-------------------------------------------------------------------------------------|
+| `none`    | Nothing to do.                                                                      |
+| `patch`   | Write only the parts with `data` to the original, and set its size to `plan.size`.  |
+| `rewrite` | Write all parts to a new file, and replace the original.                            |
+
+The parts are in order, without gaps, and `position` is the position in the updated file.
+The ranges are in the order of the original and do not overlap, so it can be copied reading forward only.
+An interrupted `patch` leaves a damaged file: you can always rewrite instead.
+Keep the original unchanged until you are done.
+
 #### API and options
 
 `updateFile(path, patch, options?)` updates a local file in Node.js and returns a
