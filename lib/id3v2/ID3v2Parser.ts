@@ -1,3 +1,4 @@
+import { isRandomAccessTokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import {
   countMetadataEntries,
@@ -5,7 +6,8 @@ import {
   getMaxMemoryAllocation,
   getMaxMetadataEntries,
   getMaxTotalEntries,
-  readBuffer
+  readBuffer,
+  validateAllocation
 } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import type { TagType } from '../common/GenericTagTypes.js';
@@ -31,6 +33,7 @@ import {
   type TableOfContents
 } from './FrameParser.js';
 import { ID3v2Header, type ID3v2MajorVersion, type IID3v2header, UINT32SYNCSAFE } from './ID3v2Token.js';
+import { readBodyWithoutCovers } from './SkipCovers.js';
 
 export interface FrameWarningCollector extends IWarningCollector {
   addWarning(message: string, recovery?: 'plain-frame-length'): void;
@@ -160,6 +163,19 @@ export class ID3v2Parser extends BasicParser {
   }
 
   private async parseId3Data(dataLen: number): Promise<ITag[]> {
+    const { flags, version } = this.id3Header;
+    if (
+      this.options.skipCovers &&
+      isRandomAccessTokenizer(this.tokenizer) &&
+      !flags.isExtendedHeader &&
+      // In an unsynchronised ID3v2.2 or ID3v2.3 tag, the frame sizes do not match the offsets in the file
+      !(flags.unsynchronisation && version.major < 4)
+    ) {
+      validateAllocation(dataLen, this.options, message => new Id3v2ContentError(message));
+      return this.parseMetadata(
+        await readBodyWithoutCovers(this.tokenizer, this.id3Header, getMaxMetadataEntries(this.options))
+      );
+    }
     // Own the complete on-disk body before resynchronising, including custom tokenizer inputs.
     const uint8Array = await readBuffer(
       this.tokenizer,
