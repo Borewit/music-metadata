@@ -322,12 +322,14 @@ function* sampleEntryChildren(data: Uint8Array, offset: number): Generator<{ nam
 interface ILosslessConfig {
   sampleRate?: number;
   bitsPerSample?: number;
+  channels?: number;
 }
 
 /**
- * Read the sample rate and the bits per sample from the codec configuration of lossless audio.
+ * Read the sample rate, the bits per sample and the channels from the codec configuration of lossless audio.
  * The 16.16 fixed-point sample rate of an AudioSampleEntry cannot hold more than 65535 Hz:
  * a file of 96 or 192 kHz has 48 kHz there. The number of bits is 16 in most sample entries.
+ * Apple writes 2 channels there for every ALAC track of an MP4 file.
  *
  * Ref:
  * - https://github.com/macosforge/alac/blob/master/ALACMagicCookieDescription.txt
@@ -347,7 +349,11 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
 
         case 'alac':
           return dataFormat === 'alac' && config.length >= 24
-            ? { sampleRate: Token.UINT32_BE.get(config, 20) || undefined, bitsPerSample: config[5] || undefined }
+            ? {
+                sampleRate: Token.UINT32_BE.get(config, 20) || undefined,
+                bitsPerSample: config[5] || undefined,
+                channels: config[9] || undefined
+              }
             : {};
 
         case 'dfLa': {
@@ -2024,9 +2030,14 @@ export class MP4Parser extends BasicParser {
             const { sampleRate } = readLosslessConfig(ssd.dataFormat, description, childOffset);
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate * (version.version === 2 ? 1 : 65536);
           } else if (['alac', 'fLaC', 'ipcm', 'fpcm'].includes(ssd.dataFormat)) {
-            const { sampleRate, bitsPerSample } = readLosslessConfig(ssd.dataFormat, description, childOffset);
+            const { sampleRate, bitsPerSample, channels } = readLosslessConfig(
+              ssd.dataFormat,
+              description,
+              childOffset
+            );
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate;
             ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
+            ssd.description.numAudioChannels = channels ?? ssd.description.numAudioChannels;
           } else {
             ssd.description.sampleSize =
               (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat] ?? getWaveEncoder(ssd.dataFormat))
