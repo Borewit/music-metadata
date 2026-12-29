@@ -821,12 +821,11 @@ export class MP4Parser extends BasicParser {
           break;
         }
       } catch (error) {
-        if (error instanceof Error) {
-          const errMsg = `Error at offset=${this.tokenizer.position}: ${error.message}`;
-          this.addWarning(errMsg);
-        } else {
+        // The file may end where a box is expected; any other error, such as a failed read, is not of the file
+        if (!(error instanceof EndOfStreamError)) {
           throw error;
         }
+        this.addWarning(`Error at offset=${this.tokenizer.position}: ${error.message}`);
         break;
       }
       const atomsBeforeRoot = this.remainingAtoms;
