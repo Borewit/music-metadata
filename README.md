@@ -1071,11 +1071,12 @@ link is always overwritten, so its other links keep the same content, and
 file and any backup untouched, returning `bytesWritten: 0` and `atomic: false`,
 including for dry runs.
 
-`padding` sets metadata padding in bytes. Where supported, the default target
-is 8192 bytes. On edits, the ID3v2 and ASF writers can retain more padding to
-preserve the existing tag or header size. Pass `padding: 0` to remove padding.
-Ogg, MP4 and APEv2 writers reject this option. For ASF, it adds header padding;
-an empty patch leaves the bytes unchanged unless padding is specified.
+`padding` sets the metadata padding in bytes, and defaults to 0: no padding is
+written, and existing padding is removed. With a larger value, the ID3v2 and FLAC
+writers keep more padding when that preserves the size of the existing tag or
+metadata, so the audio does not move. Ogg, MP4 and APEv2 writers reject this
+option. For ASF, an empty patch leaves the file unchanged, unless `padding` is
+specified.
 
 If migrating from `music-metadata-editor`, import the write functions and types
 from `music-metadata` instead.
