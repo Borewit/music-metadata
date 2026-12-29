@@ -12,6 +12,25 @@ import { samplePath } from './helpers/util.js';
 const wavpackSamplePath = path.join(samplePath, 'wavpack');
 
 describe('Parse WavPack (audio/x-wavpack)', () => {
+  it.each(['unknown-count-zero.wv', 'DSD128.wv'])(
+    'reads %s without buffering the compressed audio as metadata',
+    async filename => {
+      const file = await readFile(path.join(wavpackSamplePath, filename));
+      const options = { maxMemoryAllocation: 1024 };
+      const expected = await mm.parseBuffer(file, 'audio/wavpack');
+      const buffer = await mm.parseBuffer(file, 'audio/wavpack', options);
+      const stream = await mm.parseStream(
+        Readable.from([file], { objectMode: false }),
+        { mimeType: 'audio/wavpack', size: file.length },
+        options
+      );
+      for (const result of [buffer, stream]) {
+        expect(result.format).toStrictEqual(expected.format);
+        expect(result.native).toStrictEqual(expected.native);
+      }
+    }
+  );
+
   it('takes the audio format from the first block with samples after a metadata block', async () => {
     const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
     const metadata = Buffer.alloc(36);
@@ -220,6 +239,22 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       file.writeUInt32LE(file.readUInt32LE(4) + subBlock.length, 4);
       return Buffer.concat([file.subarray(0, 32), subBlock, file.subarray(32)]);
     }
+
+    it('rejects an odd-sized sub-block with zero words', async () => {
+      const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+      const data = insertSubBlock(file, Buffer.from([0x40, 0])); // ID_DUMMY cannot have padding without a payload
+      await expect(mm.parseBuffer(data, 'audio/x-wavpack')).rejects.toThrowError(
+        'Invalid WavPack metadata sub-block size'
+      );
+    });
+
+    it('rejects a DSD sub-block in a PCM block', async () => {
+      const file = await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv'));
+      const data = insertSubBlock(file, Buffer.from([0x0e, 1, 0, 0])); // ID_DSD_BLOCK without the DSD flag
+      await expect(mm.parseBuffer(data, 'audio/x-wavpack')).rejects.toThrowError(
+        'Only expect DSD block if DSD-flag is set'
+      );
+    });
 
     it('rejects a truncated DSD metadata sub-block', async () => {
       const file = Buffer.from(await readFile(path.join(wavpackSamplePath, 'unknown-count-zero.wv')));
