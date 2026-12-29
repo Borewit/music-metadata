@@ -1,4 +1,3 @@
-import type { ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
 import type { INativeMetadataCollector } from '../../common/MetadataCollector.js';
 import type { IOptions } from '../../type.js';
@@ -15,12 +14,9 @@ import { OpusContentError } from './Opus.js';
  */
 export class OpusStream extends VorbisStream {
   private idHeader: Opus.IIdHeader = null as unknown as Opus.IIdHeader;
-  private audioOffset = -1;
-  private tokenizer: ITokenizer;
 
-  constructor(metadata: INativeMetadataCollector, options: IOptions, tokenizer: ITokenizer) {
+  constructor(metadata: INativeMetadataCollector, options: IOptions) {
     super(metadata, options);
-    this.tokenizer = tokenizer;
     this.durationOnLastPage = true;
     this.parsePacketsOnPageEnd = true;
   }
@@ -49,9 +45,6 @@ export class OpusStream extends VorbisStream {
     switch (magicSignature) {
       case 'OpusTags':
         await this.parseUserCommentList(pageData, 8);
-        // OpusTags now finishes before reading audio. Keep the summary estimate
-        // independent of artwork size and the size of the first audio page.
-        this.audioOffset = this.tokenizer.position;
         break;
 
       default:
@@ -70,11 +63,6 @@ export class OpusStream extends VorbisStream {
       const pos_48bit = Math.max(0, lastPageHeader.absoluteGranulePosition - this.idHeader.preSkip);
       this.metadata.setFormat('numberOfSamples', pos_48bit);
       this.metadata.setFormat('duration', pos_48bit / 48000);
-
-      if (this.audioOffset !== -1 && this.tokenizer.fileInfo.size && this.metadata.format.duration) {
-        const dataSize = this.tokenizer.fileInfo.size - this.audioOffset;
-        this.metadata.setFormat('bitrate', (8 * dataSize) / this.metadata.format.duration);
-      }
     }
   }
 }

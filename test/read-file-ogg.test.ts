@@ -144,6 +144,10 @@ describe('Parse Ogg', () => {
               expect(format.sampleRate).toBe(8000);
               expect(format.numberOfChannels).toBe(1);
             }
+            if (codec === 'Opus') {
+              // 49 bytes of Opus audio pages in 40 ms, excluding the Skeleton pages.
+              expect(format.bitrate).toBe((49 * 8) / 0.04);
+            }
             expect(quality.warnings).toHaveLength(0);
           });
         }

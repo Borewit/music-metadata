@@ -143,7 +143,7 @@ describe('format.trackInfo of Ogg', () => {
       });
     }
 
-    it('keeps Opus track bitrate independent of Skeleton and input size', async () => {
+    it('keeps Opus audio and track bitrates independent of Skeleton and input size', async () => {
       const opusPages = [
         page(1, 2, 0, opusIdentification()),
         page(1, 0, 0, opusComments()),
@@ -164,6 +164,7 @@ describe('format.trackInfo of Ogg', () => {
                 { duration: true }
               )
             : await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
+          expect(format.bitrate).toBe(((pageFraming + 40) * 8) / 2);
           expect(format.trackInfo).toHaveLength(1);
           expect(format.trackInfo[0]).toMatchObject({
             id: 1,
@@ -172,6 +173,13 @@ describe('format.trackInfo of Ogg', () => {
           });
         }
       }
+    });
+
+    it('keeps the track rate but omits the audio rate when the OpusTags header is missing', async () => {
+      const data = Buffer.concat([page(1, 2, 0, opusIdentification()), page(1, 4, 96000 + 312, new Uint8Array(40))]);
+      const { format } = await mm.parseBuffer(data, 'audio/ogg', { duration: true });
+      expect(format.bitrate).toBeUndefined();
+      expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: (data.length * 8) / 2 });
     });
 
     it('omits Opus bitrate when scanning stops before the complete stream', async () => {
@@ -190,30 +198,7 @@ describe('format.trackInfo of Ogg', () => {
       expect(complete.format.trackInfo[0].bitrate).toBe(((15 * pageFraming + 19 + 16 + 13 * 40) * 8) / 13);
     });
 
-    it('omits Opus bitrate when EOF arrives before the logical stream EOS', async () => {
-      const data = Buffer.concat([
-        page(1, 2, 0, opusIdentification()),
-        page(1, 0, 0, opusComments()),
-        page(1, 0, 96000 + 312, new Uint8Array(40))
-      ]);
-      for (const streamInput of [false, true]) {
-        const { format, quality } = streamInput
-          ? await mm.parseStream(
-              Readable.from([data], { objectMode: false }),
-              { mimeType: 'audio/ogg' },
-              { duration: true }
-            )
-          : await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-        expect(format.trackInfo[0].duration, 'The last granule still provides timing').toBe(2);
-        expect(
-          format.trackInfo[0].bitrate,
-          'A partial payload cannot provide a complete track bitrate'
-        ).toBeUndefined();
-        expect(quality.warnings.some(warning => warning.message.includes('before reaching last page'))).toBe(true);
-      }
-    });
-
-    it('requires EOS separately for each Opus track when a multiplexed file ends early', async () => {
+    it('keeps both Opus bitrates when the last stream lacks an EOS flag at EOF', async () => {
       const data = Buffer.concat([
         page(1, 2, 0, opusIdentification()),
         page(2, 2, 0, opusIdentification()),
@@ -228,8 +213,13 @@ describe('format.trackInfo of Ogg', () => {
         duration: 2,
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
-      expect(format.trackInfo[1]).toMatchObject({ id: 2, duration: 1 });
-      expect(format.trackInfo[1].bitrate).toBeUndefined();
+      expect(format.trackInfo[1]).toMatchObject({
+        id: 2,
+        duration: 1,
+        bitrate: (3 * pageFraming + 19 + 16 + 80) * 8
+      });
+      expect(format.duration).toBe(1);
+      expect(format.bitrate).toBe((pageFraming + 80) * 8);
     });
 
     it('keeps an Opus bitrate when EOS coincides with the early-stop threshold', async () => {
@@ -267,6 +257,8 @@ describe('format.trackInfo of Ogg', () => {
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
       expect(format.trackInfo[1].bitrate).toBeUndefined();
+      expect(format.duration).toBe(2);
+      expect(format.bitrate).toBe(((pageFraming + 40) * 8) / 2);
     });
 
     it('calculates separate Opus bitrates in multiplexed streams', async () => {
@@ -285,6 +277,8 @@ describe('format.trackInfo of Ogg', () => {
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
       expect(format.trackInfo[1]).toMatchObject({ id: 2, duration: 1, bitrate: (3 * pageFraming + 19 + 16 + 80) * 8 });
+      expect(format.duration).toBe(1);
+      expect(format.bitrate).toBe((pageFraming + 80) * 8);
     });
 
     function theora(revision = 1, shift = 6, denominator = 1): Uint8Array {

@@ -48,8 +48,7 @@ const readers = [
   {
     name: 'Opus',
     prefix: Buffer.from('OpusTags'),
-    create: (metadata: MetadataCollector, options: IOptions) =>
-      new OpusStream(metadata, options, fromBuffer(Buffer.alloc(0)))
+    create: (metadata: MetadataCollector, options: IOptions) => new OpusStream(metadata, options)
   },
   {
     name: 'Speex',

@@ -29,6 +29,9 @@ describe('Ogg duration', () => {
       expect(format.sampleRate, 'format.sampleRate').toBe(16000);
       expect(format.numberOfSamples, 'format.numberOfSamples').toBe(270720);
       expect(format.duration!, 'format.duration').closeTo(5.64, 1 / 200);
+      // The two header pages (47 and 52 bytes) count only towards the track bitrate.
+      expect(format.bitrate).toBe(((13484 - 47 - 52) * 8) / 5.64);
+      expect(format.trackInfo[0].bitrate).toBe((13484 * 8) / 5.64);
 
       expect(quality.warnings).toEqual(
         expect.arrayContaining([{ message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }])
