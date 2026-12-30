@@ -11,7 +11,7 @@ import type { IAudioMetadata, IOptions } from './type.js';
 
 export * from './core.js';
 export { parseFile } from './parseFile.js';
-export { planUpdate, updateBuffer, updateFile } from './write/index.js';
+export { planUpdate, updateBlob, updateBuffer, updateFile } from './write/index.js';
 export { MediaFile } from './write/MediaFile.js';
 
 /**

@@ -55,6 +55,7 @@ describe('browser root entry', () => {
     const nodeRoot = await import('music-metadata/node');
     expect(nodeRoot.updateFile).toBe(updateFile);
     expect(nodeRoot.updateBuffer).toBe(updateNodeBuffer);
+    expect(nodeRoot.updateBlob).toBe(browserRoot.updateBlob);
   });
   it('round-trips tags from a Blob input', async () => {
     const flac = makeFlac({ comments: [{ key: 'TITLE', value: 'Original' }] });

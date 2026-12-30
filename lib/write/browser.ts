@@ -2,10 +2,11 @@
  * Browser-compatible metadata writing implementation, exported through the package root.
  */
 
-import type { IRandomAccessTokenizer } from 'strtok3';
+import { fromBlob, type IRandomAccessTokenizer } from 'strtok3';
+import { WriteError } from './core/errors.js';
 import { planChunks } from './core/plan.js';
 import { assertPatch, buildUpdate, updateSourceBuffer } from './core/shared.js';
-import { openSource } from './core/source.browser.js';
+import { isBlob, openSource } from './core/source.browser.js';
 import { TokenizerSource } from './core/source.shared.js';
 import type { PlanOptions, TagPatch, UpdatePlan, WriteOptions } from './core/types.js';
 import { normalizeCommonPatch } from './mapping/common.js';
@@ -24,6 +25,36 @@ export async function updateBuffer(
   options: WriteOptions = {}
 ): Promise<Uint8Array> {
   return updateSourceBuffer(data, patch, options, openSource);
+}
+
+/**
+ * Update tags in a Blob or File, in Node.js and in a browser, without keeping the audio in memory.
+ *
+ * Returns a new Blob of the same type, which refers to the input for the unchanged parts:
+ * keep the original file unchanged until the result is saved elsewhere.
+ */
+export async function updateBlob(blob: Blob, patch: TagPatch, options: PlanOptions = {}): Promise<Blob> {
+  // An object which only resembles a Blob would end up as text in the result, such as '[object Object]'
+  if (!isBlob(blob) || new Blob([blob.slice(0, 0)]).size !== 0) {
+    throw new TypeError('blob must be a Blob');
+  }
+  const tokenizer = fromBlob(blob);
+  try {
+    const { parts, size } = await planUpdate(tokenizer, patch, options);
+    const updated = new Blob(
+      parts.map(part =>
+        'data' in part ? (part.data as Uint8Array<ArrayBuffer>) : blob.slice(part.offset, part.offset + part.length)
+      ),
+      { type: blob.type }
+    );
+    // Bun (1.4) leaves out a part of a Blob which refers to a file
+    if (updated.size !== size) {
+      throw new WriteError('The runtime does not retain the parts of this Blob, use updateBuffer instead');
+    }
+    return updated;
+  } finally {
+    await tokenizer.close();
+  }
 }
 
 /**
