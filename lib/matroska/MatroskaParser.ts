@@ -2,7 +2,7 @@ import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.
 import { BasicParser } from '../common/BasicParser.js';
 import { projectionTypes, readProjectionBounds, type SphericalVideo } from '../common/SphericalVideo.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
-import { findLast } from '../common/Util.js';
+import { findLast, uint8ArrayToHex } from '../common/Util.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
 import type { AnyTagValue, ITag, ITrackInfo, IVideoTrack } from '../type.js';
@@ -191,6 +191,9 @@ export class MatroskaParser extends BasicParser {
   private nextSeek = 0;
   private seekHeadCount = 0;
   private seekHeadOffset = 0;
+  /** Positions in the file of the Tags and Attachments which the SeekHead lists, ascending */
+  private postHeaderOffsets: number[] = [];
+  private nextPostHeader = 0;
   private selectedAudioTrackUid?: string;
   private albumCandidates: IAlbumCandidate[] = [];
   /** Tags in front of the tracks, from the first one which targets a track: the selected audio track is not known yet */
@@ -218,6 +221,8 @@ export class MatroskaParser extends BasicParser {
 
   public async parse(): Promise<void> {
     const containerSize = this.tokenizer.fileInfo.size ?? Number.MAX_SAFE_INTEGER;
+    // With `skipPostHeaders`, the SeekHead leads to the tags and cover art behind the Clusters
+    const usePostHeaderIndex = !!this.options.skipPostHeaders && this.tokenizer.supportsRandomAccess();
 
     const attachmentMimeTypes = new WeakMap<IElementContext, string>();
     const matroskaIterator = new EbmlIterator(this.tokenizer, this.options);
@@ -236,6 +241,7 @@ export class MatroskaParser extends BasicParser {
           case 0x18538067: // SeekPosition is relative to the Segment payload, not the SeekHead.
             this.seekHeadOffset = this.tokenizer.position;
             this.seekOffsets = [];
+            this.postHeaderOffsets = [];
             this.seekHeadCount = 0;
             return ParseAction.ReadNext;
           case 0x1941a469: // Attachments are only used for cover pictures.
@@ -251,7 +257,7 @@ export class MatroskaParser extends BasicParser {
           }
           case 0x114d9b74:
             // RFC 9559, section 5.1.1: a Segment holds at most two SeekHead elements.
-            return this.flagUseIndexToSkipClusters && ++this.seekHeadCount <= 2
+            return (this.flagUseIndexToSkipClusters || usePostHeaderIndex) && ++this.seekHeadCount <= 2
               ? ParseAction.ReadNext
               : ParseAction.IgnoreElement;
           case 0x63a2: // CodecPrivate is not exposed as metadata.
@@ -273,9 +279,18 @@ export class MatroskaParser extends BasicParser {
               ) === undefined;
             this.skippedClusterTiming ||= !this.flagScanClusterTiming;
             if (this.options.skipPostHeaders && this.tracksRead && !this.flagScanClusterTiming) {
-              // What follows the tracks is not asked for: stop at the first Cluster
+              // What follows the tracks is not asked for: stop at the first Cluster,
+              // or go to the tags or cover art behind the Clusters when the SeekHead tells where these are
               this.clusterBytes = undefined;
-              return ParseAction.TerminateParsing;
+              while (this.postHeaderOffsets[this.nextPostHeader] <= this.tokenizer.position) {
+                ++this.nextPostHeader;
+              }
+              const next = this.postHeaderOffsets[this.nextPostHeader];
+              if (!usePostHeaderIndex || next === undefined || next >= containerSize) {
+                return ParseAction.TerminateParsing;
+              }
+              await this.tokenizer.ignore(next - this.tokenizer.position);
+              return ParseAction.SkipElement;
             }
             if (this.flagScanClusterTiming || element.length === -1) {
               return ParseAction.ReadNext;
@@ -330,6 +345,15 @@ export class MatroskaParser extends BasicParser {
             // The second SeekHead adds to the first.
             this.seekOffsets = [...this.seekOffsets, ...offsets].sort((a, b) => a - b);
             this.nextSeek = 0;
+            const postHeaders = (seekHead.seek ?? []).flatMap(({ id, position }) => {
+              // Tags, and Attachments for the cover art
+              const hex = id?.length === 4 ? uint8ArrayToHex(id) : '';
+              return position !== undefined && (hex === '1254c367' || (hex === '1941a469' && !this.options.skipCovers))
+                ? [position + this.seekHeadOffset]
+                : [];
+            });
+            this.postHeaderOffsets = [...this.postHeaderOffsets, ...postHeaders].sort((a, b) => a - b);
+            this.nextPostHeader = 0;
             break;
           }
 
