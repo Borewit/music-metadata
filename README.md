@@ -491,7 +491,7 @@ See [Supported formats](#supported-formats) for the supported formats.
   The bitrate of each track and the video frame rate are not given when fragments are skipped;
   set this option to get them.
 
-- `estimateDuration`: `boolean` (default: `false`)
+- `estimateDuration`: `boolean` (default: `true`)
 
   With `duration`, estimates the duration of an MPEG audio stream without a VBR
   header where possible, instead of counting all its frames. Enables both
@@ -501,9 +501,11 @@ See [Supported formats](#supported-formats) for the supported formats.
   Also takes the duration of an AMR file from its size, and of a fragmented MP4
   from its fragment index, as happens without `duration`.
 
+  Set it to `false` for the exact duration.
+
 - `estimateCbrDuration`: `boolean` (default: `false`)
 
-  With `duration`, takes the duration of a constant bitrate MPEG audio stream
+  Only of use with `estimateDuration: false`. With `duration`, takes the duration of a constant bitrate MPEG audio stream
   without a VBR header from the file size, instead of counting all its frames,
   as already happens without `duration`. Much faster on large files, but junk or
   damaged data between the frames makes the estimate deviate from the decoded
@@ -512,7 +514,7 @@ See [Supported formats](#supported-formats) for the supported formats.
 
 - `estimateVbrDuration`: `boolean` (default: `false`)
 
-  With `duration`, estimates the duration of a variable bitrate MPEG audio stream
+  Only of use with `estimateDuration: false`. With `duration`, estimates the duration of a variable bitrate MPEG audio stream
   without a VBR header from samples spread over the file, instead of counting all
   its frames. Much faster on large files; the estimate is typically within a few
   percent. Applies to a file, `Blob` or buffer; the frames of a stream are counted.
@@ -536,6 +538,14 @@ See [Supported formats](#supported-formats) for the supported formats.
   preferring a usable QuickTime track. Files, buffers and Blobs support either
   `moov`/`mdat` order; forward-only streams require `moov` before the chapter data.
   Also reads the tracks of a FLAC `CUESHEET` block as chapters, if there are no chapter comments.
+
+- `includePostHeaders`: `boolean` (default: `false`)
+
+  Reads the file to its end for all its tags. By default, the ID3v1, Lyrics3 and APEv2 tags
+  at the end of MPEG, FLAC and DSF files are skipped when other tags were found.
+  A Matroska or WebM file is read up to its first Cluster, unless `duration` needs the
+  Clusters. Tags and cover art behind the Clusters are read when the source supports
+  random access and the SeekHead of the file lists them.
 
 - `maxChapterCount`: `number` (default: `1000`)
 
@@ -594,13 +604,6 @@ See [Supported formats](#supported-formats) for the supported formats.
   Skips embedded cover art, and the picture of a video track, to reduce memory use and processing. MP4 JPEG/PNG data
   is skipped before buffering and may exceed `maxMemoryAllocation`; buffered
   metadata remains subject to the limit.
-
-- `skipPostHeaders`: `boolean` (default: `false`)
-  Skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
-  when other tags were found, so a stream is not read to its end.
-  A Matroska or WebM file is read up to its first Cluster, unless `duration` needs the
-  Clusters. Tags and cover art behind the Clusters are read when the source supports
-  random access and the SeekHead of the file lists them, and are skipped otherwise.
 
 #### `IAudioMetadata` interface
 
@@ -1099,7 +1102,7 @@ from `music-metadata` instead.
 #### Read, edit and save with MediaFile
 
 `MediaFile` is a Node.js wrapper around `parseFile` and `updateFile`.
-`MediaFile.open(path, readOptions?)` reads the file; edit `file.metadata.common`
+`MediaFile.open(path, readOptions?)` reads the file, with all its tags; edit `file.metadata.common`
 and call `file.save(writeOptions?)` to save to the same path. Saving uses
 `updateFile`'s options and `WriteResult`.
 
@@ -1128,6 +1131,7 @@ streams are unsupported.
 MP3, ADTS AAC and WAV write [ID3v2.4](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.4). Existing ID3v2.2/2.3 tags require
 `replaceId3: true`, which discards unspecified common fields and removes trailing
 ID3v1 tags from MP3/ADTS AAC; other trailing metadata is preserved.
+To keep fields which are only in the ID3v1 tag, read the file with `includePostHeaders: true` and write its `common`.
 To keep synchronized lyrics from ID3v2.2 (`SLT`) when replacing a tag with `updateFile` or `updateBuffer`,
 include `lyrics: metadata.common.lyrics` in the patch. They are written as `SYLT`.
 Frames which hold no common field, such as application data (`GEOB`, `PRIV`), are carried over to the new tag;

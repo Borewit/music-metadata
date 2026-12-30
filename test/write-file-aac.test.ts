@@ -48,11 +48,11 @@ describe('ADTS AAC ID3v2.4 writing', () => {
     async filename => {
       const source = await readFile(path.join(directory, filename));
       const original = Buffer.from(source);
-      const before = await parseBuffer(source, undefined, { duration: true });
+      const before = await parseBuffer(source, undefined, { includePostHeaders: true, duration: true });
       const output = await updateBuffer(source, patch);
       expect(source).toEqual(original);
       expect(Buffer.from(output.subarray(audioOffset(output)))).toEqual(source.subarray(audioOffset(source)));
-      const after = await parseBuffer(output, undefined, { duration: true });
+      const after = await parseBuffer(output, undefined, { includePostHeaders: true, duration: true });
       // Overall bitrate includes metadata bytes; encoded-audio properties do not.
       expect(after.format).toEqual({
         ...before.format,
@@ -81,12 +81,12 @@ describe('ADTS AAC ID3v2.4 writing', () => {
       expect(after.native['ID3v2.4']).toContainEqual({ id: 'TXXX:CUSTOM', value: 'Two' });
       const repeated = await updateBuffer(output, patch);
       // A repeated patch preserves tags and audio even if frame order changes.
-      expect((await parseBuffer(repeated)).common).toEqual(after.common);
+      expect((await parseBuffer(repeated, undefined, { includePostHeaders: true })).common).toEqual(after.common);
       expect(Buffer.from(repeated.subarray(audioOffset(repeated)))).toEqual(source.subarray(audioOffset(source)));
       expect(await updateBuffer(output, { title: patch.title })).toEqual(output);
 
       const changed = await updateBuffer(output, { trackNumber: 4, title: null, picture: null, lyrics: null });
-      const tags = await parseBuffer(changed);
+      const tags = await parseBuffer(changed, undefined, { includePostHeaders: true });
       expect(tags.common.trackNumber).toBe(4);
       expect(tags.common.trackTotal).toBe(9);
       expect(tags.common.title).toBeUndefined();
@@ -155,7 +155,7 @@ describe('ADTS AAC ID3v2.4 writing', () => {
       expect(result.atomic).toBe(atomic);
       const output = await readFile(target);
       expect(output.subarray(audioOffset(output))).toEqual(legacy.subarray(audioOffset(legacy), -128));
-      const after = await parseFile(target, { duration: true });
+      const after = await parseFile(target, { includePostHeaders: true, duration: true });
       // Overall bitrate includes metadata bytes; encoded-audio properties do not.
       expect(after.format).toEqual({
         ...before.format,

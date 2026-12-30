@@ -20,7 +20,7 @@ describe('Parse ADTS/AAC', () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const { format } = await Promise.race([
-        mm.parseStream(stream, 'audio/aac', { duration: false, skipPostHeaders: true }),
+        mm.parseStream(stream, 'audio/aac', { duration: false }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
         })
@@ -219,6 +219,7 @@ describe('Parse ADTS/AAC', () => {
 
       it(`keeps the ID3v1 tag after a leading ID3v2.3 duration scan (${parser.description})`, async () => {
         const { format, common, native } = await parser.parse(id3v23File, 'audio/aac', {
+          includePostHeaders: true,
           duration: true
         });
         expect(format.tagTypes).toStrictEqual(['ID3v2.3', 'ID3v1']);

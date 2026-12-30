@@ -4,6 +4,7 @@ import { EndOfStreamError, fromBuffer } from 'strtok3';
 import { TagFooter } from '../lib/apev2/APEv2Token.js';
 import { parseFromTokenizer, scanAppendingHeaders } from '../lib/core.js';
 import { hasID3v1Header, isID3v1Header } from '../lib/id3v1/ID3v1Header.js';
+import { parseFile } from '../lib/index.js';
 import type { IOptions, IPrivateOptions } from '../lib/type.js';
 import { samplePath } from './helpers/util.js';
 
@@ -230,17 +231,29 @@ describe('Trailing tag scan while parsing', () => {
     }
   );
 
-  it('does not look for ID3v1 or APEv2 tags at the end with skipPostHeaders once other tags were found', async () => {
-    expect(await tailScans('mp3/id3v2.2-credit-roles.mp3', { duration: false, skipPostHeaders: true })).toBe(0);
+  it('does not look for ID3v1 or APEv2 tags at the end once other tags were found', async () => {
+    // The Info header tells the duration
+    expect(await tailScans('mp3/04-Strawberry.mp3', { duration: false })).toBe(0);
   });
 
-  it('still looks for trailing tags when skipPostHeaders found no other tags', async () => {
+  it('finds the end of the audio without includePostHeaders when the duration follows from the file size', async () => {
+    const file = 'mp3/regress-GH-56.mp3';
+    const all = await parseFile(path.join(samples, file), { includePostHeaders: true });
+    const { format, native } = await parseFile(path.join(samples, file), {});
+    expect(all.native.APEv2).toBeDefined();
+    expect(native.APEv2).toBeUndefined();
+    expect(format.duration).toBe(all.format.duration);
+    expect(format.bitrate).toBe(all.format.bitrate);
+    expect(await tailScans(file, {})).toBe(1);
+  });
+
+  it('still looks for trailing tags when no other tags were found', async () => {
     const data = await readFile(path.join(samples, 'mp3/id3v1_Blood_Sugar.mp3'));
-    const { common } = await parseFromTokenizer(fromBuffer(data), { skipPostHeaders: true });
+    const { common } = await parseFromTokenizer(fromBuffer(data), {});
     expect(common.title).toBe('Blood Sugar');
   });
 
-  it('rejects when the trailing tag scan fails with skipPostHeaders', async () => {
+  it('rejects when the trailing tag scan fails without includePostHeaders', async () => {
     const data = await readFile(path.join(samples, 'mp3/silence-2s-16000 [no-tags].CBR-128.mp3'));
     const tokenizer = fromBuffer(data);
     const peekBuffer = tokenizer.peekBuffer.bind(tokenizer);
@@ -249,10 +262,10 @@ describe('Trailing tag scan while parsing', () => {
         ? Promise.reject(new EndOfStreamError())
         : peekBuffer(buffer, readOptions)
     );
-    await expect(parseFromTokenizer(tokenizer, { skipPostHeaders: true })).rejects.toThrow(EndOfStreamError);
+    await expect(parseFromTokenizer(tokenizer, {})).rejects.toThrow(EndOfStreamError);
   });
 
-  it('reads trailing tags of an MPEG file', async () => {
-    expect(await tailScans('mp3/id3v2.2-credit-roles.mp3', { duration: false })).toBe(1);
+  it('reads trailing tags of an MPEG file with includePostHeaders', async () => {
+    expect(await tailScans('mp3/04-Strawberry.mp3', { includePostHeaders: true })).toBe(1);
   });
 });

@@ -27,7 +27,7 @@ describe('Tags of MPEG audio', () => {
     }
 
     it('parses multiple tag headers: ID3v2.3, ID3v2.4 & ID3v1', async () => {
-      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-02.mp3'));
+      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-02.mp3'), { includePostHeaders: true });
       checkFormat(metadata.format, 230.29551020408164);
     });
 
@@ -36,7 +36,7 @@ describe('Tags of MPEG audio', () => {
      */
     it('decodes mp3_01 with 2x ID3v2.4 header', async () => {
       // ToDo: currently second ID3v2.4 is overwritten. Either make both headers accessible or generate warning
-      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-01.mp3'));
+      const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-01.mp3'), { includePostHeaders: true });
       checkFormat(metadata.format, 0.1306122448979592);
     });
   });
@@ -147,6 +147,7 @@ describe('Tags of MP3 files', () => {
       for (const parser of readers) {
         it(`${kind} gain/peak values (${parser.description})`, async () => {
           const metadata = await parser.parse(path.join(mp3SamplePath, `replaygain-ape-${kind}.mp3`), 'audio/mpeg', {
+            includePostHeaders: true,
             duration: true
           });
           const readsApe = 'randomRead' in parser && parser.randomRead === true;
@@ -190,7 +191,7 @@ describe('Tags of MP3 files', () => {
   it('handles an empty ID3v2 tag', async () => {
     const filePath = path.join(mp3SamplePath, 'issue-381.mp3');
 
-    const { format } = await mm.parseFile(filePath);
+    const { format } = await mm.parseFile(filePath, { includePostHeaders: true });
 
     expect(format.container, 'format.container').toStrictEqual('MPEG');
     expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
@@ -241,7 +242,7 @@ describe('Tags of MP3 files', () => {
     it('retains APEv2 tags when tokenizer options are omitted', async () => {
       const tokenizer = await fromFile(path.join(mp3SamplePath, 'APEv2+Lyrics3v2.mp3'));
       try {
-        const metadata = await mm.parseFromTokenizer(tokenizer);
+        const metadata = await mm.parseFromTokenizer(tokenizer, { includePostHeaders: true });
         expect(metadata.format.tagTypes).toContain('APEv2');
         expect(mm.orderTags(metadata.native.APEv2).REPLAYGAIN_TRACK_GAIN).toStrictEqual(['+0.540000 dB']);
         expect(metadata.common.replayGainTrackGain!.dB).closeTo(0.54, 0.000001);
@@ -253,7 +254,7 @@ describe('Tags of MP3 files', () => {
     it('parses an APEv2 header', async () => {
       const filePath = path.join(samplePath, 'mp3/issue_56.mp3');
 
-      const metadata = await mm.parseFile(filePath);
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true });
       expect(metadata.format.container).toBe('MPEG');
       expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']);
     });
@@ -261,7 +262,7 @@ describe('Tags of MP3 files', () => {
     it('parses an APEv1 header', async () => {
       const filePath = path.join(mp3SamplePath, 'issue-362.apev1.mp3');
 
-      const { format, common } = await mm.parseFile(filePath, { duration: true });
+      const { format, common } = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
 
       expect(format.container, 'format.container').toStrictEqual('MPEG');
 
@@ -284,7 +285,7 @@ describe('Tags of MP3 files', () => {
     it('parses an APEv2 header followed by a Lyrics3v2 header', async () => {
       const filePath = path.join(mp3SamplePath, 'APEv2+Lyrics3v2.mp3');
 
-      const metadata = await mm.parseFile(filePath);
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true });
       expect(metadata.format.container).toBe('MPEG');
       expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']);
 

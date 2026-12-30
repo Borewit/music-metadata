@@ -127,8 +127,8 @@ describe('browser ADTS AAC writing', () => {
     const snapshot = original.slice();
     const source = kind === 'Blob' ? toBlob(original) : original;
     const updated = await updateBuffer(source, { title: 'Browser AAC', artist: 'AAC artist' }, { padding: 0 });
-    const before = await parseBuffer(original, undefined, { duration: true });
-    const after = await parseBuffer(updated, undefined, { duration: true });
+    const before = await parseBuffer(original, undefined, { includePostHeaders: true, duration: true });
+    const after = await parseBuffer(updated, undefined, { includePostHeaders: true, duration: true });
     expect(after.format).toEqual({
       ...before.format,
       tagTypes: ['ID3v2.4'],
@@ -142,7 +142,7 @@ describe('browser ADTS AAC writing', () => {
       expect(new Uint8Array(await source.arrayBuffer())).toEqual(snapshot);
     }
     const cleared = await updateBuffer(toBlob(updated), { title: null }, { padding: 0 });
-    const tags = await parseBuffer(cleared);
+    const tags = await parseBuffer(cleared, undefined, { includePostHeaders: true });
     expect(tags.common.title).toBeUndefined();
     expect(tags.common.artist).toBe('AAC artist');
     expect(cleared.subarray(10 + syncSafe(cleared, 6))).toEqual(original);
@@ -150,10 +150,10 @@ describe('browser ADTS AAC writing', () => {
 
   it('explicitly replaces legacy AAC ID3 tags from a Blob', async () => {
     const original = new Uint8Array(await readFile('test/samples/aac/id3v23-mpeg2.aac'));
-    const before = await parseBuffer(original);
+    const before = await parseBuffer(original, undefined, { includePostHeaders: true });
     const source = toBlob(original);
     const updated = await updateBuffer(source, { ...before.common, title: 'Browser legacy AAC' }, { replaceId3: true });
-    const after = await parseBuffer(updated);
+    const after = await parseBuffer(updated, undefined, { includePostHeaders: true });
     expect(after.format.container).toBe('ADTS/MPEG-2');
     expect(after.format.tagTypes).toEqual(['ID3v2.4']);
     expect(after.common.title).toBe('Browser legacy AAC');

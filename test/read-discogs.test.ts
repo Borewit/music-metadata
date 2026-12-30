@@ -166,7 +166,7 @@ describe('Discogs mappings', () => {
       const filePath = path.join(samplePath, filename);
 
       // Run with default options
-      const metadata = await mm.parseFile(filePath);
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true });
       const { common, format } = metadata;
 
       expect(metadata.common, 'should include common tags').toBeTruthy();

@@ -62,8 +62,7 @@ describe('Parse MPEG', () => {
           // Unknown-size streams exercise the bounded peek even for a truncated frame.
           const parse = (data: Buffer) =>
             mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', {
-              duration,
-              skipPostHeaders: true
+              duration
             });
           const actual = await parse(candidate);
           const fallback = await parse(control);
@@ -106,7 +105,7 @@ describe('Parse MPEG', () => {
      */
     const filePath = path.join(samplePath, 'mp3/layer2/1971 - 003 - Sweet - Co-Co - CannaPower.mp2');
 
-    const { format } = await mm.parseFile(filePath, { duration: true });
+    const { format } = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
 
     expect(format.tagTypes, 'Tags: ID3v1 & ID3v2.3').toStrictEqual(['ID3v2.3', 'ID3v1']);
     expect(format.container, 'format.container = MPEG').toBe('MPEG');
@@ -206,7 +205,7 @@ describe('Parse MPEG', () => {
         expect(id3v23.COMM, 'native: COMM').toStrictEqual([{ descriptor: '', language: 'eng', text: 'Jive' }]);
       }
 
-      const result = await mm.parseFile(filePath, { duration: true });
+      const result = await mm.parseFile(filePath, { duration: true, includePostHeaders: true });
 
       checkFormat(result.format);
       checkCommon(result.common);
@@ -257,7 +256,11 @@ describe('Parse MPEG', () => {
         expect(native.COMM, 'native: COMM').toStrictEqual([{ descriptor: '', language: 'eng', text: 'Jive' }]);
       }
 
-      const result = await mm.parseFile(filePath, { duration: true });
+      const result = await mm.parseFile(filePath, {
+        duration: true,
+        estimateDuration: false,
+        includePostHeaders: true
+      });
 
       checkFormat(result.format);
       checkCommon(result.common);
@@ -296,7 +299,7 @@ describe('Parse MPEG', () => {
         expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
       }
 
-      const metadata = await mm.parseFile(filePath, { duration: true });
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
       checkFormat(metadata.format);
     });
   });
@@ -508,9 +511,9 @@ describe('Parse MP3 files', () => {
   it('handles a preceding ADTS frame with an (invalid) frame length of 0 bytes', async () => {
     const filePath = path.join(mp3SamplePath, 'adts-0-frame.mp3');
 
-    const { format, common } = await mm.parseFile(filePath, { duration: true });
+    const { format, common } = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
 
-    await mm.parseFile(filePath);
+    await mm.parseFile(filePath, { includePostHeaders: true });
 
     expect(format.container, 'format.container').toBe('MPEG');
     expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
@@ -553,7 +556,7 @@ describe('Parse MP3 files', () => {
     }
 
     it('decodes from a file', async () => {
-      const metadata = await mm.parseFile(filePath);
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true });
       checkFormat(metadata.format);
     });
   });

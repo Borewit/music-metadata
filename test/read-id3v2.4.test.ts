@@ -8,7 +8,7 @@ describe('Decode MP3/ID3v2.4', () => {
     const filename = 'mp3/id3v2.4.mp3';
     const filePath = path.join(samplePath, filename);
 
-    const metadata = await mm.parseFile(filePath, { duration: true });
+    const metadata = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
     expect(metadata.format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4', 'ID3v1']);
     expect(metadata.format.duration, 'format.format.duration').toBe(0.7836734693877551);
     expect(metadata.format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);

@@ -10,7 +10,7 @@ const mp4Samples = path.join(samplePath, 'mp4');
 describe('Fragmented MPEG-4', () => {
   it('handles a fragmented duration', async () => {
     const filePath = path.join(mp4Samples, 'fragmented-duration.mp4');
-    const { format } = await mm.parseFile(filePath, { duration: true });
+    const { format } = await mm.parseFile(filePath, { duration: true, estimateDuration: false });
 
     expect(format.container, 'format.container').toBe('isom/iso6/iso2/avc1/mp41');
     expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
@@ -40,7 +40,7 @@ describe('Fragmented MPEG-4', () => {
 
       for (const parser of Parsers) {
         it(parser.description, async () => {
-          const expected = await mm.parseFile(filePath, { duration: true });
+          const expected = await mm.parseFile(filePath, { duration: true, estimateDuration: false });
           const actual = await parser.parse(filePath, 'video/mp4');
           expect(actual.format.duration).toBeTypeOf('number');
           expect(durations(actual)).toStrictEqual(durations(expected));
@@ -83,7 +83,7 @@ describe('Fragmented MPEG-4', () => {
         await mm.parseFromTokenizer(tokenizer, options);
         return fragments;
       };
-      expect(await countFragments({ duration: true }), 'every fragment').toBe(93);
+      expect(await countFragments({ duration: true, estimateDuration: false }), 'every fragment').toBe(93);
       expect(await countFragments({}), 'the first and the last fragments').toBeLessThanOrEqual(12);
       expect(
         await countFragments({ duration: true, estimateDuration: true }),
@@ -109,7 +109,7 @@ describe('Fragmented MPEG-4', () => {
           data.write('free', offset, 'latin1');
           offset = data.indexOf('tfdt', offset + 4);
         }
-        const expected = await mm.parseBuffer(data, 'video/mp4', { duration: true });
+        const expected = await mm.parseBuffer(data, 'video/mp4', { duration: true, estimateDuration: false });
         const actual = await mm.parseBuffer(data, 'video/mp4');
         expect(actual.format.duration).toBeTypeOf('number');
         expect(durations(actual)).toStrictEqual(durations(expected));
@@ -183,7 +183,8 @@ describe('Fragmented MPEG-4', () => {
     for (const parser of Parsers) {
       it(parser.description, async () => {
         const { format } = await parser.parse(path.join(mp4Samples, 'fragmented-duration.mp4'), 'video/mp4', {
-          duration: true
+          duration: true,
+          estimateDuration: false
         });
         const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
         expect(video.duration).closeTo(96.88, 1e-6);
