@@ -8,6 +8,7 @@ A contributor overview of how music-metadata reads media, maps metadata, and wri
 |---|---|---|
 | `node` | `lib/index.ts` | `parseFile`, `parseStream` (Node streams and files, via `strtok3` `fromFile`/`fromStream`). Also exports `MediaFile`, `updateFile`, `updateBuffer`, `updateBlob`, `planUpdate` from the writer. Re-exports everything from `core.ts`. |
 | `default` (browsers, other runtimes) | `lib/core.ts` | `parseBuffer`, `parseBlob`, `parseWebStream`, `parseFromTokenizer`, plus helpers `orderTags`, `ratingToStars`, `getCover`, `getSupportedMimeTypes`. Re-exports `updateBuffer` (Blob/Uint8Array), `updateBlob` and `planUpdate` from `lib/write/browser.ts`. Its `parseFile`/`parseStream` stubs always throw. |
+| subpath `./parsers` | `lib/parsers.ts` | `createParser` and the parser loader of each format. Includes only the parsers which the caller imports, so a bundler can leave out the others. |
 
 The input adapters build a `strtok3` tokenizer using `getTokenizerOptions` in [Allocation.ts](../lib/common/Allocation.ts). `parseBuffer`, `parseBlob`, `parseWebStream` and `parseStream` pass it to `parseFromTokenizer`, which delegates to `ParserFactory.parse()`. `parseFile` calls the factory directly with the file tokenizer.
 
@@ -58,8 +59,9 @@ tags to the destination container’s native representation and copies the audio
 
 1. Probe up to 16 bytes at the current tokenizer position.
 2. Select the loader from the signature. For inconclusive bytes, try the supplied MIME type, then the filename extension, then look for an MPEG or ADTS sync word after up to ten leading bytes.
-3. Parse leading ID3v2 and APEv2 tags individually and repeat detection after each one. After selecting the audio parser, scan for trailing metadata on random-access inputs except Ogg.
-4. The parser is constructed with a `MetadataCollector`, the tokenizer and the options. `parse()` runs, track info is finalized (`lib/common/TrackInfo.ts`), and `metadata.toCommonMetadata()` is returned.
+3. A detected format without a registered loader, possible with `music-metadata/parsers` only, rejects with `UnsupportedFileTypeError`.
+4. Parse leading ID3v2 and APEv2 tags individually and repeat detection after each one. After selecting the audio parser, scan for trailing metadata on random-access inputs except Ogg.
+5. The parser is constructed with a `MetadataCollector`, the tokenizer and the options. `parse()` runs, track info is finalized (`lib/common/TrackInfo.ts`), and `metadata.toCommonMetadata()` is returned.
 
 ## From native tags to common tags
 
@@ -93,7 +95,7 @@ Both work under ESM because the imported values are only used at call time.
 ## Adding a format
 
 1. Add `lib/<format>/` with a loader and parser implementing the interfaces in [ParserFactory.ts](../lib/ParserFactory.ts). Reuse shared tag readers when the format embeds ID3v2, APEv2 or Vorbis comments.
-2. Register the loader in the `ParserFactory` constructor, declare its extensions and MIME types, and add its identifier to `ParserType` in [lib/type.ts](../lib/type.ts).
+2. Add the loader to `allParsers` in [AllParsers.ts](../lib/AllParsers.ts) and export it from [parsers.ts](../lib/parsers.ts), declare its extensions and MIME types, and add its identifier to `ParserType` in [lib/type.ts](../lib/type.ts).
 3. For a new native tag format, register a mapper in [CombinedTagMapper.ts](../lib/common/CombinedTagMapper.ts). Add the tag identifier to `TagType` in [GenericTagTypes.ts](../lib/common/GenericTagTypes.ts) and set its priority in `TagPriority` in [CommonMetadataBuilder.ts](../lib/common/CommonMetadataBuilder.ts).
 4. Apply the allocation, entry and chapter limits when reading untrusted lengths or counts.
 5. Add a `test/test-file-<format>.ts` suite for a new format. Extend the matching suite for an existing format; DSDIFF uses `test/test-dsdiff.ts`. Use small local fixtures in `test/samples` and follow [CONTRIBUTING.md](../CONTRIBUTING.md#unit-tests-and-fixtures).

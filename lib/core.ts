@@ -4,6 +4,7 @@
 
 import type { Readable } from 'node:stream';
 import { type AnyWebByteStream, fromBlob, fromBuffer, fromWebStream, type IFileInfo, type ITokenizer } from 'strtok3';
+import { allParsers } from './AllParsers.js';
 import { getTokenizerOptions } from './common/Allocation.js';
 import { ParserFactory } from './ParserFactory.js';
 import type { IAudioMetadata, IOptions, IPicture } from './type.js';
@@ -133,7 +134,7 @@ export async function parseBuffer(
  * @returns Metadata
  */
 export function parseFromTokenizer(tokenizer: ITokenizer, options?: IOptions): Promise<IAudioMetadata> {
-  const parserFactory = new ParserFactory();
+  const parserFactory = new ParserFactory(allParsers);
   return parserFactory.parse(tokenizer, options);
 }
 
@@ -211,5 +212,5 @@ export async function parseStream(
  * Return a list of supported mime-types
  */
 export function getSupportedMimeTypes(): string[] {
-  return new ParserFactory().getSupportedMimeTypes();
+  return new ParserFactory(allParsers).getSupportedMimeTypes();
 }

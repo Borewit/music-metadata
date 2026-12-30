@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { EndOfStreamError, fromBuffer } from 'strtok3';
+import { allParsers } from '../lib/AllParsers.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBuffer, parseStream, parseWebStream } from '../lib/index.js';
 import { crc } from '../lib/ogg/OggCrc.js';
@@ -112,7 +113,7 @@ describe('Opus duration tail lookup', () => {
     it(`does not probe appended ID3/APEv2 tags for Ogg (${JSON.stringify(fileInfo)})`, async () => {
       const tokenizer = fromBuffer(data, { fileInfo });
       const read = vi.spyOn(tokenizer, 'readBuffer');
-      const metadata = await new ParserFactory().parse(tokenizer, { duration: true });
+      const metadata = await new ParserFactory(allParsers).parse(tokenizer, { duration: true });
       expect(metadata.format.duration).toBe(48);
       expect(
         read.mock.calls.some(([, options]) => options?.position === data.length - 128),
@@ -465,7 +466,7 @@ describe('Opus duration tail lookup', () => {
       last.writeUInt32LE(crc(last), 22);
       const input = Buffer.concat(pages);
       const expected = await parseSequential(input);
-      const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
+      const actual = await new ParserFactory(allParsers).parse(fromBuffer(input), { duration: true });
       expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
       expect(actual.quality.warnings).toStrictEqual(expected.quality.warnings);
     });

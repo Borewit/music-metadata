@@ -362,6 +362,46 @@ export type UnionOfParseErrors =
 - `FieldDecodingError`: A metadata field could not be decoded.
 - `InternalParserError`: An internal parser error occurred.
 
+#### Reduce the bundle size
+
+By default, music-metadata supports every format, and lazy loads the parser it needs.
+If your bundle has to be a single file, or your application needs only a few formats,
+use `music-metadata/parsers` to include only the parsers you select:
+
+```js
+import { createParser, flacParserLoader, mpegParserLoader } from 'music-metadata/parsers';
+
+const { parseBlob } = createParser([mpegParserLoader, flacParserLoader]);
+
+const metadata = await parseBlob(blob);
+```
+
+`createParser` returns `parseBlob`, `parseBuffer`, `parseFromTokenizer` and `parseWebStream`,
+which work like the functions of the main entry point.
+Other functions, such as `getCover`, can still be imported from `music-metadata`.
+
+| Parser                 | Formats                                |
+|------------------------|----------------------------------------|
+| `aiffParserLoader`     | AIFF, AIFF-C                           |
+| `amrParserLoader`      | AMR                                    |
+| `apeParserLoader`      | Monkey's Audio                         |
+| `asfParserLoader`      | ASF, WMA, WMV                          |
+| `cafParserLoader`      | CAF                                    |
+| `dsdiffParserLoader`   | DSDIFF                                 |
+| `dsfParserLoader`      | DSF                                    |
+| `flacParserLoader`     | FLAC                                   |
+| `matroskaParserLoader` | Matroska, WebM                         |
+| `mp4ParserLoader`      | MP4, M4A, M4B, M4V, MOV, 3GP           |
+| `mpegParserLoader`     | MP3, MP2, AAC (ADTS)                   |
+| `musepackParserLoader` | Musepack                               |
+| `oggParserLoader`      | Ogg: Vorbis, Opus, FLAC, Speex, Theora |
+| `riffParserLoader`     | WAV, AVI                               |
+| `wavpackParserLoader`  | WavPack                                |
+
+ID3v2 and APEv2 tags at the start of a file are always supported.
+A file in a format which is recognized, but of which the parser is not included,
+is rejected with an `UnsupportedFileTypeError`.
+
 #### Other functions
 
 ##### `orderTags` function

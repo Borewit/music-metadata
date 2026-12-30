@@ -1,10 +1,5 @@
 import { type MediaType, parse as mimeTypeParse } from 'media-typer';
 import { EndOfStreamError, type ITokenizer } from 'strtok3';
-import { aiffParserLoader } from './aiff/AiffLoader.js';
-import { amrParserLoader } from './amr/AmrLoader.js';
-import { apeParserLoader, apeTagLoader } from './apev2/Apev2Loader.js';
-import { asfParserLoader } from './asf/AsfLoader.js';
-import { cafParserLoader } from './caf/CafLoader.js';
 import {
   getMaxChapterCount,
   getMaxMemoryAllocation,
@@ -14,20 +9,10 @@ import {
 import { detectMediaType, skipPostId3Zeros } from './common/MediaFileType.js';
 import { type INativeMetadataCollector, MetadataCollector } from './common/MetadataCollector.js';
 import { createAudioTrackInfo, finalizeContainerInfo } from './common/TrackInfo.js';
-import { dsdiffParserLoader } from './dsdiff/DsdiffLoader.js';
-import { dsfParserLoader } from './dsf/DsfLoader.js';
-import { flacParserLoader } from './flac/FlacLoader.js';
 import { id3v2TagLoader } from './id3v2/ID3v2Loader.js';
 import type { ID3v2Parser } from './id3v2/ID3v2Parser.js';
-import { matroskaParserLoader } from './matroska/MatroskaLoader.js';
-import { mp4ParserLoader } from './mp4/Mp4Loader.js';
-import { mpegParserLoader } from './mpeg/MpegLoader.js';
-import { musepackParserLoader } from './musepack/MusepackLoader.js';
-import { oggParserLoader } from './ogg/OggLoader.js';
-import { CouldNotDetermineFileTypeError } from './ParseError.js';
+import { CouldNotDetermineFileTypeError, UnsupportedFileTypeError } from './ParseError.js';
 import { type IAudioMetadata, type IOptions, type IPrivateOptions, type ParserType, TrackType } from './type.js';
-import { riffParserLoader } from './wav/WaveLoader.js';
-import { wavpackParserLoader } from './wavpack/WavPackLoader.js';
 
 export interface IParserLoader {
   /**
@@ -96,34 +81,13 @@ export function parseHttpContentType(contentType: string): IContentType {
 }
 
 export class ParserFactory {
-  parsers: IParserLoader[] = [];
+  parsers: IParserLoader[];
 
-  constructor() {
-    [
-      id3v2TagLoader,
-      apeTagLoader,
-      flacParserLoader,
-      mpegParserLoader,
-      apeParserLoader,
-      mp4ParserLoader,
-      matroskaParserLoader,
-      riffParserLoader,
-      oggParserLoader,
-      asfParserLoader,
-      aiffParserLoader,
-      wavpackParserLoader,
-      musepackParserLoader,
-      dsfParserLoader,
-      dsdiffParserLoader,
-      cafParserLoader,
-      amrParserLoader
-    ].forEach(parser => {
-      this.registerParser(parser);
-    });
-  }
-
-  registerParser(parser: IParserLoader): void {
-    this.parsers.push(parser);
+  /**
+   * @param parsers - Parsers to use; passed in, so that a bundler can leave out the others
+   */
+  constructor(parsers: readonly IParserLoader[]) {
+    this.parsers = [...parsers];
   }
 
   async parse(tokenizer: ITokenizer, options: IOptions = {}): Promise<IAudioMetadata> {
@@ -167,10 +131,15 @@ export class ParserFactory {
       if (!detected && parsedHeader) {
         break;
       }
+      const fallbackType = detected?.fallbackType ?? (parsedId3 ? 'mpeg' : undefined);
       const loader = detected?.type
         ? this.findLoaderForParserType(detected.type)
-        : this.findFallbackLoader(tokenizer, detected?.fallbackType ?? (parsedId3 ? 'mpeg' : undefined));
+        : this.findFallbackLoader(tokenizer, fallbackType);
       if (!loader) {
+        const type = detected?.type ?? fallbackType;
+        if (type) {
+          throw new UnsupportedFileTypeError(`No parser included for detected format: ${type}`);
+        }
         throw new CouldNotDetermineFileTypeError('Failed to determine audio format');
       }
 

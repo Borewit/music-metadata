@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { allParsers } from '../lib/AllParsers.js';
 import * as mm from '../lib/index.js';
 import { ParserFactory } from '../lib/ParserFactory.js';
 import { samplePath } from './helpers/util.js';
@@ -92,7 +93,7 @@ describe('Parse RIFF/AVI format', () => {
   });
 
   it('selects the RIFF parser by the AVI extension and MIME types', () => {
-    const factory = new ParserFactory();
+    const factory = new ParserFactory(allParsers);
     expect(factory.findLoaderForExtension('video.AVI')?.parserType).toBe('riff');
     for (const mimeType of ['video/vnd.avi', 'video/avi', 'video/x-avi', 'video/msvideo', 'video/x-msvideo']) {
       expect(factory.findLoaderForContentType(mimeType)?.parserType, mimeType).toBe('riff');
