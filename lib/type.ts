@@ -1559,6 +1559,7 @@ export type IMatroskaNativeTagMap = Record<
   | 'track:ALBUM_ARTIST'
   | 'track:COMPOSER'
   | 'track:DATE'
+  | 'track:DATE_RECORDED'
   | 'track:DISC'
   | 'track:ARTIST'
   | 'track:ARTISTSORT'

@@ -126,6 +126,7 @@ describe('Matroska formats', () => {
       expect(common.trackNumber, 'common.track').toStrictEqual(2);
       expect(common.discNumber, 'common.disk').toStrictEqual(1);
       expect(common.genres, 'common.genre').toStrictEqual(['Folk']);
+      expect(common.recordingDate, 'common.recordingDate').toBe('2014');
       expect(common.encodedBy, 'common.encodersettings').toBe('opusenc from opus-tools 0.2');
       expect(common.encoderSettings, 'common.encodersettings').toBe('--bitrate 96 --vbr');
     });
