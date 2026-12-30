@@ -699,7 +699,7 @@ Per-track properties from `ITrack`:
 - `track.id?: number` Container track ID/number, or Ogg stream serial number; only meaningful within the file
 - `track.type?: TrackType` Track type (`audio`, `video`, `subtitle`, `metadata`, or other known types)
 - `track.codecId?: string` Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
-- `track.codecName?: string` Codec name
+- `track.codecName?: string` Codec name for display, such as `H.265/HEVC`
 - `track.codecProfile?: string` Codec profile
 - `track.duration?: number` Track duration in seconds
 - `track.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this

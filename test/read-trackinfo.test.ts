@@ -252,6 +252,20 @@ describe('format.trackInfo', () => {
       }
     });
 
+    it.each([
+      ['h264-v3-a2.mp4', 'avc1', 'H.264/AVC'],
+      ['av1-v3-a2.mp4', 'av01', 'AV1'],
+      ['av1-v3-a2.webm', 'V_AV1', 'AV1'],
+      ['chrome-vp9-opus.mp4', 'vp09', 'VP9'],
+      ['vp9-v3-a2.webm', 'V_VP9', 'VP9'],
+      ['3gpp-v3-a2.3gp', 'mp4v', 'MPEG-4 Visual'],
+      ['matroska-v3-a2.mkv', 'V_MPEG4/ISO/ASP', 'MPEG-4 Visual'],
+      ['mpeg2-v3-a2.mkv', 'V_MPEG2', 'MPEG-2 Video']
+    ])('names the video codec of %s', async (file, codecId, codecName) => {
+      const { format } = await mm.parseFile(path.join(samplePath, 'video', file));
+      expect(format.trackInfo.find(track => track.type === TrackType.video)).toMatchObject({ codecId, codecName });
+    });
+
     it('keeps commentary, subtitles and their languages separate', async () => {
       const { format } = await mm.parseFile(path.join(samplePath, 'matroska', 'matroska-test-w1-test5-short.mkv'));
       expect(format.trackInfo).toHaveLength(11);
@@ -260,6 +274,7 @@ describe('format.trackInfo', () => {
         id: 1,
         type: TrackType.video,
         codecId: 'V_MPEG4/ISO/AVC',
+        codecName: 'H.264/AVC',
         flagLacing: false,
         duration: 2,
         bitrate: 8008580
@@ -302,7 +317,7 @@ describe('format.trackInfo', () => {
       expect(audio.audio).toStrictEqual({ bitDepth: 16, channels: 2, samplingFrequency: 48000 });
       expect(audio.duration).closeTo(679.4, 0.001);
       expect(audio.bitrate).closeTo(124766.37, 0.01);
-      expect(video).toMatchObject({ id: 2, type: TrackType.video, codecId: 'avc1', codecName: '<avc1>' });
+      expect(video).toMatchObject({ id: 2, type: TrackType.video, codecId: 'avc1', codecName: 'H.264/AVC' });
       expect(video.video).toMatchObject({
         pixelWidth: 1916,
         pixelHeight: 1076,

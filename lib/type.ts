@@ -731,6 +731,7 @@ export interface ITrackInfo extends IStreamFormat {
   type?: TrackType;
   /** Container-specific codec identifier, e.g. 'mp4a' or 'A_AAC'. */
   codecId?: string;
+  /** Codec name for display, such as 'H.265/HEVC'. */
   codecName?: string;
   /** Positive, finite encoded track bitrate in bits per second; omitted when unknown. */
   bitrate?: number;

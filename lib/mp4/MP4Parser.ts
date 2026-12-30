@@ -457,10 +457,37 @@ const objectTypeEncoders: { [objectTypeIndication: number]: IEncoder } = {
   169: { lossy: true, format: 'DTS' }
 };
 
-/** Names of the image formats QuickTime stores as video, by sample entry. */
-const imageCodecs: { [dataFormatId: string]: string } = {
+/**
+ * Codec names of video, by sample entry; that of `mp4v` depends on its object type indication
+ * Ref: https://mp4ra.org/registered-types/sample-entries
+ */
+const videoCodecs: { [dataFormatId: string]: string } = {
   jpeg: 'JPEG',
-  'png ': 'PNG'
+  'png ': 'PNG',
+  avc1: 'H.264/AVC',
+  avc2: 'H.264/AVC',
+  avc3: 'H.264/AVC',
+  avc4: 'H.264/AVC',
+  hvc1: 'H.265/HEVC',
+  hev1: 'H.265/HEVC',
+  vvc1: 'H.266/VVC',
+  vvi1: 'H.266/VVC',
+  // Dolby Vision, by the codec it is based on
+  dva1: 'H.264/AVC',
+  dvav: 'H.264/AVC',
+  dvh1: 'H.265/HEVC',
+  dvhe: 'H.265/HEVC',
+  h263: 'H.263',
+  s263: 'H.263',
+  vp08: 'VP8',
+  vp09: 'VP9',
+  av01: 'AV1',
+  apco: 'Apple ProRes',
+  apcs: 'Apple ProRes',
+  apcn: 'Apple ProRes',
+  apch: 'Apple ProRes',
+  ap4h: 'Apple ProRes',
+  ap4x: 'Apple ProRes'
 };
 
 /** Video within an `mp4v` sample entry, by its object type indication: https://mp4ra.org/registered-types/object-types */
@@ -2152,7 +2179,7 @@ export class MP4Parser extends BasicParser {
   /** Codec name of a video track, undefined when the sample entry does not tell. */
   private readVideoCodecName({ dataFormat }: ISoundSampleDescription, sampleEntry?: Uint8Array): string | undefined {
     if (dataFormat !== 'mp4v' || !sampleEntry) {
-      return imageCodecs[dataFormat];
+      return videoCodecs[dataFormat];
     }
     try {
       for (const { name, payload } of sampleEntryChildren(sampleEntry, visualSampleEntryLength)) {

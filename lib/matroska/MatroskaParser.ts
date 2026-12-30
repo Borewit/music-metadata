@@ -20,6 +20,22 @@ import {
 
 const targetTypes: Readonly<Record<number, string | undefined>> = TargetType;
 
+/**
+ * Video of which the codec ID is not a readable name, named as the MP4 parser does
+ * Ref: https://www.matroska.org/technical/codec_specs.html
+ */
+const videoCodecs: ReadonlyMap<string, string> = new Map([
+  ['V_MPEG1', 'MPEG-1 Video'],
+  ['V_MPEG2', 'MPEG-2 Video'],
+  ['V_MPEG4/ISO/SP', 'MPEG-4 Visual'],
+  ['V_MPEG4/ISO/ASP', 'MPEG-4 Visual'],
+  ['V_MPEG4/ISO/AP', 'MPEG-4 Visual'],
+  ['V_MPEG4/ISO/AVC', 'H.264/AVC'],
+  ['V_MPEGH/ISO/HEVC', 'H.265/HEVC'],
+  ['V_MPEGI/ISO/VVC', 'H.266/VVC'],
+  ['V_PRORES', 'Apple ProRes']
+]);
+
 /** Tags of a track which provide a format-neutral property of that track, by upper case tag name */
 const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>> = {
   TITLE: 'name',
@@ -403,7 +419,7 @@ export class MatroskaParser extends BasicParser {
                   const stream: ITrackInfo = {
                     id: entry.trackNumber,
                     codecId: entry.codecID,
-                    codecName: entry.codecName ?? entry.codecID.replace(/^[AV]_/, ''),
+                    codecName: entry.codecName ?? videoCodecs.get(entry.codecID) ?? entry.codecID.replace(/^[AV]_/, ''),
                     codecSettings: entry.codecSettings,
                     lossless: entry.trackType === TrackType.audio ? isLosslessCodec(entry.codecID) : undefined,
                     flagDefault: entry.flagDefault ?? true,

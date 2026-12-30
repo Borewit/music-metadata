@@ -2363,7 +2363,7 @@ describe('MPEG-4 format', () => {
 
         const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        expect(format.trackInfo[0].codecName, 'video track codec name').toBe('<avc1>');
+        expect(format.trackInfo[0].codecName, 'video track codec name').toBe('H.264/AVC');
         expect(format.trackInfo[1].codecName, 'metadata track codec name').toBe('<djmd>');
       });
 
@@ -2399,6 +2399,17 @@ describe('MPEG-4 format', () => {
           ['PNG', 'mp4v', concat(box('pasp', new Uint8Array(8)), esds(0x6d))],
           ['JPEG', 'jpeg', undefined],
           ['PNG', 'png ', undefined],
+          ['H.264/AVC', 'avc1', undefined],
+          ['H.264/AVC', 'avc3', undefined],
+          ['H.265/HEVC', 'hvc1', undefined],
+          ['H.265/HEVC', 'hev1', undefined],
+          ['H.265/HEVC', 'dvh1', undefined],
+          ['H.266/VVC', 'vvc1', undefined],
+          ['H.263', 's263', undefined],
+          ['VP9', 'vp09', undefined],
+          ['AV1', 'av01', undefined],
+          ['Apple ProRes', 'apch', undefined],
+          ['<zzzz>', 'zzzz', undefined],
           ['<mp4v>', 'mp4v', undefined],
           ['<mp4v>', 'mp4v', esds(0xff)],
           // The decoder configuration of an audio stream
