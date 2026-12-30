@@ -129,28 +129,34 @@ function swapBytes<T extends Uint8Array>(uint8Array: T): T {
  * Decode string
  */
 export function decodeString(uint8Array: Uint8Array, encoding: StringEncoding): string {
-  // annoying workaround for a double BOM issue
-  // https://github.com/leetreveil/musicmetadata/issues/84
-  if (uint8Array[0] === 0xff && uint8Array[1] === 0xfe) {
-    // little endian
-    return decodeString(uint8Array.subarray(2), encoding);
+  // Workaround for text with several byte order marks: https://github.com/leetreveil/musicmetadata/issues/84
+  // Follow the marks without decoding what comes after each of them, as a text can hold any number.
+  let offset = 0;
+  let bigEndian = false;
+  while (true) {
+    const first = uint8Array[bigEndian ? offset + 1 : offset];
+    const second = uint8Array[bigEndian ? offset : offset + 1];
+    if (first === 0xff && second === 0xfe) {
+      offset += 2;
+    } else if (encoding === 'utf-16le' && first === 0xfe && second === 0xff) {
+      bigEndian = !bigEndian;
+      if ((uint8Array.length & 1) !== 0) {
+        throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
+      }
+    } else {
+      break;
+    }
   }
-  if (encoding === 'utf-16le' && uint8Array[0] === 0xfe && uint8Array[1] === 0xff) {
-    // BOM, indicating big endian decoding
-    if ((uint8Array.length & 1) !== 0) {
+  const text = uint8Array.subarray(offset);
+  if (bigEndian || encoding === 'utf-16be') {
+    // There is no native UTF-16BE decoder; swap a copy to UTF-16LE and decode that.
+    if ((text.length & 1) !== 0) {
       throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
     }
-    return decodeString(swapBytes(Uint8Array.from(uint8Array)), encoding);
-  }
-  if (encoding === 'utf-16be') {
-    // There is no native UTF-16BE decoder; swap to UTF-16LE and decode that.
-    if ((uint8Array.length & 1) !== 0) {
-      throw new FieldDecodingError('Expected even number of octets for 16-bit unicode string');
-    }
-    return textDecode(swapBytes(Uint8Array.from(uint8Array)), 'utf-16le');
+    return textDecode(swapBytes(Uint8Array.from(text)), 'utf-16le');
   }
   // An encoding the decoder does not support throws a RangeError, as through a StringType token.
-  return textDecode(uint8Array, encoding as SupportedEncoding);
+  return textDecode(text, encoding as SupportedEncoding);
 }
 
 /**

@@ -288,5 +288,17 @@ describe('shared utility functionality', () => {
       expect(util.decodeString(bytes, 'utf-16le')).toBe('A');
       expect([...bytes]).toStrictEqual([0xfe, 0xff, 0x00, 0x41]);
     });
+
+    it('decodes text with a large number of byte order marks', () => {
+      const marks = Uint8Array.from({ length: 1_000_000 }, (_, index) => [0xfe, 0xff, 0xff, 0xfe][index % 4]);
+      expect(util.decodeString(marks, 'utf-16le')).toBe('');
+      expect(util.decodeString(Uint8Array.from([...marks.subarray(0, 100_000), 0x41, 0x00]), 'utf-16le')).toBe('A');
+    });
+
+    it('strips the byte order mark for each encoding', () => {
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0x41]), 'latin1')).toBe('A');
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0x41]), 'utf8')).toBe('A');
+      expect(util.decodeString(Uint8Array.from([0xff, 0xfe, 0xfe, 0xff, 0x00, 0x41]), 'utf-16le')).toBe('A');
+    });
   });
 });
