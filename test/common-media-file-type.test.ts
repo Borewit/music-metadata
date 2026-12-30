@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { fromBuffer, fromStream } from 'strtok3';
+import { allParsers } from '../lib/AllParsers.js';
 import { detectImageType, detectMediaSignature, skipPostId3Zeros } from '../lib/common/MediaFileType.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBlob, parseBuffer, parseFromTokenizer, parseStream } from '../lib/index.js';
@@ -222,7 +223,7 @@ describe('Local media signature detection', () => {
   });
 
   it('resolves registered filename extensions and advertised MIME aliases', () => {
-    const factory = new ParserFactory();
+    const factory = new ParserFactory(allParsers);
     for (const loader of factory.parsers) {
       for (const extension of loader.extensions) {
         expect(factory.findLoaderForExtension(`track${extension.toUpperCase()}`)).toBe(loader);

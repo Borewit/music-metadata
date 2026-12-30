@@ -1,4 +1,5 @@
 import { fromFile } from 'strtok3';
+import { allParsers } from './AllParsers.js';
 import { getMaxMemoryAllocation } from './common/Allocation.js';
 import { FileReadAhead } from './common/FileReadAhead.js';
 import { CouldNotDetermineFileTypeError, UnsupportedFileTypeError } from './core.js';
@@ -21,7 +22,7 @@ export async function parseFile(filePath: string, options: IOptions = {}): Promi
     regularFileOnly: true
   });
 
-  const parserFactory = new ParserFactory();
+  const parserFactory = new ParserFactory(allParsers);
   let readAhead: FileReadAhead | undefined;
 
   try {

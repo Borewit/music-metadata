@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fromBuffer } from 'strtok3';
+import { allParsers } from '../lib/AllParsers.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import type { IFormat } from '../lib/index.js';
 import * as mm from '../lib/index.js';
@@ -809,7 +810,7 @@ describe('Parse Ogg', () => {
 
     for (const mime of ['application/ogg', 'application/ogg; codecs=vorbis']) {
       it(`selects the Ogg parser for ${mime}`, () => {
-        expect(new ParserFactory().findLoaderForContentType(mime)?.parserType).toBe('ogg');
+        expect(new ParserFactory(allParsers).findLoaderForContentType(mime)?.parserType).toBe('ogg');
       });
     }
 

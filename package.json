@@ -23,7 +23,8 @@
       "node": "./lib/index.js",
       "default": "./lib/core.js"
     },
-    "./node": "./lib/index.js"
+    "./node": "./lib/index.js",
+    "./parsers": "./lib/parsers.js"
   },
   "types": "lib/index.d.ts",
   "files": [

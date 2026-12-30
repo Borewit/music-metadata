@@ -1,4 +1,5 @@
 import { fromBuffer } from 'strtok3';
+import { allParsers } from '../lib/AllParsers.js';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
 import { parseBuffer } from '../lib/index.js';
 import { crc } from '../lib/ogg/OggCrc.js';
@@ -197,7 +198,7 @@ describe('Vorbis duration tail lookup', () => {
       last.writeUInt32LE(crc(last), 22);
       const input = Buffer.concat(pages);
       const expected = await parseSequential(input);
-      const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
+      const actual = await new ParserFactory(allParsers).parse(fromBuffer(input), { duration: true });
       expect(actual.format.duration).toBe(expected.format.duration);
       expect(actual.format.numberOfSamples).toBe(expected.format.numberOfSamples);
       expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
