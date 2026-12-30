@@ -140,26 +140,63 @@ describe('Matroska formats', () => {
   describe('skipPostHeaders', () => {
     async function parse(sample: string, options: mm.IOptions) {
       const tokenizer = fromBuffer(await readFile(path.join(matroskaSamplePath, sample)));
+      const readAt = vi.spyOn(tokenizer, 'readAt');
       const metadata = await parseFromTokenizer(tokenizer, options);
-      return { ...metadata, position: tokenizer.position };
+      const reads = readAt.mock.calls.map(([, { position }]) => position);
+      return { ...metadata, position: tokenizer.position, reads };
     }
 
-    it('stops at the first Cluster, once the tracks are read', async () => {
+    it('goes from the first Cluster to the tags behind the Clusters, which the SeekHead lists', async () => {
       // 2 MB, with the tags behind the Clusters
       const sample = 'matroska-test-w1-test5-short.mkv';
       const all = await parse(sample, {});
-      const { format, common, position } = await parse(sample, { skipPostHeaders: true });
+      const { format, common, position, reads } = await parse(sample, { skipPostHeaders: true });
 
-      expect(all.position, 'position without the option: the end of the file').toBe(2068227);
-      expect(position, 'position: the start of the first Cluster').toBe(6233);
+      // The header of the first Cluster ends at 6233, the second Cluster is at 1037102, the tags are at 2064057
+      const inClusters = (offset: number) => offset >= 6233 && offset < 2064057;
+      expect(all.reads.filter(inClusters), 'reads in the Clusters without the option').toContain(1037102);
+      expect(reads.filter(inClusters), 'reads in the Clusters').toStrictEqual([]);
+      expect(position, 'position: the end of the file, behind the tags').toBe(2068227);
       expect(format.container, 'format.container').toBe('EBML/matroska');
       expect(format.codec, 'format.codec').toBe('AAC');
       expect(format.duration, 'format.duration').toBe(all.format.duration);
       expect(format.hasVideo, 'format.hasVideo').toBe(true);
       expect(format.trackInfo, 'format.trackInfo').toHaveLength(11);
-      expect(all.common.title, 'common.title without the option').toBe('Elephant Dreams');
+      expect(common, 'common').toStrictEqual(all.common);
+      expect(common.title, 'common.title').toBe('Elephant Dreams');
+      expect(format, 'format').toStrictEqual(all.format);
+    });
+
+    it.each([
+      'My Baby Boy.webm',
+      '02 - Poxfil - Solid Ground (5 sec).mka',
+      '02 - Poxfil - Solid Ground (5 sec).opus.webm'
+    ])('reads the tags behind the Clusters of %s', async sample => {
+      const all = await parse(sample, {});
+      const { common } = await parse(sample, { skipPostHeaders: true });
+      expect(all.common.title, 'common.title without the option').toBeDefined();
+      expect(common, 'common').toStrictEqual(all.common);
+    });
+
+    it('stops at the first Cluster when the source does not support random access', async () => {
+      const sample = 'matroska-test-w1-test5-short.mkv';
+      const data = await readFile(path.join(matroskaSamplePath, sample));
+      const tokenizer = await fromStream(Readable.from([data], { objectMode: false }));
+      const { common, format } = await parseFromTokenizer(tokenizer, { skipPostHeaders: true });
+      await tokenizer.close();
+      expect(format.codec, 'format.codec').toBe('AAC');
       expect(common.title, 'common.title: the tags behind the Clusters are skipped').toBeUndefined();
-      expect(format.bitrate, 'format.bitrate').toBeUndefined();
+    });
+
+    it('stops at the first Cluster when the SeekHead does not list what is behind the Clusters', async () => {
+      // The cover art is behind the Clusters; the first SeekHead only lists a second one
+      const sample = 'big-buck-bunny_trailer-short.vp8.webm';
+      const all = await parse(sample, {});
+      const { common, position } = await parse(sample, { skipPostHeaders: true });
+      expect(position, 'position: the start of the first Cluster').toBe(8600);
+      expect(common.title, 'common.title').toBe('Big Buck Bunny');
+      expect(all.common.picture, 'common.picture without the option').toHaveLength(1);
+      expect(common.picture, 'common.picture').toBeUndefined();
     });
 
     it('reads the tags in front of the Clusters', async () => {

@@ -1889,8 +1889,9 @@ export interface IOptions {
   /**
    * default: `false`. If `true`, skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
    * when other tags were found, so a stream is not read to its end.
-   * A Matroska or WebM file is read up to its first Cluster: tags and cover art behind the Clusters are skipped,
-   * unless `duration` needs the Clusters.
+   * A Matroska or WebM file is read up to its first Cluster, unless `duration` needs the Clusters.
+   * Tags and cover art behind the Clusters are read when the source supports random access and the SeekHead of the file
+   * lists them, and are skipped otherwise.
    */
   skipPostHeaders?: boolean;
 
