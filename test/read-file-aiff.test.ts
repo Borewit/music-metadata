@@ -6,7 +6,7 @@ import { AiffContentError } from '../lib/aiff/AiffToken.js';
 import * as mm from '../lib/index.js';
 import { parseBuffer, UnexpectedFileContentError } from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { sampleFile, samplePath } from './helpers/util.js';
 
 describe('Parse AIFF (Audio Interchange File Format)', () => {
   const aiffSamplePath = path.join(samplePath, 'aiff');
@@ -245,6 +245,20 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
       const payload = Buffer.concat([count, ...entries]);
       return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('COMT', payload)]));
     };
+
+    describe('reads a comment written by SoX', () => {
+      for (const parser of Parsers) {
+        it(parser.description, async () => {
+          // sox -n -r 8000 -c 1 -b 16 --comment "Comment written by SoX" sox-comment.aiff synth 0.1 sine 440
+          const filePath = sampleFile('aiff/sox-comment.aiff');
+          const { common, native, quality } = await parser.parse(filePath, 'audio/aiff');
+
+          expect(common.comments).toStrictEqual([{ text: 'Comment written by SoX' }]);
+          expect(native.AIFF).toStrictEqual([{ id: 'COMT', value: 'Comment written by SoX' }]);
+          expect(quality.warnings).toStrictEqual([]);
+        });
+      }
+    });
 
     it('reads marker-0 comments with odd-length padding and skips marker comments', async () => {
       const file = comt(3, [commentEntry(0, 'First'), commentEntry(1, 'Marker note'), commentEntry(0, 'Second')]);
