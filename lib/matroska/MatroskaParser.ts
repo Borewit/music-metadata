@@ -255,7 +255,7 @@ export class MatroskaParser extends BasicParser {
               ? ParseAction.ReadNext
               : ParseAction.IgnoreElement;
           case 0x63a2: // CodecPrivate is not exposed as metadata.
-          case 0x6d80: // ContentEncodings
+          case 0x6240: // ContentEncoding: retain the presence of ContentEncodings, skip its settings
           case 0x1043a770: // Chapters are not currently exposed by this parser.
           case 0x1c53bb6b: // Cueing Data
             return ParseAction.IgnoreElement;
@@ -368,6 +368,14 @@ export class MatroskaParser extends BasicParser {
                   })
                   .filter(isCompleteTrack);
                 entries.forEach(entry => {
+                  const audio =
+                    entry.trackType === TrackType.audio
+                      ? {
+                          ...entry.audio,
+                          samplingFrequency: entry.audio?.samplingFrequency ?? 8000,
+                          channels: entry.audio?.channels ?? 1
+                        }
+                      : undefined;
                   const stream: ITrackInfo = {
                     id: entry.trackNumber,
                     codecId: entry.codecID,
@@ -381,16 +389,19 @@ export class MatroskaParser extends BasicParser {
                     language: entry.languageIETF ?? entry.language ?? 'eng',
                     name: entry.name,
                     type: entry.trackType,
-                    audio:
-                      entry.trackType === TrackType.audio
-                        ? {
-                            ...entry.audio,
-                            samplingFrequency: entry.audio?.samplingFrequency ?? 8000,
-                            channels: entry.audio?.channels ?? 1
-                          }
-                        : undefined,
+                    audio,
                     video: entry.trackType === TrackType.video && entry.video ? videoInfo(entry.video) : undefined
                   };
+                  // Byte-aligned PCM has a fixed bitrate even when the clusters also contain video.
+                  // Track statistics, when present, take precedence below.
+                  if (
+                    audio?.bitDepth &&
+                    audio.bitDepth % 8 === 0 &&
+                    !entry.contentEncodings &&
+                    ['A_PCM/INT/LIT', 'A_PCM/INT/BIG', 'A_PCM/FLOAT/IEEE'].includes(entry.codecID)
+                  ) {
+                    stream.bitrate = normalizeBitrate(audio.samplingFrequency * audio.channels * audio.bitDepth);
+                  }
                   if (stream.video && entry.defaultDuration && entry.defaultDuration > 0) {
                     stream.video = { ...stream.video, frameRate: 1e9 / entry.defaultDuration };
                   }
@@ -743,7 +754,7 @@ export class MatroskaParser extends BasicParser {
 
   /**
    * Set the bitrate of the selected audio track.
-   * Without track statistics it follows from the size of the clusters, when these hold no other track.
+   * Fall back to the size of the clusters only if they hold no other track.
    */
   private applyBitrate(): void {
     const stream =
