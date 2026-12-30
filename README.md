@@ -1005,6 +1005,19 @@ import { updateBuffer } from 'music-metadata';
 const updatedBytes = await updateBuffer(originalBytes, { album: 'New album' });
 ```
 
+#### Update a Blob or File
+
+`updateBlob` returns a new `Blob`, in Node.js and browsers.
+It refers to the audio in the original instead of keeping it in memory:
+
+```js
+import { updateBlob } from 'music-metadata';
+
+const updatedBlob = await updateBlob(file, { album: 'New album' });
+```
+
+Keep the original file unchanged until the new `Blob` is saved elsewhere.
+
 #### Save the file yourself
 
 `planUpdate` tells what to write, without writing it.
@@ -1042,7 +1055,8 @@ Keep the original unchanged until you are done.
 `updateFile(path, patch, options?)` updates a local file in Node.js and returns a
 `WriteResult` with `format`, `bytesWritten`, `paddingBytes` and `atomic`.
 `updateBuffer(bytes, patch, options?)` returns a new `Uint8Array`; it also accepts
-a `Blob`. The input is unchanged. Root exports select the
+a `Blob`. `updateBlob(blob, patch, options?)` returns a new `Blob` of the same type.
+The input is unchanged. Root exports select the
 implementation for your environment, and named imports allow tree-shaking.
 
 To load `music-metadata` on demand without including unused functions in the

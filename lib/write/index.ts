@@ -6,7 +6,7 @@ import type { TagPatch, WriteOptions, WriteResult } from './core/types.js';
 import { writeFileTags } from './file.js';
 
 // The same in Node.js and in a browser
-export { planUpdate, updateBuffer } from './browser.js';
+export { planUpdate, updateBlob, updateBuffer } from './browser.js';
 export * from './public.js';
 
 /**

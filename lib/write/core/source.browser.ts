@@ -8,7 +8,7 @@ export type { ByteSource } from './source.shared.js';
  * browser realms (e.g. iframes), so also accept an object exposing the `size`
  * and `slice` of a Blob.
  */
-function isBlob(input: unknown): input is Blob {
+export function isBlob(input: unknown): input is Blob {
   if (typeof input !== 'object' || input === null) {
     return false;
   }
