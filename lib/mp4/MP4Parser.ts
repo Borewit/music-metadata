@@ -7,7 +7,7 @@ import { BasicParser } from '../common/BasicParser.js';
 import { detectImageType } from '../common/MediaFileType.js';
 import { readProjectionBounds } from '../common/SphericalVideo.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
-import { getBitAllignedNumber, isBitSet, uint8ArrayToHex } from '../common/Util.js';
+import { decodeString, getBitAllignedNumber, isBitSet, uint8ArrayToHex } from '../common/Util.js';
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { AdtsFrameHeader } from '../mpeg/AdtsFrameHeader.js';
@@ -1367,6 +1367,15 @@ export class MP4Parser extends BasicParser {
       case 18: // Unknown: Found in m4b in combination with a '©gen' tag
         await this.addTag(tagKey, textDecode(dataAtom.value), scope);
         break;
+
+      case 2: {
+        // UTF-16BE, a value which starts with a little endian byte order mark is read as such
+        const text = dataAtom.value.subarray(0, bodyLength - (bodyLength % 2));
+        const littleEndian = text[0] === 0xff && text[1] === 0xfe;
+        const value = littleEndian ? textDecode(text, 'utf-16le') : decodeString(text, 'utf-16be');
+        await this.addTag(tagKey, value, scope);
+        break;
+      }
 
       case 13: // JPEG
         await this.addTag(
