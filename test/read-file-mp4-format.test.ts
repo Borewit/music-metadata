@@ -2015,7 +2015,8 @@ describe('MPEG-4 format', () => {
         it.each([
           [0x69, 'MPEG-2 layer 3'],
           [0x6b, 'MPEG-1 layer 3'],
-          [0xa9, 'DTS']
+          [0xa9, 'DTS'],
+          [0xdd, 'Vorbis']
         ])('identifies audio other than MPEG-4 from object type indication %i', async (indication, codec) => {
           const data = es(
             concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(indication, 0x15), new Uint8Array(11))))
@@ -2045,6 +2046,46 @@ describe('MPEG-4 format', () => {
           const { format } = await mm.parseFile(path.join(mp4Samples, 'mp3-in-mp4.m4a'));
           expect(format.codec).toBe('MPEG-1 layer 3');
           expect(format.sampleRate).toBe(48000);
+        });
+
+        it('reads an MP4 file with Vorbis audio above 65535 Hz', async () => {
+          const { format } = await mm.parseFile(path.join(mp4Samples, 'vorbis-96khz.mp4'));
+          // The sample entry has a sample rate of 48000 Hz
+          expect(format).toMatchObject({ codec: 'Vorbis', lossless: false, sampleRate: 96000, numberOfChannels: 2 });
+          expect(format.trackInfo[0].audio?.samplingFrequency).toBe(96000);
+        });
+
+        // The size of the first header packet is in Xiph lacing: values of 255 are added to the last value
+        const vorbis = (rate: number, sizes = [30, 60], id = '\x01vorbis') => {
+          const identification = Buffer.alloc(30);
+          identification.write(id, 'latin1');
+          identification[11] = 2;
+          identification.writeUInt32LE(rate, 12);
+          return concat(Uint8Array.of(2, ...sizes), identification);
+        };
+
+        it.each([
+          ['a comment header of 300 bytes', vorbis(96000, [30, 255, 45]), 96000],
+          ['no sample rate', vorbis(0), timeScale],
+          ['another first packet', vorbis(96000, [30, 60], '\x03vorbis'), timeScale],
+          ['a truncated identification header', vorbis(96000).subarray(0, 32), timeScale],
+          ['an identification packet of 7 bytes', vorbis(96000, [7, 60]), timeScale],
+          ['sizes without an end', Uint8Array.of(2, 255, 255), timeScale],
+          ['another number of packets', Uint8Array.of(1, 30), timeScale]
+        ])('reads the sample rate of Vorbis headers with %s', async (_, headers, sampleRate) => {
+          const specific = concat(Uint8Array.of(0xdd, 0x15), new Uint8Array(11), descriptor(5, headers));
+          const { format } = await parse(box('esds', es(concat(new Uint8Array(3), descriptor(4, specific)))));
+          expect(format).toMatchObject({ codec: 'Vorbis', sampleRate });
+        });
+
+        it.each([
+          ['no', []],
+          ['an unfinished', [5]],
+          ['a truncated', [5, 30, 2]]
+        ])('keeps the sample rate of the sample entry with %s Vorbis decoder specific info', async (_, bytes) => {
+          const specific = concat(Uint8Array.of(0xdd, 0x15), new Uint8Array(11), Uint8Array.from(bytes));
+          const { format } = await parse(box('esds', es(concat(new Uint8Array(3), descriptor(4, specific)))));
+          expect(format).toMatchObject({ codec: 'Vorbis', sampleRate: timeScale });
         });
 
         it('identifies USAC from escaped Audio Object Type 42', async () => {

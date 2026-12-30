@@ -11,6 +11,7 @@ import { decodeString, getBitAllignedNumber, isBitSet, uint8ArrayToHex } from '.
 import { BlockHeader, BlockStreamInfo, BlockType } from '../flac/FlacToken.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { AdtsFrameHeader } from '../mpeg/AdtsFrameHeader.js';
+import { CommonHeader, IdentificationHeader } from '../ogg/vorbis/Vorbis.js';
 import {
   type AnyTagValue,
   type IChapter,
@@ -454,7 +455,9 @@ function getEncoder(
 const objectTypeEncoders: { [objectTypeIndication: number]: IEncoder } = {
   105: { lossy: true, format: 'MPEG-2 layer 3' },
   107: { lossy: true, format: 'MPEG-1 layer 3' },
-  169: { lossy: true, format: 'DTS' }
+  169: { lossy: true, format: 'DTS' },
+  // Not registered, FFmpeg writes it: https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/isom.c
+  221: { lossy: true, format: 'Vorbis' }
 };
 
 /** Names of the image formats QuickTime stores as video, by sample entry. */
@@ -498,6 +501,35 @@ interface IAudioConfig {
   channels?: number;
   sampleRate?: number;
   outputSampleRate?: number;
+}
+
+/**
+ * Read the sample rate from the Vorbis identification header, as the 16.16 sample entry cannot hold rates above 65535 Hz.
+ * The three header packets follow the number of packets minus one, and the size of the first two in Xiph lacing.
+ * Ref: https://xiph.org/vorbis/doc/Vorbis_I_spec.html#x1-630004.2.2
+ */
+function readVorbisSampleRate(config: Uint8Array): number | undefined {
+  if (config[0] !== 2) {
+    return undefined;
+  }
+  let offset = 1;
+  const sizes = [0, 0];
+  for (let packet = 0; packet < sizes.length; ++packet) {
+    while (config[offset] === 0xff) {
+      sizes[packet] += 0xff;
+      ++offset;
+    }
+    sizes[packet] += config[offset++];
+  }
+  const headerLength = CommonHeader.len + IdentificationHeader.len;
+  if (sizes[0] < headerLength || config.length < offset + headerLength) {
+    return undefined;
+  }
+  const { packetType, vorbis } = CommonHeader.get(config, offset);
+  if (packetType !== 1 || vorbis !== 'vorbis') {
+    return undefined;
+  }
+  return IdentificationHeader.get(config, offset + CommonHeader.len).sampleRate || undefined;
 }
 
 /**
@@ -2254,6 +2286,15 @@ export class MP4Parser extends BasicParser {
     }
   }
 
+  private readVorbisSampleRate(config: Uint8Array): number | undefined {
+    try {
+      const [specific] = this.readDescriptors(config, 13);
+      return specific?.tag === 5 ? readVorbisSampleRate(specific.body) : undefined;
+    } catch {
+      // Without a readable decoder specific info, the track has the sample rate of its sample entry
+    }
+  }
+
   private readEsdsAudioConfig(data: Uint8Array): IAudioConfig | undefined {
     for (const config of this.readDecoderConfigs(data)) {
       const [objectTypeIndication, streamType] = config;
@@ -2262,7 +2303,7 @@ export class MP4Parser extends BasicParser {
       }
       const encoder = objectTypeEncoders[objectTypeIndication];
       if (encoder) {
-        return { encoder };
+        return { encoder, sampleRate: encoder.format === 'Vorbis' ? this.readVorbisSampleRate(config) : undefined };
       }
       // AudioSpecificConfig is defined for MPEG-4 Audio
       if (objectTypeIndication !== 0x40) {
