@@ -62,7 +62,7 @@ export class TheoraStream implements Ogg.IPageConsumer {
     const frames = Math.floor(granule / scale) + (granule % scale) + Number(legacy);
     if (frames > 0) {
       const duration = (frames * info.frd) / info.frn;
-      this.metadata.format.trackInfo[0].duration = duration;
+      this.metadata.trackInfo[0].duration = duration;
     }
   }
 

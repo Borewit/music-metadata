@@ -80,9 +80,9 @@ describe('Vorbis duration tail lookup', () => {
   it.each([0, -1])('ignores a nominal bitrate of %i but still measures the audio pages', async bitrate => {
     const pages = vorbisPages(1, 49, bitrate);
     const input = Buffer.concat(pages);
-    const { format } = await parseBuffer(input, 'audio/ogg');
+    const { format, tracks } = await parseBuffer(input, 'audio/ogg');
     expect(format.bitrate).toBeUndefined();
-    expect(format.trackInfo[0].bitrate).toBeUndefined();
+    expect(tracks[0].bitrate).toBeUndefined();
     const measured = await parseBuffer(input, 'audio/ogg', { duration: true });
     expect(measured.format.bitrate).toBe(((input.length - pages[0].length - pages[1].length) * 8) / 48);
   });
@@ -91,9 +91,9 @@ describe('Vorbis duration tail lookup', () => {
     const first = vorbisPages(1, 2);
     const second = vorbisPages(2, 2, -1);
     const input = Buffer.concat([first[0], second[0], ...first.slice(1), ...second.slice(1)]);
-    const { format } = await parseBuffer(input, 'audio/ogg');
-    expect(format.trackInfo[0].bitrate).toBe(128000);
-    expect(format.trackInfo[1].bitrate).toBeUndefined();
+    const { format, tracks } = await parseBuffer(input, 'audio/ogg');
+    expect(tracks[0].bitrate).toBe(128000);
+    expect(tracks[1].bitrate).toBeUndefined();
     expect(format.bitrate).toBeUndefined();
   });
 
@@ -200,7 +200,7 @@ describe('Vorbis duration tail lookup', () => {
       const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
       expect(actual.format.duration).toBe(expected.format.duration);
       expect(actual.format.numberOfSamples).toBe(expected.format.numberOfSamples);
-      expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+      expect(actual.tracks).toStrictEqual(expected.tracks);
       expect(actual.quality.warnings).toStrictEqual(expected.quality.warnings);
     });
   }
@@ -209,7 +209,7 @@ describe('Vorbis duration tail lookup', () => {
     const input = Buffer.concat([...vorbisPages(), page(2, 99, 4, 99 * sampleRate, [audio(40)])]);
     const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+    expect(actual.tracks).toStrictEqual(expected.tracks);
     expect(actual.format.duration).toBe(48);
   });
 

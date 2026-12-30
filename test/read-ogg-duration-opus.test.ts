@@ -127,14 +127,14 @@ describe('Opus duration tail lookup', () => {
 
   for (const knownSize of [false, true]) {
     it(`reads long Node streams to EOS (known size=${knownSize})`, async () => {
-      const { format, quality } = await parseStream(
+      const { format, quality, tracks } = await parseStream(
         Readable.from([data], { objectMode: false }),
         { mimeType: 'audio/ogg', ...(knownSize ? { size: data.length } : {}) },
         { duration: true }
       );
       expect(format.duration).toBe(48);
       expect(format.numberOfSamples).toBe(48 * sampleRate);
-      expect(format.trackInfo[0].bitrate).toBe((data.length * 8) / 48);
+      expect(tracks[0].bitrate).toBe((data.length * 8) / 48);
       expect(quality.warnings).toHaveLength(0);
     });
   }
@@ -146,9 +146,13 @@ describe('Opus duration tail lookup', () => {
         controller.close();
       }
     });
-    const { format } = await parseWebStream(stream, { mimeType: 'audio/ogg', size: data.length }, { duration: true });
+    const { format, tracks } = await parseWebStream(
+      stream,
+      { mimeType: 'audio/ogg', size: data.length },
+      { duration: true }
+    );
     expect(format.duration).toBe(48);
-    expect(format.trackInfo[0].bitrate).toBe((data.length * 8) / 48);
+    expect(tracks[0].bitrate).toBe((data.length * 8) / 48);
   });
 
   it('handles headers, lacing tables and payloads split across small stream chunks', async () => {
@@ -178,7 +182,7 @@ describe('Opus duration tail lookup', () => {
   it('uses ordinary header reads when the allocation limit is below the coalesced header size', async () => {
     const { metadata, largestRead } = await parseWithReadCount(data, { maxMemoryAllocation: 64 });
     expect(metadata.format.duration).toBe(48);
-    expect(metadata.format.trackInfo[0].bitrate).toBe((data.length * 8) / 48);
+    expect(metadata.tracks[0].bitrate).toBe((data.length * 8) / 48);
     expect(largestRead).toBeLessThanOrEqual(64);
     expect(metadata.quality.warnings).toHaveLength(0);
   });
@@ -189,7 +193,7 @@ describe('Opus duration tail lookup', () => {
     expect(metadata.format.duration).toBe(48);
     expect(metadata.format.numberOfSamples).toBe(48 * sampleRate);
     expect(metadata.format.bitrate, 'retain the existing summary estimate').toBe(sequential.format.bitrate);
-    expect(metadata.format.trackInfo).toStrictEqual(sequential.format.trackInfo);
+    expect(metadata.tracks).toStrictEqual(sequential.tracks);
     expect(readCount, 'batch the validation scan across pages').toBeLessThan(20);
     expect(bytesRead, 'do not reread the stream').toBeLessThan(data.length * 2);
     expect(metadata.quality.warnings).toHaveLength(0);
@@ -300,7 +304,7 @@ describe('Opus duration tail lookup', () => {
     );
     const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+    expect(actual.tracks).toStrictEqual(expected.tracks);
   });
 
   it('keeps duration and payload accounting separate for long multiplexed Opus streams', async () => {
@@ -311,9 +315,9 @@ describe('Opus duration tail lookup', () => {
     );
     const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
-    expect(actual.format.trackInfo[0].duration).toBe(48);
-    expect(actual.format.trackInfo[1].duration).toBe(58);
+    expect(actual.tracks).toStrictEqual(expected.tracks);
+    expect(actual.tracks[0].duration).toBe(48);
+    expect(actual.tracks[1].duration).toBe(58);
   });
 
   it('reads the duration and a sample rate of 48 kHz when the header leaves the input sample rate unspecified', async () => {
@@ -323,7 +327,7 @@ describe('Opus duration tail lookup', () => {
       expect(metadata.format.numberOfSamples).toBe(48 * sampleRate);
       // RFC 7845, 5.1: unspecified, where Opus is decoded at 48 kHz
       expect(metadata.format.sampleRate).toBe(48000);
-      expect(metadata.format.trackInfo[0].audio?.samplingFrequency).toBe(48000);
+      expect(metadata.tracks[0].audio?.samplingFrequency).toBe(48000);
     }
   });
 
@@ -336,9 +340,9 @@ describe('Opus duration tail lookup', () => {
     );
     const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
-    expect(actual.format.trackInfo[0].duration).toBe(48);
-    expect(actual.format.trackInfo[1].duration).toBe(98);
+    expect(actual.tracks).toStrictEqual(expected.tracks);
+    expect(actual.tracks[0].duration).toBe(48);
+    expect(actual.tracks[1].duration).toBe(98);
   });
 
   it('continues sequentially when a tokenizer has no known size', async () => {
@@ -348,7 +352,7 @@ describe('Opus duration tail lookup', () => {
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     expect(tokenizer.position).toBe(data.length);
     expect(metadata.format.duration).toBe(48);
-    expect(metadata.format.trackInfo[0].bitrate).toBe((data.length * 8) / 48);
+    expect(metadata.tracks[0].bitrate).toBe((data.length * 8) / 48);
   });
 
   for (const validChecksum of [false, true]) {
@@ -391,7 +395,7 @@ describe('Opus duration tail lookup', () => {
       }
       const expected = await parseSequential(input);
       const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-      expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+      expect(actual.tracks).toStrictEqual(expected.tracks);
       expect(actual.quality.warnings).toStrictEqual(expected.quality.warnings);
     });
   }
@@ -408,7 +412,7 @@ describe('Opus duration tail lookup', () => {
     const input = Buffer.concat(pages);
     const expected = await parseSequential(input);
     const { metadata, largestRead } = await parseWithReadCount(input, { maxMemoryAllocation: 1024 });
-    expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+    expect(metadata.tracks).toStrictEqual(expected.tracks);
     expect(largestRead).toBeLessThanOrEqual(1024);
   });
 
@@ -425,7 +429,7 @@ describe('Opus duration tail lookup', () => {
     const input = Buffer.concat(opusPages(1, 999));
     const { metadata, readCount, bytesRead } = await parseWithReadCount(input);
     expect(metadata.format.duration).toBe(998);
-    expect(metadata.format.trackInfo[0].bitrate).toBe((input.length * 8) / 998);
+    expect(metadata.tracks[0].bitrate).toBe((input.length * 8) / 998);
     expect(readCount, 'do not read once per page').toBeLessThan(20);
     expect(bytesRead, 'do not read the pages in between').toBeLessThan(input.length / 10);
     expect(metadata.quality.warnings).toHaveLength(0);
@@ -466,7 +470,7 @@ describe('Opus duration tail lookup', () => {
       const input = Buffer.concat(pages);
       const expected = await parseSequential(input);
       const actual = await new ParserFactory().parse(fromBuffer(input), { duration: true });
-      expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+      expect(actual.tracks).toStrictEqual(expected.tracks);
       expect(actual.quality.warnings).toStrictEqual(expected.quality.warnings);
     });
   }
@@ -475,7 +479,7 @@ describe('Opus duration tail lookup', () => {
     const input = Buffer.concat([...opusPages(), page(2, 99, 4, preSkip + 99 * sampleRate, Buffer.alloc(40))]);
     const expected = await parseSequential(input);
     const actual = await parseBuffer(input, 'audio/ogg', { duration: true });
-    expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+    expect(actual.tracks).toStrictEqual(expected.tracks);
     expect(actual.format.duration).toBe(48);
   });
 
@@ -494,7 +498,7 @@ describe('Opus duration tail lookup', () => {
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     expect(tokenizer.position).toBe(data.length);
     expect(metadata.format.duration).toBe(48);
-    expect(metadata.format.trackInfo[0].bitrate).toBe((data.length * 8) / 48);
+    expect(metadata.tracks[0].bitrate).toBe((data.length * 8) / 48);
     expect(metadata.quality.warnings).toHaveLength(0);
   });
 
@@ -507,7 +511,7 @@ describe('Opus duration tail lookup', () => {
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     expect(peek.mock.calls.filter(([buffer]) => buffer.length > 10000)).toHaveLength(1);
     expect(metadata.format.duration).toBe(48);
-    expect(metadata.format.trackInfo[0].bitrate).toBeDefined();
+    expect(metadata.tracks[0].bitrate).toBeDefined();
   });
 
   it('respects the allocation limit when reading the tail', async () => {
@@ -518,10 +522,10 @@ describe('Opus duration tail lookup', () => {
     );
     const input = Buffer.concat(pages);
     const unlimited = await parseWithReadCount(input);
-    expect(unlimited.metadata.format.trackInfo).toStrictEqual((await parseSequential(input)).format.trackInfo);
+    expect(unlimited.metadata.tracks).toStrictEqual((await parseSequential(input)).tracks);
     const { metadata, largestRead } = await parseWithReadCount(input, { maxMemoryAllocation: 1024 });
     expect(metadata.format.duration).toBe(598);
-    expect(metadata.format.trackInfo[0].bitrate).toBeDefined();
+    expect(metadata.tracks[0].bitrate).toBeDefined();
     expect(largestRead).toBeLessThanOrEqual(1024);
   });
 
@@ -540,10 +544,10 @@ describe('Opus duration tail lookup', () => {
     const input = Buffer.concat(pages);
     const { metadata, largestRead } = await parseWithReadCount(input, { maxMemoryAllocation: 1024 });
     const unlimited = await parseWithReadCount(input);
-    expect(unlimited.metadata.format.trackInfo).toStrictEqual((await parseSequential(input)).format.trackInfo);
+    expect(unlimited.metadata.tracks).toStrictEqual((await parseSequential(input)).tracks);
     const expected = await parseSequential(input);
-    expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
-    expect(metadata.format.trackInfo[0].bitrate).toBeDefined();
+    expect(metadata.tracks).toStrictEqual(expected.tracks);
+    expect(metadata.tracks[0].bitrate).toBeDefined();
     expect(largestRead).toBeLessThanOrEqual(1024);
   });
 
@@ -557,7 +561,7 @@ describe('Opus duration tail lookup', () => {
     const metadata = new MetadataCollector({});
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     const expected = await parseSequential(input);
-    expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+    expect(metadata.tracks).toStrictEqual(expected.tracks);
     expect(metadata.quality.warnings).toStrictEqual(expected.quality.warnings);
   });
 
@@ -604,7 +608,7 @@ describe('Opus duration tail lookup', () => {
     const metadata = new MetadataCollector({});
     await new OggParser(metadata, tokenizer, { duration: true }).parse();
     expect(metadata.format.duration).toBe(48);
-    expect(metadata.format.trackInfo[0].bitrate).toBe((data.length * 8) / 48);
+    expect(metadata.tracks[0].bitrate).toBe((data.length * 8) / 48);
     expect(metadata.quality.warnings).toHaveLength(0);
   });
 });

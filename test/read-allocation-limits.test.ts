@@ -153,7 +153,7 @@ describe('Shared metadata allocation limits', () => {
       await collector.addTag('ID3v2.4', 'GEOB', { data: new Uint8Array(1024) });
     }
     expect(collector.quality.warnings).toHaveLength(3);
-    expect(collector.format.trackInfo).toHaveLength(3);
+    expect(collector.trackInfo).toHaveLength(3);
     expect(collector.native['ID3v2.4']).toHaveLength(3);
   });
 
@@ -353,7 +353,7 @@ describe('Shared metadata allocation limits', () => {
 
     it('limits the number of tracks', () => {
       const collector = new MetadataCollector();
-      collector.format.trackInfo.length = 100_000;
+      collector.trackInfo.length = 100_000;
       expect(() => collector.addStreamInfo({})).toThrow('Track count exceeds limit 100000');
     });
 

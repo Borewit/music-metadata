@@ -244,17 +244,17 @@ function checkDuration(actual: number | undefined, expected: number | undefined,
   }
 }
 
-function checkFormat(format: mm.IFormat, sample: IVideoSample, withDuration: boolean): void {
-  const video = format.trackInfo.filter(track => track.type === TrackType.video);
-  const audio = format.trackInfo.filter(track => track.type === TrackType.audio);
-  const other = format.trackInfo.filter(track => track.type !== TrackType.video && track.type !== TrackType.audio);
+function checkFormat({ format, tracks }: mm.IAudioMetadata, sample: IVideoSample, withDuration: boolean): void {
+  const video = tracks.filter(track => track.type === TrackType.video);
+  const audio = tracks.filter(track => track.type === TrackType.audio);
+  const other = tracks.filter(track => track.type !== TrackType.video && track.type !== TrackType.audio);
 
   const audioTracks = sample.audioTracks ?? sample.tracks - 1;
   const [width, height] = sample.size ?? [32, 24];
 
   expect(format.hasVideo, 'format.hasVideo').toBe(true);
   expect(format.hasAudio, 'format.hasAudio').toBe(audioTracks > 0);
-  expect(format.trackInfo, 'format.trackInfo').toHaveLength(sample.tracks);
+  expect(tracks, 'tracks').toHaveLength(sample.tracks);
   expect(video, 'video tracks').toHaveLength(1);
   expect(audio, 'audio tracks').toHaveLength(audioTracks);
   expect(video[0].video?.pixelWidth, 'width of the video').toBe(width);
@@ -283,16 +283,16 @@ describe('Duration of video files', () => {
 
     for (const parser of Parsers) {
       it(`${parser.description}, with the duration option`, async () => {
-        const { format } = await parser.parse(filePath, sample.mimeType, { duration: true });
-        checkFormat(format, sample, true);
+        const metadata = await parser.parse(filePath, sample.mimeType, { duration: true });
+        checkFormat(metadata, sample, true);
       });
     }
 
     it.skipIf(sample.scan === 'large files')(
       sample.scan ? 'gives no duration without the duration option' : 'gives the same without the duration option',
       async () => {
-        const { format } = await mm.parseFile(filePath);
-        checkFormat(format, sample, !sample.scan);
+        const metadata = await mm.parseFile(filePath);
+        checkFormat(metadata, sample, !sample.scan);
       }
     );
   });

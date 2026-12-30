@@ -50,13 +50,13 @@ describe('Chained Ogg files', () => {
       const data = await sample(name);
       const { format: single, common: tags } = await parse(data, { duration: true });
       const chained = Buffer.concat([data, withSerial(data, 1), withSerial(data, 2)]);
-      const { common, format, quality } = await parse(chained, { duration: true });
+      const { common, format, quality, tracks } = await parse(chained, { duration: true });
       expect(format.duration!).closeTo(single.duration! * 3, 1e-9);
       expect(format.numberOfSamples).toBe(single.numberOfSamples! * 3);
       expect(format.codec).toBe(single.codec);
       expect(quality.warnings).toStrictEqual([]);
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0].duration).toBe(format.duration);
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].duration).toBe(format.duration);
       expect(format.containerDuration).toBe(format.duration);
       expect(common, 'tags of the first link, once').toStrictEqual(tags);
 
@@ -74,7 +74,7 @@ describe('Chained Ogg files', () => {
       const single = await parse(data, { duration: true });
       const chained = await parse(Buffer.concat([data, withSerial(data, 1)]), { duration: true });
       expect(chained.format.bitrate!, name).closeTo(single.format.bitrate!, 0.001);
-      expect(chained.format.trackInfo[0].bitrate!, name).closeTo(single.format.trackInfo[0].bitrate!, 0.001);
+      expect(chained.tracks[0].bitrate!, name).closeTo(single.tracks[0].bitrate!, 0.001);
     }
   });
 
@@ -219,10 +219,10 @@ describe('Chained Ogg files', () => {
     const { format: single } = await parse(data, { duration: true });
     const other = Buffer.from(data);
     other.writeUInt32LE(single.sampleRate === 44100 ? 48000 : 44100, other.indexOf('OpusHead') + 12);
-    const { format } = await parse(Buffer.concat([data, withSerial(other, 1)]), { duration: true });
+    const { format, tracks } = await parse(Buffer.concat([data, withSerial(other, 1)]), { duration: true });
     expect(format.duration).toBe(single.duration! * 2);
     expect(format.numberOfSamples).toBe(single.numberOfSamples! * 2);
-    expect(format.trackInfo[0].audio!.numberOfSamples).toBe(format.numberOfSamples);
+    expect(tracks[0].audio!.numberOfSamples).toBe(format.numberOfSamples);
   });
 
   it('ignores other content after the last page', async () => {

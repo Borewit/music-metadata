@@ -46,7 +46,7 @@ export function finalizeContainerInfo(metadata: INativeMetadataCollector, fileSi
   const { format } = metadata;
   let duration = format.containerDuration;
   if (duration === undefined) {
-    const durations = format.trackInfo
+    const durations = metadata.trackInfo
       .filter(track => track.type === TrackType.audio || track.type === TrackType.video)
       .map(track => track.duration);
     if (
@@ -75,7 +75,7 @@ export function finalizeContainerInfo(metadata: INativeMetadataCollector, fileSi
 }
 
 /** Format-neutral property of a track which a tag of that track can provide */
-export type TrackTagProperty = 'name' | 'comment' | 'description' | 'language';
+export type TrackTagProperty = 'name' | 'language';
 
 /**
  * Fill the format-neutral properties of a track from the tags of that track.

@@ -9,7 +9,7 @@ import { samplePath } from './helpers/util.js';
 
 const { TrackType } = mm;
 
-describe('format.trackInfo of Ogg', () => {
+describe('tracks of Ogg', () => {
   describe('Ogg', () => {
     for (const { filename, hasAudio, hasVideo } of [
       { filename: 'audio.vorbis.ogg', hasAudio: true, hasVideo: false },
@@ -41,9 +41,11 @@ describe('format.trackInfo of Ogg', () => {
 
     for (const codec of ['vorbis', 'opus', 'speex', 'flac']) {
       it(codec, async () => {
-        const { format } = await mm.parseFile(path.join(samplePath, 'ogg', `audio.${codec}.ogg`), { duration: true });
-        expect(format.trackInfo).toHaveLength(1);
-        const [track] = format.trackInfo;
+        const { format, tracks } = await mm.parseFile(path.join(samplePath, 'ogg', `audio.${codec}.ogg`), {
+          duration: true
+        });
+        expect(tracks).toHaveLength(1);
+        const [track] = tracks;
         expect(track.type).toBe(TrackType.audio);
         expect(track.id).toBeTypeOf('number');
         expect(track.codecName).toBe(format.codec);
@@ -98,7 +100,7 @@ describe('format.trackInfo of Ogg', () => {
         page(2, 0, 0, new Uint8Array(200))
       ]);
       const metadata = await mm.parseBuffer(data, 'audio/ogg', { maxMemoryAllocation: 256 });
-      expect(metadata.format.trackInfo).toHaveLength(2);
+      expect(metadata.tracks).toHaveLength(2);
     });
 
     it('stops before exceeding the configured logical Ogg stream limit', async () => {
@@ -106,7 +108,7 @@ describe('format.trackInfo of Ogg', () => {
       const tokenizer = fromBuffer(Buffer.concat(pages));
       const metadata = new MetadataCollector({});
       await new OggParser(metadata, tokenizer, { maxMetadataEntries: 4 }).parse();
-      expect(metadata.format.trackInfo).toHaveLength(4);
+      expect(metadata.tracks).toHaveLength(4);
       expect(tokenizer.position).toBe(pages.slice(0, 4).reduce((sum, value) => sum + value.length, 0) + 27);
       expect(metadata.quality.warnings.some(warning => warning.message.startsWith('Corrupt Ogg content'))).toBe(true);
     });
@@ -125,7 +127,7 @@ describe('format.trackInfo of Ogg', () => {
           page(1, 4, 96000)
         ]);
         const updates: boolean[] = [];
-        const { format } = await mm.parseBuffer(
+        const { format, tracks } = await mm.parseBuffer(
           data,
           { mimeType: 'audio/ogg' },
           {
@@ -139,7 +141,7 @@ describe('format.trackInfo of Ogg', () => {
         expect(format.hasAudio).toBe(true);
         expect(format.hasVideo).toBe(true);
         expect(updates).toStrictEqual([true]);
-        expect(format.trackInfo.map(track => track.type)).to.have.members([TrackType.audio, TrackType.video]);
+        expect(tracks.map(track => track.type)).to.have.members([TrackType.audio, TrackType.video]);
       });
     }
 
@@ -157,7 +159,7 @@ describe('format.trackInfo of Ogg', () => {
       ]);
       for (const data of [bare, skeleton]) {
         for (const streamInput of [false, true]) {
-          const { format } = streamInput
+          const { format, tracks } = streamInput
             ? await mm.parseStream(
                 Readable.from([data], { objectMode: false }),
                 { mimeType: 'audio/ogg' },
@@ -165,8 +167,8 @@ describe('format.trackInfo of Ogg', () => {
               )
             : await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
           expect(format.bitrate).toBe(((pageFraming + 40) * 8) / 2);
-          expect(format.trackInfo).toHaveLength(1);
-          expect(format.trackInfo[0]).toMatchObject({
+          expect(tracks).toHaveLength(1);
+          expect(tracks[0]).toMatchObject({
             id: 1,
             duration: 2,
             bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
@@ -177,9 +179,9 @@ describe('format.trackInfo of Ogg', () => {
 
     it('keeps the track rate but omits the audio rate when the OpusTags header is missing', async () => {
       const data = Buffer.concat([page(1, 2, 0, opusIdentification()), page(1, 4, 96000 + 312, new Uint8Array(40))]);
-      const { format } = await mm.parseBuffer(data, 'audio/ogg', { duration: true });
+      const { format, tracks } = await mm.parseBuffer(data, 'audio/ogg', { duration: true });
       expect(format.bitrate).toBeUndefined();
-      expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: (data.length * 8) / 2 });
+      expect(tracks[0]).toMatchObject({ duration: 2, bitrate: (data.length * 8) / 2 });
     });
 
     it('omits Opus bitrate when scanning stops before the complete stream', async () => {
@@ -191,11 +193,11 @@ describe('format.trackInfo of Ogg', () => {
       }
       const data = Buffer.concat(pages);
       const early = await mm.parseBuffer(data, { mimeType: 'audio/ogg' });
-      expect(early.format.trackInfo[0].duration).toBeUndefined();
-      expect(early.format.trackInfo[0].bitrate).toBeUndefined();
+      expect(early.tracks[0].duration).toBeUndefined();
+      expect(early.tracks[0].bitrate).toBeUndefined();
       const complete = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      expect(complete.format.trackInfo[0].duration).toBe(13);
-      expect(complete.format.trackInfo[0].bitrate).toBe(((15 * pageFraming + 19 + 16 + 13 * 40) * 8) / 13);
+      expect(complete.tracks[0].duration).toBe(13);
+      expect(complete.tracks[0].bitrate).toBe(((15 * pageFraming + 19 + 16 + 13 * 40) * 8) / 13);
     });
 
     it('keeps both Opus bitrates when the last stream lacks an EOS flag at EOF', async () => {
@@ -207,13 +209,13 @@ describe('format.trackInfo of Ogg', () => {
         page(1, 4, 96000 + 312, new Uint8Array(40)),
         page(2, 0, 48000 + 312, new Uint8Array(80))
       ]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      expect(format.trackInfo[0]).toMatchObject({
+      const { format, tracks } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
+      expect(tracks[0]).toMatchObject({
         id: 1,
         duration: 2,
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
-      expect(format.trackInfo[1]).toMatchObject({
+      expect(tracks[1]).toMatchObject({
         id: 2,
         duration: 1,
         bitrate: (3 * pageFraming + 19 + 16 + 80) * 8
@@ -232,9 +234,9 @@ describe('format.trackInfo of Ogg', () => {
       const data = Buffer.concat(pages);
       const early = await mm.parseBuffer(data, { mimeType: 'audio/ogg' });
       const complete = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      expect(early.format.trackInfo[0].duration).toBe(12);
-      expect(early.format.trackInfo[0].bitrate).toBe(((14 * pageFraming + 19 + 16 + 12 * 40) * 8) / 12);
-      expect(early.format.trackInfo).toStrictEqual(complete.format.trackInfo);
+      expect(early.tracks[0].duration).toBe(12);
+      expect(early.tracks[0].bitrate).toBe(((14 * pageFraming + 19 + 16 + 12 * 40) * 8) / 12);
+      expect(early.tracks).toStrictEqual(complete.tracks);
     });
 
     it('keeps a completed Opus bitrate when another logical stream stops early', async () => {
@@ -250,13 +252,13 @@ describe('format.trackInfo of Ogg', () => {
         new DataView(next.buffer).setUint32(18, sequence, true);
         pages.push(next);
       }
-      const { format } = await mm.parseBuffer(Buffer.concat(pages), { mimeType: 'audio/ogg' });
-      expect(format.trackInfo[0]).toMatchObject({
+      const { format, tracks } = await mm.parseBuffer(Buffer.concat(pages), { mimeType: 'audio/ogg' });
+      expect(tracks[0]).toMatchObject({
         id: 1,
         duration: 2,
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
-      expect(format.trackInfo[1].bitrate).toBeUndefined();
+      expect(tracks[1].bitrate).toBeUndefined();
       expect(format.duration).toBe(2);
       expect(format.bitrate).toBe(((pageFraming + 40) * 8) / 2);
     });
@@ -270,13 +272,13 @@ describe('format.trackInfo of Ogg', () => {
         page(1, 4, 96000 + 312, new Uint8Array(40)),
         page(2, 4, 48000 + 312, new Uint8Array(80))
       ]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      expect(format.trackInfo[0]).toMatchObject({
+      const { format, tracks } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
+      expect(tracks[0]).toMatchObject({
         id: 1,
         duration: 2,
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
-      expect(format.trackInfo[1]).toMatchObject({ id: 2, duration: 1, bitrate: (3 * pageFraming + 19 + 16 + 80) * 8 });
+      expect(tracks[1]).toMatchObject({ id: 2, duration: 1, bitrate: (3 * pageFraming + 19 + 16 + 80) * 8 });
       expect(format.duration).toBe(1);
       expect(format.bitrate).toBe((pageFraming + 80) * 8);
     });
@@ -306,10 +308,10 @@ describe('format.trackInfo of Ogg', () => {
           page(2, 4, 75 * 64),
           page(1, 4, 96000 + 312)
         ]);
-        const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
+        const { format, tracks } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
         expect(format.duration).toBe(2);
-        expect(format.trackInfo.find(track => track.type === TrackType.audio).duration).toBe(2);
-        expect(format.trackInfo.find(track => track.type === TrackType.video).duration).toBe(3);
+        expect(tracks.find(track => track.type === TrackType.audio).duration).toBe(2);
+        expect(tracks.find(track => track.type === TrackType.video).duration).toBe(3);
         expect(format.containerDuration).toBe(3);
         expect(format.overallBitrate).toBe((data.length * 8) / 3);
       });
@@ -319,9 +321,9 @@ describe('format.trackInfo of Ogg', () => {
       it(`decodes Theora granules for version 3.2.${revision}`, async () => {
         const granule = (50 - Number(revision === 0)) * 64;
         const data = Buffer.concat([page(1, 2, 0, theora(revision)), page(1, 4, granule, Uint8Array.from([0, 1]))]);
-        const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 176 });
-        expect(format.trackInfo[0].video.frameRate).toBe(25);
+        const { format, tracks } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
+        expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 176 });
+        expect(tracks[0].video.frameRate).toBe(25);
         expect(format.containerDuration).toBe(2);
         expect(format.overallBitrate).toBe((data.length * 8) / 2);
       });
@@ -349,7 +351,7 @@ describe('format.trackInfo of Ogg', () => {
         };
       }
 
-      const durations = (format: mm.IFormat) => format.trackInfo.map(track => track.duration);
+      const durations = ({ tracks }: Pick<mm.IAudioMetadata, 'tracks'>) => tracks.map(track => track.duration);
 
       it('gives the duration of each stream without reading the pages in between', async () => {
         const { data, headerSize } = video();
@@ -357,14 +359,14 @@ describe('format.trackInfo of Ogg', () => {
         const metadata = new MetadataCollector({});
         await new OggParser(metadata, tokenizer, {}).parse();
         // The video stream comes first
-        expect(durations(metadata.format)).toStrictEqual([3, 2]);
+        expect(durations(metadata)).toStrictEqual([3, 2]);
         expect(metadata.format.duration, 'format.duration').toBe(2);
         expect(tokenizer.position, 'position: behind the headers').toBe(headerSize);
         expect(
-          metadata.format.trackInfo[0].bitrate,
+          metadata.tracks[0].bitrate,
           'bitrate of the video: the sizes of its pages are not known'
         ).toBeUndefined();
-        expect(metadata.format.trackInfo[1].bitrate, 'bitrate of the audio').toBeUndefined();
+        expect(metadata.tracks[1].bitrate, 'bitrate of the audio').toBeUndefined();
         expect(metadata.quality.warnings).toHaveLength(0);
       });
 
@@ -373,17 +375,17 @@ describe('format.trackInfo of Ogg', () => {
         const tokenizer = fromBuffer(data);
         const metadata = new MetadataCollector({});
         await new OggParser(metadata, tokenizer, { duration: true }).parse();
-        expect(durations(metadata.format)).toStrictEqual([3, 2]);
+        expect(durations(metadata)).toStrictEqual([3, 2]);
         expect(tokenizer.position, 'position: the end of the file').toBe(data.length);
-        expect(metadata.format.trackInfo[0].bitrate, 'bitrate of the video').toBe(((42 + 300 * 255) * 8) / 3);
+        expect(metadata.tracks[0].bitrate, 'bitrate of the video').toBe(((42 + 300 * 255) * 8) / 3);
       });
 
       it('gives no duration for a stream which is not read until its end', async () => {
         const { data } = video();
-        const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), {
+        const metadata = await mm.parseStream(Readable.from([data], { objectMode: false }), {
           mimeType: 'video/ogg'
         });
-        expect(durations(format)).toStrictEqual([undefined, undefined]);
+        expect(durations(metadata)).toStrictEqual([undefined, undefined]);
       });
 
       it('does not take a final page which does not end the stream', async () => {
@@ -395,22 +397,22 @@ describe('format.trackInfo of Ogg', () => {
           // A stream which is not known follows
           [sequenced(page(1, 4, 96000 + 312), 2), sequenced(page(2, 4, 75 * 64), 301), page(3, 4, 0)]
         ]) {
-          const { format } = await mm.parseBuffer(video(tail).data, { mimeType: 'video/ogg' });
-          expect(durations(format)).toStrictEqual([undefined, undefined]);
+          const metadata = await mm.parseBuffer(video(tail).data, { mimeType: 'video/ogg' });
+          expect(durations(metadata)).toStrictEqual([undefined, undefined]);
         }
       });
     });
 
     it('retains the last valid Theora granule when the final page has none', async () => {
       const data = Buffer.concat([page(1, 2, 0, theora()), page(1, 0, 50 * 64), page(1, 4, -1)]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(format.trackInfo[0].duration).toBe(2);
+      const { tracks } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
+      expect(tracks[0].duration).toBe(2);
     });
 
     it('uses the last Theora granule when EOF arrives before EOS', async () => {
       const data = Buffer.concat([page(1, 2, 0, theora()), page(1, 0, 50 * 64, Uint8Array.from([0, 1]))]);
-      const { format, quality } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 176 });
+      const { format, quality, tracks } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
+      expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 176 });
       expect(format.containerDuration).toBe(2);
       expect(quality.warnings.some(warning => warning.message.includes('before reaching last page'))).toBe(true);
     });
@@ -424,10 +426,10 @@ describe('format.trackInfo of Ogg', () => {
       }
       const data = Buffer.concat(pages);
       const early = await mm.parseBuffer(data, { mimeType: 'video/ogg' });
-      expect(early.format.trackInfo[0].duration).toBeUndefined();
-      expect(early.format.trackInfo[0].bitrate).toBeUndefined();
+      expect(early.tracks[0].duration).toBeUndefined();
+      expect(early.tracks[0].bitrate).toBeUndefined();
       const complete = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(complete.format.trackInfo[0]).toMatchObject({ duration: 3, bitrate: ((42 + 14 * 2) * 8) / 3 });
+      expect(complete.tracks[0]).toMatchObject({ duration: 3, bitrate: ((42 + 14 * 2) * 8) / 3 });
     });
 
     it('keeps Theora bitrate when EOS coincides with the early-stop threshold', async () => {
@@ -440,21 +442,21 @@ describe('format.trackInfo of Ogg', () => {
       const data = Buffer.concat(pages);
       const early = await mm.parseBuffer(data, { mimeType: 'video/ogg' });
       const complete = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(early.format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: ((42 + 13 * 2) * 8) / 2 });
-      expect(early.format.trackInfo).toStrictEqual(complete.format.trackInfo);
+      expect(early.tracks[0]).toMatchObject({ duration: 2, bitrate: ((42 + 13 * 2) * 8) / 2 });
+      expect(early.tracks).toStrictEqual(complete.tracks);
     });
 
     it('handles Theora granule shifts beyond 32-bit arithmetic', async () => {
       const data = Buffer.concat([page(1, 2, 0, theora(1, 31)), page(1, 4, 50 * 2 ** 31)]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(format.trackInfo[0].duration).toBe(2);
+      const { tracks } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
+      expect(tracks[0].duration).toBe(2);
     });
 
     it('leaves invalid Theora frame timing unknown', async () => {
       const data = Buffer.concat([page(1, 2, 0, theora(1, 6, 0)), page(1, 4, 50 * 64)]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(format.trackInfo[0].duration).toBeUndefined();
-      expect(format.trackInfo[0].video.frameRate).toBeUndefined();
+      const { format, tracks } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
+      expect(tracks[0].duration).toBeUndefined();
+      expect(tracks[0].video.frameRate).toBeUndefined();
       expect(format.overallBitrate).toBeUndefined();
     });
 
@@ -467,9 +469,9 @@ describe('format.trackInfo of Ogg', () => {
       }
       const data = Buffer.concat(pages);
       const early = await mm.parseBuffer(data, { mimeType: 'video/ogg' });
-      expect(early.format.trackInfo[0].duration).toBeUndefined();
+      expect(early.tracks[0].duration).toBeUndefined();
       const complete = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-      expect(complete.format.trackInfo[0].duration).toBe(2);
+      expect(complete.tracks[0].duration).toBe(2);
     });
 
     function identification(rate: number, channels: number): Uint8Array {
@@ -489,16 +491,16 @@ describe('format.trackInfo of Ogg', () => {
         page(1, 4, 96000),
         page(2, 4, 22050)
       ]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      expect(format.trackInfo).toHaveLength(2);
-      expect(format.trackInfo[0]).toMatchObject({ id: 1, duration: 2 });
-      expect(format.trackInfo[0].audio).toStrictEqual({
+      const { tracks } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
+      expect(tracks).toHaveLength(2);
+      expect(tracks[0]).toMatchObject({ id: 1, duration: 2 });
+      expect(tracks[0].audio).toStrictEqual({
         samplingFrequency: 48000,
         channels: 2,
         numberOfSamples: 96000
       });
-      expect(format.trackInfo[1]).toMatchObject({ id: 2, duration: 1 });
-      expect(format.trackInfo[1].audio).toStrictEqual({
+      expect(tracks[1]).toMatchObject({ id: 2, duration: 1 });
+      expect(tracks[1].audio).toStrictEqual({
         samplingFrequency: 22050,
         channels: 1,
         numberOfSamples: 22050
@@ -512,9 +514,9 @@ describe('format.trackInfo of Ogg', () => {
         page(10, 4, 0),
         page(1, 4, 96000)
       ]);
-      const { format } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0]).toMatchObject({ id: 1, type: TrackType.audio, duration: 2 });
+      const { format, tracks } = await mm.parseBuffer(data, { mimeType: 'audio/ogg' }, { duration: true });
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0]).toMatchObject({ id: 1, type: TrackType.audio, duration: 2 });
       expect(format.hasVideo).toBe(false);
     });
 
@@ -522,7 +524,7 @@ describe('format.trackInfo of Ogg', () => {
       const file = path.join(samplePath, 'ogg', 'short.ogv');
       const data = await readFile(file);
       const options = { duration: true };
-      const expected = (await mm.parseFile(file, options)).format;
+      const { format: expected, tracks: expectedTracks } = await mm.parseFile(file, options);
       const results = await Promise.all([
         mm.parseBuffer(data, { path: file }, options),
         mm.parseStream(Readable.from([data], { objectMode: false }), { path: file, size: data.length }, options),
@@ -537,8 +539,8 @@ describe('format.trackInfo of Ogg', () => {
           options
         )
       ]);
-      for (const { format } of results) {
-        expect(format.trackInfo).toStrictEqual(expected.trackInfo);
+      for (const { format, tracks } of results) {
+        expect(tracks).toStrictEqual(expectedTracks);
         expect(format.containerDuration).toBe(expected.containerDuration);
         expect(format.overallBitrate).toBe(expected.overallBitrate);
       }
@@ -549,8 +551,8 @@ describe('format.trackInfo of Ogg', () => {
 
     it('reports the size of the Theora picture, not of the coded frame', async () => {
       // 320x180 with a pixel aspect ratio of 4:3; the coded frame is 320x192, a multiple of 16
-      const { format } = await mm.parseFile(path.join(samplePath, 'ogg', 'theora-320x180.ogv'));
-      expect(format.trackInfo[0].video).toStrictEqual({
+      const { tracks } = await mm.parseFile(path.join(samplePath, 'ogg', 'theora-320x180.ogv'));
+      expect(tracks[0].video).toStrictEqual({
         pixelWidth: 320,
         pixelHeight: 180,
         displayWidth: 427,
@@ -560,9 +562,9 @@ describe('format.trackInfo of Ogg', () => {
     });
 
     it('keeps multiplexed audio and video properties separate', async () => {
-      const { format } = await mm.parseFile(path.join(samplePath, 'ogg', 'short.ogv'), { duration: true });
-      expect(format.trackInfo).toHaveLength(2);
-      const [video, audio] = format.trackInfo;
+      const { format, tracks } = await mm.parseFile(path.join(samplePath, 'ogg', 'short.ogv'), { duration: true });
+      expect(tracks).toHaveLength(2);
+      const [video, audio] = tracks;
       expect(video).toMatchObject({ id: 6499, type: TrackType.video, codecName: 'Theora' });
       expect(video.video).toStrictEqual({
         pixelWidth: 640,

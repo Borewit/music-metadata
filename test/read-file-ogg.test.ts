@@ -336,9 +336,9 @@ describe('Parse Ogg', () => {
     ])('calculates the bitrate of %s with the duration option', async (filename, nominalBitrate, bitrate) => {
       const filePath = path.join(oggSamplePath, filename);
       expect((await mm.parseFile(filePath)).format.bitrate).toBe(nominalBitrate);
-      const { format } = await mm.parseFile(filePath, { duration: true });
+      const { format, tracks } = await mm.parseFile(filePath, { duration: true });
       expect(format.bitrate!).closeTo(bitrate, 1);
-      expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
+      expect(tracks[0].bitrate).toBe(format.bitrate);
     });
 
     describe("decode: 'speex-with-comments.spx'", () => {
@@ -755,7 +755,7 @@ describe('Parse Ogg', () => {
         for (const parser of Parsers) {
           it(`${parser.description}, duration=${duration}`, async () => {
             const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
-            const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
+            const { format, quality, tracks } = await parser.parse(filePath, 'audio/ogg', { duration });
 
             expect(format.codec).toBe('FLAC');
             expect(quality.warnings, 'intentional early exit must not report truncation').toHaveLength(0);
@@ -765,7 +765,7 @@ describe('Parse Ogg', () => {
               expect(format.duration).toBe(128180 / 44100);
               // The two header pages take 181 of the 338414 bytes
               expect(format.bitrate).toBe(((338414 - 181) * 8) / (128180 / 44100));
-              expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
+              expect(tracks[0].bitrate).toBe(format.bitrate);
             } else {
               expect(format.bitrate).toBeUndefined();
               expect(format.numberOfSamples).toBeUndefined();

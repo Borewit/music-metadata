@@ -82,7 +82,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
     describe(sample.file, () => {
       for (const parser of Parsers) {
         it(`${parser.description} with the duration option`, async () => {
-          const { format } = await parser.parse(path.join(amrSamplePath, sample.file), sample.mimeType, {
+          const { format, tracks } = await parser.parse(path.join(amrSamplePath, sample.file), sample.mimeType, {
             duration: true
           });
           expect(format.container, 'format.container').toBe(sample.codec);
@@ -95,7 +95,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
           expect(format.duration!, 'format.duration').closeTo(sample.duration, 1e-9);
           expect(format.numberOfSamples, 'format.numberOfSamples').toBe(sample.numberOfSamples);
           expect(format.bitrate!, 'format.bitrate').closeTo(sample.bitrate, 1e-6);
-          expect(format.trackInfo.length, 'one audio track').toStrictEqual(1);
+          expect(tracks.length, 'one audio track').toStrictEqual(1);
         });
       }
 

@@ -150,7 +150,7 @@ describe('Matroska formats', () => {
       // 2 MB, with the tags behind the Clusters
       const sample = 'matroska-test-w1-test5-short.mkv';
       const all = await parse(sample, {});
-      const { format, common, position, reads } = await parse(sample, { skipPostHeaders: true });
+      const { format, common, position, reads, tracks } = await parse(sample, { skipPostHeaders: true });
 
       // The header of the first Cluster ends at 6233, the second Cluster is at 1037102, the tags are at 2064057
       const inClusters = (offset: number) => offset >= 6233 && offset < 2064057;
@@ -161,7 +161,7 @@ describe('Matroska formats', () => {
       expect(format.codec, 'format.codec').toBe('AAC');
       expect(format.duration, 'format.duration').toBe(all.format.duration);
       expect(format.hasVideo, 'format.hasVideo').toBe(true);
-      expect(format.trackInfo, 'format.trackInfo').toHaveLength(11);
+      expect(tracks, 'tracks').toHaveLength(11);
       expect(common, 'common').toStrictEqual(all.common);
       expect(common.title, 'common.title').toBe('Elephant Dreams');
       expect(format, 'format').toStrictEqual(all.format);
@@ -249,15 +249,24 @@ describe('Matroska formats', () => {
 
     it('keeps the tags which target a track with that track', async () => {
       const mkvPath = path.join(matroskaSamplePath, 'matroska-test-w1-test5-short.mkv');
-      const { format, native } = await mm.parseFile(mkvPath);
-      const bitrate = (tags?: mm.ITag[]) => tags?.find(tag => tag.id === 'album:BPS')?.value;
+      const { native, tracks } = await mm.parseFile(mkvPath);
+      const bitrate = ({ native }: mm.ITrack) => native.matroska?.find(tag => tag.id === 'album:BPS')?.value;
 
       // Each of the 11 tracks holds the statistics the muxer wrote for it
-      expect(
-        format.trackInfo.map(track => bitrate(track.tags)),
-        'bitrate tag of each track'
-      ).toStrictEqual(['8008580', '191776', '0', '109', '116', '113', '99', '106', '25515', '94', '4']);
-      expect(format.trackInfo[0].type, 'type of the first track').toBe(mm.TrackType.video);
+      expect(tracks.map(bitrate), 'bitrate tag of each track').toStrictEqual([
+        '8008580',
+        '191776',
+        '0',
+        '109',
+        '116',
+        '113',
+        '99',
+        '106',
+        '25515',
+        '94',
+        '4'
+      ]);
+      expect(tracks[0].type, 'type of the first track').toBe(mm.TrackType.video);
       // Of those, only the tags of the selected audio track are tags of the file
       expect(
         native.matroska.filter(tag => tag.id === 'album:BPS'),
@@ -298,10 +307,10 @@ describe('Matroska formats', () => {
       );
     }
 
-    async function parse(...tracks: Uint8Array[]): Promise<mm.IFormat> {
+    async function parse(...tracks: Uint8Array[]): Promise<mm.IAudioMetadata> {
       const header = element('1a45dfa3', text('4282', 'matroska'));
       const segment = element('18538067', element('1654ae6b', ...tracks));
-      return (await mm.parseBuffer(Buffer.concat([header, segment]), { mimeType: 'video/x-matroska' })).format;
+      return mm.parseBuffer(Buffer.concat([header, segment]), { mimeType: 'video/x-matroska' });
     }
 
     function statistics(uid: Uint8Array, tags: Record<string, string>): Uint8Array {
@@ -317,17 +326,17 @@ describe('Matroska formats', () => {
       return mm.parseBuffer(data, { mimeType: 'video/x-matroska' });
     }
 
-    async function parseElements(...children: Uint8Array[]): Promise<mm.IFormat> {
-      return (await parseMetadata(...children)).format;
+    async function parseElements(...children: Uint8Array[]): Promise<mm.IAudioMetadata> {
+      return parseMetadata(...children);
     }
 
     describe('Spherical Video V2 metadata', () => {
       async function parseVideo(...projection: Uint8Array[]) {
         const video = element('e0', uint('b0', 160), uint('53b8', 1), element('7670', ...projection));
-        const { trackInfo } = await parse(track(1, mm.TrackType.video, video));
-        expect(trackInfo[0].video).toMatchObject({ pixelWidth: 160, stereoMode: 1 });
-        expect(trackInfo[0].video).not.toHaveProperty('projection');
-        return trackInfo[0].video;
+        const { tracks } = await parse(track(1, mm.TrackType.video, video));
+        expect(tracks[0].video).toMatchObject({ pixelWidth: 160, stereoMode: 1 });
+        expect(tracks[0].video).not.toHaveProperty('projection');
+        return tracks[0].video;
       }
 
       it('reads the pose and the bounds of an equirectangular projection', async () => {
@@ -386,7 +395,7 @@ describe('Matroska formats', () => {
     for (const docType of ['matroska', 'webm']) {
       it(`reads Spherical Video V1 XML only on the targeted video track (${docType})`, async () => {
         const xml = '<rdf:SphericalVideo>360°</rdf:SphericalVideo>';
-        const tracks = element(
+        const trackList = element(
           '1654ae6b',
           track(1, mm.TrackType.video, uint('73c5', 11), element('e0', uint('b0', 160), uint('ba', 90))),
           track(2, mm.TrackType.video, uint('73c5', 22)),
@@ -399,20 +408,20 @@ describe('Matroska formats', () => {
           statistics(Uint8Array.of(0), { 'SPHERICAL-VIDEO': 'untargeted' })
         );
         const header = element('1a45dfa3', text('4282', docType));
-        const segment = element('18538067', ...(docType === 'webm' ? [tags, tracks] : [tracks, tags]));
-        const { format } = await mm.parseBuffer(
+        const segment = element('18538067', ...(docType === 'webm' ? [tags, trackList] : [trackList, tags]));
+        const { tracks } = await mm.parseBuffer(
           Buffer.concat([header, segment]),
           docType === 'webm' ? 'video/webm' : 'video/x-matroska'
         );
-        expect(format.trackInfo.map(t => t.video?.sphericalXml)).toStrictEqual([xml, undefined, undefined]);
-        expect(format.trackInfo[0].video.pixelWidth).toBe(160);
+        expect(tracks.map(t => t.video?.sphericalXml)).toStrictEqual([xml, undefined, undefined]);
+        expect(tracks[0].video.pixelWidth).toBe(160);
       });
     }
 
     for (const tagsFirst of [true, false]) {
       it(`matches per-track statistics by full UID (tags first=${tagsFirst})`, async () => {
         const uid = Buffer.from('fedcba9876543210', 'hex');
-        const tracks = element(
+        const trackList = element(
           '1654ae6b',
           track(1, mm.TrackType.video, element('73c5', uid), element('e0', uint('b0', 160), uint('ba', 90))),
           track(2, mm.TrackType.audio, element('73c5', Uint8Array.from([2])), element('e1'))
@@ -427,11 +436,11 @@ describe('Matroska formats', () => {
           })
         );
         const info = element('1549a966', float('4489', 3000));
-        const format = await parseElements(info, ...(tagsFirst ? [tags, tracks] : [tracks, tags]));
-        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 800000 });
-        expect(format.trackInfo[0].video.frameRate).toBe(25);
-        expect(format.trackInfo[1]).toMatchObject({ duration: 1.5, bitrate: 64000 });
-        expect(format.trackInfo[1].audio.numberOfSamples).toBeUndefined();
+        const { format, tracks } = await parseElements(info, ...(tagsFirst ? [tags, trackList] : [trackList, tags]));
+        expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 800000 });
+        expect(tracks[0].video.frameRate).toBe(25);
+        expect(tracks[1]).toMatchObject({ duration: 1.5, bitrate: 64000 });
+        expect(tracks[1].audio.numberOfSamples).toBeUndefined();
         expect(format.containerDuration).toBe(3);
         expect(format.overallBitrate).toBeTypeOf('number');
       });
@@ -439,7 +448,7 @@ describe('Matroska formats', () => {
 
     for (const tagsFirst of [true, false]) {
       it(`gives the name, comment and description of a track from its tags (tags first=${tagsFirst})`, async () => {
-        const tracks = element(
+        const trackList = element(
           '1654ae6b',
           track(1, mm.TrackType.video, uint('73c5', 1), text('536e', 'Main picture'), text('22b59c', 'und')),
           track(2, mm.TrackType.audio, uint('73c5', 2), text('22b59c', 'fre')),
@@ -451,19 +460,24 @@ describe('Matroska formats', () => {
           statistics(Uint8Array.of(1), { COMMENT: 'Second comment' }),
           statistics(Uint8Array.of(2), { title: 'Commentary', DESCRIPTION: 'By the director', LANGUAGE: 'nld' })
         );
-        const format = await parseElements(...(tagsFirst ? [tags, tracks] : [tracks, tags]));
-        const neutral = format.trackInfo.map(({ name, comment, description, language }) => ({
+        const { tracks } = await parseElements(...(tagsFirst ? [tags, trackList] : [trackList, tags]));
+        const neutral = tracks.map(({ name, language, common }) => ({
           name,
-          comment,
-          description,
+          comments: common.comments?.map(({ text }) => text),
+          description: common.description,
           language
         }));
         expect(neutral).toStrictEqual([
           // The name of the track itself is kept; an undetermined language is replaced
-          { name: 'Main picture', comment: 'First comment', description: undefined, language: 'nld' },
-          { name: 'Commentary', comment: undefined, description: 'By the director', language: 'fre' },
+          {
+            name: 'Main picture',
+            comments: ['First comment', 'Second comment'],
+            description: undefined,
+            language: 'nld'
+          },
+          { name: 'Commentary', comments: undefined, description: ['By the director'], language: 'fre' },
           // Without a language, Matroska defines English
-          { name: undefined, comment: undefined, description: undefined, language: 'eng' }
+          { name: undefined, comments: undefined, description: undefined, language: 'eng' }
         ]);
       });
     }
@@ -600,7 +614,7 @@ describe('Matroska formats', () => {
     });
 
     it('ignores invalid statistics and leaves absent track timing unknown', async () => {
-      const format = await parseElements(
+      const { format, tracks } = await parseElements(
         element(
           '1654ae6b',
           track(1, mm.TrackType.video, uint('73c5', 1), element('e0')),
@@ -616,7 +630,7 @@ describe('Matroska formats', () => {
           })
         )
       );
-      for (const track of format.trackInfo) {
+      for (const track of tracks) {
         expect(track.duration).toBeUndefined();
         expect(track.bitrate).toBeUndefined();
       }
@@ -625,10 +639,10 @@ describe('Matroska formats', () => {
 
     describe('PCM bitrate', () => {
       it('separates uncompressed audio from the video in an FFmpeg Matroska file', async () => {
-        const { format } = await mm.parseFile(sampleFile('matroska/pcm-s24le.mkv'));
+        const { format, tracks } = await mm.parseFile(sampleFile('matroska/pcm-s24le.mkv'));
         expect(format.bitrate).toBe(48_000 * 2 * 24);
-        expect(format.trackInfo[1].bitrate).toBe(format.bitrate);
-        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(tracks[1].bitrate).toBe(format.bitrate);
+        expect(tracks[0].bitrate).toBeUndefined();
         expect(format.overallBitrate).toBeGreaterThan(48_000 * 2 * 24);
       });
 
@@ -647,12 +661,12 @@ describe('Matroska formats', () => {
         ['A_PCM/INT/BIG', 16],
         ['A_PCM/FLOAT/IEEE', 32]
       ] as const)('reads the bitrate of %s without a duration', async (codec, depth) => {
-        const format = await parse(pcm(codec, depth));
+        const { format } = await parse(pcm(codec, depth));
         expect(format.bitrate).toBe(44_100 * depth);
       });
 
       it('uses the default sample rate and channel count when both are omitted', async () => {
-        const format = await parse(
+        const { format } = await parse(
           element(
             'ae',
             uint('d7', 1),
@@ -665,7 +679,7 @@ describe('Matroska formats', () => {
       });
 
       it('keeps the bitrate reported by the muxer', async () => {
-        const format = await parseElements(
+        const { format } = await parseElements(
           element('1654ae6b', pcm('A_PCM/INT/LIT', 16)),
           element('1254c367', statistics(Uint8Array.of(1), { BPS: '705000' }))
         );
@@ -674,8 +688,8 @@ describe('Matroska formats', () => {
 
       it('does not assume a stored sample size for compressed or non-byte-aligned PCM', async () => {
         const encodings = element('6d80', element('6240', element('5034', uint('4254', 0))));
-        expect((await parse(pcm('A_PCM/INT/LIT', 16, encodings))).bitrate).toBeUndefined();
-        expect((await parse(pcm('A_PCM/INT/LIT', 20))).bitrate).toBeUndefined();
+        expect((await parse(pcm('A_PCM/INT/LIT', 16, encodings))).format.bitrate).toBeUndefined();
+        expect((await parse(pcm('A_PCM/INT/LIT', 20))).format.bitrate).toBeUndefined();
       });
     });
 
@@ -685,23 +699,23 @@ describe('Matroska formats', () => {
       const cluster = element('1f43b675', element('a3', new Uint8Array(997)));
 
       it('follows from the size of the clusters', async () => {
-        const format = await parseElements(info, element('1654ae6b', audio(1)), cluster, cluster);
+        const { format, tracks } = await parseElements(info, element('1654ae6b', audio(1)), cluster, cluster);
         // The payload of two clusters, in 2 seconds
         const bitrate = element('a3', new Uint8Array(997)).length * 8;
         expect(format.bitrate).toBe(bitrate);
-        expect(format.trackInfo[0].bitrate).toBe(bitrate);
+        expect(tracks[0].bitrate).toBe(bitrate);
       });
 
       it('is unknown when the clusters hold several tracks', async () => {
-        const format = await parseElements(info, element('1654ae6b', audio(1), audio(2)), cluster);
+        const { format, tracks } = await parseElements(info, element('1654ae6b', audio(1), audio(2)), cluster);
         expect(format.bitrate).toBeUndefined();
-        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(tracks[0].bitrate).toBeUndefined();
       });
 
       it('is unknown when a track is ignored', async () => {
         const incomplete = element('ae', uint('d7', 2), uint('83', mm.TrackType.video));
-        const format = await parseElements(info, element('1654ae6b', audio(1), incomplete), cluster);
-        expect(format.trackInfo).toHaveLength(1);
+        const { format, tracks } = await parseElements(info, element('1654ae6b', audio(1), incomplete), cluster);
+        expect(tracks).toHaveLength(1);
         expect(format.bitrate).toBeUndefined();
       });
 
@@ -715,24 +729,24 @@ describe('Matroska formats', () => {
 
       it('replaces a bitrate of zero from the statistics', async () => {
         const uid = Uint8Array.from([1]);
-        const format = await parseElements(
+        const { format, tracks } = await parseElements(
           info,
           element('1654ae6b', track(1, mm.TrackType.audio, element('73c5', uid), element('e1'))),
           element('1254c367', statistics(uid, { DURATION: '00:00:02.000', NUMBER_OF_BYTES: '0' })),
           cluster
         );
         expect(format.bitrate!).toBeGreaterThan(0);
-        expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
+        expect(tracks[0].bitrate).toBe(format.bitrate);
       });
 
       it('is unknown when a cluster is cut off', async () => {
-        const format = await parseElements(info, element('1654ae6b', audio(1)), cluster.subarray(0, -10));
+        const { format } = await parseElements(info, element('1654ae6b', audio(1)), cluster.subarray(0, -10));
         expect(format.bitrate).toBeUndefined();
       });
     });
 
     it('ignores statistics targeting all tracks or an unknown track UID', async () => {
-      const format = await parseElements(
+      const { format, tracks } = await parseElements(
         element('1654ae6b', track(1, mm.TrackType.video, uint('73c5', 1), element('e0'))),
         element(
           '1254c367',
@@ -740,9 +754,9 @@ describe('Matroska formats', () => {
           statistics(Uint8Array.from([2]), { DURATION: '00:00:03.000', BPS: '900000' })
         )
       );
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0].duration).toBeUndefined();
-      expect(format.trackInfo[0].bitrate).toBeUndefined();
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].duration).toBeUndefined();
+      expect(tracks[0].bitrate).toBeUndefined();
       expect(format.containerDuration).toBeUndefined();
       expect(format.overallBitrate).toBeUndefined();
     });
@@ -751,7 +765,7 @@ describe('Matroska formats', () => {
       const uid = Uint8Array.from([1]);
       const duration = new Uint8Array(4);
       new DataView(duration.buffer).setUint32(0, 40000000);
-      const format = await parseElements(
+      const { format, tracks } = await parseElements(
         element(
           '1654ae6b',
           track(1, mm.TrackType.video, element('73c5', uid), element('23e383', duration), element('e0'))
@@ -762,15 +776,15 @@ describe('Matroska formats', () => {
           statistics(uid, { number_of_bytes: '200000', number_of_frames: '60' })
         )
       );
-      expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 800000 });
-      expect(format.trackInfo[0].video.frameRate).toBe(25);
+      expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 800000 });
+      expect(tracks[0].video.frameRate).toBe(25);
       expect(format.containerDuration).toBe(2);
     });
 
     it('applies audio defaults when optional elements are absent', async () => {
-      const format = await parse(track(1, mm.TrackType.audio, element('e1')));
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0]).toMatchObject({
+      const { format, tracks } = await parse(track(1, mm.TrackType.audio, element('e1')));
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0]).toMatchObject({
         id: 1,
         type: mm.TrackType.audio,
         language: 'eng',
@@ -779,27 +793,27 @@ describe('Matroska formats', () => {
         flagLacing: true,
         flagForced: false
       });
-      expect(format.trackInfo[0].audio).toStrictEqual({ samplingFrequency: 8000, channels: 1 });
+      expect(tracks[0].audio).toStrictEqual({ samplingFrequency: 8000, channels: 1 });
       expect(format.sampleRate).toBe(8000);
       expect(format.numberOfChannels).toBe(1);
     });
 
     it('prefers IETF language tags and retains forced subtitle flags', async () => {
-      const format = await parse(
+      const { format, tracks } = await parse(
         track(3, mm.TrackType.subtitle, text('22b59c', 'eng'), text('22b59d', 'en-GB'), uint('55aa', 1), uint('88', 0))
       );
-      expect(format.trackInfo[0]).toMatchObject({
+      expect(tracks[0]).toMatchObject({
         type: mm.TrackType.subtitle,
         language: 'en-GB',
         flagForced: true,
         flagDefault: false
       });
-      expect(format.trackInfo[0].audio).toBeUndefined();
+      expect(tracks[0].audio).toBeUndefined();
       expect(format.hasAudio).toBe(false);
     });
 
     it('prefers enabled default audio over a lower-numbered non-default track', async () => {
-      const format = await parse(
+      const { format, tracks } = await parse(
         track(
           5,
           mm.TrackType.audio,
@@ -808,18 +822,18 @@ describe('Matroska formats', () => {
         track(1, mm.TrackType.audio, uint('88', 0), element('e1', uint('9f', 2))),
         track(2, mm.TrackType.audio, uint('b9', 0), element('e1', uint('9f', 6)))
       );
-      expect(format.trackInfo).toHaveLength(3);
+      expect(tracks).toHaveLength(3);
       expect(format.sampleRate).toBe(48000);
       expect(format.numberOfChannels).toBe(3);
       expect(format.bitsPerSample).toBe(24);
-      expect(format.trackInfo[0].audio).toStrictEqual({
+      expect(tracks[0].audio).toStrictEqual({
         samplingFrequency: 22050,
         outputSamplingFrequency: 48000,
         channels: 3,
         bitDepth: 24
       });
-      expect(format.trackInfo[1].flagDefault).toBe(false);
-      expect(format.trackInfo[2].flagEnabled).toBe(false);
+      expect(tracks[1].flagDefault).toBe(false);
+      expect(tracks[2].flagEnabled).toBe(false);
     });
   });
 
@@ -865,7 +879,7 @@ describe('Matroska formats', () => {
             duration: true
           });
           expect(actual.format.container).toBe(expected.format.container);
-          expect(actual.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+          expect(actual.tracks).toStrictEqual(expected.tracks);
           expect(actual.common).toStrictEqual(expected.common);
           expect(actual.format.duration).toBeTypeOf('number');
           expect(actual.format.duration).closeTo(25.5, 0.1);
@@ -1295,8 +1309,8 @@ describe('Matroska formats', () => {
           element('1254c367'),
           element('1941a469', element('61a7'))
         );
-        const { format, common, quality } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
-        expect(format.trackInfo).toHaveLength(0);
+        const { common, quality, tracks } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
+        expect(tracks).toHaveLength(0);
         expect(common.picture).toBeUndefined();
         expect(quality.warnings).toHaveLength(2);
       });
@@ -1489,8 +1503,8 @@ describe('Matroska formats', () => {
               )
             )
           );
-          const { format } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
-          const video = format.trackInfo[0].video;
+          const { tracks } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
+          const video = tracks[0].video;
           expect(video.flagInterlaced).toBe(expected);
           if (expected === undefined) {
             expect(video).not.toHaveProperty('flagInterlaced');
@@ -1515,9 +1529,9 @@ describe('Matroska formats', () => {
           ),
           titleTag('Second Tags')
         );
-        const { common, format } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
+        const { common, tracks } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
         expect(common.title).toBe('Second Tags');
-        expect(format.trackInfo.map(track => track.bitrate)).toStrictEqual([128000, 128000]);
+        expect(tracks.map(track => track.bitrate)).toStrictEqual([128000, 128000]);
       });
     });
   });
@@ -1619,55 +1633,58 @@ describe('Matroska formats', () => {
       );
     }
 
-    async function parse(data: Buffer, options: mm.IOptions = { duration: true }): Promise<mm.IFormat> {
-      return (await mm.parseBuffer(data, { mimeType: 'audio/webm' }, options)).format;
+    async function parse(data: Buffer, options: mm.IOptions = { duration: true }): Promise<mm.IAudioMetadata> {
+      return mm.parseBuffer(data, { mimeType: 'audio/webm' }, options);
     }
 
     it('uses the real BlockDuration ID and handles its position before or after Block', async () => {
       for (const durationFirst of [true, false]) {
         const children = [element('a1', block(1, 0)), uint('9b', 20000)];
-        const format = await parse(sample(element('a0', ...(durationFirst ? children.reverse() : children))));
+        const { format, tracks } = await parse(
+          sample(element('a0', ...(durationFirst ? children.reverse() : children)))
+        );
         expect(format.duration).toBe(20);
-        expect(format.trackInfo[0].duration).toBe(20);
+        expect(tracks[0].duration).toBe(20);
       }
     });
 
     it('does not scan by default or when duration is explicitly disabled', async () => {
       for (const options of [{}, { duration: false }]) {
-        const format = await parse(sample(group(0, 20000)), options);
+        const { format, tracks } = await parse(sample(group(0, 20000)), options);
         expect(format.duration).toBeUndefined();
-        expect(format.trackInfo[0].duration).toBeUndefined();
+        expect(tracks[0].duration).toBeUndefined();
       }
     });
 
     it('leaves duration unknown without blocks or without a final-frame estimate', async () => {
       for (const data of [sample(), sample(simple(0)), sample(simple(1000))]) {
-        expect((await parse(data)).duration).toBeUndefined();
+        expect((await parse(data)).format.duration).toBeUndefined();
       }
     });
 
     it('estimates the final block duration from timestamp deltas, including BlockGroups', async () => {
-      const format = await parse(sample(simple(0), group(20), simple(40)));
+      const { format } = await parse(sample(simple(0), group(20), simple(40)));
       expect(format.duration).toBe(0.06);
     });
 
     it('applies the final minimum delta rather than retaining an early overestimate', async () => {
-      const format = await parse(sample(simple(0), simple(1000), simple(1020)));
+      const { format } = await parse(sample(simple(0), simple(1000), simple(1020)));
       expect(format.duration).toBe(1.04);
     });
 
     it('handles signed relative timestamps and resets timing for each Cluster', async () => {
-      const format = await parse(
+      const { format } = await parse(
         document(element('1654ae6b', track()), cluster(1000, group(-20, 20)), cluster(2000, group(-20, 20)))
       );
       expect(format.duration).toBe(2);
       expect(
-        (await parse(document(element('1654ae6b', track()), cluster(1000), element('1f43b675', group(0, 20))))).duration
+        (await parse(document(element('1654ae6b', track()), cluster(1000), element('1f43b675', group(0, 20))))).format
+          .duration
       ).toBeUndefined();
     });
 
     it('keeps DefaultDuration in nanoseconds with a non-default TimestampScale', async () => {
-      const format = await parse(
+      const { format } = await parse(
         document(
           element('1549a966', uint('2ad7b1', 2000000)),
           element('1654ae6b', track(1, uint('23e383', 20000000))),
@@ -1678,7 +1695,7 @@ describe('Matroska formats', () => {
     });
 
     it('prefers explicit whole-block duration to the track frame duration', async () => {
-      const format = await parse(
+      const { format } = await parse(
         document(element('1654ae6b', track(1, uint('23e383', 20000000))), cluster(0, group(10, 100)))
       );
       expect(format.duration).toBe(0.11);
@@ -1692,16 +1709,18 @@ describe('Matroska formats', () => {
       it(`counts frames for ${name} lacing without multiplying BlockDuration`, async () => {
         const header = element('1654ae6b', track(1, uint('23e383', 20000000)));
         const payload = element('a1', block(1, 0, flags, laceData));
-        const estimated = await parse(document(header, cluster(0, element('a3', block(1, 0, flags, laceData)))));
+        const { format: estimated } = await parse(
+          document(header, cluster(0, element('a3', block(1, 0, flags, laceData))))
+        );
         expect(estimated.duration).toBe(0.06);
-        const explicit = await parse(document(header, cluster(0, element('a0', payload, uint('9b', 50)))));
+        const { format: explicit } = await parse(document(header, cluster(0, element('a0', payload, uint('9b', 50)))));
         expect(explicit.duration).toBe(0.05);
       });
     }
 
     it('supports multibyte and wide TrackNumber VINTs without 32-bit truncation', async () => {
       for (const id of [128, 0x100000001, Number.MAX_SAFE_INTEGER]) {
-        const format = await parse(
+        const { format } = await parse(
           document(element('1654ae6b', track(id, uint('23e383', 20000000))), cluster(0, simple(0, id), simple(20, id)))
         );
         expect(format.duration).toBe(0.04);
@@ -1709,35 +1728,37 @@ describe('Matroska formats', () => {
     });
 
     it('recovers timing without TrackUID and selects the enabled default audio track', async () => {
-      const format = await parse(
+      const { format, tracks } = await parse(
         document(
           element('1654ae6b', track(1, uint('88', 0)), track(2), track(3, uint('b9', 0))),
           cluster(0, simple(0, 1), simple(1000, 1), simple(0, 2), simple(20, 2), simple(0, 3), simple(2000, 3))
         )
       );
       expect(format.duration).toBe(0.04);
-      expect(format.trackInfo[0].duration).toBe(2);
+      expect(tracks[0].duration).toBe(2);
       expect(format.containerDuration).toBe(4);
     });
 
     it('does not replace Segment Info or selected-track statistics duration', async () => {
-      const tracks = element('1654ae6b', track(1, uint('73c5', 1)));
+      const trackList = element('1654ae6b', track(1, uint('73c5', 1)));
       const blocks = cluster(0, group(0, 20));
-      const known = await parse(document(element('1549a966', float('4489', 5000)), tracks, blocks));
+      const { format: known, tracks: knownTracks } = await parse(
+        document(element('1549a966', float('4489', 5000)), trackList, blocks)
+      );
       expect(known.duration).toBe(5);
-      expect(known.trackInfo[0].duration).toBeUndefined();
+      expect(knownTracks[0].duration).toBeUndefined();
       for (const tagsFirst of [true, false]) {
         const tags = statistics('00:00:03.000');
-        const format = await parse(document(tracks, ...(tagsFirst ? [tags, blocks] : [blocks, tags])));
+        const { format, tracks } = await parse(document(trackList, ...(tagsFirst ? [tags, blocks] : [blocks, tags])));
         expect(format.duration).toBe(3);
-        expect(format.trackInfo[0].duration).toBe(3);
+        expect(tracks[0].duration).toBe(3);
       }
     });
 
     it('uses the default TimestampScale for Info Duration and skips invalid Cluster payloads', async () => {
       // The TagLib reference parser requires an explicit scale here, although
       // Matroska defaults TimestampScale to 1,000,000 ns.
-      const format = await parse(
+      const { format, tracks } = await parse(
         document(
           element('1549a966', float('4489', 1120)),
           element('1654ae6b', track()),
@@ -1745,7 +1766,7 @@ describe('Matroska formats', () => {
         )
       );
       expect(format.duration).toBe(1.12);
-      expect(format.trackInfo[0].duration).toBeUndefined();
+      expect(tracks[0].duration).toBeUndefined();
     });
 
     it('bounds deferred timing and distinct nanosecond endpoint adjustments', async () => {
@@ -1767,11 +1788,11 @@ describe('Matroska formats', () => {
     });
 
     it('does not reuse a missing Cluster timestamp or publish a partial duration', async () => {
-      const format = await parse(
+      const { format, tracks } = await parse(
         document(element('1654ae6b', track()), cluster(1000, group(0, 20)), element('1f43b675', group(0, 20)))
       );
       expect(format.duration).toBeUndefined();
-      expect(format.trackInfo[0].duration).toBeUndefined();
+      expect(tracks[0].duration).toBeUndefined();
     });
 
     for (const input of ['buffer', 'known-size stream', 'unknown-size stream']) {
@@ -1787,9 +1808,9 @@ describe('Matroska formats', () => {
               });
         tokenizer.fileInfo.mimeType = 'audio/webm';
         try {
-          const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+          const { format, tracks } = await mm.parseFromTokenizer(tokenizer, { duration: true });
           expect(format.duration).toBeUndefined();
-          expect(format.trackInfo[0].duration).toBeUndefined();
+          expect(tracks[0].duration).toBeUndefined();
         } finally {
           await tokenizer.close();
         }
@@ -1808,9 +1829,9 @@ describe('Matroska formats', () => {
           const tokenizer = stream ? await fromStream(Readable.from([data], { objectMode: false })) : fromBuffer(data);
           tokenizer.fileInfo.mimeType = 'audio/webm';
           try {
-            const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+            const { format, tracks } = await mm.parseFromTokenizer(tokenizer, { duration: true });
             expect(format.duration).toBe(trailing === '' ? 0.02 : undefined);
-            expect(format.trackInfo[0].duration).toBe(trailing === '' ? 0.02 : undefined);
+            expect(tracks[0].duration).toBe(trailing === '' ? 0.02 : undefined);
           } finally {
             await tokenizer.close();
           }
@@ -1831,9 +1852,9 @@ describe('Matroska formats', () => {
             : fromBuffer(truncated);
           tokenizer.fileInfo.mimeType = 'audio/webm';
           try {
-            const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+            const { format, tracks } = await mm.parseFromTokenizer(tokenizer, { duration: true });
             expect(format.duration).toBeUndefined();
-            expect(format.trackInfo[0].duration).toBeUndefined();
+            expect(tracks[0].duration).toBeUndefined();
           } finally {
             await tokenizer.close();
           }
@@ -1857,12 +1878,12 @@ describe('Matroska formats', () => {
               fileInfo: { mimeType: 'audio/webm', size: advertisedSize ? data.length : undefined }
             });
             try {
-              const { format, common } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+              const { format, common, tracks } = await mm.parseFromTokenizer(tokenizer, { duration: true });
               expect(common.title).toBe('Before truncated block');
               expect(format.codec).toBe('OPUS');
-              expect(format.trackInfo).toHaveLength(1);
+              expect(tracks).toHaveLength(1);
               expect(format.duration).toBeUndefined();
-              expect(format.trackInfo[0].duration).toBeUndefined();
+              expect(tracks[0].duration).toBeUndefined();
             } finally {
               await tokenizer.close();
             }
@@ -1879,9 +1900,9 @@ describe('Matroska formats', () => {
           fileInfo: { mimeType: 'audio/webm', size }
         });
         try {
-          const { format } = await mm.parseFromTokenizer(tokenizer, { duration: true });
+          const { format, tracks } = await mm.parseFromTokenizer(tokenizer, { duration: true });
           expect(format.duration).toBeUndefined();
-          expect(format.trackInfo[0].duration).toBeUndefined();
+          expect(tracks[0].duration).toBeUndefined();
         } finally {
           await tokenizer.close();
         }
@@ -1889,7 +1910,7 @@ describe('Matroska formats', () => {
     });
 
     it('ignores invalid duration statistics instead of suppressing the fallback', async () => {
-      const format = await parse(
+      const { format } = await parse(
         document(element('1654ae6b', track(1, uint('73c5', 1))), statistics('00:99:01'), cluster(0, group(0, 20)))
       );
       expect(format.duration).toBe(0.02);
@@ -1898,7 +1919,7 @@ describe('Matroska formats', () => {
     it('applies TrackTimestampScale, CodecDelay and positive DiscardPadding', async () => {
       const padding = Buffer.alloc(4);
       padding.writeInt32BE(5000000);
-      const format = await parse(
+      const { format } = await parse(
         document(
           element('1654ae6b', track(1, float('23314f', 2), uint('56aa', 10000000))),
           cluster(100, group(0, 20, element('75a2', padding)))
@@ -1910,7 +1931,7 @@ describe('Matroska formats', () => {
     it('ignores negative DiscardPadding at the start instead of extending the end', async () => {
       const padding = Buffer.alloc(4);
       padding.writeInt32BE(-5000000);
-      expect((await parse(sample(group(0, 20, element('75a2', padding))))).duration).toBe(0.02);
+      expect((await parse(sample(group(0, 20, element('75a2', padding))))).format.duration).toBe(0.02);
     });
 
     it('ignores malformed, truncated and unknown-track block headers', async () => {
@@ -1923,7 +1944,7 @@ describe('Matroska formats', () => {
         block(2, 1000),
         Buffer.from([1, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0])
       ];
-      const format = await parse(sample(...invalid.map(payload => element('a3', payload)), group(0, 20)));
+      const { format } = await parse(sample(...invalid.map(payload => element('a3', payload)), group(0, 20)));
       expect(format.duration).toBe(0.02);
     });
 
@@ -1940,7 +1961,7 @@ describe('Matroska formats', () => {
 
       it(`uses final track and Segment timing metadata regardless of element order (stream=${stream})`, async () => {
         const info = element('1549a966', uint('2ad7b1', 2000000));
-        const tracks = element('1654ae6b', track(1, float('23314f', 2), uint('56aa', 5000000)));
+        const trackList = element('1654ae6b', track(1, float('23314f', 2), uint('56aa', 5000000)));
         for (const tracksFirst of [false, true]) {
           for (const infoFirst of [false, true]) {
             for (const timestampFirst of [false, true]) {
@@ -1948,17 +1969,17 @@ describe('Matroska formats', () => {
                 '1f43b675',
                 ...(timestampFirst ? [uint('e7', 100), group(10, 20)] : [group(10, 20), uint('e7', 100)])
               );
-              const { format } = await parseInput(
+              const { format, tracks } = await parseInput(
                 document(
-                  ...(tracksFirst ? [tracks] : []),
+                  ...(tracksFirst ? [trackList] : []),
                   ...(infoFirst ? [info] : []),
                   blocks,
-                  ...(tracksFirst ? [] : [tracks]),
+                  ...(tracksFirst ? [] : [trackList]),
                   ...(infoFirst ? [] : [info])
                 )
               );
               expect(format.duration).toBe(0.315);
-              expect(format.trackInfo[0].duration).toBe(0.315);
+              expect(tracks[0].duration).toBe(0.315);
             }
           }
         }
@@ -1998,18 +2019,18 @@ describe('Matroska formats', () => {
       });
 
       it(`does not publish partial scans after late authoritative duration metadata (stream=${stream})`, async () => {
-        const tracks = element('1654ae6b', track(1, uint('73c5', 1)), track(2));
+        const trackList = element('1654ae6b', track(1, uint('73c5', 1)), track(2));
         for (const metadata of [element('1549a966', float('4489', 5000)), statistics('00:00:05.000')]) {
-          const { format } = await parseInput(
+          const { format, tracks } = await parseInput(
             document(
-              tracks,
+              trackList,
               cluster(0, group(0, 20), simple(0, 2), simple(20, 2)),
               metadata,
               cluster(1000, group(0, 20))
             )
           );
           expect(format.duration).toBe(5);
-          expect(format.trackInfo[1].duration).toBeUndefined();
+          expect(tracks[1].duration).toBeUndefined();
         }
       });
 
@@ -2145,10 +2166,12 @@ describe('lossless', () => {
     ['A_WAVPACK4', undefined],
     ['A_MS/ACM', undefined]
   ])('%s: %s', async (codec, lossless) => {
-    const { format } = await parseBuffer(makeEbmlTimingFixture('matroska', codec), { mimeType: 'video/x-matroska' });
+    const { format, tracks } = await parseBuffer(makeEbmlTimingFixture('matroska', codec), {
+      mimeType: 'video/x-matroska'
+    });
 
     expect(format.lossless).toBe(lossless);
-    expect(format.trackInfo.map(track => track.lossless)).toStrictEqual([lossless, undefined]);
+    expect(tracks.map(track => track.lossless)).toStrictEqual([lossless, undefined]);
   });
 });
 

@@ -661,11 +661,6 @@ Audio properties from `IFormat`; `?` marks optional fields:
 
 Retained for compatibility with existing readers. Use [`metadata.common.chapters`](#metadatacommonchapters) to read or edit chapter metadata.
 
-##### `metadata.format.trackInfo`
-
-Deprecated, use [`metadata.tracks`](#metadatatracks). Holds the same technical properties, without `common` and `native`,
-and `comment`, `description` and `tags` (native tags) of the track instead.
-
 ##### `metadata.tracks`
 
 An array of [track](#track) objects for single-stream files and multi-track

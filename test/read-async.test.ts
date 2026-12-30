@@ -77,7 +77,6 @@ describe('Observer updates during asynchronous parsing', () => {
     collector.setFormat('creationTime', creationTime);
     collector.setFormat('chapters', chapters);
     collector.setFormat('tagTypes', []);
-    collector.setFormat('trackInfo', []);
 
     expect(events).toStrictEqual([
       { type: 'format', id: 'container', value: 'MP4' },
@@ -87,8 +86,7 @@ describe('Observer updates during asynchronous parsing', () => {
       { type: 'format', id: 'creationTime', value: creationTime },
       { type: 'common', id: 'chapters', value: chapters },
       { type: 'format', id: 'chapters', value: chapters },
-      { type: 'format', id: 'tagTypes', value: [] },
-      { type: 'format', id: 'trackInfo', value: [] }
+      { type: 'format', id: 'tagTypes', value: [] }
     ]);
   });
 
