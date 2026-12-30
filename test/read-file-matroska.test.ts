@@ -10,7 +10,7 @@ import { parseBuffer, parseFromTokenizer, TrackType } from '../lib/index.js';
 import { matroskaDtd } from '../lib/matroska/MatroskaDtd.js';
 import type { IDecodedAttachedFile, IDecodedTrackEntry } from '../lib/matroska/types.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { sampleFile, samplePath } from './helpers/util.js';
 
 describe('Matroska formats', () => {
   const matroskaSamplePath = path.join(samplePath, 'matroska');
@@ -621,6 +621,62 @@ describe('Matroska formats', () => {
         expect(track.bitrate).toBeUndefined();
       }
       expect(format.overallBitrate).toBeUndefined();
+    });
+
+    describe('PCM bitrate', () => {
+      it('separates uncompressed audio from the video in an FFmpeg Matroska file', async () => {
+        const { format } = await mm.parseFile(sampleFile('matroska/pcm-s24le.mkv'));
+        expect(format.bitrate).toBe(48_000 * 2 * 24);
+        expect(format.trackInfo[1].bitrate).toBe(format.bitrate);
+        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        expect(format.overallBitrate).toBeGreaterThan(48_000 * 2 * 24);
+      });
+
+      const pcm = (codec: string, depth: number, ...extra: Uint8Array[]) =>
+        element(
+          'ae',
+          uint('d7', 1),
+          uint('73c5', 1),
+          uint('83', mm.TrackType.audio),
+          text('86', codec),
+          element('e1', float('b5', 44_100), uint('6264', depth)),
+          ...extra
+        );
+
+      it.each([
+        ['A_PCM/INT/BIG', 16],
+        ['A_PCM/FLOAT/IEEE', 32]
+      ] as const)('reads the bitrate of %s without a duration', async (codec, depth) => {
+        const format = await parse(pcm(codec, depth));
+        expect(format.bitrate).toBe(44_100 * depth);
+      });
+
+      it('uses the default sample rate and channel count when both are omitted', async () => {
+        const format = await parse(
+          element(
+            'ae',
+            uint('d7', 1),
+            uint('83', mm.TrackType.audio),
+            text('86', 'A_PCM/INT/LIT'),
+            element('e1', uint('6264', 16))
+          )
+        );
+        expect(format.bitrate).toBe(8000 * 1 * 16);
+      });
+
+      it('keeps the bitrate reported by the muxer', async () => {
+        const format = await parseElements(
+          element('1654ae6b', pcm('A_PCM/INT/LIT', 16)),
+          element('1254c367', statistics(Uint8Array.of(1), { BPS: '705000' }))
+        );
+        expect(format.bitrate).toBe(705_000);
+      });
+
+      it('does not assume a stored sample size for compressed or non-byte-aligned PCM', async () => {
+        const encodings = element('6d80', element('6240', element('5034', uint('4254', 0))));
+        expect((await parse(pcm('A_PCM/INT/LIT', 16, encodings))).bitrate).toBeUndefined();
+        expect((await parse(pcm('A_PCM/INT/LIT', 20))).bitrate).toBeUndefined();
+      });
     });
 
     describe('bitrate without statistics', () => {
