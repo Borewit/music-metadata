@@ -208,16 +208,17 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     ]);
   });
 
+  const chunk = (id: string, data: Buffer) => {
+    const header = Buffer.alloc(8);
+    header.write(id);
+    header.writeUInt32BE(data.length, 4);
+    return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
+  };
+
   it.each([
     ['UTF-8, as FFmpeg writes', 'Título ☃', ['AIFF text chunks are read as UTF-8, not as ASCII']],
     ['ASCII', 'Title', []]
   ])('reads text in %s', async (_encoding, text, warnings) => {
-    const chunk = (id: string, data: Buffer) => {
-      const header = Buffer.alloc(8);
-      header.write(id);
-      header.writeUInt32BE(data.length, 4);
-      return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
-    };
     const bytes = Buffer.from(text);
     const file = chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('NAME', bytes), chunk('(c) ', bytes)]));
 
@@ -226,6 +227,78 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     expect(common.title).toBe(text);
     expect(common.copyright).toBe(text);
     expect(quality.warnings.map(({ message }) => message)).toStrictEqual(warnings);
+  });
+
+  describe('COMT chunk', () => {
+    const commentEntry = (marker: number, text: string, count?: number) => {
+      const textBytes = Buffer.from(text);
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(0, 0);
+      header.writeInt16BE(marker, 4);
+      header.writeUInt16BE(count ?? textBytes.length, 6);
+      return Buffer.concat([header, textBytes, Buffer.alloc(textBytes.length % 2)]);
+    };
+
+    const comt = (numComments: number, entries: Buffer[]) => {
+      const count = Buffer.alloc(2);
+      count.writeUInt16BE(numComments, 0);
+      const payload = Buffer.concat([count, ...entries]);
+      return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('COMT', payload)]));
+    };
+
+    it('reads marker-0 comments with odd-length padding and skips marker comments', async () => {
+      const file = comt(3, [commentEntry(0, 'First'), commentEntry(1, 'Marker note'), commentEntry(0, 'Second')]);
+
+      const { common, native, quality } = await mm.parseBuffer(file, 'audio/aiff');
+
+      expect(common.comments).toStrictEqual([{ text: 'First' }, { text: 'Second' }]);
+      expect(native.AIFF).toStrictEqual([
+        { id: 'COMT', value: 'First' },
+        { id: 'COMT', value: 'Second' }
+      ]);
+      expect(quality.warnings).toStrictEqual([]);
+    });
+
+    it('reads a last comment of odd length without its pad byte', async () => {
+      const file = comt(2, [commentEntry(0, 'First'), commentEntry(0, 'Third').subarray(0, -1)]);
+
+      const { common, quality } = await mm.parseBuffer(file, 'audio/aiff');
+
+      expect(common.comments).toStrictEqual([{ text: 'First' }, { text: 'Third' }]);
+      expect(quality.warnings).toStrictEqual([]);
+    });
+
+    it('keeps comments before a truncated entry and records a warning', async () => {
+      const file = comt(2, [commentEntry(0, 'First'), commentEntry(0, 'Cut', 20)]);
+
+      const { common, native, quality } = await mm.parseBuffer(file, 'audio/aiff');
+
+      expect(common.comments).toStrictEqual([{ text: 'First' }]);
+      expect(native.AIFF).toStrictEqual([{ id: 'COMT', value: 'First' }]);
+      expect(quality.warnings.map(({ message }) => message)).toStrictEqual(['Truncated AIFF comments chunk']);
+    });
+
+    it('warns on a chunk shorter than 2 bytes without losing following chunks', async () => {
+      const comtChunk = chunk('COMT', Buffer.alloc(1));
+      const nameChunk = chunk('NAME', Buffer.from('Title'));
+      const file = chunk('FORM', Buffer.concat([Buffer.from('AIFF'), comtChunk, nameChunk]));
+
+      const { common, quality } = await mm.parseBuffer(file, 'audio/aiff');
+
+      expect(common.comments).toBeUndefined();
+      expect(common.title).toBe('Title');
+      expect(quality.warnings.map(({ message }) => message)).toStrictEqual(['Truncated AIFF comments chunk']);
+    });
+
+    it('rejects a comment count exceeding maxMetadataEntries', async () => {
+      const file = comt(2, [commentEntry(0, 'First'), commentEntry(0, 'Second')]);
+
+      await expect(mm.parseBuffer(file, 'audio/aiff', { maxMetadataEntries: 1 })).rejects.toThrowError({
+        asymmetricMatch: (error: Error) =>
+          error instanceof AiffContentError &&
+          expect.stringContaining('Comment count 2 exceeds entry limit 1').asymmetricMatch(error.message)
+      });
+    });
   });
 
   it('does not loop on a chunk length of 0 (CWE-835)', async () => {
