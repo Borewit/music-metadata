@@ -191,7 +191,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bun-version: ['1.4.x']
+        bun-version: ['1.4.x', '1.5.x']
 
     steps:
 
