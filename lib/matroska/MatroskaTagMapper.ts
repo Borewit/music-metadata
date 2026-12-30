@@ -20,6 +20,7 @@ const ebmlTagMap: INativeTagMap = {
   'track:ALBUM_ARTIST': 'albumArtist',
   'track:COMPOSER': 'composers',
   'track:DATE': 'date',
+  'track:DATE_RECORDED': 'recordingDate',
   'track:DISC': 'discNumber',
   'track:ARTIST': 'artist',
   'track:ARTISTSORT': 'artistSort',
