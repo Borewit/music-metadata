@@ -8,7 +8,8 @@ const tagMap: INativeTagMap = {
   NAME: 'title',
   AUTH: 'artist',
   '(c) ': 'copyright',
-  ANNO: 'comments'
+  ANNO: 'comments',
+  COMT: 'comments'
 };
 
 export class AiffTagMapper extends CommonTagMapper {

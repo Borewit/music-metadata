@@ -165,6 +165,9 @@ export class AIFFParser extends BasicParser {
       case 'ANNO': // Annotation chunk
         return this.readTextChunk(header);
 
+      case 'COMT': // Comments chunk
+        return this.readCommentsChunk(header);
+
       default:
         return 0;
     }
@@ -172,6 +175,44 @@ export class AIFFParser extends BasicParser {
 
   public async readTextChunk(header: iff.IChunkHeader): Promise<number> {
     const bytes = await this.readToken(new Token.Uint8ArrayType(header.chunkSize));
+    await this.addText(header.chunkID, bytes);
+    return header.chunkSize;
+  }
+
+  private async readCommentsChunk(header: iff.IChunkHeader): Promise<number> {
+    const bytes = await this.readToken(new Token.Uint8ArrayType(header.chunkSize));
+    if (bytes.length < 2) {
+      this.metadata.addWarning('Truncated AIFF comments chunk');
+      return header.chunkSize;
+    }
+    const numComments = Token.UINT16_BE.get(bytes, 0);
+    const maxEntries = getMaxMetadataEntries(this.options);
+    if (numComments > maxEntries) {
+      throw new AiffContentError(`Comment count ${numComments} exceeds entry limit ${maxEntries}`);
+    }
+    let offset = 2;
+    for (let i = 0; i < numComments; ++i) {
+      if (offset + 8 > bytes.length) {
+        this.metadata.addWarning('Truncated AIFF comments chunk');
+        break;
+      }
+      const marker = Token.INT16_BE.get(bytes, offset + 4);
+      const count = Token.UINT16_BE.get(bytes, offset + 6);
+      const textStart = offset + 8;
+      const textEnd = textStart + count;
+      if (textEnd > bytes.length) {
+        this.metadata.addWarning('Truncated AIFF comments chunk');
+        break;
+      }
+      if (marker === 0) {
+        await this.addText('COMT', bytes.subarray(textStart, textEnd));
+      }
+      offset = textEnd + (count & 1); // the text is padded to an even length
+    }
+    return header.chunkSize;
+  }
+
+  private async addText(id: string, bytes: Uint8Array): Promise<void> {
     // The text should be ASCII, but applications such as FFmpeg write UTF-8
     const isUtf8 = isMultiByteUtf8(bytes);
     if (isUtf8 && !this.utf8TextWarned) {
@@ -183,16 +224,14 @@ export class AIFFParser extends BasicParser {
     for (let offset = value.indexOf('\0'); offset >= 0; offset = value.indexOf('\0', offset + 1)) {
       ++valueCount;
     }
-    if (valueCount > getMaxMetadataEntries(this.options)) {
-      throw new AiffContentError(
-        `Text value count ${valueCount} exceeds entry limit ${getMaxMetadataEntries(this.options)}`
-      );
+    const maxEntries = getMaxMetadataEntries(this.options);
+    if (valueCount > maxEntries) {
+      throw new AiffContentError(`Text value count ${valueCount} exceeds entry limit ${maxEntries}`);
     }
     const values = value
       .split('\0')
       .map(v => v.trim())
       .filter(v => v?.length);
-    await Promise.all(values.map(v => this.metadata.addTag('AIFF', header.chunkID, v)));
-    return header.chunkSize;
+    await Promise.all(values.map(v => this.metadata.addTag('AIFF', id, v)));
   }
 }

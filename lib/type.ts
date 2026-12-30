@@ -1584,7 +1584,7 @@ export type IMatroskaNativeTagMap = Record<
 /**
  * Native AIFF text chunks; each decoded value is emitted separately.
  */
-export type IAiffNativeTagMap = Record<'NAME' | 'AUTH' | '(c) ' | 'ANNO', string>;
+export type IAiffNativeTagMap = Record<'NAME' | 'AUTH' | '(c) ' | 'ANNO' | 'COMT', string>;
 
 /**
  * Native CAF information entries and channel-layout chunks.
