@@ -51,8 +51,8 @@ see [Writing metadata](#writing-metadata) for supported formats.
 | [AVI](https://wikipedia.org/wiki/Audio_Video_Interleave)                                                                                                                                                                                                 | `avi`                                                                  | RIFF INFO                           |                             |                          |
 | [AIFF / AIFF-C](https://wikipedia.org/wiki/Audio_Interchange_File_Format)                                                                                                                                                                                | `aif`, `aiff`, `aifc`                                                  | AIFF, ID3v2                         |                             | read                     |
 | [CAF](https://en.wikipedia.org/wiki/Core_Audio_File_Format)                                                                                                                                                                                              | `caf`, `caff`                                                          | CAF                                 |                             |                          |
-| [Monkey's Audio](https://wikipedia.org/wiki/Monkey's_Audio)                                                                                                                                                                                              | `ape`                                                                  | APEv2                               | APEv2                       |                          |
-| [WavPack](https://wikipedia.org/wiki/WavPack)                                                                                                                                                                                                            | `wv`, `wvp`                                                            | APEv2                               | APEv2                       |                          |
+| [Monkey's Audio](https://wikipedia.org/wiki/Monkey's_Audio)                                                                                                                                                                                              | `ape`                                                                  | APEv2, ID3v1                        | APEv2                       |                          |
+| [WavPack](https://wikipedia.org/wiki/WavPack)                                                                                                                                                                                                            | `wv`, `wvp`                                                            | APEv2, ID3v1                        | APEv2                       |                          |
 | [Musepack](https://wikipedia.org/wiki/Musepack) SV7 and SV8                                                                                                                                                                                              | `mpc`                                                                  | APEv2, ID3v1                        | APEv2                       |                          |
 | [DSF](https://wikipedia.org/wiki/Direct_Stream_Digital)                                                                                                                                                                                                  | `dsf`                                                                  | ID3v1, ID3v2, APEv2                 |                             | read                     |
 | [DSDIFF](https://wikipedia.org/wiki/Direct_Stream_Digital)                                                                                                                                                                                               | `dff`                                                                  | ID3v2                               |                             | read                     |
@@ -67,7 +67,7 @@ Each tag type links to the common tags it maps to.
 
 | Tag type                                                                                                                          | Name in `metadata.native`       | Found in                                               |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
-| [ID3v1, ID3v1.1](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1)                                             | `ID3v1`                         | MP3, AAC, FLAC, DSF, Musepack                          |
+| [ID3v1, ID3v1.1](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1)                                             | `ID3v1`                         | MP3, AAC, FLAC, DSF, Musepack, Monkey's Audio, WavPack |
 | [ID3v2.2, ID3v2.3, ID3v2.4, with chapters](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.2,ID3v2.3,ID3v2.4) | `ID3v2.2`, `ID3v2.3`, `ID3v2.4` | MP3, AAC, WAV, AIFF, DSF, DSDIFF, FLAC                 |
 | [Vorbis comment](https://borewit.github.io/music-metadata/doc/mapping/?formats=vorbis)                                            | `vorbis`                        | FLAC, Ogg                                              |
 | [iTunes](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes)                                                    | `iTunes`                        | MP4, M4A, M4B                                          |
@@ -666,6 +666,8 @@ See [Supported formats](#supported-formats) for the supported formats.
 - `skipPostHeaders`: `boolean` (default: `false`)
   Skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
   when other tags were found, so a stream is not read to its end.
+  For Monkey's Audio, WavPack and Musepack, APEv2 tags are still read.
+  Only the trailing ID3v1 tag is skipped, and only if other tags were found.
   A Matroska or WebM file is read up to its first Cluster, unless `duration` needs the
   Clusters. Tags and cover art behind the Clusters are read when the source supports
   random access and the SeekHead of the file lists them, and are skipped otherwise.
@@ -1274,8 +1276,9 @@ files are supported, with these limits:
 
 Monkey’s Audio 3.98+ (`.ape`), WavPack (`.wv`) and Musepack SV7/SV8 (`.mpc`) write
 APEv2 tail tags with [common fields](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2), native fields and front/back cover art.
-Trailing ID3v1 tags are preserved. APEv1 and files with leading ID3 tags are not
-supported for writing.
+Trailing ID3v1 tags are preserved. Removing an APEv2 field can therefore reveal
+a value from ID3v1 when the file is read again. APEv1 and files with leading ID3
+tags are not supported for writing.
 
 WMA writing supports complete, unencrypted, audio-only ASF files and returns
 `format: 'asf'`. Common fields use the reader's [ASF mappings](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf); unsupported fields

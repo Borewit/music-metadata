@@ -114,6 +114,19 @@ export class APEv2Parser extends BasicParser {
     }
   }
 
+  /** Monkey's Audio and WavPack can have an ID3v1 tag after their optional APEv2 tag. */
+  public async parseTrailingTags(): Promise<void> {
+    await this.tryParseApeHeader();
+    if (this.options.skipPostHeaders && this.metadata.hasAny()) {
+      return;
+    }
+    const { size } = this.tokenizer.fileInfo;
+    if (size !== undefined && size - this.tokenizer.position >= id3v1TagLength) {
+      const { ID3v1Parser } = await import('../id3v1/ID3v1Parser.js');
+      await new ID3v1Parser(this.metadata, this.tokenizer, this.options).parse();
+    }
+  }
+
   public async parse(): Promise<void> {
     const oldHeader = await this.tokenizer.peekToken<IOldHeader>(OldHeader);
 
@@ -131,7 +144,7 @@ export class APEv2Parser extends BasicParser {
 
     this.metadata.setAudioOnly();
     await this.tokenizer.ignore(header.forwardBytes);
-    return this.tryParseApeHeader();
+    return this.parseTrailingTags();
   }
 
   /** Parse a file which is written before version 3.98 */
@@ -151,7 +164,7 @@ export class APEv2Parser extends BasicParser {
       const lastFrame = await this.tokenizer.readToken<number>(UINT32_LE);
       await this.tokenizer.ignore(Math.max(0, start + lastFrame - this.tokenizer.position));
     }
-    return this.tryParseApeHeader();
+    return this.parseTrailingTags();
   }
 
   public async parseTags(footer: IFooter): Promise<void> {

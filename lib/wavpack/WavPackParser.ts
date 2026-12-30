@@ -1,7 +1,7 @@
 import { textDecode } from '@borewit/text-codec';
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
-import { tryParseApeHeader } from '../apev2/APEv2Parser.js';
+import { APEv2Parser } from '../apev2/APEv2Parser.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import { BlockHeaderToken, type IBlockHeader, type IMetadataId, MetadataIdToken } from './WavPackToken.js';
@@ -30,9 +30,7 @@ export class WavPackParser extends BasicParser {
     if (this.physicalEof) {
       return;
     }
-    // try to parse APEv2 header
-
-    return tryParseApeHeader(this.metadata, this.tokenizer, this.options);
+    return new APEv2Parser(this.metadata, this.tokenizer, this.options).parseTrailingTags();
   }
 
   public async parseWavPackBlocks(): Promise<void> {
