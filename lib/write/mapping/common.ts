@@ -61,6 +61,10 @@ export function normalizeCommonPatch(input: TagPatch): InternalPatch {
       patch[key] = isGain ? decibelText(number) : peakText(number);
     }
   }
+  if (typeof patch.bpm === 'number' && Number.isFinite(patch.bpm)) {
+    // A calculated tempo holds many decimals; other software writes two at most
+    patch.bpm = Math.round(patch.bpm * 100) / 100;
+  }
   if (patch.publishers !== undefined) {
     // Deprecated: a publisher is read as a label, so it is written as one
     if (patch.labels === undefined) {

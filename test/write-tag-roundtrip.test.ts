@@ -291,6 +291,15 @@ it.each(cases.filter(testCase => testCase.format !== 'mp4'))(
   }
 );
 
+it.each(cases.filter(testCase => testCase.format !== 'mp4'))(
+  'writes a calculated bpm with two decimals to $fixture',
+  async ({ fixture, mimeType }) => {
+    const output = await updateBuffer(await inputFor(fixture), { bpm: 60000 / 467 });
+    const { common } = await parseBuffer(output, { mimeType });
+    expect(common.bpm).toBe(128.48);
+  }
+);
+
 it.each(writeOnlyCases)(
   'writes $field to $fixture without mapping it back to common',
   async ({ format, fixture, mimeType, field }) => {
