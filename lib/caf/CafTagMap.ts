@@ -16,7 +16,7 @@ const infoTagMap: INativeTagMap = {
   lyricist: 'lyricists',
   genre: 'genres',
   title: 'title',
-  'recorded date': 'date',
+  'recorded date': 'recordingDate',
   comments: 'comments',
   copyright: 'copyright',
   'source encoder': 'encoderSettings',
