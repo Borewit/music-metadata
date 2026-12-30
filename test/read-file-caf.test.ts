@@ -331,7 +331,8 @@ describe('Parse CAF (Core Audio File Format)', () => {
       expect(common.bpm).toBe(120);
       expect(common.key).toBe('Cm');
       expect(common.year).toBe(2004);
-      expect(common.date).toBe('2004-06-01T12:00:00Z');
+      expect(common.recordingDate).toBe('2004-06-01T12:00:00Z');
+      expect(common.date).toBeUndefined();
       expect(common.composers).toStrictEqual(['Charlie Delta']);
       expect(common.lyricists).toStrictEqual(['Echo Foxtrot']);
       expect(common.genres).toStrictEqual(['Jazz']);

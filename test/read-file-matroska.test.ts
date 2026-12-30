@@ -20,6 +20,8 @@ describe('Matroska formats', () => {
     expect(common.title, 'common.title').toBe('Solid Ground');
     expect(common.artist, 'common.artist').toBe('Poxfil');
     expect(common.artistSort, 'common.artistsort').toBe('Poxfil');
+    expect(common.recordingDate, 'common.recordingDate').toBe('2008');
+    expect(common.originalDate, 'common.originalDate').toBeUndefined();
     expect(common.labels, 'common.label').toStrictEqual(['blocSonic']);
     expect(common.mbReleaseId, 'common.musicbrainz_albumid').toBe('abf39f57-0b01-4b51-9c1e-b21e8ada5091');
     expect(common.mbArtistId, 'common.musicbrainz_artistid').toStrictEqual(['ee315b01-df5e-451e-8cd6-90a9f1faaf51']);

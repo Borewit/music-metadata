@@ -11,7 +11,7 @@ const ebmlTagMap: INativeTagMap = {
   'album:ARTIST': 'albumArtist',
   'album:ARTISTSORT': 'albumArtistSort',
   'album:TITLE': 'album',
-  'album:DATE_RECORDED': 'originalDate',
+  'album:DATE_RECORDED': 'recordingDate',
   'album:DATE_RELEASED': 'releaseDate',
   'album:PART_NUMBER': 'discNumber',
   'album:TOTAL_PARTS': 'trackTotal',
