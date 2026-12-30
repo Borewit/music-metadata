@@ -668,6 +668,90 @@ describe('MP4 metadata', () => {
     expect(await updateBuffer(updated, { title: 'Other title' })).toEqual(updated);
   });
 
+  describe('user data text of a QuickTime movie', () => {
+    const movie = () => readSample('mp4/quicktime-user-data.mov');
+    /** Names of the atoms in the user data of the movie */
+    const userData = (bytes: Uint8Array) => {
+      const moov = boxes(bytes).find(box => box.type === 'moov')!;
+      const udta = boxes(bytes, moov.start + moov.header, moov.end).find(box => box.type === 'udta')!;
+      return boxes(bytes, udta.start + udta.header, udta.end).map(box => box.type);
+    };
+
+    it('removes the text of a removed field', async () => {
+      const input = await movie();
+      expect((await parseBuffer(input)).common).toMatchObject({ title: 'Old title', artist: 'Old artist' });
+
+      const updated = await updateBuffer(input, { title: null, genres: null });
+
+      const { common } = await parseBuffer(updated);
+      expect(common).toMatchObject({ artist: 'Old artist', date: '2021' });
+      expect(common.title).toBeUndefined();
+      expect(common.genres).toBeUndefined();
+      expect(Buffer.from(mdat(updated))).toEqual(mdat(input));
+    });
+
+    it('replaces the text of a changed field and keeps the text of others', async () => {
+      const input = await movie();
+      expect(userData(input)).toEqual(['©ART', '©nam', '©day', '©gen']);
+
+      const updated = await updateBuffer(input, { title: 'New title', year: 2022 });
+
+      expect(userData(updated)).toEqual(['©ART', '©gen', 'meta']);
+      expect((await parseBuffer(updated)).common).toMatchObject({
+        title: 'New title',
+        artist: 'Old artist',
+        year: 2022,
+        genres: ['Ambient']
+      });
+    });
+
+    it('removes a field of which the text has another name than the metadata item', async () => {
+      const input = await readSample('mp4/sample_640x360.mov');
+      expect((await parseBuffer(input)).common.encodedBy).toBe('Lavf57.83.100');
+
+      const updated = await updateBuffer(input, { encodedBy: null });
+
+      expect((await parseBuffer(updated)).common.encodedBy).toBeUndefined();
+    });
+
+    it('removes the text of the composer with the composer, and keeps it when the comments are removed', async () => {
+      // '©com' is the composer in user data, and a comment as metadata item
+      const input = Buffer.from(await movie());
+      input.write('©com', input.indexOf('©gen', 'latin1'), 'latin1');
+
+      expect(userData(await updateBuffer(input, { comments: null }))).toContain('©com');
+      expect(userData(await updateBuffer(input, { composers: null }))).not.toContain('©com');
+      expect(userData(await updateBuffer(input, { composers: ['New composer'] }))).not.toContain('©com');
+    });
+
+    it('reads a picture only when it is written', async () => {
+      let reads = 0;
+      class Cover {
+        data = Uint8Array.of(0xff, 0xd8, 0xff);
+        get format() {
+          return reads++ === 0 ? 'image/jpeg' : '';
+        }
+      }
+      // The media precedes the movie, which is then built once
+      const updated = await updateBuffer(await readSample('mp4/alac.m4a'), { picture: [new Cover()] });
+
+      expect((await parseBuffer(updated)).common.picture).toHaveLength(1);
+    });
+
+    it('saves the removal of a field through MediaFile', async () => {
+      const file = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-mp4-')).then(dir => path.join(dir, 'movie.mov'));
+      try {
+        await fs.writeFile(file, await movie());
+        const media = await MediaFile.open(file);
+        media.metadata.common.title = null;
+        await media.save();
+        expect((await parseFile(file)).common.title).toBeUndefined();
+      } finally {
+        await fs.rm(path.dirname(file), { recursive: true, force: true });
+      }
+    });
+  });
+
   it('removes MP4 movement name and index tags when cleared', async () => {
     const input = await updateBuffer(await fixture('aac-faststart'), {
       movement: 'Allegro',

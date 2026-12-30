@@ -107,17 +107,14 @@ function rawItem(key: string, body: Uint8Array): Uint8Array {
   }
   return bytes;
 }
-export function editItems(
-  bytes: Uint8Array,
-  patch: TagPatch,
-  budget: AtomBudget = { remaining: maxAtoms }
-): Uint8Array {
-  const existing = boxes(bytes, 0, bytes.length, budget).map(box => ({
-    key: itemKey(bytes, box, budget),
-    bytes: copyBox(bytes, box)
-  }));
+interface IItem {
+  key: string;
+  bytes: Uint8Array;
+}
+const canonical = (key: string) => (key.startsWith('----:') ? key.toLowerCase() : key);
+/** The items which a patch writes, by key; null for an item it removes */
+function itemReplacements(existing: IItem[], patch: TagPatch, budget: AtomBudget): Map<string, Uint8Array | null> {
   const replacements = new Map<string, Uint8Array | null>();
-  const canonical = (key: string) => (key.startsWith('----:') ? key.toLowerCase() : key);
   const replace = (key: string, value: Uint8Array | null) => replacements.set(canonical(key), value);
   const entries: Record<string, unknown> = { ...patch, ...structuredText(patch, 'plain') };
   const aliases = new Set([
@@ -363,6 +360,9 @@ export function editItems(
   if (patch.copyright !== undefined) {
     replace('©cpy', null);
   }
+  if (patch.encodedBy !== undefined) {
+    replace('©swr', null);
+  }
   for (const [key, value] of Object.entries(patch.native ?? {})) {
     if (value === undefined) {
       continue;
@@ -379,6 +379,22 @@ export function editItems(
     }
     replace(key, value === null ? null : value instanceof Uint8Array ? rawItem(key, value) : item(key, value));
   }
+  return replacements;
+}
+/** Keys of the items which a patch writes or removes, except pictures: these are read once, when they are written */
+export function replacedItemKeys(patch: TagPatch): ReadonlySet<string> {
+  return new Set(itemReplacements([], { ...patch, picture: undefined }, { remaining: maxAtoms }).keys());
+}
+export function editItems(
+  bytes: Uint8Array,
+  patch: TagPatch,
+  budget: AtomBudget = { remaining: maxAtoms }
+): Uint8Array {
+  const existing = boxes(bytes, 0, bytes.length, budget).map(box => ({
+    key: itemKey(bytes, box, budget),
+    bytes: copyBox(bytes, box)
+  }));
+  const replacements = itemReplacements(existing, patch, budget);
   // A replaced item takes the place of the first item it replaces, so a rewrite keeps the order; a new item is added last
   const items: Uint8Array[] = [];
   const placed = new Set<string>();

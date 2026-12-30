@@ -7,7 +7,7 @@ import type { InternalPatch } from '../mapping/common.js';
 import { type AtomBudget, atom, type Box, boxes, copyBox, fourcc, header, limit, maxAtoms, zeros } from './atoms.js';
 import { chapterUpdate } from './chapters.js';
 import { relocateFragments, replacedRange } from './fragments.js';
-import { editItems } from './tags.js';
+import { editItems, replacedItemKeys } from './tags.js';
 
 /**
  * Rebuild moov and optionally insert chapter media immediately after it; copy source media unchanged.
@@ -132,6 +132,7 @@ export async function buildMp4Update(
     );
     return atom('meta', zeros, handler, editItems(new Uint8Array(), patch, budget));
   };
+  const replacedKeys = replacedItemKeys(patch);
   const rebuild = (bytes: Uint8Array, box: Box, delta: number, depth = 0, path = ''): Uint8Array => {
     path = `${path}/${box.type}`;
     if (depth > 32) {
@@ -159,6 +160,11 @@ export async function buildMp4Update(
         Token.UINT32_BE.put(updated, chapterTrack.nextTrackIdOffset - box.start, chapterTrack.nextTrackId);
         return updated;
       }
+    }
+    // User data text has the name of the metadata item, except '©com', which is the composer in user data:
+    // https://developer.apple.com/documentation/quicktime-file-format/user_data_atoms
+    if (path.startsWith('/moov/udta/©') && replacedKeys.has(box.type === '©com' ? '©wrt' : box.type)) {
+      return new Uint8Array();
     }
     if (['iloc', 'saio', 'cmov', 'meco'].includes(box.type)) {
       throw new UnsupportedFeatureError(`Unsupported MP4 offset structure: ${box.type}`);
