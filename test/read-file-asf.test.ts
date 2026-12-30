@@ -1673,6 +1673,24 @@ describe('Parse ASF', () => {
     });
   });
 
+  it('reads the format of WAVE_FORMAT_EXTENSIBLE audio', async () => {
+    const { format } = await mm.parseFile(path.join(asfFilePath, 'pcm-extensible.wma'));
+
+    expect(format).toMatchObject({ lossless: true, sampleRate: 8000, numberOfChannels: 6, bitsPerSample: 16 });
+    expect(format.trackInfo[0]).toMatchObject({ codecId: '0x0001', codecName: 'pcm_s16le', lossless: true });
+  });
+
+  it('leaves out the bitrate of a stream which does not give it', async () => {
+    const buffer = readFileSync(path.join(asfFilePath, 'pcm-extensible.wma'));
+    // The average number of bytes per second in the Stream Properties Object
+    const streamProperties = buffer.indexOf(AsfGuid.StreamPropertiesObject.toBin());
+    buffer.writeUInt32LE(0, streamProperties + 24 + 54 + 8);
+
+    const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+
+    expect(format.trackInfo[0].bitrate).toBeUndefined();
+  });
+
   it.each([
     ['Windows Media Audio 9', 0x0161, false],
     ['Windows Media Audio Professional', 0x0162, false],
