@@ -2095,6 +2095,49 @@ describe('MPEG-4 format', () => {
           expect(format.lossless).toBe(false);
         });
 
+        it('reads xHE-AAC from an esds inside a QuickTime wave box', async () => {
+          const { format } = await mm.parseFile(path.join(mp4Samples, 'usac.mov'));
+          expect(format).toMatchObject({
+            codec: 'MPEG-4/AAC',
+            codecProfile: 'xHE-AAC',
+            sampleRate: 44100,
+            numberOfChannels: 1,
+            lossless: false
+          });
+        });
+
+        it('reads an esds from a QuickTime wave box', async () => {
+          const mp3 = es(
+            concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(0x6b, 0x15), new Uint8Array(11))))
+          );
+          const wave = box(
+            'wave',
+            box('frma', textEncoder.encode('mp4a')),
+            box('mp4a', new Uint8Array(4)),
+            box('esds', mp3),
+            Uint8Array.of(0, 0, 0, 8, 0, 0, 0, 0)
+          );
+          const { format } = await parse(wave);
+          expect(format.codec).toBe('MPEG-1 layer 3');
+        });
+
+        it.each([
+          ['a truncated terminator', box('wave', box('frma', textEncoder.encode('mp4a')), new Uint8Array(4))],
+          ['an oversized child box', box('wave', Uint8Array.of(0, 0, 1, 0, 0, 0, 0, 0))],
+          ['a truncated esds', box('wave', box('esds', new Uint8Array(3)))]
+        ])('keeps the sample entry codec when a wave box has %s', async (_, wave) => {
+          expect((await parse(wave)).format.codec).toBe('MPEG-4/AAC');
+        });
+
+        it.each([
+          ['without one', box('frma', textEncoder.encode('mp4a'))],
+          ['with another one', box('esds', config(Uint8Array.of(0xf9, 0x48, 0x24, 0x21)))]
+        ])('reads the esds of the sample entry after a wave box %s', async (_, child) => {
+          const { format } = await parse(concat(box('wave', child), box('esds', config(als))));
+          expect(format.codec).toBe('MPEG-4/ALS');
+          expect(format.codecProfile).toBeUndefined();
+        });
+
         for (const reverse of [false, true]) {
           it(`keeps audio summary fields on the same track (reverse=${reverse})`, async () => {
             const { format } = await mm.parseFile(path.join(mp4Samples, reverse ? 'alac-usac.m4a' : 'usac-alac.m4a'));
