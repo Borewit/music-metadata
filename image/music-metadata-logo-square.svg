@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="music-metadata">
+  <title>music-metadata</title>
+  <rect width="128" height="128" rx="26" fill="#14283A"/>
+  <g fill="none" stroke-width="12.5" stroke-linejoin="round">
+    <path stroke="#FF9F1C" d="M72 31L91.0 60L110 31V93.52"/>
+    <path stroke="#FFFFFF" d="M34 93.52V31L53.0 60L72 31V93.52"/>
+  </g>
+  <g fill="#FFFFFF"><ellipse cx="26.01" cy="95.5" rx="14.6" ry="11.2" transform="rotate(-20 26.01 95.5)"/><ellipse cx="64.01" cy="95.5" rx="14.6" ry="11.2" transform="rotate(-20 64.01 95.5)"/></g>
+  <g fill="#FF9F1C"><ellipse cx="102.01" cy="95.5" rx="14.6" ry="11.2" transform="rotate(-20 102.01 95.5)"/></g>
+</svg>
