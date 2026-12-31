@@ -254,7 +254,7 @@ describe('Parse FLAC Vorbis comment', () => {
 
     for (const parser of Parsers) {
       it(parser.description, async () => {
-        const { format } = await parser.parse(filePath, 'audio/flac');
+        const { format } = await parser.parse(filePath, 'audio/flac', { includePostHeaders: true });
         expect(format.tagTypes, 'File has 3 tag types: "vorbis", "ID3v2.3" & "ID3v1"').toStrictEqual([
           'ID3v2.3',
           'vorbis',
@@ -609,7 +609,10 @@ describe('Parse FLAC Vorbis comment', () => {
       tag.write('TAG');
       tag.write('One frame', 3);
       frameHeader([0xff, 0xf8, 0xc9, 0x08, 42]).copy(tag, 97); // Part of the ID3v1 comment
-      const { format, common } = await parseBuffer(Buffer.concat([input, tag]), 'audio/flac', { duration: true });
+      const { format, common } = await parseBuffer(Buffer.concat([input, tag]), 'audio/flac', {
+        includePostHeaders: true,
+        duration: true
+      });
       expect(common.title).toBe('One frame');
       expect(format.numberOfSamples).toBe(4096);
       expect(format.bitrate).toBe(((input.length - 42) * 8) / (4096 / 44100));
@@ -620,8 +623,10 @@ describe('Parse FLAC Vorbis comment', () => {
       const input = await readSample('flac/libFLAC.flac');
       const file = await readSample('wavpack/unknown-count-zero.wv');
       const tag = file.subarray(file.indexOf('APETAGEX'));
-      const { format: untagged } = await parseBuffer(input, 'audio/flac');
-      const { format, common } = await parseBuffer(Buffer.concat([input, tag]), 'audio/flac');
+      const { format: untagged } = await parseBuffer(input, 'audio/flac', { includePostHeaders: true });
+      const { format, common } = await parseBuffer(Buffer.concat([input, tag]), 'audio/flac', {
+        includePostHeaders: true
+      });
       expect(common.title).toBe('Duration assessment');
       expect(format.bitrate).toBe(untagged.bitrate);
     });
@@ -638,6 +643,7 @@ describe('Parse FLAC Vorbis comment', () => {
           const filePath = path.join(directory, 'unknown-duration.flac');
           await writeFile(filePath, Buffer.concat([data, tag]));
           const { format, common } = await parser.parse(filePath, 'audio/flac', {
+            includePostHeaders: true,
             duration: true
           });
           expect(format.numberOfSamples).toBe(220500);
@@ -1376,7 +1382,7 @@ describe('FLAC metadata read-ahead', () => {
   });
 
   it('matches buffer, Node stream and web stream metadata without read-ahead on streams', async () => {
-    const options = { duration: true, skipPostHeaders: true };
+    const options = { duration: true };
     const expected = await parseBuffer(input, 'audio/flac', options);
     const chunks = () =>
       Array.from({ length: Math.ceil(input.length / 7) }, (_, index) => input.subarray(index * 7, index * 7 + 7));
@@ -1582,7 +1588,9 @@ describe('FLAC metadata read-ahead', () => {
     id3v1.write('Trailing title', 3);
     id3v1.write('Trailing album', 63);
     id3v1[127] = 255;
-    const { format, native, common } = await parseBuffer(Buffer.concat([id3v2, input, id3v1]), 'audio/flac');
+    const { format, native, common } = await parseBuffer(Buffer.concat([id3v2, input, id3v1]), 'audio/flac', {
+      includePostHeaders: true
+    });
     expect(format.tagTypes).toStrictEqual(['ID3v2.4', 'vorbis', 'ID3v1']);
     expect(common.title).toBe('Buffered FLAC');
     expect(native['ID3v2.4']?.filter(tag => tag.id === 'TIT2')).toStrictEqual([{ id: 'TIT2', value: 'Hi' }]);
@@ -1607,7 +1615,9 @@ describe('FLAC metadata read-ahead', () => {
     id3v1.write('TAG');
     id3v1.write('ID3 album', 63);
     id3v1[127] = 255;
-    const { format, common, native } = await parseBuffer(Buffer.concat([input, item, footer, id3v1]), 'audio/flac');
+    const { format, common, native } = await parseBuffer(Buffer.concat([input, item, footer, id3v1]), 'audio/flac', {
+      includePostHeaders: true
+    });
     expect(format.tagTypes).toStrictEqual(['vorbis', 'APEv2', 'ID3v1']);
     expect(common.album).toBe('Appended APE album');
     expect(common.title).toBe('Buffered FLAC');

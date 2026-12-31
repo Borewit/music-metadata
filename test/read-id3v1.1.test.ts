@@ -42,11 +42,11 @@ describe('Parsing MPEG / ID3v1', () => {
     }
   });
 
-  describe('skips the ID3v1 header if options.skipPostHeaders is set', () => {
+  describe('skips the ID3v1 header by default', () => {
     const filePath = path.join(samplePath, "mp3/07 - I'm Cool.mp3");
     for (const parser of Parsers) {
       it(parser.description, async () => {
-        const { format } = await parser.parse(filePath, 'audio/mpeg', { skipPostHeaders: true });
+        const { format } = await parser.parse(filePath, 'audio/mpeg', {});
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
       });
     }

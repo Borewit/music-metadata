@@ -220,7 +220,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       const filename = 'picard/home_id3v2.4.mp3';
       const filePath = path.join(samplePath, filename);
 
-      const metadata = await parseFile(filePath, { duration: true });
+      const metadata = await parseFile(filePath, { includePostHeaders: true, duration: true });
       const { common, format, quality } = metadata;
 
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4', 'ID3v1']);
@@ -260,7 +260,9 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
 
     for (const [filename, tagTypes, container] of taggedFixtures) {
       it(`exposes Picard tags through the common interface for ${filename}`, async () => {
-        const { common, format, quality } = await parseFile(path.join(samplePath, 'picard', filename));
+        const { common, format, quality } = await parseFile(path.join(samplePath, 'picard', filename), {
+          includePostHeaders: true
+        });
 
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(tagTypes);
         expect(format.container, 'format.container').toBe(container);

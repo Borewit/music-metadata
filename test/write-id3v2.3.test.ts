@@ -446,9 +446,9 @@ describe('ID3v2.3 writing', () => {
     'id3v2.3-credit-roles'
   ])('replaces the tag of %s.mp3 with replaceId3', async name => {
     const input = await sample(`mp3/${name}.mp3`);
-    const { common } = await parseBuffer(input, { mimeType: 'audio/mpeg' });
+    const { common } = await parseBuffer(input, { mimeType: 'audio/mpeg' }, { includePostHeaders: true });
     const output = await updateBuffer(input, common, { id3Version: 3, id3v23Separator: '/', replaceId3: true });
-    const parsed = await parseBuffer(output, { mimeType: 'audio/mpeg' });
+    const parsed = await parseBuffer(output, { mimeType: 'audio/mpeg' }, { includePostHeaders: true });
     expect(output[3]).toBe(3);
     expect(parsed.format.tagTypes).not.toContain('ID3v2.2');
     expect(parsed.common).toEqual(common);
@@ -494,10 +494,14 @@ describe('ID3v2.3 writing', () => {
 
   it('replaces the tag of a real ID3v2.4 file', async () => {
     const input = await sample("mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.4].V2.mp3");
-    const { common } = await parseBuffer(input, { mimeType: 'audio/mpeg' });
+    const { common } = await parseBuffer(input, { mimeType: 'audio/mpeg' }, { includePostHeaders: true });
     const options = { id3Version: 3, id3v23Separator: '; ', replaceId3: true } as const;
     const output = await updateBuffer(input, common, options);
-    const parsed = await parseBuffer(output, { mimeType: 'audio/mpeg' }, { id3v23Separator: '; ' });
+    const parsed = await parseBuffer(
+      output,
+      { mimeType: 'audio/mpeg' },
+      { includePostHeaders: true, id3v23Separator: '; ' }
+    );
     expect(parsed.format.tagTypes).toEqual(['ID3v2.3']);
     expect(parsed.common).toEqual(common);
   });

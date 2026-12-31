@@ -26,7 +26,7 @@ describe('Merge tag headers', () => {
      * - Artist in ID3v1 is different than in ID3v2.4
      */
     it('merges multiple headers information when true', async () => {
-      const metadata = await mm.parseFile(testSample);
+      const metadata = await mm.parseFile(testSample, { includePostHeaders: true });
       const id3v24 = metadata.native['ID3v2.4'];
       const id3v11 = metadata.native.ID3v1;
       const expectedAlbum = id3v11.filter(tag => tag.id === 'album').pop().value;

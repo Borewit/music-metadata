@@ -744,7 +744,7 @@ describe('common.year derived from common.date', () => {
     id3v1[127] = 255;
     const file = Buffer.concat([id3v2, frameHeader, text, mpegFrame, mpegFrame, id3v1]);
 
-    const { common, native } = await mm.parseBuffer(file, 'audio/mpeg');
+    const { common, native } = await mm.parseBuffer(file, 'audio/mpeg', { includePostHeaders: true });
     expect(Object.keys(native)).toStrictEqual(['ID3v2.4', 'ID3v1']);
     expect(common.date).toBe('2010-05-06');
     expect(common.year).toBe(2010);

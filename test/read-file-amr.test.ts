@@ -27,7 +27,10 @@ function multiChannelHeader(magic: string, channels: number): Buffer {
   return Buffer.concat([Buffer.from(magic, 'latin1'), chanDesc]);
 }
 
-function parseSynthetic(data: Buffer, options: mm.IOptions = { duration: true }): Promise<mm.IAudioMetadata> {
+function parseSynthetic(
+  data: Buffer,
+  options: mm.IOptions = { duration: true, estimateDuration: false }
+): Promise<mm.IAudioMetadata> {
   return mm.parseBuffer(new Uint8Array(data), { mimeType: 'audio/amr' }, options);
 }
 
@@ -83,7 +86,8 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
       for (const parser of Parsers) {
         it(`${parser.description} with the duration option`, async () => {
           const { format } = await parser.parse(path.join(amrSamplePath, sample.file), sample.mimeType, {
-            duration: true
+            duration: true,
+            estimateDuration: false
           });
           expect(format.container, 'format.container').toBe(sample.codec);
           expect(format.codec, 'format.codec').toBe(sample.codec);
@@ -118,7 +122,11 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
 
     it('counts the frames of a stream of unknown size with the duration option', async () => {
       const stream = new SourceStream(await readFile(path.join(amrSamplePath, 'sine-1s.amr')));
-      const { format } = await mm.parseStream(stream, { mimeType: 'audio/amr' }, { duration: true });
+      const { format } = await mm.parseStream(
+        stream,
+        { mimeType: 'audio/amr' },
+        { duration: true, estimateDuration: false }
+      );
       expect(format.duration!, 'format.duration').closeTo(1.02, 1e-9);
     });
   });
@@ -199,7 +207,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
         return total;
       };
       expect(await bytesRead(options), 'only the leading frames').toBeLessThan(5000);
-      expect(await bytesRead({ duration: true }), 'all frames').toBeGreaterThan(300000);
+      expect(await bytesRead({ duration: true, estimateDuration: false }), 'all frames').toBeGreaterThan(300000);
       // Frame sizes which vary: no estimate from the file size, the frames are counted
       const varying = Buffer.concat([Buffer.from('#!AMR\n'), frames(100), frames(5000, noDataFrame), frames(100)]);
       expect((await parseSynthetic(varying, options)).format.duration).toBe(104);

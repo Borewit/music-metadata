@@ -3,6 +3,7 @@ import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 import * as common from '../common/Util.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { hasID3v1Header, id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Header.js';
+import { scanAppendingHeaders } from '../id3v1/TrailingTags.js';
 import { AdtsFrameHeader } from './AdtsFrameHeader.js';
 import { MpegContentError, MpegFrameHeader } from './MpegFrameHeader.js';
 import { MpegFrameReader } from './MpegFrameReader.js';
@@ -82,9 +83,13 @@ export class MpegParser extends AbstractID3v1Parser {
     this.metadata.setFormat('lossless', false);
     this.metadata.setAudioOnly();
     if (this.options.duration && isRandomAccessTokenizer(this.tokenizer)) {
+      this.estimateVbr = !!(this.options.estimateDuration || this.options.estimateVbrDuration);
+      if (this.estimateVbr && this.options.hasID3v1 === undefined) {
+        // The samples are taken from the audio, which ends where the trailing tags start
+        await scanAppendingHeaders(this.tokenizer, this.options);
+      }
       const hasTrailer = this.options.hasID3v1 ?? (await hasID3v1Header(this.tokenizer));
       this.audioEnd = this.tokenizer.fileInfo.size - (hasTrailer ? id3v1TagLength : 0);
-      this.estimateVbr = !!(this.options.estimateDuration || this.options.estimateVbrDuration);
     }
 
     try {
@@ -148,6 +153,11 @@ export class MpegParser extends AbstractID3v1Parser {
     }
   }
 
+  protected override needsAudioSize(): boolean {
+    const { codecProfile, duration } = this.metadata.format;
+    return duration ? !!codecProfile?.startsWith('V') : codecProfile === 'CBR';
+  }
+
   /**
    * Called after file has been fully parsed, this allows, if present, to exclude the ID3v1.1 header length
    */
@@ -163,7 +173,7 @@ export class MpegParser extends AbstractID3v1Parser {
       // of which at least one frame is complete
       this.metadata.setFormat('codecProfile', undefined);
     }
-    const hasID3v1 = !!this.metadata.native.ID3v1;
+    const hasID3v1 = !!this.metadata.native.ID3v1 || !!this.options.hasID3v1;
     if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
       // All frames are counted: the bitrate which is set is that of the last one
       this.metadata.setFormat('bitrate', (this.frameBytes * 8) / format.duration);

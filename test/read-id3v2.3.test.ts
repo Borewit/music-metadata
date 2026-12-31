@@ -332,7 +332,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       expect(apic.data.length, 'raw APIC length').toBe(80938);
     }
 
-    const metadata = await mm.parseFile(filePath, { duration: true });
+    const metadata = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
     checkFormat(metadata.format);
     checkCommon(metadata.common);
     checkID3v1(metadata.nativeTyped.ID3v1);
@@ -377,7 +377,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
     it('decodes PeakValue without data', async () => {
       const filePath = path.join(samplePath, 'mp3/issue_56.mp3');
 
-      const metadata = await mm.parseFile(filePath, { duration: true });
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true, duration: true });
       expect(metadata.format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'APEv2', 'ID3v1']); // ToDo: has hale APEv2 tag header
     });
 
@@ -595,7 +595,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       it("decodes the WXXX frame of 'issue-453.mp3'", async () => {
         const filePath = path.join(samplePath, 'mp3', 'issue-453.mp3');
 
-        const metadata = await mm.parseFile(filePath);
+        const metadata = await mm.parseFile(filePath, { includePostHeaders: true });
         expect(metadata.format.tagTypes).toStrictEqual(['ID3v2.3', 'ID3v1']);
 
         const id3 = metadata.nativeTyped['ID3v2.3'];

@@ -11,18 +11,21 @@ export abstract class AbstractID3v1Parser extends BasicParser {
   public async parse(): Promise<void> {
     const randomAccess = isRandomAccessTokenizer(this.tokenizer);
     // Find the trailing tags first: the MPEG duration needs to know where the audio ends.
-    if (randomAccess && !this.options.skipPostHeaders) {
+    if (randomAccess && this.options.includePostHeaders) {
       await scanAppendingHeaders(this.tokenizer, this.options);
     }
     if (!(await this.untilEndOfStream(() => this.parseAudioData()))) {
       return;
     }
-    if (this.options.skipPostHeaders && this.metadata.hasAny()) {
+    if (!this.options.includePostHeaders && this.metadata.hasAny()) {
+      if (randomAccess && this.options.hasID3v1 === undefined && this.needsAudioSize()) {
+        await scanAppendingHeaders(this.tokenizer, this.options);
+      }
       this.finalize();
       return;
     }
     // The scan stays outside the end-of-stream handling, so a failed read still rejects.
-    if (randomAccess && this.options.skipPostHeaders) {
+    if (randomAccess && !this.options.includePostHeaders) {
       await scanAppendingHeaders(this.tokenizer, this.options);
     }
     if (await this.untilEndOfStream(() => new ID3v1Parser(this.metadata, this.tokenizer, this.options).parse())) {
@@ -60,6 +63,11 @@ export abstract class AbstractID3v1Parser extends BasicParser {
     // The offset is that of the first item, after the optional header
     const apeStart = apeHeader.offset - (apeHeader.footer.flags.containsHeader ? TagFooter.len : 0);
     return apeStart > start ? Math.min(end, apeStart) : end;
+  }
+
+  /** Whether `finalize` needs to know where the audio ends, also when the tags behind it are skipped */
+  protected needsAudioSize(): boolean {
+    return false;
   }
 
   protected finalize() {

@@ -19,7 +19,10 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
   });
 
   const apeItems = async (data: Uint8Array) =>
-    ((await parseBuffer(data)).native.APEv2 ?? []).map(({ id, value }) => [id, value]);
+    ((await parseBuffer(data, undefined, { includePostHeaders: true })).native.APEv2 ?? []).map(({ id, value }) => [
+      id,
+      value
+    ]);
 
   /** Offset of the last APEv2 preamble: the footer of the tag. */
   const footerOffset = (data: Uint8Array) =>
@@ -28,7 +31,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
   it('applies an edit of a field which the APEv2 tag holds', async () => {
     const before = await apeItems(aac);
     const updated = await updateBuffer(aac, { title: 'New title', trackNumber: 7 });
-    const { common, native } = await parseBuffer(updated);
+    const { common, native } = await parseBuffer(updated, undefined, { includePostHeaders: true });
 
     expect(common.title).toBe('New title');
     expect(common.trackNumber).toBe(7);
@@ -37,14 +40,16 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     expect(native['ID3v2.4'].map(tag => tag.id)).toEqual(['TIT2', 'TRCK']);
     // Only the items of the edited fields are removed
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title' && id !== 'Track'));
-    expect(common.album).toBe((await parseBuffer(aac)).common.album);
+    expect(common.album).toBe((await parseBuffer(aac, undefined, { includePostHeaders: true })).common.album);
   });
 
   it('applies the removal of a field which the APEv2 tag holds', async () => {
-    const { common } = await parseBuffer(await updateBuffer(aac, { title: null, album: null }));
+    const { common } = await parseBuffer(await updateBuffer(aac, { title: null, album: null }), undefined, {
+      includePostHeaders: true
+    });
     expect(common.title).toBeUndefined();
     expect(common.album).toBeUndefined();
-    expect(common.artist).toBe((await parseBuffer(aac)).common.artist);
+    expect(common.artist).toBe((await parseBuffer(aac, undefined, { includePostHeaders: true })).common.artist);
   });
 
   it.each([
@@ -53,7 +58,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     [{ trackNumber: null }, undefined, 14],
     [{ track: null }, undefined, undefined]
   ])('merges the number pair %j with the one of the APEv2 item', async (patch, number, total) => {
-    const { common } = await parseBuffer(await updateBuffer(aac, patch));
+    const { common } = await parseBuffer(await updateBuffer(aac, patch), undefined, { includePostHeaders: true });
     expect(common.trackNumber).toBe(number);
     expect(common.trackTotal).toBe(total);
     expect(common.discNumber).toBe(1);
@@ -116,7 +121,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     ]
   ])('keeps %s', async (_name, items, patch, [number, total]) => {
     const input = withItems(items);
-    const { common } = await parseBuffer(await updateBuffer(input, patch));
+    const { common } = await parseBuffer(await updateBuffer(input, patch), undefined, { includePostHeaders: true });
     const [field] = Object.keys(patch);
     if (field.startsWith('movement')) {
       expect(common.movementNumber).toBe(number);
@@ -134,23 +139,31 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
       ['RATING', '40'],
       ['RATING:a@example.com', '0.2']
     ]);
-    expect((await parseBuffer(input)).common.rating).toHaveLength(2);
+    expect((await parseBuffer(input, undefined, { includePostHeaders: true })).common.rating).toHaveLength(2);
     const updated = await updateBuffer(input, { rating: [{ source: 'b@example.com', rating: 1 }] });
     expect(await apeItems(updated)).toEqual([['Title', 'Kept']]);
-    expect((await parseBuffer(updated)).common.rating).toEqual([{ source: 'b@example.com', rating: 1 }]);
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.rating).toEqual([
+      { source: 'b@example.com', rating: 1 }
+    ]);
   });
 
   it('rejects a number item of too many values', async () => {
     const input = withItems([['Track', '1\0'.repeat(1000)]]);
     await expect(updateBuffer(input, { trackNumber: 3 })).rejects.toThrow(UnsupportedFeatureError);
-    expect((await parseBuffer(await updateBuffer(input, { track: { no: 3, of: 4 } }))).common.trackNumber).toBe(3);
+    expect(
+      (
+        await parseBuffer(await updateBuffer(input, { track: { no: 3, of: 4 } }), undefined, {
+          includePostHeaders: true
+        })
+      ).common.trackNumber
+    ).toBe(3);
   });
 
   it('writes fields which the APEv2 tag does not hold, next to one which it does', async () => {
     const input = withItems([['Title', 'Old title']]);
     // A half number pair without an APEv2 item to complete it from, and a field which APEv2 has no item for
     const updated = await updateBuffer(input, { title: 'New title', discTotal: 3, notes: 'A note' });
-    const { common } = await parseBuffer(updated);
+    const { common } = await parseBuffer(updated, undefined, { includePostHeaders: true });
     expect(common).toMatchObject({ title: 'New title', discTotal: 3, notes: ['A note'] });
     expect(await apeItems(updated)).toEqual([]);
   });
@@ -162,7 +175,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
 
   it('leaves the APEv2 tag as it is when it does not hold the edited field', async () => {
     const updated = await updateBuffer(mp3, { title: 'New title' });
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
     expect(Buffer.from(updated).subarray(-200)).toEqual(mp3.subarray(-200));
     expect(await apeItems(updated)).toEqual(await apeItems(mp3));
   });
@@ -174,7 +187,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
       replayGainAlbumGain: null,
       replayGainAlbumPeak: null
     });
-    const { common, format } = await parseBuffer(updated);
+    const { common, format } = await parseBuffer(updated, undefined, { includePostHeaders: true });
     expect(format.tagTypes).toEqual(['ID3v2.4']);
     expect(common.replayGainTrackGain?.dB).toBe(-1);
     expect(common.replayGainAlbumGain).toBeUndefined();
@@ -188,10 +201,10 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
 
     const updated = await updateBuffer(input, { title: 'New title' });
     expect(Buffer.from(updated).subarray(-128)).toEqual(id3v1);
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
 
     const replaced = await updateBuffer(input, { title: 'New title' }, { replaceId3: true });
-    const { common, format } = await parseBuffer(replaced);
+    const { common, format } = await parseBuffer(replaced, undefined, { includePostHeaders: true });
     expect(common.title).toBe('New title');
     expect(format.tagTypes).toEqual(['ID3v2.4', 'APEv2']);
   });
@@ -220,7 +233,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
 
     expect(Buffer.from(replaced).subarray(-tag.length)).toEqual(tag);
     expect(await apeItems(replaced)).toEqual(before);
-    expect((await parseBuffer(replaced)).common.title).toBe('New title');
+    expect((await parseBuffer(replaced, undefined, { includePostHeaders: true })).common.title).toBe('New title');
   });
 
   it('keeps the audio between the tags unchanged', async () => {
@@ -243,7 +256,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     await expect(updateBuffer(readOnly, { title: 'New title' })).rejects.toThrow(UnsupportedFeatureError);
     await expect(updateBuffer(readOnly, { track: { no: 7 } })).rejects.toThrow(UnsupportedFeatureError);
     const updated = await updateBuffer(readOnly, { bpm: 120, track: {}, disk: {}, movementIndex: {} });
-    expect((await parseBuffer(updated)).common.bpm).toBe(120);
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.bpm).toBe(120);
     expect(Buffer.from(updated).subarray(-readOnly.length)).toEqual(readOnly);
   });
 
@@ -260,9 +273,9 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
 
   it('removes the items of an APEv1 tag', async () => {
     const input = footerOnly(1000);
-    expect((await parseBuffer(input)).common.title).toBe('Old title');
+    expect((await parseBuffer(input, undefined, { includePostHeaders: true })).common.title).toBe('Old title');
     const updated = await updateBuffer(input, { title: 'New title' });
-    const { common, format } = await parseBuffer(updated);
+    const { common, format } = await parseBuffer(updated, undefined, { includePostHeaders: true });
     expect(common.title).toBe('New title');
     expect(format.tagTypes).toEqual(['ID3v2.4']);
   });
@@ -272,14 +285,14 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     const input = await readFile(path.join(samplePath, 'mp3/issue-331.apev2.mp3'));
     const before = await apeItems(input);
     const updated = await updateBuffer(input, { title: 'New title' });
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'TITLE'));
     expect(Buffer.from(updated).readUInt32LE(footerOffset(updated) + 16)).toBe(10);
   });
 
   it('removes the items of a tag which counts more items than fit in it', async () => {
     const updated = await updateBuffer(footerOnly(2000, 3), { title: 'New title' });
-    const { common, format } = await parseBuffer(updated);
+    const { common, format } = await parseBuffer(updated, undefined, { includePostHeaders: true });
     expect(common.title).toBe('New title');
     expect(format.tagTypes).toEqual(['ID3v2.4']);
   });
@@ -288,7 +301,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     const input = await readFile(path.join(samplePath, 'mp3/issue-362.apev1.mp3'));
     const before = await apeItems(input);
     const updated = await updateBuffer(input, { title: 'New title' }, { replaceId3: true });
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
   });
 
@@ -300,11 +313,11 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
     input[header + 31] = 0x18;
     input[footer + 31] = 0x18;
     const before = await apeItems(input);
-    expect((await parseBuffer(input)).common.title).toBe('Home');
+    expect((await parseBuffer(input, undefined, { includePostHeaders: true })).common.title).toBe('Home');
 
     const updated = await updateBuffer(input, { title: 'New title' });
 
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
     expect(Buffer.from(updated).subarray(footerOffset(updated) + 24, footerOffset(updated) + 32)).toEqual(
       Buffer.alloc(8)
@@ -321,7 +334,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
 
     const updated = await updateBuffer(input, { title: 'New title' });
 
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
   });
 
@@ -335,7 +348,7 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
 
     const updated = await updateBuffer(input, { title: 'New title' });
 
-    expect((await parseBuffer(updated)).common.title).toBe('New title');
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).common.title).toBe('New title');
     expect(await apeItems(updated)).toEqual(before.filter(([id]) => id !== 'Title'));
     const written = Buffer.from(updated);
     expect(written.subarray(written.indexOf('APETAGEX') + 12, written.indexOf('APETAGEX') + 20)).toEqual(
@@ -355,18 +368,20 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
   it('leaves a tag of an unknown version as it is', async () => {
     const input = footerOnly(3000);
     const updated = await updateBuffer(input, { title: 'New title' });
-    expect((await parseBuffer(updated)).native['ID3v2.4']).toEqual([{ id: 'TIT2', value: 'New title' }]);
+    expect((await parseBuffer(updated, undefined, { includePostHeaders: true })).native['ID3v2.4']).toEqual([
+      { id: 'TIT2', value: 'New title' }
+    ]);
     expect(Buffer.from(updated).subarray(-57)).toEqual(input.subarray(-57));
   });
 
   it('moves the comments with a descriptor of the APEv2 tag to the ID3v2 tag', async () => {
     // ID3v2.3 and APEv2 hold the same 13 comments, 12 with a descriptor such as Songs-DB_Tempo
     const input = await readFile(path.join(samplePath, "mp3/02-Yeahs-It's Blitz! 2.mp3"));
-    const { common } = await parseBuffer(input);
+    const { common } = await parseBuffer(input, undefined, { includePostHeaders: true });
     expect(common.comments).toHaveLength(13);
     expect(common.comments).toContainEqual({ descriptor: 'Songs-DB_Tempo', text: 'tempo1' });
     const updated = await updateBuffer(input, { ...common, title: 'New title' }, { replaceId3: true });
-    const after = await parseBuffer(updated);
+    const after = await parseBuffer(updated, undefined, { includePostHeaders: true });
     expect(
       after.native['ID3v2.4']
         .filter(tag => tag.id === 'COMM')
@@ -384,8 +399,12 @@ describe('ID3v2 writing to a file with a trailing APEv2 tag', () => {
       ['COMMENT iTunes_CDDB_1', 'old'],
       ['COMMENT Songs-DB_Tempo', 'fast']
     ]);
-    expect((await parseBuffer(input)).common.comments).toEqual([{ descriptor: 'Songs-DB_Tempo', text: 'fast' }]);
-    const { common } = await parseBuffer(await updateBuffer(input, { gapless: false, itunesCddb1: 'new' }));
+    expect((await parseBuffer(input, undefined, { includePostHeaders: true })).common.comments).toEqual([
+      { descriptor: 'Songs-DB_Tempo', text: 'fast' }
+    ]);
+    const { common } = await parseBuffer(await updateBuffer(input, { gapless: false, itunesCddb1: 'new' }), undefined, {
+      includePostHeaders: true
+    });
     expect(common.gapless).toBe(false);
     expect(common.itunesCddb1).toBe('new');
   });

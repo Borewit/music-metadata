@@ -221,8 +221,8 @@ export class MatroskaParser extends BasicParser {
 
   public async parse(): Promise<void> {
     const containerSize = this.tokenizer.fileInfo.size ?? Number.MAX_SAFE_INTEGER;
-    // With `skipPostHeaders`, the SeekHead leads to the tags and cover art behind the Clusters
-    const usePostHeaderIndex = !!this.options.skipPostHeaders && this.tokenizer.supportsRandomAccess();
+    // Without `includePostHeaders`, the SeekHead leads to the tags and cover art behind the Clusters
+    const usePostHeaderIndex = !this.options.includePostHeaders && this.tokenizer.supportsRandomAccess();
 
     const attachmentMimeTypes = new WeakMap<IElementContext, string>();
     const matroskaIterator = new EbmlIterator(this.tokenizer, this.options);
@@ -278,7 +278,7 @@ export class MatroskaParser extends BasicParser {
                   : undefined
               ) === undefined;
             this.skippedClusterTiming ||= !this.flagScanClusterTiming;
-            if (this.options.skipPostHeaders && this.tracksRead && !this.flagScanClusterTiming) {
+            if (!this.options.includePostHeaders && this.tracksRead && !this.flagScanClusterTiming) {
               // What follows the tracks is not asked for: stop at the first Cluster,
               // or go to the tags or cover art behind the Clusters when the SeekHead tells where these are
               this.clusterBytes = undefined;

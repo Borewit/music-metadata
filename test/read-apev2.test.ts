@@ -77,9 +77,7 @@ describe('APEv2 tags', () => {
     it('handles an APEv2 tag with an item count which is too high (issue #331)', async () => {
       const filePath = path.join(samplePath, 'mp3', 'issue-331.apev2.mp3');
 
-      const metadata = await mm.parseFile(filePath, {
-        duration: false
-      });
+      const metadata = await mm.parseFile(filePath, { includePostHeaders: true, duration: false });
       const { format, common, quality } = metadata;
       expect(format.container, 'format.container').toBe('MPEG');
       expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');

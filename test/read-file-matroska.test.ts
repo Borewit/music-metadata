@@ -73,7 +73,7 @@ describe('Matroska formats', () => {
     it('parse: "big-buck-bunny_trailer-short.vp8.webm"', async () => {
       const webmPath = path.join(matroskaSamplePath, 'big-buck-bunny_trailer-short.vp8.webm');
 
-      const { format, common } = await mm.parseFile(webmPath, { duration: false });
+      const { format, common } = await mm.parseFile(webmPath, { duration: false, includePostHeaders: true });
 
       // format chunk information
       expect(format.container, 'format.container').toBe('EBML/webm');
@@ -138,7 +138,7 @@ describe('Matroska formats', () => {
     });
   });
 
-  describe('skipPostHeaders', () => {
+  describe('includePostHeaders', () => {
     async function parse(sample: string, options: mm.IOptions) {
       const tokenizer = fromBuffer(await readFile(path.join(matroskaSamplePath, sample)));
       const readAt = vi.spyOn(tokenizer, 'readAt');
@@ -150,12 +150,12 @@ describe('Matroska formats', () => {
     it('goes from the first Cluster to the tags behind the Clusters, which the SeekHead lists', async () => {
       // 2 MB, with the tags behind the Clusters
       const sample = 'matroska-test-w1-test5-short.mkv';
-      const all = await parse(sample, {});
-      const { format, common, position, reads } = await parse(sample, { skipPostHeaders: true });
+      const all = await parse(sample, { includePostHeaders: true });
+      const { format, common, position, reads } = await parse(sample, {});
 
       // The header of the first Cluster ends at 6233, the second Cluster is at 1037102, the tags are at 2064057
       const inClusters = (offset: number) => offset >= 6233 && offset < 2064057;
-      expect(all.reads.filter(inClusters), 'reads in the Clusters without the option').toContain(1037102);
+      expect(all.reads.filter(inClusters), 'reads in the Clusters with the option').toContain(1037102);
       expect(reads.filter(inClusters), 'reads in the Clusters').toStrictEqual([]);
       expect(position, 'position: the end of the file, behind the tags').toBe(2068227);
       expect(format.container, 'format.container').toBe('EBML/matroska');
@@ -173,9 +173,9 @@ describe('Matroska formats', () => {
       '02 - Poxfil - Solid Ground (5 sec).mka',
       '02 - Poxfil - Solid Ground (5 sec).opus.webm'
     ])('reads the tags behind the Clusters of %s', async sample => {
-      const all = await parse(sample, {});
-      const { common } = await parse(sample, { skipPostHeaders: true });
-      expect(all.common.title, 'common.title without the option').toBeDefined();
+      const all = await parse(sample, { includePostHeaders: true });
+      const { common } = await parse(sample, {});
+      expect(all.common.title, 'common.title with the option').toBeDefined();
       expect(common, 'common').toStrictEqual(all.common);
     });
 
@@ -183,7 +183,7 @@ describe('Matroska formats', () => {
       const sample = 'matroska-test-w1-test5-short.mkv';
       const data = await readFile(path.join(matroskaSamplePath, sample));
       const tokenizer = await fromStream(Readable.from([data], { objectMode: false }));
-      const { common, format } = await parseFromTokenizer(tokenizer, { skipPostHeaders: true });
+      const { common, format } = await parseFromTokenizer(tokenizer, {});
       await tokenizer.close();
       expect(format.codec, 'format.codec').toBe('AAC');
       expect(common.title, 'common.title: the tags behind the Clusters are skipped').toBeUndefined();
@@ -192,16 +192,16 @@ describe('Matroska formats', () => {
     it('stops at the first Cluster when the SeekHead does not list what is behind the Clusters', async () => {
       // The cover art is behind the Clusters; the first SeekHead only lists a second one
       const sample = 'big-buck-bunny_trailer-short.vp8.webm';
-      const all = await parse(sample, {});
-      const { common, position } = await parse(sample, { skipPostHeaders: true });
+      const all = await parse(sample, { includePostHeaders: true });
+      const { common, position } = await parse(sample, {});
       expect(position, 'position: the start of the first Cluster').toBe(8600);
       expect(common.title, 'common.title').toBe('Big Buck Bunny');
-      expect(all.common.picture, 'common.picture without the option').toHaveLength(1);
+      expect(all.common.picture, 'common.picture with the option').toHaveLength(1);
       expect(common.picture, 'common.picture').toBeUndefined();
     });
 
     it('reads the tags in front of the Clusters', async () => {
-      const { common, position } = await parse('ffmpeg-flat-tags.webm', { skipPostHeaders: true });
+      const { common, position } = await parse('ffmpeg-flat-tags.webm', {});
       expect(position, 'position').toBe(585);
       expect(common.title, 'common.title').toBe('Song');
       expect(common.artist, 'common.artist').toBe('Band');
@@ -209,12 +209,12 @@ describe('Matroska formats', () => {
 
     it('reads the Clusters when these are needed for the duration', async () => {
       const sample = 'no-duration.webm';
-      const withoutDuration = await parse(sample, { skipPostHeaders: true });
+      const withoutDuration = await parse(sample, {});
       expect(withoutDuration.position, 'position without `duration`').toBe(158);
       expect(withoutDuration.format.duration, 'format.duration without `duration`').toBeUndefined();
 
-      const all = await parse(sample, { duration: true });
-      const withDuration = await parse(sample, { skipPostHeaders: true, duration: true });
+      const all = await parse(sample, { duration: true, includePostHeaders: true });
+      const withDuration = await parse(sample, { duration: true });
       expect(withDuration.position, 'position with `duration`').toBe(163658);
       expect(withDuration.format.duration, 'format.duration with `duration`').toBeDefined();
       expect(withDuration.format.duration, 'format.duration with `duration`').toBe(all.format.duration);
@@ -315,7 +315,7 @@ describe('Matroska formats', () => {
 
     async function parseMetadata(...children: Uint8Array[]): Promise<mm.IAudioMetadata> {
       const data = Buffer.concat([element('1a45dfa3', text('4282', 'matroska')), element('18538067', ...children)]);
-      return mm.parseBuffer(data, { mimeType: 'video/x-matroska' });
+      return mm.parseBuffer(data, { mimeType: 'video/x-matroska' }, { includePostHeaders: true });
     }
 
     async function parseElements(...children: Uint8Array[]): Promise<mm.IFormat> {
@@ -2030,7 +2030,7 @@ describe('Matroska formats', () => {
           element('1254c367', element('7373', element('67c8', text('45a3', 'TITLE'), text('4487', 'After clusters'))))
         ]);
         for (const duration of [false, true]) {
-          const result = await parseInput(data, { duration });
+          const result = await parseInput(data, { duration, includePostHeaders: true });
           expect(result.format.duration).toBe(duration ? 0.06 : undefined);
           expect(result.common.title).toBe('After clusters');
         }

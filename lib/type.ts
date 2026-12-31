@@ -1850,8 +1850,8 @@ export interface IOptions {
   duration?: boolean;
 
   /**
-   * default: `false`, if set to `true` together with `duration`, the duration of an MPEG audio stream without
-   * a VBR header is estimated where possible, instead of counting all its frames.
+   * default: `true`: together with `duration`, the duration of an MPEG audio stream without
+   * a VBR header is estimated where possible. Set to `false` to count all its frames.
    * Enables both `estimateCbrDuration` and `estimateVbrDuration`.
    * Requires a random-access source, such as a file, `Blob` or buffer; the frames of a stream are counted.
    * Also takes the duration of an AMR file from its size, and of a fragmented MP4 from its fragment index,
@@ -1860,7 +1860,8 @@ export interface IOptions {
   estimateDuration?: boolean;
 
   /**
-   * default: `false`, if set to `true` together with `duration`, an MPEG audio stream without a VBR header
+   * default: `false`, only of use with `estimateDuration: false`.
+   * If set to `true` together with `duration`, an MPEG audio stream without a VBR header
    * whose leading frames share one bitrate takes its duration from the file size, as it does without `duration`,
    * instead of counting all its frames. Faster on large files, but junk or damaged data between the frames
    * makes the estimate deviate from the decoded duration.
@@ -1869,7 +1870,8 @@ export interface IOptions {
   estimateCbrDuration?: boolean;
 
   /**
-   * default: `false`, if set to `true` together with `duration`, the duration of a variable bitrate MPEG audio stream
+   * default: `false`, only of use with `estimateDuration: false`.
+   * If set to `true` together with `duration`, the duration of a variable bitrate MPEG audio stream
    * without a VBR header is estimated from samples spread over the file, instead of counting all its frames.
    * Requires a random-access source, such as a file, `Blob` or buffer; the frames of a stream are counted.
    */
@@ -1888,13 +1890,13 @@ export interface IOptions {
   skipCovers?: boolean;
 
   /**
-   * default: `false`. If `true`, skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
-   * when other tags were found, so a stream is not read to its end.
-   * A Matroska or WebM file is read up to its first Cluster, unless `duration` needs the Clusters.
+   * default: `false`, if set to `true`, it will read the file to its end for all its tags.
+   * By default, the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files are skipped when other tags
+   * were found, and a Matroska or WebM file is read up to its first Cluster, unless `duration` needs the Clusters.
    * Tags and cover art behind the Clusters are read when the source supports random access and the SeekHead of the file
-   * lists them, and are skipped otherwise.
+   * lists them.
    */
-  skipPostHeaders?: boolean;
+  includePostHeaders?: boolean;
 
   /**
    * default: `false`, if set to `true`, it will include QuickTime and Nero MP4 chapters,

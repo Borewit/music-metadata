@@ -148,7 +148,7 @@ export class ParserFactory {
 
   private async parseMetadata(tokenizer: ITokenizer, options: IOptions): Promise<IAudioMetadata> {
     // Trailer discovery belongs to this input, even when callers reuse their options.
-    const opts: IPrivateOptions = { ...options };
+    const opts: IPrivateOptions = { ...options, estimateDuration: options.estimateDuration ?? true };
     const maxBufferSize = getMaxMemoryAllocation(opts);
     getMaxMetadataEntries(opts);
     getMaxChapterCount(opts);

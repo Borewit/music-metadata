@@ -38,7 +38,14 @@ export class MediaFile {
     // Tells whether frames were skipped, also when the warning on it is omitted
     const inflateBudget: InflateBudget = { left: maxMemoryAllocation };
     // The options which `parseFile` uses itself are read by name, as an object can give these through accessors
-    const parseOptions: IPrivateOptions = { ...options, maxMemoryAllocation, signal: options.signal, inflateBudget };
+    const parseOptions: IPrivateOptions = {
+      ...options,
+      maxMemoryAllocation,
+      signal: options.signal,
+      // All tags of the file are to be edited, also those at its end
+      includePostHeaders: options.includePostHeaders ?? true,
+      inflateBudget
+    };
     const metadata = await parseFile(path, parseOptions);
     return new MediaFile(path, metadata, !!inflateBudget.exceeded, maxMemoryAllocation);
   }

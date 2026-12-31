@@ -40,11 +40,11 @@ export async function readTags(input: string | Uint8Array): Promise<ReadResult> 
   const source = await openSource(input);
   try {
     const format = await detectFormat(source);
+    // Also the tags at the end of the file
+    const options = { includePostHeaders: true };
     const metadata = await (typeof input === 'string'
-      ? parseFile(input)
-      : format === 'flac'
-        ? parseBuffer(input, { mimeType: 'audio/flac' })
-        : parseBuffer(input));
+      ? parseFile(input, options)
+      : parseBuffer(input, format === 'flac' ? { mimeType: 'audio/flac' } : undefined, options));
     return {
       format: format === 'mp4' ? 'mp4' : inferFormat(metadata),
       common: metadata.common,

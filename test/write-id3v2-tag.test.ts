@@ -453,7 +453,7 @@ describe('explicit ID3 replacement', () => {
       const output = await readFile(target);
       expect([...output.subarray(0, 6)]).toEqual([73, 68, 51, 4, 0, 0]);
       expect(output.subarray(audioOffset(output))).toEqual(payload);
-      const after = await parseFile(target);
+      const after = await parseFile(target, { includePostHeaders: true });
       expect(after.format.tagTypes).toEqual(['ID3v2.4']);
       expect(after.native['ID3v2.3']).toBeUndefined();
       expect(after.native.ID3v1).toBeUndefined();
@@ -474,7 +474,7 @@ describe('explicit ID3 replacement', () => {
     expect(source).toEqual(original);
     expect(result[3]).toBe(4);
     expect(Buffer.from(result.subarray(audioOffset(result)))).toEqual(payload);
-    const tags = await parseBuffer(result, { mimeType: 'audio/mpeg' });
+    const tags = await parseBuffer(result, { mimeType: 'audio/mpeg' }, { includePostHeaders: true });
     expect(tags.common.title).toBe('Replacement');
     expect(tags.native.ID3v1).toBeUndefined();
     expect(await updateBuffer(result, { title: 'Replacement' }, { replaceId3: true, padding: 0 })).toEqual(result);
@@ -579,24 +579,34 @@ describe('mixed-tag deletion policy', () => {
     const audio = clean.subarray(audioOffset(clean));
     const source = await updateBuffer(Buffer.concat([audio, ape, tail]), { title: 'Primary' }, { padding: 0 });
     // The APEv2 title would override the written title: it is removed, and with it the tag which held nothing else.
-    expect((await parseBuffer(source, { mimeType: 'audio/mpeg' })).common.title).toBe('Primary');
+    expect((await parseBuffer(source, { mimeType: 'audio/mpeg' }, { includePostHeaders: true })).common.title).toBe(
+      'Primary'
+    );
     expect(Buffer.from(source.subarray(audioOffset(source))).equals(Buffer.concat([audio, tail]))).toBe(true);
     const deleted = await updateBuffer(Buffer.concat([audio, ape, tail]), { title: null }, { padding: 0 });
     expect(Buffer.from(deleted.subarray(audioOffset(deleted))).equals(Buffer.concat([audio, tail]))).toBe(true);
-    const tags = await parseBuffer(deleted, { mimeType: 'audio/mpeg' });
+    const tags = await parseBuffer(deleted, { mimeType: 'audio/mpeg' }, { includePostHeaders: true });
     // ID3v1 is preserved by default, so its value remains
     expect(tags.common.title).toBe('Stale title');
     expect(tags.native.APEv2).toBeUndefined();
     expect(tags.native['ID3v2.4']?.some(tag => tag.id === 'TIT2')).not.toBe(true);
     const replaced = await updateBuffer(source, { title: null }, { replaceId3: true, padding: 0 });
     expect(Buffer.from(replaced.subarray(audioOffset(replaced))).equals(audio)).toBe(true);
-    const after = await parseBuffer(replaced, { mimeType: 'audio/mpeg' });
+    const after = await parseBuffer(replaced, { mimeType: 'audio/mpeg' }, { includePostHeaders: true });
     expect(after.native.ID3v1).toBeUndefined();
     expect(after.native['ID3v2.4']?.some(tag => tag.id === 'TIT2')).not.toBe(true);
     expect(after.common.title).toBeUndefined();
-    const sideOnly = await parseBuffer(Buffer.concat([audio, ape, tail]), { mimeType: 'audio/mpeg' });
+    const sideOnly = await parseBuffer(
+      Buffer.concat([audio, ape, tail]),
+      { mimeType: 'audio/mpeg' },
+      { includePostHeaders: true }
+    );
     expect(sideOnly.common.title).toBe('APE title');
-    const id3v1Only = await parseBuffer(Buffer.concat([audio, tail]), { mimeType: 'audio/mpeg' });
+    const id3v1Only = await parseBuffer(
+      Buffer.concat([audio, tail]),
+      { mimeType: 'audio/mpeg' },
+      { includePostHeaders: true }
+    );
     expect(id3v1Only.common.title).toBe('Stale title');
   });
 });
