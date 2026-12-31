@@ -39,6 +39,8 @@ export class MpcSv7Parser extends BasicParser {
     this.metadata.setFormat('numberOfChannels', 2);
     const version = await this.bitreader.read(8);
     this.metadata.setFormat('codec', (version / 100).toFixed(2));
+    this.metadata.setAudioCodec({ name: 'musepack7' });
+    this.metadata.setFormat('tool', `Musepack ${(version / 100).toFixed(2)}`);
     await this.skipAudioData(header.frameCount);
     return tryParseApeHeader(this.metadata, this.tokenizer, this.options);
   }

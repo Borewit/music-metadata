@@ -2,32 +2,46 @@ import * as strtok3 from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { getAacProfile, getPcmCodec } from '../common/Codec.js';
+import type { AudioCodec } from '../type.js';
 import * as CafToken from './CafToken.js';
 import { CafContentError, type IAudioDescription, type IPacketTableHeader } from './CafToken.js';
 
 interface ICodecInfo {
+  /** Text of the deprecated `format.codec` */
   codec: string;
+  /** Not set for uncompressed audio, of which the codec depends on the format flags */
+  name?: AudioCodec;
   lossless: boolean;
 }
 
 // Unrecognised mFormatID values are reported as-is, without claiming losslessness.
 const codecByFormatId: Record<string, ICodecInfo> = {
   lpcm: { codec: 'PCM', lossless: true },
-  ima4: { codec: 'IMA4 ADPCM', lossless: false },
-  alac: { codec: 'ALAC', lossless: true },
-  flac: { codec: 'FLAC', lossless: true },
-  ulaw: { codec: 'ITU-T G.711 mu-law', lossless: false },
-  alaw: { codec: 'ITU-T G.711 A-law', lossless: false },
-  '.mp1': { codec: 'MPEG-1 Layer I', lossless: false },
-  '.mp2': { codec: 'MPEG-1 Layer II', lossless: false },
-  '.mp3': { codec: 'MPEG-1 Layer III', lossless: false },
-  'aac ': { codec: 'AAC', lossless: false },
-  aace: { codec: 'AAC', lossless: false },
-  aacf: { codec: 'AAC', lossless: false },
-  aacg: { codec: 'AAC', lossless: false },
-  aach: { codec: 'AAC', lossless: false },
-  aacl: { codec: 'AAC', lossless: false },
-  aacp: { codec: 'AAC', lossless: false }
+  'ac-3': { codec: 'ac-3', name: 'ac3', lossless: false },
+  'ec-3': { codec: 'ec-3', name: 'eac3', lossless: false },
+  opus: { codec: 'opus', name: 'opus', lossless: false },
+  samr: { codec: 'samr', name: 'amr_nb', lossless: false },
+  sawb: { codec: 'sawb', name: 'amr_wb', lossless: false },
+  agsm: { codec: 'agsm', name: 'gsm', lossless: false },
+  Qclp: { codec: 'Qclp', name: 'qcelp', lossless: false },
+  MAC3: { codec: 'MAC3', name: 'mace3', lossless: false },
+  MAC6: { codec: 'MAC6', name: 'mace6', lossless: false },
+  ima4: { codec: 'IMA4 ADPCM', name: 'adpcm_ima_qt', lossless: false },
+  alac: { codec: 'ALAC', name: 'alac', lossless: true },
+  flac: { codec: 'FLAC', name: 'flac', lossless: true },
+  ulaw: { codec: 'ITU-T G.711 mu-law', name: 'pcm_mulaw', lossless: false },
+  alaw: { codec: 'ITU-T G.711 A-law', name: 'pcm_alaw', lossless: false },
+  '.mp1': { codec: 'MPEG-1 Layer I', name: 'mp1', lossless: false },
+  '.mp2': { codec: 'MPEG-1 Layer II', name: 'mp2', lossless: false },
+  '.mp3': { codec: 'MPEG-1 Layer III', name: 'mp3', lossless: false },
+  'aac ': { codec: 'AAC', name: 'aac', lossless: false },
+  aace: { codec: 'AAC', name: 'aac', lossless: false },
+  aacf: { codec: 'AAC', name: 'aac', lossless: false },
+  aacg: { codec: 'AAC', name: 'aac', lossless: false },
+  aach: { codec: 'AAC', name: 'aac', lossless: false },
+  aacl: { codec: 'AAC', name: 'aac', lossless: false },
+  aacp: { codec: 'AAC', name: 'aac', lossless: false }
 };
 
 const editCountLen = 4;
@@ -129,6 +143,18 @@ export class CafParser extends BasicParser {
 
     const codec = codecByFormatId[desc.formatId];
     this.metadata.setFormat('codec', codec ? codec.codec : desc.formatId);
+    this.metadata.setAudioCodec({
+      name:
+        desc.formatId === 'lpcm'
+          ? getPcmCodec(desc.bitsPerChannel, {
+              float: (desc.formatFlags & 1) !== 0,
+              bigEndian: (desc.formatFlags & 2) === 0
+            })
+          : codec?.name,
+      id: desc.formatId,
+      // The format flags of `aac ` are the MPEG-4 Audio Object Type; zero when not given
+      profile: desc.formatId === 'aac ' ? getAacProfile(desc.formatFlags) : undefined
+    });
     if (codec) {
       this.metadata.setFormat('lossless', codec.lossless);
     }

@@ -130,6 +130,7 @@ export class VorbisStream implements IPageConsumer {
    */
   protected parseFirstPage(_header: IPageHeader, pageData: Uint8Array) {
     this.metadata.setFormat('codec', 'Vorbis I');
+    this.metadata.setAudioCodec({ name: 'vorbis' });
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('hasAudio', true);
     // Parse  Vorbis common header

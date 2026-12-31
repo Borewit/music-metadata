@@ -200,6 +200,7 @@ describe('format.trackInfo', () => {
         {
           id: 1,
           type: TrackType.audio,
+          codec: { name: 'wmav2', id: '0x0161', description: 'Windows Media Audio 9.2' },
           codecId: '0x0161',
           codecName: 'Windows Media Audio 9.2',
           bitrate: 128639,

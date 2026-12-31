@@ -10,6 +10,9 @@ export function normalizeBitrate(bitrate: number | undefined): number | undefine
 export function createAudioTrackInfo(format: IFormat): ITrackInfo {
   const audio: NonNullable<ITrackInfo['audio']> = {};
   const track: ITrackInfo = { type: TrackType.audio, audio };
+  if (format.audioCodec !== undefined) {
+    track.codec = { ...format.audioCodec };
+  }
   if (format.codec !== undefined) {
     track.codecName = format.codec;
   }

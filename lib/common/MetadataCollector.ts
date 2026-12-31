@@ -1,7 +1,9 @@
 import { UnexpectedFileContentError } from '../ParseError.js';
 import type {
   AnyTagValue,
+  AudioCodec,
   IAudioMetadata,
+  ICodec,
   ICommonMetadata,
   IFormat,
   INativeTags,
@@ -50,6 +52,9 @@ export interface INativeMetadataCollector extends IWarningCollector {
   hasAny(): boolean;
 
   setFormat<K extends keyof IFormat>(key: K, value: IFormat[K]): void;
+
+  /** Set properties of the codec of the audio, and keep the others; `undefined` removes a property. */
+  setAudioCodec(codec: ICodec<AudioCodec>): void;
 
   registerTagType(tagType: TagType): void;
 
@@ -201,6 +206,21 @@ export class MetadataCollector implements INativeMetadataCollector {
     if (this.opts?.observer) {
       this.opts.observer({ metadata: this, tag: { type: 'format', id: key, value } });
     }
+  }
+
+  public setAudioCodec(codec: ICodec<AudioCodec>): void {
+    const current = this.format.audioCodec;
+    // Parsers set the codec for each frame: leave an unchanged codec as it is
+    if ((Object.keys(codec) as (keyof ICodec)[]).every(key => current?.[key] === codec[key])) {
+      return;
+    }
+    const merged: ICodec<AudioCodec> = { ...current, ...codec };
+    for (const key of Object.keys(merged) as (keyof ICodec)[]) {
+      if (merged[key] === undefined) {
+        delete merged[key];
+      }
+    }
+    this.setFormat('audioCodec', Object.keys(merged).length > 0 ? merged : undefined);
   }
 
   public setAudioOnly() {

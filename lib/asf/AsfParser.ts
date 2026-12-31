@@ -2,8 +2,9 @@ import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
-import { type ITag, type ITrackInfo, TrackType } from '../type.js';
-import { waveFormats } from '../wav/WaveChunk.js';
+import { getVideoCodecByFourCc } from '../common/Codec.js';
+import { type AudioCodec, type ICodec, type ITag, type ITrackInfo, TrackType } from '../type.js';
+import { getWaveCodec, getWaveCodecId, waveFormats } from '../wav/WaveChunk.js';
 import AsfGuid from './AsfGuid.js';
 import * as AsfObject from './AsfObject.js';
 import { AsfContentParseError } from './AsfObject.js';
@@ -13,6 +14,42 @@ const headerType = 'asf';
 /** The codec ID of an audio stream is its WAVE format tag; undefined if the tag is not known */
 function isLossless(audioStream: AsfObject.IStreamPropertiesObject): boolean | undefined {
   return waveFormats[Number(audioStream.codecId)]?.lossless;
+}
+
+/** Text of the Codec List Object on the codec of a stream */
+function getDescription(
+  { codecId, streamType }: AsfObject.IStreamPropertiesObject,
+  codecs: AsfObject.ICodecEntry[]
+): string | undefined {
+  const entry = codecs.find(({ type, information }) => {
+    if (streamType === 'audio' && type.audioCodec && information.length >= 2) {
+      return codecId === getWaveCodecId(Token.UINT16_LE.get(information, 0));
+    }
+    return (
+      streamType === 'video' &&
+      type.videoCodec &&
+      information.length >= 4 &&
+      codecId === new Token.StringType(4, 'ascii').get(information, 0)
+    );
+  });
+  return entry?.codecName || undefined;
+}
+
+function getCodec(stream: AsfObject.IStreamPropertiesObject, codecs: AsfObject.ICodecEntry[]): ICodec | undefined {
+  const { codecId, streamType, audio } = stream;
+  const name =
+    streamType === 'audio'
+      ? getWaveCodec(Number(codecId), audio?.bitDepth)
+      : streamType === 'video'
+        ? getVideoCodecByFourCc(codecId)
+        : undefined;
+  const description = getDescription(stream, codecs);
+  const codec: ICodec = {
+    ...(name ? { name } : {}),
+    ...(codecId === undefined ? {} : { id: codecId }),
+    ...(description ? { description } : {})
+  };
+  return Object.keys(codec).length > 0 ? codec : undefined;
 }
 
 /**
@@ -67,6 +104,10 @@ export class AsfParser extends BasicParser {
       });
       const track: ITrackInfo = { id: stream.streamNumber, type };
       const extended = this.extendedStreams.get(stream.streamNumber);
+      const trackCodec = getCodec(stream, this.codecs);
+      if (trackCodec) {
+        track.codec = trackCodec;
+      }
       if (stream.codecId !== undefined) {
         track.codecId = stream.codecId;
       }
@@ -107,6 +148,7 @@ export class AsfParser extends BasicParser {
     const audioStream = [...this.streams.values()].find(stream => stream.audio);
     if (audioStream?.audio) {
       const { audio } = audioStream;
+      this.metadata.setFormat('audioCodec', getCodec(audioStream, this.codecs) as ICodec<AudioCodec> | undefined);
       this.metadata.setFormat('lossless', isLossless(audioStream));
       this.metadata.setFormat('sampleRate', audio.samplingFrequency);
       this.metadata.setFormat('numberOfChannels', audio.channels);

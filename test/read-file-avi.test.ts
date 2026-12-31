@@ -27,6 +27,7 @@ describe('Parse RIFF/AVI format', () => {
       {
         id: 0,
         type: TrackType.video,
+        codec: { name: 'mpeg4', id: 'FMP4' },
         codecId: 'FMP4',
         codecName: 'FMP4',
         duration: 2.1,
@@ -35,6 +36,7 @@ describe('Parse RIFF/AVI format', () => {
       {
         id: 1,
         type: TrackType.audio,
+        codec: { name: 'mp3', id: '0x0055' },
         codecId: '0x0055',
         codecName: 'MPEGLAYER3',
         lossless: false,

@@ -2153,6 +2153,26 @@ describe('lossless', () => {
     expect(format.lossless).toBe(lossless);
     expect(format.trackInfo.map(track => track.lossless)).toStrictEqual([lossless, undefined]);
   });
+
+  it.each([
+    ['A_DTS', undefined],
+    ['A_DTS/EXPRESS', 'DTS Express'],
+    ['A_DTS/LOSSLESS', 'DTS-HD MA'],
+    ['A_AAC', undefined],
+    ['A_AAC/MPEG4/LC', 'LC'],
+    ['A_AAC/MPEG4/LC/SBR', 'HE-AAC'],
+    ['A_AAC/MPEG2/MAIN', 'Main'],
+    // Not a profile which objects inherit
+    ['toString', undefined]
+  ])('profile of %s: %s', async (codec, profile) => {
+    const { format } = await parseBuffer(makeEbmlTimingFixture('matroska', codec), { mimeType: 'video/x-matroska' });
+
+    expect(format.audioCodec).toEqual({
+      ...(codec.startsWith('A_DTS') ? { name: 'dts' } : codec.startsWith('A_AAC') ? { name: 'aac' } : {}),
+      id: codec,
+      ...(profile ? { profile } : {})
+    });
+  });
 });
 
 describe('OpenClaw integration: Matrix EBML duration', () => {

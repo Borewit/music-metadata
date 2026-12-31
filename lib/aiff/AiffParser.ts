@@ -130,6 +130,12 @@ export class AIFFParser extends BasicParser {
         this.metadata.setFormat('sampleRate', Number.isFinite(rate) && rate > 0 ? rate : undefined);
         this.metadata.setFormat('numberOfChannels', common.numChannels);
         this.setFrameCount(common.numSampleFrames);
+        this.metadata.setAudioCodec({
+          name: AiffToken.getCodec(common),
+          id: common.compressionType,
+          // AIFF-C names its compression; AIFF has none
+          description: common.compressionType ? common.compressionName || undefined : undefined
+        });
         if (common.compressionName || common.compressionType) {
           this.metadata.setFormat(
             'codec',
