@@ -2101,7 +2101,8 @@ describe('Matroska formats', () => {
   });
 });
 
-function makeEbmlTimingFixture(docType: string, audioCodec = 'A_OPUS'): Buffer {
+/** `audioCodec` is a codec ID, or the elements of the audio track which tell its codec */
+function makeEbmlTimingFixture(docType: string, audioCodec: string | Buffer = 'A_OPUS'): Buffer {
   function element(id: string, ...parts: Buffer[]): Buffer {
     const payload = Buffer.concat(parts);
     // All elements in this fixture fit in a one-byte EBML size.
@@ -2109,12 +2110,12 @@ function makeEbmlTimingFixture(docType: string, audioCodec = 'A_OPUS'): Buffer {
     return Buffer.concat([Buffer.from(id, 'hex'), Buffer.of(0x80 | payload.length), payload]);
   }
 
-  function track(number: number, type: TrackType, codec: string): Buffer {
+  function track(number: number, type: TrackType, codec: string | Buffer): Buffer {
     return element(
       'ae',
       element('d7', Buffer.of(number)),
       element('83', Buffer.of(type)),
-      element('86', Buffer.from(codec))
+      typeof codec === 'string' ? element('86', Buffer.from(codec)) : codec
     );
   }
 
@@ -2172,6 +2173,57 @@ describe('lossless', () => {
       id: codec,
       ...(profile ? { profile } : {})
     });
+  });
+
+  it('names the codecs of "windows-codecs.mkv" by the Windows headers in CodecPrivate', async () => {
+    // ffmpeg -bitexact -f lavfi -t 0.04 -i color=size=16x16:rate=25 -f lavfi -t 0.01 -i sine=sample_rate=8000 -map 0 -map 1 -map 1 -c:v msmpeg4v2 -c:a:0 adpcm_ms -c:a:1 pcm_s64le windows-codecs.mkv
+    const { format } = await mm.parseFile(path.join(samplePath, 'matroska', 'windows-codecs.mkv'));
+
+    expect(format.trackInfo.map(({ codec }) => codec)).toEqual([
+      { id: 'V_MS/VFW/FOURCC', name: 'msmpeg4v2' },
+      { id: 'A_MS/ACM', name: 'adpcm_ms' },
+      { id: 'A_MS/ACM', name: 'pcm_s64le' }
+    ]);
+  });
+
+  // CodecID, and the WAVEFORMATEX of MP3 for CodecPrivate
+  const acm = `8688${Buffer.from('A_MS/ACM').toString('hex')}`;
+  const mp3 = '5500010044ac0000803e000001000000';
+
+  it.each([
+    ['after CodecID', `${acm}63a290${mp3}`, 'mp3'],
+    ['before CodecID', `63a290${mp3}${acm}`, 'mp3'],
+    ['with a size beyond its track', `${acm}63a2a0${mp3}`, 'mp3'],
+    ['of unknown size', `${acm}63a2ff${mp3}`, undefined],
+    ['too short for a header', `${acm}63a2825500`, undefined]
+  ])('reads the tracks with a CodecPrivate %s', async (_, elements, name) => {
+    const data = makeEbmlTimingFixture('matroska', Buffer.from(elements, 'hex'));
+    const { format } = await parseBuffer(data, { mimeType: 'video/x-matroska' });
+
+    expect(format.trackInfo.map(({ codec }) => codec)).toEqual([
+      { id: 'A_MS/ACM', name },
+      { id: 'V_VP9', name: 'vp9' }
+    ]);
+  });
+
+  it('reads the tracks with a CodecPrivate larger than maxMemoryAllocation', async () => {
+    const data = makeEbmlTimingFixture('matroska', Buffer.from(`${acm}63a292${mp3}0000`, 'hex'));
+    const stream = Readable.from([data], { objectMode: false });
+    const { format } = await mm.parseStream(stream, 'video/x-matroska', { maxMemoryAllocation: 16 });
+
+    expect(format.trackInfo.map(({ codec }) => codec?.name)).toEqual(['mp3', 'vp9']);
+  });
+
+  it.each([
+    ['big-buck-bunny_trailer-short.vp8.webm', 5000, ['V_VP8', 'A_VORBIS']],
+    ['windows-codecs.mkv', 410, ['V_MS/VFW/FOURCC']]
+  ])('reads the tracks of "%s" when it ends in CodecPrivate', async (file, size, codecs) => {
+    const data = (await readFile(path.join(samplePath, 'matroska', file))).subarray(0, size);
+    for (const tokenizer of [fromBuffer(data), await fromStream(Readable.from([data], { objectMode: false }))]) {
+      const { format } = await parseFromTokenizer(tokenizer);
+
+      expect(format.trackInfo.map(({ codec }) => codec?.id)).toEqual(codecs);
+    }
   });
 });
 

@@ -1,6 +1,7 @@
-import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.js';
+import * as Token from 'token-types';
+import { getMaxMemoryAllocation, getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
-import { getPcmCodec } from '../common/Codec.js';
+import { getPcmCodec, getVideoCodecByFourCc } from '../common/Codec.js';
 import { projectionTypes, readProjectionBounds, type SphericalVideo } from '../common/SphericalVideo.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
 import { findLast, uint8ArrayToHex } from '../common/Util.js';
@@ -16,6 +17,7 @@ import type {
   SubtitleCodec,
   VideoCodec
 } from '../type.js';
+import { Format, getWaveCodec } from '../wav/WaveChunk.js';
 import { matroskaDtd } from './MatroskaDtd.js';
 import {
   type IAttachedFile,
@@ -268,15 +270,36 @@ const profiles: ReadonlyMap<string, string> = new Map([
   ['A_AAC/MPEG4/LTP', 'LTP']
 ]);
 
+/**
+ * Codec by the Windows header in CodecPrivate, for the codec IDs which leave it to that header
+ * Ref: https://www.matroska.org/technical/codec_specs.html
+ */
+function getWindowsCodec(codecID: string, codecPrivate: Uint8Array): AudioCodec | VideoCodec | undefined {
+  if (codecID === 'V_MS/VFW/FOURCC') {
+    // Compression, in BITMAPINFOHEADER
+    return getVideoCodecByFourCc(new Token.StringType(4, 'latin1').get(codecPrivate, 16));
+  }
+  if (codecID === 'A_MS/ACM' && codecPrivate.length >= 16) {
+    // WAVEFORMATEX
+    const format = new Format({ chunkID: 'fmt ', chunkSize: codecPrivate.length }).get(codecPrivate, 0);
+    return getWaveCodec(format.wFormatTag, format.wBitsPerSample);
+  }
+  return undefined;
+}
+
 /** Codec of a track: its name by codec ID, and the name the file gives it */
-function getCodec(codecID: string, description: string | undefined, bitDepth: number | undefined): ICodec {
-  const name = videoCodecs.get(codecID) ?? subtitleCodecs.get(codecID) ?? getAudioCodec(codecID, bitDepth);
+function getCodec({ codecID, codecName, codecPrivate, audio }: ITrackEntry): ICodec {
+  const name =
+    videoCodecs.get(codecID) ??
+    subtitleCodecs.get(codecID) ??
+    getAudioCodec(codecID, audio?.bitDepth) ??
+    (codecPrivate && getWindowsCodec(codecID, codecPrivate));
   const profile = profiles.get(codecID);
   return {
     ...(name ? { name } : {}),
     id: codecID,
     ...(profile ? { profile } : {}),
-    ...(description ? { description } : {})
+    ...(codecName ? { description: codecName } : {})
   };
 }
 
@@ -332,6 +355,7 @@ export class MatroskaParser extends BasicParser {
     const usePostHeaderIndex = !!this.options.skipPostHeaders && this.tokenizer.supportsRandomAccess();
 
     const attachmentMimeTypes = new WeakMap<IElementContext, string>();
+    const codecPrivates = new WeakMap<IElementContext, Uint8Array>();
     const matroskaIterator = new EbmlIterator(this.tokenizer, this.options);
     await matroskaIterator.iterate(matroskaDtd, containerSize, {
       // Process tags and attachments one at a time. Never assemble a Segment/root tree.
@@ -362,12 +386,22 @@ export class MatroskaParser extends BasicParser {
               ? ParseAction.IgnoreElement
               : ParseAction.ReadNext;
           }
+          case 0x63a2: {
+            // Of CodecPrivate only a Windows header is used, of up to 40 bytes (WAVEFORMATEXTENSIBLE).
+            // Peek it and skip the element: when that is cut off or has a wrong size, the track can still be read.
+            if (element.parent) {
+              const limit = Math.min(40, getMaxMemoryAllocation(this.options));
+              const header = new Uint8Array(Math.min(Math.max(element.length ?? 0, 0), limit));
+              const length = await this.tokenizer.peekBuffer(header, { mayBeLess: true });
+              codecPrivates.set(element.parent, header.subarray(0, length));
+            }
+            return ParseAction.IgnoreElement;
+          }
           case 0x114d9b74:
             // RFC 9559, section 5.1.1: a Segment holds at most two SeekHead elements.
             return (this.flagUseIndexToSkipClusters || usePostHeaderIndex) && ++this.seekHeadCount <= 2
               ? ParseAction.ReadNext
               : ParseAction.IgnoreElement;
-          case 0x63a2: // CodecPrivate is not exposed as metadata.
           case 0x6240: // ContentEncoding: retain the presence of ContentEncodings, skip its settings
           case 0x1043a770: // Chapters are not currently exposed by this parser.
           case 0x1c53bb6b: // Cueing Data
@@ -511,7 +545,7 @@ export class MatroskaParser extends BasicParser {
                     id: entry.trackNumber,
                     codecId: entry.codecID,
                     codecName: entry.codecName ?? entry.codecID.replace(/^[AV]_/, ''),
-                    codec: getCodec(entry.codecID, entry.codecName, audio?.bitDepth),
+                    codec: getCodec(entry),
                     codecSettings: entry.codecSettings,
                     lossless: entry.trackType === TrackType.audio ? isLosslessCodec(entry.codecID) : undefined,
                     flagDefault: entry.flagDefault ?? true,
@@ -582,10 +616,7 @@ export class MatroskaParser extends BasicParser {
                     this.selectedAudioTrackUid = this.uidKey(audioTrack.uid);
                   }
                   this.metadata.setFormat('codec', audioTrack.codecID.replace(/^A_/, ''));
-                  this.metadata.setFormat(
-                    'audioCodec',
-                    getCodec(audioTrack.codecID, audioTrack.codecName, audioTrack.audio?.bitDepth) as ICodec<AudioCodec>
-                  );
+                  this.metadata.setFormat('audioCodec', getCodec(audioTrack) as ICodec<AudioCodec>);
                   this.metadata.setFormat('lossless', isLosslessCodec(audioTrack.codecID));
                   this.metadata.setFormat('hasAudio', true);
                   this.metadata.setFormat(
@@ -661,6 +692,10 @@ export class MatroskaParser extends BasicParser {
             }
             break;
           }
+
+          case 0xae: // TrackEntry
+            event.value.codecPrivate = codecPrivates.get(event.element);
+            break;
 
           case 0x4660: // FileMediaType
             if (event.element.parent) {
