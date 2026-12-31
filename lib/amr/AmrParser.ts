@@ -14,7 +14,8 @@ const framesPerSecond = 50;
 
 interface IAmrVariant {
   magic: string;
-  codec: 'AMR' | 'AMR-WB';
+  codec: 'amr_nb' | 'amr_wb';
+  name: 'AMR' | 'AMR-WB';
   multiChannel: boolean;
   sampleRate: number;
   frameSizes: readonly (number | undefined)[];
@@ -22,10 +23,38 @@ interface IAmrVariant {
 
 /** Magic numbers of RFC 4867, sections 5.1 and 5.2, longest first. */
 const variants: readonly IAmrVariant[] = [
-  { magic: '#!AMR-WB_MC1.0\n', codec: 'AMR-WB', multiChannel: true, sampleRate: 16000, frameSizes: amrWbFrameSizes },
-  { magic: '#!AMR_MC1.0\n', codec: 'AMR', multiChannel: true, sampleRate: 8000, frameSizes: amrFrameSizes },
-  { magic: '#!AMR-WB\n', codec: 'AMR-WB', multiChannel: false, sampleRate: 16000, frameSizes: amrWbFrameSizes },
-  { magic: '#!AMR\n', codec: 'AMR', multiChannel: false, sampleRate: 8000, frameSizes: amrFrameSizes }
+  {
+    magic: '#!AMR-WB_MC1.0\n',
+    codec: 'amr_wb',
+    name: 'AMR-WB',
+    multiChannel: true,
+    sampleRate: 16000,
+    frameSizes: amrWbFrameSizes
+  },
+  {
+    magic: '#!AMR_MC1.0\n',
+    codec: 'amr_nb',
+    name: 'AMR',
+    multiChannel: true,
+    sampleRate: 8000,
+    frameSizes: amrFrameSizes
+  },
+  {
+    magic: '#!AMR-WB\n',
+    codec: 'amr_wb',
+    name: 'AMR-WB',
+    multiChannel: false,
+    sampleRate: 16000,
+    frameSizes: amrWbFrameSizes
+  },
+  {
+    magic: '#!AMR\n',
+    codec: 'amr_nb',
+    name: 'AMR',
+    multiChannel: false,
+    sampleRate: 8000,
+    frameSizes: amrFrameSizes
+  }
 ];
 
 const magicProbeLength = Math.max(...variants.map(variant => variant.magic.length));
@@ -67,7 +96,7 @@ export class AmrParser extends BasicParser {
       }
     }
 
-    this.metadata.setFormat('container', variant.codec);
+    this.metadata.setFormat('container', variant.name);
     this.metadata.setFormat('codec', variant.codec);
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('sampleRate', variant.sampleRate);
@@ -155,7 +184,7 @@ export class AmrParser extends BasicParser {
         const size = variant.frameSizes[frameType];
         if (size === undefined) {
           this.metadata.addWarning(
-            `Invalid ${variant.codec} frame type ${frameType} at offset ${this.tokenizer.position - read + offset}`
+            `Invalid ${variant.name} frame type ${frameType} at offset ${this.tokenizer.position - read + offset}`
           );
           return { frames, bytes, constantType, valid: false };
         }
@@ -171,7 +200,7 @@ export class AmrParser extends BasicParser {
     if (carry > 0) {
       // The last frame counted continues past the bytes walked
       if (!window) {
-        this.metadata.addWarning(`Truncated ${variant.codec} frame at the end of the audio`);
+        this.metadata.addWarning(`Truncated ${variant.name} frame at the end of the audio`);
       }
       --frames;
       bytes -= lastSize;

@@ -13,7 +13,7 @@ describe('Ogg duration', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.sampleRate, 'format.sampleRate').toBe(48000);
       expect(format.numberOfSamples, 'format.numberOfSamples').toBe(253440);
       expect(format.duration!, 'format.duration').closeTo(5.28, 1 / 200);
@@ -25,7 +25,7 @@ describe('Ogg duration', () => {
       const { format, quality } = await mm.parseFile(filePath, { duration: true });
 
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.sampleRate, 'format.sampleRate').toBe(16000);
       expect(format.numberOfSamples, 'format.numberOfSamples').toBe(270720);
       expect(format.duration!, 'format.duration').closeTo(5.64, 1 / 200);
@@ -46,7 +46,7 @@ describe('Ogg duration', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.sampleRate, 'format.sampleRate').toBe(48000);
       expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
       expect(format.duration, 'format.duration').toBeUndefined();
@@ -57,7 +57,7 @@ describe('Ogg duration', () => {
       const { format } = await mm.parseFile(filePath, { duration: true });
 
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Opus');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.sampleRate, 'format.sampleRate').toBe(48000);
       expect(format.numberOfSamples, 'format.numberOfSamples').toBe(843840);
       expect(format.duration, 'format.duration').toBe(17.58);

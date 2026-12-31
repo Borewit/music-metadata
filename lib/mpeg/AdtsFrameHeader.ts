@@ -27,7 +27,7 @@ export class AdtsFrameHeader {
   private static readonly channelCounts = [undefined, 1, 2, 3, 4, 5, 6, 8];
 
   public readonly container: string;
-  public readonly codec = 'AAC';
+  public readonly codec = 'aac';
   public readonly codecProfile: string;
   public readonly samplingRate: number | null;
   public readonly numberOfChannels: number | undefined;

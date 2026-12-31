@@ -194,16 +194,16 @@ export class DsdiffParser extends BasicParser {
           const compressionIdCode = (await this.readToken<string>(FourCcToken)).trim();
           const count = await this.readToken<number>(Token.UINT8);
           this.requireChunkSize(sndPropHeader, FourCcToken.len + Token.UINT8.len + count);
-          // Some writers count a terminating zero in the length of the name, or pad it with spaces
-          const compressionName = (await this.readToken<string>(new Token.StringType(count, 'ascii'))).replace(
-            /[\0 ]+$/,
-            ''
-          );
+          await this.tokenizer.ignore(count); // Name of the compression
+          if (compressionIdCode === 'DST') {
+            this.metadata.setFormat('codec', 'dst');
+          }
           if (compressionIdCode === 'DSD') {
+            this.metadata.setFormat('codec', 'dsd_msbf');
             this.metadata.setFormat('lossless', true);
             this.metadata.setFormat('bitsPerSample', 1);
           }
-          this.metadata.setFormat('codec', `${compressionIdCode} (${compressionName})`);
+          this.metadata.setFormat('codecId', compressionIdCode);
           break;
         }
 

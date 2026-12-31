@@ -1,4 +1,5 @@
 import * as Token from 'token-types';
+import { getVideoCodecByFourCc } from '../common/Codec.js';
 import { type ITrackInfo, TrackType } from '../type.js';
 import * as WaveChunk from '../wav/WaveChunk.js';
 
@@ -95,12 +96,18 @@ function parseStream(data: Uint8Array, list: IChunk): { track: ITrackInfo; end?:
           const compression = fourCc.get(data, offset + 16);
           if (/^[\x20-\x7e]{4}$/.test(compression)) {
             track.codecId = compression;
-            track.codecName = compression.trim();
+            const codec = getVideoCodecByFourCc(compression);
+            if (codec) {
+              track.codec = codec;
+            }
           }
         } else if (track?.type === TrackType.audio && size >= waveFormatLength) {
           const format = new WaveChunk.Format({ chunkID: chunk.id, chunkSize: size }).get(data, offset);
-          track.codecId = `0x${format.wFormatTag.toString(16).padStart(4, '0')}`;
-          track.codecName = WaveChunk.waveFormats[format.wFormatTag]?.name ?? `non-PCM (${format.wFormatTag})`;
+          track.codecId = WaveChunk.getWaveCodecId(format.wFormatTag);
+          const codec = WaveChunk.getWaveCodec(format.wFormatTag, format.wBitsPerSample);
+          if (codec) {
+            track.codec = codec;
+          }
           track.lossless = WaveChunk.isLosslessWaveFormat(format.wFormatTag);
           track.bitrate = format.nAvgBytesPerSec * 8;
           track.audio = { samplingFrequency: format.nSamplesPerSec, channels: format.nChannels };

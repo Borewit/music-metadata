@@ -13,7 +13,7 @@ describe('Fragmented MPEG-4', () => {
     const { format } = await mm.parseFile(filePath, { duration: true });
 
     expect(format.container, 'format.container').toBe('isom/iso6/iso2/avc1/mp41');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.duration!, 'format.duration').closeTo(96.98331065759638, 1 / 1000000);
     expect(format.hasAudio, 'format.hasAudio').toBe(true);
     expect(format.hasVideo, 'format.hasVideo').toBe(true);

@@ -267,7 +267,7 @@ export class FlacParser extends AbstractID3v1Parser {
    * Parse STREAMINFO
    */
   public processsStreamInfo(streamInfo: IBlockStreamInfo): void {
-    this.metadata.setFormat('codec', 'FLAC');
+    this.metadata.setFormat('codec', 'flac');
     this.metadata.setFormat('hasAudio', true);
     this.metadata.setFormat('lossless', true);
     this.metadata.setFormat('numberOfChannels', streamInfo.channels);

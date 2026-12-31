@@ -100,7 +100,7 @@ describe('ID3v2 chapter boundaries', () => {
               );
               expect(common.chapters).toBe(format.chapters);
               expect(common.title).toBe('Untitled chapter sample');
-              expect(format.codec).toBe('MPEG 1 Layer 3');
+              expect(format.codec).toBe('mp3');
               expect(format.duration ?? 0).toBeGreaterThan(1);
               const chapters = native[`ID3v2.${major}`]
                 .filter(tag => tag.id === 'CHAP')

@@ -27,7 +27,7 @@ describe('Parse RIFF/AVI format', () => {
         id: 0,
         type: TrackType.video,
         codecId: 'FMP4',
-        codecName: 'FMP4',
+        codec: 'mpeg4',
         duration: 2.1,
         video: { frameRate: 10, pixelWidth: 32, pixelHeight: 24 }
       },
@@ -35,7 +35,7 @@ describe('Parse RIFF/AVI format', () => {
         id: 1,
         type: TrackType.audio,
         codecId: '0x0055',
-        codecName: 'MPEGLAYER3',
+        codec: 'mp3',
         lossless: false,
         bitrate: 32000,
         duration: (79 * 32) / 1225,
@@ -44,7 +44,7 @@ describe('Parse RIFF/AVI format', () => {
     ]);
     expect(format.containerDuration).toBe(2.1);
     // The format describes the audio stream
-    expect(format.codec).toBe('MPEGLAYER3');
+    expect(format.codec).toBe('mp3');
     expect(format.sampleRate).toBe(22050);
     expect(format.numberOfChannels).toBe(1);
     expect(format.bitrate).toBe(32000);
@@ -72,7 +72,7 @@ describe('Parse RIFF/AVI format', () => {
 
     expect(format.hasVideo).toBe(false);
     expect(format.hasAudio).toBe(true);
-    expect(format.codec).toBe('PCM');
+    expect(format.codec).toBe('pcm_s16le');
     expect(format.lossless).toBe(true);
     expect(format.bitsPerSample).toBe(16);
     expect(format.sampleRate).toBe(8000);

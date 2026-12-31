@@ -50,7 +50,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     function check({ format, quality }: mm.IAudioMetadata) {
       expect(format.container).toBe('WAVE');
-      expect(format.codec).toBe('PCM');
+      expect(format.codec).toBe('pcm_s16le');
       expect(format.lossless).toBe(true);
       expect(format.hasAudio).toBe(true);
       expect(format.sampleRate).toBe(8000);
@@ -170,7 +170,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('takes the number of samples of compressed audio from ds64', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'rf64-adpcm.wav'));
-      expect(format.codec).toBe('ADPCM');
+      expect(format.codec).toBe('adpcm_ms');
       expect(format.numberOfSamples).toBe(800);
       expect(format.duration).toBe(0.1);
     });
@@ -214,7 +214,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     function checkFormat(format: IFormat) {
       expect(format.container, 'format.container').toStrictEqual('WAVE');
-      expect(format.codec, 'format.codec').toStrictEqual('PCM');
+      expect(format.codec, 'format.codec').toStrictEqual('pcm_s16le');
       expect(format.lossless).toBe(true);
       expect(format.tagTypes, "format.tagTypes = ['exif', 'ID3v2.3']").to.have.members(['exif', 'ID3v2.3']);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
@@ -243,7 +243,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     const metadata = await mm.parseFile(filePath);
     expect(metadata.format.container, 'format.container').toStrictEqual('WAVE');
-    expect(metadata.format.codec, 'format.codec').toStrictEqual('PCM');
+    expect(metadata.format.codec, 'format.codec').toStrictEqual('pcm_s16le');
     expect(metadata.common.recordingDate, 'common.recordingDate').toBe('2017-01-16');
     expect(metadata.common.date, 'common.date').toBeUndefined();
   });
@@ -256,7 +256,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     const format = metadata.format;
     expect(format.lossless).toBe(true);
     expect(format.container, 'format.container').toStrictEqual('WAVE');
-    expect(format.codec, 'format.codec').toStrictEqual('PCM');
+    expect(format.codec, 'format.codec').toStrictEqual('pcm_s24le');
     expect(format.bitsPerSample).toStrictEqual(24);
     expect(format.sampleRate).toStrictEqual(48000);
     expect(format.bitrate, 'format.bitrate = 2304000 bits/s').toBe(2304000);
@@ -303,7 +303,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     const metadata = await mm.parseFile(filePath, { duration: true });
     const format = metadata.format;
     expect(format.container, 'format.container').toBe('WAVE');
-    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.codec, 'format.codec').toBe('pcm_s24le');
     expect(format.lossless).toBe(true);
     expect(format.sampleRate).toBe(48000);
     expect(format.bitsPerSample).toBe(24);
@@ -559,7 +559,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       const metadata = await mm.parseFile(filePath, { duration: true });
       const format = metadata.format;
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('ADPCM');
+      expect(format.codec, 'format.codec').toBe('adpcm_ms');
       expect(format.lossless).toBe(false);
       expect(format.sampleRate).toBe(22050);
       expect(format.bitrate, 'format.bitrate = 89240 bits/s').toBe(89240);
@@ -569,14 +569,16 @@ describe('Parse RIFF/WAVE audio format', () => {
     });
 
     it.each([
-      [0x0161, 'WMA_V2', false],
-      [0x0163, 'WMA_LOSSLESS', true],
-      [0x7fff, 'non-PCM (32767)', false]
-    ])('names format tag %i', async (formatTag, codec, lossless) => {
+      ['0x0161', 'wmav2', false],
+      ['0x0163', 'wmalossless', true],
+      ['0x7fff', undefined, false]
+    ])('reads format tag %s', async (formatTag, codec, lossless) => {
       const buffer = fs.readFileSync(path.join(wavSamples, 'alaw.wav'));
-      buffer.writeUInt16LE(formatTag, buffer.indexOf('fmt ') + 8);
+      buffer.writeUInt16LE(Number(formatTag), buffer.indexOf('fmt ') + 8);
       const { format } = await mm.parseBuffer(buffer, 'audio/wav');
       expect(format.codec, 'format.codec').toBe(codec);
+      expect(format.codecId, 'format.codecId').toBe(formatTag);
+      expect(format.trackInfo[0].codecId, 'track.codecId').toBe(formatTag);
       expect(format.lossless).toBe(lossless);
     });
 
@@ -584,7 +586,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       const filePath = path.join(wavSamples, 'alaw.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('ALAW');
+      expect(format.codec, 'format.codec').toBe('pcm_alaw');
       expect(format.lossless).toBe(false);
       expect(format.sampleRate).toBe(44100);
       expect(format.numberOfChannels).toBe(2);
@@ -596,7 +598,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       const filePath = path.join(wavSamples, 'mulaw.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('MULAW');
+      expect(format.codec, 'format.codec').toBe('pcm_mulaw');
       expect(format.lossless).toBe(false);
       expect(format.sampleRate).toBe(44100);
       expect(format.numberOfChannels).toBe(2);
@@ -608,7 +610,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       const filePath = path.join(wavSamples, 'dvi_adpcm.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('DVI_ADPCM');
+      expect(format.codec, 'format.codec').toBe('adpcm_ima_wav');
       expect(format.lossless).toBe(false);
       expect(format.sampleRate).toBe(44100);
       expect(format.numberOfChannels).toBe(2);
@@ -620,7 +622,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       const filePath = path.join(wavSamples, 'gsm610.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('GSM610');
+      expect(format.codec, 'format.codec').toBe('gsm_ms');
       expect(format.lossless).toBe(false);
       expect(format.sampleRate).toBe(8000);
       expect(format.numberOfChannels).toBe(1);
@@ -635,7 +637,7 @@ describe('Parse RIFF/WAVE audio format', () => {
       const filePath = path.join(wavSamples, 'mpeglayer3.wav');
       const { format } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('MPEGLAYER3');
+      expect(format.codec, 'format.codec').toBe('mp3');
       expect(format.lossless).toBe(false);
       expect(format.sampleRate).toBe(44100);
       expect(format.numberOfChannels).toBe(2);
@@ -691,7 +693,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     it('resolves 24-bit PCM from the SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm24-extensible.wav'));
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('PCM');
+      expect(format.codec, 'format.codec').toBe('pcm_s24le');
       expect(format.lossless).toBe(true);
       expect(format.bitsPerSample).toBe(24);
       expect(format.sampleRate).toBe(8000);
@@ -702,7 +704,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('uses wValidBitsPerSample for extensible PCM bit depth', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm20-in24-extensible.wav'));
-      expect(format.codec, 'format.codec').toBe('PCM');
+      expect(format.codec, 'format.codec').toBe('pcm_s24le');
       expect(format.lossless).toBe(true);
       expect(format.bitsPerSample).toBe(20);
     });
@@ -719,7 +721,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('resolves IEEE float from the SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'f32-extensible.wav'));
-      expect(format.codec, 'format.codec').toBe('IEEE_FLOAT');
+      expect(format.codec, 'format.codec').toBe('pcm_f32le');
       expect(format.lossless).toBe(true);
       expect(format.bitsPerSample).toBe(32);
       expect(format.numberOfSamples).toBe(800);
@@ -728,19 +730,21 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('resolves a lossy SubFormat GUID', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'alaw-extensible.wav'));
-      expect(format.codec, 'format.codec').toBe('ALAW');
+      expect(format.codec, 'format.codec').toBe('pcm_alaw');
       expect(format.lossless).toBe(false);
     });
 
     it('falls back when cbSize is too small for a SubFormat GUID', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(0, true), { mimeType: 'audio/wav' });
-      expect(format.codec, 'format.codec').toBe('non-PCM (65534)');
+      expect(format.codec, 'format.codec').toBeUndefined();
+      expect(format.codecId, 'format.codecId').toBe('0xfffe');
       expect(format.lossless).toBe(false);
     });
 
     it('falls back for a non-standard SubFormat GUID', async () => {
       const { format } = await mm.parseBuffer(createExtensibleWave(22, false), { mimeType: 'audio/wav' });
-      expect(format.codec, 'format.codec').toBe('non-PCM (65534)');
+      expect(format.codec, 'format.codec').toBeUndefined();
+      expect(format.codecId, 'format.codecId').toBe('0xfffe');
       expect(format.lossless).toBe(false);
     });
   });
@@ -748,7 +752,7 @@ describe('Parse RIFF/WAVE audio format', () => {
   describe('fact chunk', () => {
     it('does not mark uncompressed IEEE float lossy', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'f32-fact.wav'));
-      expect(format.codec, 'format.codec').toBe('IEEE_FLOAT');
+      expect(format.codec, 'format.codec').toBe('pcm_f32le');
       expect(format.lossless).toBe(true);
       expect(format.numberOfSamples, 'numberOfSamples from fact chunk').toBe(800);
       expect(format.duration).toBe(0.1);
@@ -756,7 +760,7 @@ describe('Parse RIFF/WAVE audio format', () => {
 
     it('does not mark PCM lossy', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'pcm16-fact.wav'));
-      expect(format.codec, 'format.codec').toBe('PCM');
+      expect(format.codec, 'format.codec').toBe('pcm_s16le');
       expect(format.lossless).toBe(true);
       expect(format.numberOfSamples, 'numberOfSamples from fact chunk').toBe(800);
     });
@@ -766,7 +770,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     it('reports FLAC as lossless', async () => {
       const { format } = await mm.parseFile(path.join(wavSamples, 'flac-in-wav.wav'));
       expect(format.container, 'format.container').toBe('WAVE');
-      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.codec, 'format.codec').toBe('flac');
       expect(format.lossless).toBe(true);
       expect(format.bitsPerSample).toBe(16);
       expect(format.numberOfSamples, 'numberOfSamples from fact chunk').toBe(800);
@@ -795,7 +799,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     const { format } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('WAVE');
-    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.codec, 'format.codec').toBe('pcm_s16le');
     expect(format.duration, 'format.duration').toBe(27648 / 44100);
     expect(format.sampleRate, 'format.sampleRate').toBe(44100);
     expect(format.bitrate, 'format.bitrate = 1411200 bits/s').toBe(1411200);
@@ -807,7 +811,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     const { format } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('WAVE');
-    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.codec, 'format.codec').toBe('pcm_s24le');
     expect(format.sampleRate, 'format.sampleRate').toBe(44100);
     expect(format.bitrate, 'format.bitrate = 2116800 bits/s').toBe(2116800);
     expect(format.duration!, 'format.duration').closeTo(3 / 44100, 1 / 20000);
@@ -820,7 +824,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     const { format } = await mm.parseFile(filePath);
 
     expect(format.container).toBe('WAVE');
-    expect(format.codec).toBe('PCM');
+    expect(format.codec).toBe('pcm_s16le');
     expect(format.bitrate, 'format.bitrate = 256000 bits/s').toBe(256000);
     // assert.strictEqual(format.numberOfSamples, 2158080, 'format.numberOfSamples');
     expect(format.duration!, 'format.duration').closeTo(2478 / 16000, 5 / 1000);
@@ -833,7 +837,7 @@ describe('Parse RIFF/WAVE audio format', () => {
     const { format, common, native } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('WAVE');
-    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.codec, 'format.codec').toBe('pcm_s24le');
 
     expect(common.artist, 'common.artists').toBe('Some Composer');
     expect(common.title, 'common.title').toBe('Title Redacted');

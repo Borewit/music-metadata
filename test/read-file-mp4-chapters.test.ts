@@ -95,7 +95,7 @@ describe('MPEG-4 chapters', () => {
           const { common, format } = metadata;
 
           expect(format.container, 'format.container').toStrictEqual('M4A/3gp5/isom');
-          expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+          expect(format.codec, 'format.codec').toStrictEqual('aac');
           expect(format.duration!, 'format.duration').closeTo(991.213, 1 / 500);
           expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
           expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
@@ -665,7 +665,7 @@ describe('MPEG-4 chapters', () => {
                 includeChapters: true
               });
               expect(metadata.format.duration).closeTo(10, 0.02);
-              expect(metadata.format.codec).toBe('MPEG-4/AAC');
+              expect(metadata.format.codec).toBe('aac');
               expect(
                 metadata.format.chapters?.map(({ title, start, end, timeScale }) => ({
                   title,

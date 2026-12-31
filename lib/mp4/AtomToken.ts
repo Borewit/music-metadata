@@ -705,7 +705,7 @@ export const SoundSampleDescriptionV0: IGetToken<ISoundSampleDescriptionV0> = {
  * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-SW1
  */
 export const SoundSampleDescriptionV2: IGetToken<
-  Pick<ISoundSampleDescriptionV0, 'numAudioChannels' | 'sampleRate'> & { sampleSize?: number }
+  Pick<ISoundSampleDescriptionV0, 'numAudioChannels' | 'sampleRate'> & { sampleSize?: number; formatFlags: number }
 > = {
   len: 48,
 
@@ -715,7 +715,8 @@ export const SoundSampleDescriptionV2: IGetToken<
       sampleRate: Token.Float64_BE.get(buf, off + 16),
       numAudioChannels: Token.UINT32_BE.get(buf, off + 24),
       // Bits per channel: zero for compressed audio
-      sampleSize: Token.UINT32_BE.get(buf, off + 32) || undefined
+      sampleSize: Token.UINT32_BE.get(buf, off + 32) || undefined,
+      formatFlags: Token.UINT32_BE.get(buf, off + 36)
     };
   }
 };

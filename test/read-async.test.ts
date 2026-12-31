@@ -321,7 +321,7 @@ describe('Observer updates during asynchronous parsing', () => {
       {
         id: 'codec',
         type: 'format',
-        value: 'FLAC'
+        value: 'flac'
       },
       {
         id: 'hasAudio',

@@ -4,6 +4,7 @@ import { createTokenizerView, EndOfStreamError, type IRandomAccessTokenizer, typ
 import * as Token from 'token-types';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { getPcmCodec } from '../common/Codec.js';
 import { detectImageType } from '../common/MediaFileType.js';
 import { readProjectionBounds } from '../common/SphericalVideo.js';
 import { applyTrackTags, type TrackTagProperty } from '../common/TrackInfo.js';
@@ -14,6 +15,7 @@ import { AdtsFrameHeader } from '../mpeg/AdtsFrameHeader.js';
 import { CommonHeader, IdentificationHeader } from '../ogg/vorbis/Vorbis.js';
 import {
   type AnyTagValue,
+  type AudioCodec,
   type IChapter,
   type IPicture,
   type IProjectionPose,
@@ -21,9 +23,10 @@ import {
   type ITrackInfo,
   type IVideoTrack,
   type ProjectionType,
-  TrackType
+  TrackType,
+  type VideoCodec
 } from '../type.js';
-import { isLosslessWaveFormat, waveFormats } from '../wav/WaveChunk.js';
+import { getWaveCodec, isLosslessWaveFormat, waveFormats } from '../wav/WaveChunk.js';
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
@@ -68,8 +71,10 @@ interface IMetadataTag {
 }
 
 interface IEncoder {
-  lossy: boolean;
-  format: string;
+  /** Not set when unknown */
+  lossy?: boolean;
+  /** Not set for uncompressed audio, of which the codec depends on the sample entry, and for captions */
+  codec?: AudioCodec;
   /** Bits of a stored sample, when the sample entry gives another number */
   bitsPerSample?: number;
 }
@@ -85,6 +90,8 @@ interface ISoundSampleDescription {
      * Number of bits in each uncompressed sound sample
      */
     sampleSize?: number;
+    /** Format flags of uncompressed audio, from sound sample description version 2 */
+    formatFlags?: number;
     /**
      * Compression ID
      */
@@ -94,6 +101,8 @@ interface ISoundSampleDescription {
     /** Sample rate of the output, when SBR gives another one */
     outputSampleRate?: number;
   };
+  /** Byte order of uncompressed audio, when the codec configuration tells it */
+  littleEndian?: boolean;
   /** Packets of audio which is stored in blocks, from sound sample description version 1 */
   packet?: { samples: number; bytes: number };
 }
@@ -148,101 +157,114 @@ type ITrackChapter = IChapter & { timeScale: number };
 const encoderDict: { [dataFormatId: string]: IEncoder } = {
   MAC3: {
     lossy: true,
-    format: 'MACE 3:1'
+    codec: 'mace3'
   },
   MAC6: {
     lossy: true,
-    format: 'MACE 6:1'
+    codec: 'mace6'
   },
   // The sample entry of ADPCM, u-law and A-law has the 16 bits of a decoded sample: a stored sample has 4 or 8
   ima4: {
     lossy: true,
-    format: 'IMA 4:1',
+    codec: 'adpcm_ima_qt',
     bitsPerSample: 4
   },
   ulaw: {
     lossy: true,
-    format: 'uLaw 2:1',
+    codec: 'pcm_mulaw',
     bitsPerSample: 8
   },
   alaw: {
     lossy: true,
-    format: 'ALaw 2:1',
+    codec: 'pcm_alaw',
     bitsPerSample: 8
   },
   agsm: {
     lossy: true,
-    format: 'GSM 06.10'
+    codec: 'gsm'
   },
   Qclp: {
     lossy: true,
-    format: 'QUALCOMM PureVoice'
+    codec: 'qcelp'
   },
   '.mp2': {
     lossy: true,
-    format: 'MPEG-1 layer 2'
+    codec: 'mp2'
   },
   '.mp3': {
     lossy: true,
-    format: 'MPEG-1 layer 3'
+    codec: 'mp3'
   },
   // 3GPP, named as the AMR parser does
   samr: {
     lossy: true,
-    format: 'AMR'
+    codec: 'amr_nb'
   },
   sawb: {
     lossy: true,
-    format: 'AMR-WB'
+    codec: 'amr_wb'
   },
   alac: {
     lossy: false,
-    format: 'ALAC'
+    codec: 'alac'
   },
   'ac-3': {
     lossy: true,
-    format: 'AC-3'
+    codec: 'ac3'
   },
   'ac-4': {
     lossy: true,
-    format: 'AC-4'
+    codec: 'ac4'
   },
   'ec-3': {
     lossy: true,
-    format: 'E-AC-3'
+    codec: 'eac3'
+  },
+  dtsc: {
+    lossy: true,
+    codec: 'dts'
+  },
+  dtse: {
+    lossy: true,
+    codec: 'dts'
+  },
+  // DTS-HD is lossy as well as lossless
+  dtsh: {
+    codec: 'dts'
+  },
+  dtsl: {
+    lossy: false,
+    codec: 'dts'
   },
   fLaC: {
     lossy: false,
-    format: 'FLAC'
+    codec: 'flac'
   },
   mlpa: {
     lossy: false,
-    format: 'Dolby TrueHD'
+    codec: 'truehd'
   },
   Opus: {
     lossy: true,
-    format: 'Opus'
+    codec: 'opus'
   },
   mp4a: {
     lossy: true,
-    format: 'MPEG-4/AAC'
+    codec: 'aac'
   },
   mp4s: {
-    lossy: true,
-    format: 'MP4S'
+    lossy: true
   },
   // Closed Captioning Media, https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-SW87
   c608: {
-    lossy: true,
-    format: 'CEA-608'
+    lossy: true
   },
   c708: {
-    lossy: true,
-    format: 'CEA-708'
+    lossy: true
   }
 };
 
-const pcmEncoder: IEncoder = { lossy: false, format: 'PCM' };
+const pcmEncoder: IEncoder = { lossy: false };
 
 /**
  * Uncompressed audio, with the number of bits per sample when the data format determines it.
@@ -324,6 +346,7 @@ function* sampleEntryChildren(data: Uint8Array, offset: number): Generator<{ nam
 }
 
 interface ILosslessConfig {
+  littleEndian?: boolean;
   sampleRate?: number;
   bitsPerSample?: number;
   channels?: number;
@@ -382,6 +405,10 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
           return { sampleRate: rate === 0xf ? undefined : (rate & 8 ? 44100 : 48000) << (rate & 7) };
         }
 
+        case 'enda': // QuickTime: not zero for little-endian
+          pcm.littleEndian = payload.length >= 2 && payload[1] !== 0;
+          break;
+
         case 'srat':
           if (config.length >= 4) {
             pcm.sampleRate = Token.UINT32_BE.get(config, 0) || undefined;
@@ -389,6 +416,7 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
           break;
 
         case 'pcmC':
+          pcm.littleEndian = (config[0] & 1) !== 0;
           pcm.bitsPerSample = config[1] || undefined;
           break;
       }
@@ -423,16 +451,20 @@ function isAudioTrack(track: Pick<ITrackDescription, 'soundSampleDescription' | 
  * QuickTime names the codecs of WAVE files `ms`, followed by the 16-bit WAVE format tag.
  * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-75770
  */
-function getWaveEncoder(dataFormat: string): IEncoder | undefined {
+function getWaveEncoder(dataFormat: string, sampleSize?: number): IEncoder | undefined {
   if (!dataFormat.startsWith('ms')) {
     return undefined;
   }
   const formatTag = (dataFormat.charCodeAt(2) << 8) | dataFormat.charCodeAt(3);
-  // MP3 has the same name as in an MP4 file
-  const format = formatTag === 0x55 ? 'MPEG-1 layer 3' : waveFormats[formatTag]?.name;
   // Microsoft ADPCM (2) and DVI/IMA ADPCM (0x11) store 4 bits per sample
   const bitsPerSample = formatTag === 0x02 || formatTag === 0x11 ? 4 : undefined;
-  return format ? { lossy: !isLosslessWaveFormat(formatTag), format, bitsPerSample } : undefined;
+  return waveFormats[formatTag]
+    ? {
+        lossy: !isLosslessWaveFormat(formatTag),
+        codec: getWaveCodec(formatTag, sampleSize),
+        bitsPerSample
+      }
+    : undefined;
 }
 
 /** Codec of a sample description, undefined when it is not a known audio codec. */
@@ -443,8 +475,33 @@ function getEncoder(
   return (
     ssd.encoder ??
     encoderDict[ssd.dataFormat] ??
-    (isAudioTrack(track) ? (ssd.dataFormat in pcmFormats ? pcmEncoder : getWaveEncoder(ssd.dataFormat)) : undefined)
+    (isAudioTrack(track)
+      ? ssd.dataFormat in pcmFormats
+        ? pcmEncoder
+        : getWaveEncoder(ssd.dataFormat, ssd.description?.sampleSize)
+      : undefined)
   );
+}
+
+/** Codec of uncompressed audio, undefined for any other */
+function getPcmCodecOfTrack({
+  dataFormat,
+  description,
+  littleEndian
+}: ISoundSampleDescription): AudioCodec | undefined {
+  if (!(dataFormat in pcmFormats)) {
+    return undefined;
+  }
+  // Bits of the format flags: floating point, big-endian, signed integer
+  const flags = description?.formatFlags;
+  return getPcmCodec(description?.sampleSize, {
+    float: ['fl32', 'fl64', 'fpcm'].includes(dataFormat) || (!!flags && (flags & 1) !== 0),
+    bigEndian: dataFormat !== 'sowt' && (flags === undefined ? !littleEndian : (flags & 2) !== 0),
+    unsigned:
+      dataFormat === 'raw ' ||
+      dataFormat === 'NONE' ||
+      (dataFormat === 'lpcm' && flags !== undefined && (flags & 4) === 0)
+  });
 }
 
 /**
@@ -453,32 +510,63 @@ function getEncoder(
  * That of MPEG audio covers layers I to III, layer III is the one used in practice: https://www.w3.org/TR/webcodecs-mp3-codec-registration/
  */
 const objectTypeEncoders: { [objectTypeIndication: number]: IEncoder } = {
-  105: { lossy: true, format: 'MPEG-2 layer 3' },
-  107: { lossy: true, format: 'MPEG-1 layer 3' },
-  169: { lossy: true, format: 'DTS' },
+  105: { lossy: true, codec: 'mp3' },
+  107: { lossy: true, codec: 'mp3' },
+  165: { lossy: true, codec: 'ac3' },
+  166: { lossy: true, codec: 'eac3' },
+  169: { lossy: true, codec: 'dts' },
+  173: { lossy: true, codec: 'opus' },
+  225: { lossy: true, codec: 'qcelp' },
   // Not registered, FFmpeg writes it: https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/isom.c
-  221: { lossy: true, format: 'Vorbis' }
+  221: { lossy: true, codec: 'vorbis' }
 };
 
-/** Names of the image formats QuickTime stores as video, by sample entry. */
-const imageCodecs: { [dataFormatId: string]: string } = {
-  jpeg: 'JPEG',
-  'png ': 'PNG'
+/**
+ * Video codecs, by sample entry; that of `mp4v` depends on its object type indication
+ * Ref: https://mp4ra.org/registered-types/sample-entries
+ */
+const videoCodecs: { [dataFormatId: string]: VideoCodec | undefined } = {
+  jpeg: 'mjpeg',
+  'png ': 'png',
+  avc1: 'h264',
+  avc2: 'h264',
+  avc3: 'h264',
+  avc4: 'h264',
+  hvc1: 'hevc',
+  hev1: 'hevc',
+  vvc1: 'vvc',
+  vvi1: 'vvc',
+  // Dolby Vision, by the codec it is based on
+  dva1: 'h264',
+  dvav: 'h264',
+  dvh1: 'hevc',
+  dvhe: 'hevc',
+  h263: 'h263',
+  s263: 'h263',
+  vp08: 'vp8',
+  vp09: 'vp9',
+  av01: 'av1',
+  apco: 'prores',
+  apcs: 'prores',
+  apcn: 'prores',
+  apch: 'prores',
+  ap4h: 'prores',
+  ap4x: 'prores'
 };
 
 /** Video within an `mp4v` sample entry, by its object type indication: https://mp4ra.org/registered-types/object-types */
-const mpegVideoCodecs: { [objectTypeIndication: number]: string } = {
-  0x20: 'MPEG-4 Visual',
+const mpegVideoCodecs: { [objectTypeIndication: number]: VideoCodec | undefined } = {
+  0x20: 'mpeg4',
   // One for each of the MPEG-2 profiles
-  0x60: 'MPEG-2 Video',
-  0x61: 'MPEG-2 Video',
-  0x62: 'MPEG-2 Video',
-  0x63: 'MPEG-2 Video',
-  0x64: 'MPEG-2 Video',
-  0x65: 'MPEG-2 Video',
-  0x6a: 'MPEG-1 Video',
-  0x6c: 'JPEG',
-  0x6d: 'PNG'
+  0x60: 'mpeg2video',
+  0x61: 'mpeg2video',
+  0x62: 'mpeg2video',
+  0x63: 'mpeg2video',
+  0x64: 'mpeg2video',
+  0x65: 'mpeg2video',
+  0x6a: 'mpeg1video',
+  0x6c: 'mjpeg',
+  0x6d: 'png'
 };
 
 /** Projection of spherical video, by the name of its box within `proj` */
@@ -502,6 +590,27 @@ interface IAudioConfig {
   sampleRate?: number;
   outputSampleRate?: number;
 }
+
+/** Audio other than AAC by MPEG-4 Audio Object Type (ISO/IEC 14496-3, table 1.17), without a codec when it has no name */
+function getMpeg4Encoder(objectType: number): IEncoder | undefined {
+  switch (objectType) {
+    case 32:
+      return { codec: 'mp1', lossy: true };
+    case 33:
+      return { codec: 'mp2', lossy: true };
+    case 34:
+      return { codec: 'mp3', lossy: true };
+    case 35:
+      return { codec: 'dst', lossy: false };
+    case 36:
+      return { codec: 'mp4als', lossy: false };
+    default:
+      return aacObjectTypes.has(objectType) ? undefined : {};
+  }
+}
+
+/** Main, LC, SSR, LTP, SBR, scalable, the error resilient ones, PS, ELD and USAC */
+const aacObjectTypes: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 17, 19, 20, 22, 23, 29, 39, 42]);
 
 /**
  * Read the sample rate from the Vorbis identification header, as the 16.16 sample entry cannot hold rates above 65535 Hz.
@@ -762,27 +871,6 @@ export class MP4Parser extends BasicParser {
     }
 
     // Post process metadata
-    const formatList: string[] = [];
-    this.tracks.forEach(track => {
-      const trackFormats: string[] = [];
-
-      // Sample descriptions are alternative encodings of one track, not separate tracks.
-      for (const ssd of track.soundSampleDescription) {
-        const encoderInfo = getEncoder(track, ssd);
-        if (encoderInfo) {
-          trackFormats.push(encoderInfo.format);
-        }
-      }
-
-      if (trackFormats.length >= 1) {
-        formatList.push(trackFormats.join('/'));
-      }
-    });
-
-    if (formatList.length > 0) {
-      this.metadata.setFormat('codec', [...new Set(formatList)].join('+'));
-    }
-
     const audioTracks = [...this.tracks.values()].filter(isAudioTrack);
 
     // Both audio and video use the same sample tables and fragment timing.
@@ -816,7 +904,7 @@ export class MP4Parser extends BasicParser {
       }
       const encoderInfo = getEncoder(audioTrack, ssd);
       if (encoderInfo) {
-        this.metadata.setFormat('lossless', !encoderInfo.lossy);
+        this.metadata.setFormat('lossless', encoderInfo.lossy === undefined ? undefined : !encoderInfo.lossy);
       } else if (audioTracks.length > 1) {
         this.metadata.setFormat('lossless', undefined);
       }
@@ -824,6 +912,9 @@ export class MP4Parser extends BasicParser {
 
     if (audioTracks.length >= 1) {
       const firstAudioTrack = audioTracks[0];
+      const [ssd] = firstAudioTrack.soundSampleDescription;
+      this.metadata.setFormat('codec', getEncoder(firstAudioTrack, ssd)?.codec ?? getPcmCodecOfTrack(ssd));
+      this.metadata.setFormat('codecId', ssd.dataFormat);
       if (firstAudioTrack.duration) {
         this.metadata.setFormat('duration', firstAudioTrack.duration);
         if (firstAudioTrack.sizeInBytes) {
@@ -1635,11 +1726,13 @@ export class MP4Parser extends BasicParser {
     if (ssd) {
       info.codecId = ssd.dataFormat;
       const encoder = getEncoder(track, ssd);
-      // Not part of format.codec, which names the audio
-      const videoCodec = info.type === TrackType.video ? this.readVideoCodecName(ssd, description) : undefined;
-      info.codecName = encoder?.format ?? videoCodec ?? `<${ssd.dataFormat}>`;
+      const videoCodec = info.type === TrackType.video ? this.readVideoCodec(ssd, description) : undefined;
+      const codec = videoCodec ?? encoder?.codec ?? (encoder && getPcmCodecOfTrack(ssd));
+      if (codec) {
+        info.codec = codec;
+      }
       if (info.type === TrackType.audio) {
-        if (encoder) {
+        if (encoder?.lossy !== undefined) {
           info.lossless = !encoder.lossy;
         }
         if (ssd.description) {
@@ -2107,10 +2200,8 @@ export class MP4Parser extends BasicParser {
               throw new Mp4ContentError('Truncated mp4a sound sample description');
             }
             const audioConfig = this.readAudioConfig(description, childOffset);
-            ssd.encoder = audioConfig?.encoder;
-            if (audioConfig?.objectType === 36) {
-              ssd.encoder = { format: 'MPEG-4/ALS', lossy: false };
-            }
+            ssd.encoder =
+              audioConfig?.objectType === undefined ? audioConfig?.encoder : getMpeg4Encoder(audioConfig.objectType);
             // Escaped Audio Object Type 42 identifies USAC (xHE-AAC).
             if (audioConfig?.objectType === 42) {
               ssd.codecProfile = 'xHE-AAC';
@@ -2128,7 +2219,7 @@ export class MP4Parser extends BasicParser {
             const { sampleRate } = readLosslessConfig(ssd.dataFormat, description, childOffset);
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate * (version.version === 2 ? 1 : 65536);
           } else if (['alac', 'fLaC', 'ipcm', 'fpcm'].includes(ssd.dataFormat)) {
-            const { sampleRate, bitsPerSample, channels } = readLosslessConfig(
+            const { sampleRate, bitsPerSample, channels, littleEndian } = readLosslessConfig(
               ssd.dataFormat,
               description,
               childOffset
@@ -2136,10 +2227,14 @@ export class MP4Parser extends BasicParser {
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate;
             ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
             ssd.description.numAudioChannels = channels ?? ssd.description.numAudioChannels;
+            ssd.littleEndian = littleEndian;
           } else {
             ssd.description.sampleSize =
               (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat] ?? getWaveEncoder(ssd.dataFormat))
                 ?.bitsPerSample ?? ssd.description.sampleSize;
+            if (pcmFormats[ssd.dataFormat]?.bitsPerSample) {
+              ssd.littleEndian = readLosslessConfig(ssd.dataFormat, description, childOffset).littleEndian;
+            }
           }
         }
       }
@@ -2181,10 +2276,10 @@ export class MP4Parser extends BasicParser {
     }
   }
 
-  /** Codec name of a video track, undefined when the sample entry does not tell. */
-  private readVideoCodecName({ dataFormat }: ISoundSampleDescription, sampleEntry?: Uint8Array): string | undefined {
+  /** Codec of a video track, undefined when the sample entry does not tell. */
+  private readVideoCodec({ dataFormat }: ISoundSampleDescription, sampleEntry?: Uint8Array): VideoCodec | undefined {
     if (dataFormat !== 'mp4v' || !sampleEntry) {
-      return imageCodecs[dataFormat];
+      return videoCodecs[dataFormat];
     }
     try {
       for (const { name, payload } of sampleEntryChildren(sampleEntry, visualSampleEntryLength)) {
@@ -2296,6 +2391,7 @@ export class MP4Parser extends BasicParser {
   }
 
   private readEsdsAudioConfig(data: Uint8Array): IAudioConfig | undefined {
+    let unknown: IAudioConfig | undefined;
     for (const config of this.readDecoderConfigs(data)) {
       const [objectTypeIndication, streamType] = config;
       if (streamType >>> 2 !== 5) {
@@ -2303,10 +2399,14 @@ export class MP4Parser extends BasicParser {
       }
       const encoder = objectTypeEncoders[objectTypeIndication];
       if (encoder) {
-        return { encoder, sampleRate: encoder.format === 'Vorbis' ? this.readVorbisSampleRate(config) : undefined };
+        return { encoder, sampleRate: encoder.codec === 'vorbis' ? this.readVorbisSampleRate(config) : undefined };
       }
       // AudioSpecificConfig is defined for MPEG-4 Audio
       if (objectTypeIndication !== 0x40) {
+        // 0x66 to 0x68 are AAC of MPEG-2
+        if (objectTypeIndication < 0x66 || objectTypeIndication > 0x68) {
+          unknown = { encoder: {} };
+        }
         continue;
       }
       for (const specific of this.readDescriptors(config, 13)) {
@@ -2323,6 +2423,7 @@ export class MP4Parser extends BasicParser {
         return readAudioSpecificConfig(type, specific.body);
       }
     }
+    return unknown;
   }
 
   /**
@@ -2380,8 +2481,8 @@ export class MP4Parser extends BasicParser {
     if (!ssd || track.handler?.handlerType !== 'vide') {
       return false;
     }
-    const codec = this.readVideoCodecName(ssd, track.sampleDescriptions?.[0]?.description);
-    return codec === 'JPEG' || codec === 'PNG';
+    const codec = this.readVideoCodec(ssd, track.sampleDescriptions?.[0]?.description);
+    return codec === 'mjpeg' || codec === 'png';
   }
 
   private async parseChapters(mediaDataRanges: IMediaDataRange[], forwardOnly = false): Promise<void> {

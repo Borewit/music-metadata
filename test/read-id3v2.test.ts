@@ -114,7 +114,7 @@ describe('ID3v2', () => {
             'audio/mpeg'
           );
           expect(metadata.format.tagTypes).toContain(`ID3v2.${major}`);
-          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.codec).toBe('mp3');
           expect(metadata.format.sampleRate).toBe(44100);
           expect(metadata.format.numberOfChannels).toBe(2);
           expect(metadata.common.title).toBe('TagLib parity tone');
@@ -145,7 +145,7 @@ describe('ID3v2', () => {
             ? await mm.parseStream(Readable.from([await readFile(filename)], { objectMode: false }), 'audio/mpeg')
             : await mm.parseFile(filename);
           expect(metadata.format.tagTypes).toContain(`ID3v2.${major}`);
-          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.codec).toBe('mp3');
           expect(metadata.common.producers).toStrictEqual(['First', 'Second', 'Third', 'Fourth']);
           expect(metadata.common.engineers).toStrictEqual(['Engineer']);
           expect(metadata.common.arrangers).toStrictEqual(['Arranger']);
@@ -300,7 +300,7 @@ describe('ID3v2', () => {
           expect(common.isrcs).toStrictEqual(
             major === 3 ? ['USABC2400001', 'USABC2400002'] : ['USABC2400001/USABC2400002']
           );
-          expect(format.codec).toBe('MPEG 1 Layer 3');
+          expect(format.codec).toBe('mp3');
           expect(format.duration ?? 0).toBeGreaterThan(1);
           expect(quality.warnings).toHaveLength(0);
         });
@@ -406,7 +406,7 @@ describe('ID3v2', () => {
           const filename = path.join(samplePath, 'mp3', `id3v2.${major}-${owner}.mp3`);
           const metadata = await mm.parseFile(filename);
           expect(metadata.common[commonId]).toBe(expectedLevel);
-          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.codec).toBe('mp3');
           expect(metadata.format.sampleRate).toBe(44100);
           expect(metadata.format.duration).toBeGreaterThan(0);
           expect(metadata.quality.warnings).toHaveLength(0);
@@ -943,7 +943,7 @@ describe('ID3v2', () => {
       expect(common.title).toBe('Tëst');
       expect(common.artist).toBe('Example Artist');
       expect(common.comments).toStrictEqual(comments);
-      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(format.codec).toBe('mp3');
       expect(format.sampleRate).toBe(44100);
       expect(format.numberOfChannels).toBe(2);
       expect(format.duration).toBeGreaterThan(0);

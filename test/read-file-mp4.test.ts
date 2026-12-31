@@ -669,7 +669,7 @@ describe('Parse MPEG-4', () => {
     function checkFormat(format: mm.IFormat) {
       expect(format.lossless).toStrictEqual(false);
       expect(format.container, 'container').toStrictEqual('M4A/isom/iso2');
-      expect(format.codec, 'codec').toStrictEqual('MPEG-4/AAC');
+      expect(format.codec, 'codec').toStrictEqual('aac');
       expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
       expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['iTunes']);
@@ -767,7 +767,7 @@ describe('Parse MPEG-4', () => {
         const { format, common, native } = await parser.parse(filePath, 'audio/mp4');
 
         expect(format.container, 'format.container').toStrictEqual('isom/iso2/mp41');
-        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.codec, 'format.codec').toStrictEqual('aac');
         expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
         expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
         expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
@@ -797,7 +797,7 @@ describe('Parse MPEG-4', () => {
         const { common, format } = await parser.parse(filePath, 'audio/mp4');
 
         expect(format.container, 'format.container').toStrictEqual('M4A/mp42/isom');
-        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.codec, 'format.codec').toStrictEqual('aac');
         expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
         expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
         expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
@@ -826,7 +826,7 @@ describe('Parse MPEG-4', () => {
           const { common, format, native } = await parser.parse(filePath, 'audio/mp4');
 
           expect(format.container, 'format.container').toStrictEqual('M4A/3gp5/isom');
-          expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+          expect(format.codec, 'format.codec').toStrictEqual('aac');
           expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
           expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
           expect(format.bitrate).closeTo(62953.9117244667, 0.000001);
@@ -859,7 +859,7 @@ describe('Parse MPEG-4', () => {
           const { common, format, native } = await parser.parse(filePath, 'video/mp4');
 
           expect(format.container, 'format.container').toStrictEqual('mp42/isom');
-          expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC+AC-3+CEA-608');
+          expect(format.codec, 'format.codec').toStrictEqual('aac');
           expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
           expect(format.hasVideo, 'format.hasVideo').toStrictEqual(true);
 
@@ -964,7 +964,7 @@ describe('Parse MPEG-4', () => {
 
         const { format, common } = await parser.parse(filePath, 'video/mp4');
         expect(format.container, 'format.container').toStrictEqual('mp42/isom');
-        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC+MP4S');
+        expect(format.codec, 'format.codec').toStrictEqual('aac');
         expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
         expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
@@ -987,7 +987,7 @@ describe('Parse MPEG-4', () => {
         const { format, common } = await parser.parse(filePath, 'audio/m4a');
 
         expect(format.container, 'format.container').toStrictEqual('M4A/mp42/isom');
-        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.codec, 'format.codec').toStrictEqual('aac');
         expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
         expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
 
@@ -1012,7 +1012,7 @@ describe('Parse MPEG-4', () => {
     const metadata = await mm.parseFile(m4aFile);
     const { format, common, quality } = metadata;
     expect(format.container, 'format.container').toBe('M4A/mp42/isom');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
     expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
     expect(format.bitsPerSample, 'format.bitsPerSample').toStrictEqual(16);
@@ -1032,7 +1032,7 @@ describe('Parse MPEG-4', () => {
   it('handles box.id = 0000', async () => {
     const { format, common } = await mm.parseFile(path.join(mp4Samples, 'issue-387.m4a'));
     expect(format.container, 'format.container').toBe('M4A/mp42/isom');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.duration!, 'format.duration').closeTo(224.00290249433107, 1 / 200);
     expect(format.sampleRate!, 'format.sampleRate').closeTo(44100, 1 / 200);
     expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
@@ -1051,7 +1051,7 @@ describe('Parse MPEG-4', () => {
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
 
     expect(format.container, 'format.container').toBe('M4A/isom/mp42');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.duration!, 'format.duration').closeTo(1.024, 1 / 2000);
     expect(format.sampleRate, 'format.sampleRate').toBe(48000);
     expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);

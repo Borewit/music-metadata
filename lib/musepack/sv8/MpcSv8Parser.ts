@@ -13,6 +13,7 @@ export class MpcSv8Parser extends BasicParser {
       throw new MusepackContentError('Invalid Magic number');
     }
     this.metadata.setFormat('container', 'Musepack, SV8');
+    this.metadata.setFormat('codec', 'musepack8');
     this.metadata.setFormat('lossless', false);
     return this.parsePacket();
   }

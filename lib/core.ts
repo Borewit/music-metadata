@@ -13,6 +13,8 @@ export { scanAppendingHeaders } from './id3v1/TrailingTags.js';
 export * from './ParseError.js';
 export { CouldNotDetermineFileTypeError, UnsupportedFileTypeError } from './ParseError.js';
 export {
+  type AudioCodec,
+  type Codec,
   type IAiffNativeTagMap,
   type IAPEv2NativeTagMap,
   type IAPEv2Picture,
@@ -60,10 +62,12 @@ export {
   type IVideoTrack,
   type IVorbisNativeTagMap,
   LyricsContentType,
+  type PcmCodec,
   type ProjectionType,
   TimestampFormat,
   TrackType,
-  type UrlType
+  type UrlType,
+  type VideoCodec
 } from './type.js';
 export * from './write/browser.js';
 
@@ -138,6 +142,7 @@ export function parseFromTokenizer(tokenizer: ITokenizer, options?: IOptions): P
 }
 
 export { getArtist, getArtists } from './common/Artists.js';
+export { getCodecDisplayName } from './common/Codec.js';
 
 /**
  * Create a dictionary ordered by their tag id (key)

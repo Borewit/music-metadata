@@ -137,8 +137,8 @@ export class WaveParser extends BasicParser {
           // The Util Chunk, non-PCM Formats
           const fmt = await this.readToken<WaveChunk.IWaveFormat>(new WaveChunk.Format(header));
 
-          const formatName = WaveChunk.waveFormats[fmt.wFormatTag]?.name ?? `non-PCM (${fmt.wFormatTag})`;
-          this.metadata.setFormat('codec', formatName);
+          this.metadata.setFormat('codec', WaveChunk.getWaveCodec(fmt.wFormatTag, fmt.wBitsPerSample));
+          this.metadata.setFormat('codecId', WaveChunk.getWaveCodecId(fmt.wFormatTag));
           this.metadata.setFormat('lossless', WaveChunk.isLosslessWaveFormat(fmt.wFormatTag));
           this.metadata.setFormat('bitsPerSample', WaveChunk.getBitsPerSample(fmt));
           this.metadata.setFormat('sampleRate', fmt.nSamplesPerSec);
@@ -359,7 +359,8 @@ export class WaveParser extends BasicParser {
     // The format describes the first audio stream
     const audioTrack = tracks.find(track => track.audio);
     if (audioTrack?.audio) {
-      this.metadata.setFormat('codec', audioTrack.codecName);
+      this.metadata.setFormat('codec', audioTrack.codec);
+      this.metadata.setFormat('codecId', audioTrack.codecId);
       this.metadata.setFormat('lossless', audioTrack.lossless);
       this.metadata.setFormat('sampleRate', audioTrack.audio.samplingFrequency);
       this.metadata.setFormat('numberOfChannels', audioTrack.audio.channels);

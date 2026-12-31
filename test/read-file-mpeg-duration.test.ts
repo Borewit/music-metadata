@@ -50,7 +50,7 @@ describe('MPEG audio duration', () => {
           const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration });
           expect(format.numberOfSamples, `format.numberOfSamples (duration: ${duration})`).toBe(2 * 576);
           expect(format.duration!, `format.duration (duration: ${duration})`).closeTo(0.144, 1e-9);
-          expect(format.codec, `format.codec (duration: ${duration})`).toBe('MPEG 2.5 Layer 3');
+          expect(format.codec, `format.codec (duration: ${duration})`).toBe('mp3');
         }
       });
 
@@ -267,7 +267,7 @@ describe('MPEG audio duration', () => {
 
       function checkMetadata({ format, quality }: mm.IAudioMetadata) {
         expect(format.container).toBe('MPEG');
-        expect(format.codec).toBe('MPEG 1 Layer 3');
+        expect(format.codec).toBe('mp3');
         expect(format.codecProfile).toBe('CBR');
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfChannels).toBe(1);
@@ -298,7 +298,7 @@ describe('MPEG audio duration', () => {
               source === 'buffer'
                 ? await mm.parseBuffer(data, 'audio/mpeg', { duration: true })
                 : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true });
-            expect(format.codec).toBe('MPEG 1 Layer 3');
+            expect(format.codec).toBe('mp3');
             expect(format.sampleRate).toBe(44100);
             expect(format.duration).toBe((40 * 1152) / 44100);
             expect(quality.warnings).toStrictEqual([{ message: 'Frame 1 corrupt: negative frameDataLeft' }]);
@@ -458,7 +458,7 @@ describe('MP3 duration', () => {
           expect(format.sampleRate, 'format.sampleRate').toBe(44100);
           expect(format.duration, 'format.duration (test duration=true)').toBe((57 * 1152) / format.sampleRate);
           expect(format.container, 'format.container').toBe('MPEG');
-          expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+          expect(format.codec, 'format.codec').toBe('mp3');
           expect(format.tool, 'format.tool').toBe('LAME 3.98.4');
         }
 
@@ -495,7 +495,7 @@ describe('MP3 duration', () => {
               const filePath = path.join(mp3SamplePath, `crc-${tag}.mp3`);
               const { format, quality } = await parser.parse(filePath, 'audio/mpeg');
 
-              expect(format.codec).toBe('MPEG 1 Layer 3');
+              expect(format.codec).toBe('mp3');
               expect(format.codecProfile).toBe(profile);
               expect(format.sampleRate).toBe(44100);
               expect(format.numberOfChannels).toBe(2);
@@ -513,7 +513,7 @@ describe('MP3 duration', () => {
       const filePath = path.join(mp3SamplePath, 'Solace.mp3');
       const { format } = await mm.parseFile(filePath, { duration: true });
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.codec, 'format.codec').toBe('mp3');
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
     });
 
@@ -523,7 +523,7 @@ describe('MP3 duration', () => {
         const { format } = await mm.parseFile(filePath, { duration: true });
 
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.codec, 'format.codec').toBe('mp3');
         expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
         expect(format.tool, 'format.tool').toBe('LAME 3.99r');
         expect(format.trackPeakLevel!, 'format.trackPeakLevel').closeTo(0.21857, 5 / 1000000);
@@ -553,7 +553,7 @@ describe('MP3 duration', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container).toBe('MPEG');
-      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(format.codec).toBe('mp3');
       expect(format.tool).toBe('LAME ZyK! ');
     });
   });
@@ -565,7 +565,7 @@ describe('MP3 duration', () => {
         const { format } = await mm.parseFile(filePath, { duration: durationFlag });
 
         expect(format.container).toBe('MPEG');
-        expect(format.codec, '(format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.codec, '(format.codec').toBe('mp3');
         // The Info header counts 4 frames, which leaves out the frame of that header itself
         expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4 * 1152);
         expect(format.duration, 'format.duration').toBe((4 * 1152) / 44100);

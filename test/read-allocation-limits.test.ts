@@ -364,13 +364,6 @@ describe('Shared metadata allocation limits', () => {
       );
     });
 
-    it('limits the codecs of repeated ASF Codec List objects', async () => {
-      const codecs = Buffer.concat([Buffer.alloc(16), uint32LE(50_001), Buffer.alloc(50_001 * 8)]);
-      await expect(
-        mm.parseBuffer(asf('4052d1861d31d011a3a400a0c90348f6', codecs, 2), 'audio/x-ms-wma')
-      ).rejects.toThrow('ASF Codec List entry count 50001 exceeds entry limit 49999');
-    });
-
     const riff = Buffer.concat([
       Buffer.from('RIFF'),
       uint32LE(4 + 5_000 * 8),

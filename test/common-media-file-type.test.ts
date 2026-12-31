@@ -242,7 +242,7 @@ describe('Local media signature detection', () => {
     data.write('junk', 4, 'ascii');
     expect(detectMediaSignature(data)).toBeUndefined();
     const metadata = await parseBuffer(data, { path: 'track.M4V', mimeType: 'audio/mp' });
-    expect(metadata.format.codec).toContain('AAC');
+    expect(metadata.format.codec).toBe('aac');
   });
 
   it('accepts frozen options without adding private trailer state', async () => {

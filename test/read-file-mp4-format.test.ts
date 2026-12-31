@@ -21,7 +21,7 @@ describe('MPEG-4 format', () => {
     for (const parser of Parsers) {
       it(`identifies the playable ALS sample with ${parser.description}`, async () => {
         const { format, quality } = await parser.parse(path.join(mp4Samples, 'luckynight-als.mp4'), 'audio/mp4');
-        expect(format.codec).toBe('MPEG-4/ALS');
+        expect(format.codec).toBe('mp4als');
         expect(format.lossless).toBe(true);
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfChannels).toBe(2);
@@ -30,7 +30,7 @@ describe('MPEG-4 format', () => {
         expect(format.trackInfo).toHaveLength(1);
         expect(format.trackInfo[0]).toMatchObject({
           codecId: 'mp4a',
-          codecName: 'MPEG-4/ALS',
+          codec: 'mp4als',
           lossless: true,
           type: mm.TrackType.audio
         });
@@ -47,7 +47,7 @@ describe('MPEG-4 format', () => {
     const { format } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('isom/iso2/mp41');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
     expect(format.sampleRate, 'format.sampleRate').toBe(44100);
     expect(format.bitsPerSample, 'format.bitsPerSample').toBe(16);
@@ -61,7 +61,7 @@ describe('MPEG-4 format', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('mp42/avc1/iso5');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
     expect(format.hasVideo, 'format.hasVideo').toStrictEqual(true);
     expect(format.duration!, 'format.duration').closeTo(60.13968253968254, 1 / 1000000);
@@ -74,7 +74,7 @@ describe('MPEG-4 format', () => {
     const { format } = await mm.parseFile(filePath, { duration: true });
 
     expect(format.container, 'format.container').toBe('M4A/isom/iso2');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.hasAudio, 'format.hasAudio').toBe(true);
     expect(format.hasVideo, 'format.hasVideo').toBe(false);
     expect(format.bitrate!, 'format.bitrate').closeTo(147916, 1);
@@ -89,7 +89,7 @@ describe('MPEG-4 format', () => {
     const { format } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('isom/iso2/mp41');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.codec, 'format.codec').toBe('aac');
     expect(format.codecProfile).toBe('xHE-AAC');
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
     expect(format.sampleRate, 'format.sampleRate').toBe(44100);
@@ -504,7 +504,8 @@ describe('MPEG-4 format', () => {
           sampleRate: number,
           channels: number,
           bitsPerChannel: number,
-          sampleEntryChildren?: Uint8Array
+          sampleEntryChildren?: Uint8Array,
+          formatFlags = 0
         ) {
           // The 16-byte sample entry base, the 8-byte version header and the 48 bytes of version 2
           const entrySize = 16 + 8 + 48;
@@ -518,8 +519,24 @@ describe('MPEG-4 format', () => {
           view.setFloat64(entry + 40, sampleRate);
           view.setUint32(entry + 48, channels);
           view.setUint32(entry + 56, bitsPerChannel);
+          view.setUint32(entry + 60, formatFlags);
           return data;
         }
+
+        it.each([
+          { formatFlags: 0x08, bits: 8, codec: 'pcm_u8' },
+          { formatFlags: 0x0c, bits: 8, codec: 'pcm_s8' },
+          { formatFlags: 0x0c, bits: 16, codec: 'pcm_s16le' },
+          { formatFlags: 0x0e, bits: 16, codec: 'pcm_s16be' },
+          { formatFlags: 0x09, bits: 32, codec: 'pcm_f32le' }
+        ])('reads $codec from format flags $formatFlags', async ({ formatFlags, bits, codec }) => {
+          const { format } = await mm.parseBuffer(
+            file('lpcm', 48000, 2, bits, undefined, formatFlags),
+            'video/quicktime'
+          );
+          expect(format.codec).toBe(codec);
+          expect(format.trackInfo[0].codec).toBe(codec);
+        });
 
         it('keeps the version 2 sample rate even when AAC-LC signals a higher rate', async () => {
           const esds = box('esds', config(Uint8Array.of(0x10, 0x08))); // 96 kHz, mono
@@ -531,7 +548,7 @@ describe('MPEG-4 format', () => {
 
         it('reads the sample rate of Dolby TrueHD without an MLP specific box', async () => {
           const { format } = await mm.parseBuffer(file('mlpa', 48000, 2, 24), 'video/quicktime');
-          expect(format.codec).toBe('Dolby TrueHD');
+          expect(format.codec).toBe('truehd');
           expect(format.sampleRate).toBe(48000);
         });
 
@@ -571,33 +588,36 @@ describe('MPEG-4 format', () => {
         }
 
         it.each([
-          { dataFormat: 'raw ', bits: 16 },
-          { dataFormat: 'twos', bits: 16 },
-          { dataFormat: 'sowt', bits: 16 },
-          { dataFormat: 'in24', bits: 24 },
-          { dataFormat: 'in32', bits: 32 },
-          { dataFormat: 'fl32', bits: 32 },
-          { dataFormat: 'fl64', bits: 64 }
-        ])('reads $dataFormat as PCM of $bits bits', async ({ dataFormat, bits }) => {
+          { dataFormat: 'raw ', codec: 'pcm_s16be', bits: 16 },
+          { dataFormat: 'twos', codec: 'pcm_s16be', bits: 16 },
+          { dataFormat: 'sowt', codec: 'pcm_s16le', bits: 16 },
+          { dataFormat: 'in24', codec: 'pcm_s24be', bits: 24 },
+          { dataFormat: 'in32', codec: 'pcm_s32be', bits: 32 },
+          { dataFormat: 'fl32', codec: 'pcm_f32be', bits: 32 },
+          { dataFormat: 'fl64', codec: 'pcm_f64be', bits: 64 }
+        ])('reads $dataFormat as PCM of $bits bits', async ({ dataFormat, codec, bits }) => {
           const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
-          expect(format.codec).toBe('PCM');
+          expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(true);
           expect(format.bitsPerSample).toBe(bits);
           expect(format.trackInfo[0]).toMatchObject({
             codecId: dataFormat,
-            codecName: 'PCM',
+            codec,
             lossless: true,
             audio: { bitDepth: bits }
           });
         });
 
-        it.each(['ipcm', 'fpcm'])('reads the bits per sample of %s from the PCM configuration', async dataFormat => {
+        it.each([
+          ['ipcm', 'pcm_s32le'],
+          ['fpcm', 'pcm_f32le']
+        ])('reads the bits per sample of %s from the PCM configuration', async (dataFormat, codec) => {
           // Version and flags, little-endian, 32 bits
           const { format } = await mm.parseBuffer(
             pcmFile(dataFormat, box('pcmC', new Uint8Array([0, 0, 0, 0, 1, 32]))),
             'audio/mp4'
           );
-          expect(format.codec).toBe('PCM');
+          expect(format.codec).toBe(codec);
           expect(format.bitsPerSample).toBe(32);
         });
 
@@ -636,15 +656,15 @@ describe('MPEG-4 format', () => {
         it('does not take uncompressed video for PCM', async () => {
           const { format } = await mm.parseBuffer(pcmFile('raw ', undefined, 'vide'), 'video/quicktime');
           expect(format.codec).toBeUndefined();
-          expect(format.trackInfo[0].codecName).toBe('<raw >');
+          expect(format.trackInfo[0].codec).toBeUndefined();
         });
 
         it.each([
-          { dataFormat: 'alaw', codec: 'ALaw 2:1', bits: 8 },
-          { dataFormat: 'ulaw', codec: 'uLaw 2:1', bits: 8 },
-          { dataFormat: 'ima4', codec: 'IMA 4:1', bits: 4 },
-          { dataFormat: 'ms\x00\x02', codec: 'ADPCM', bits: 4 },
-          { dataFormat: 'ms\x00\x11', codec: 'DVI_ADPCM', bits: 4 }
+          { dataFormat: 'alaw', codec: 'pcm_alaw', bits: 8 },
+          { dataFormat: 'ulaw', codec: 'pcm_mulaw', bits: 8 },
+          { dataFormat: 'ima4', codec: 'adpcm_ima_qt', bits: 4 },
+          { dataFormat: 'ms\x00\x02', codec: 'adpcm_ms', bits: 4 },
+          { dataFormat: 'ms\x00\x11', codec: 'adpcm_ima_wav', bits: 4 }
         ])('reads $codec of $bits bits', async ({ dataFormat, codec, bits }) => {
           const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
           expect(format.codec).toBe(codec);
@@ -656,7 +676,7 @@ describe('MPEG-4 format', () => {
 
         it('keeps the bits of the sample entry for a codec without a fixed sample size', async () => {
           const { format } = await mm.parseBuffer(pcmFile('ms\x00\x31'), 'video/quicktime');
-          expect(format.codec).toBe('GSM610');
+          expect(format.codec).toBe('gsm_ms');
           expect(format.bitsPerSample).toBe(16);
         });
       });
@@ -714,17 +734,17 @@ describe('MPEG-4 format', () => {
         }
 
         it.each([
-          { dataFormat: 'ms\x00\x02', codec: 'ADPCM', lossless: false },
-          { dataFormat: 'ms\x00\x11', codec: 'DVI_ADPCM', lossless: false },
-          { dataFormat: 'ms\x00\x31', codec: 'GSM610', lossless: false },
-          { dataFormat: 'ms\x00\x55', codec: 'MPEG-1 layer 3', lossless: false },
-          { dataFormat: 'ms\x00\x01', codec: 'PCM', lossless: true }
+          { dataFormat: 'ms\x00\x02', codec: 'adpcm_ms', lossless: false },
+          { dataFormat: 'ms\x00\x11', codec: 'adpcm_ima_wav', lossless: false },
+          { dataFormat: 'ms\x00\x31', codec: 'gsm_ms', lossless: false },
+          { dataFormat: 'ms\x00\x55', codec: 'mp3', lossless: false },
+          { dataFormat: 'ms\x00\x01', codec: 'pcm_s16le', lossless: true }
         ])('reads $codec', async ({ dataFormat, codec, lossless }) => {
           const { format } = await mm.parseBuffer(waveCodecFile(dataFormat), 'video/quicktime');
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(lossless);
           expect(format.hasAudio).toBe(true);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName: codec });
+          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codec: codec });
         });
 
         it('leaves the codec unknown for an unknown format tag', async () => {
@@ -794,7 +814,7 @@ describe('MPEG-4 format', () => {
             { rate: 10, sampleRate: 176400 }
           ])('reads $sampleRate Hz from the MLP specific box', async ({ rate, sampleRate }) => {
             const { format } = await mm.parseBuffer(trueHdFile(0, mlpSpecificBox(rate)), 'audio/mp4');
-            expect(format.codec).toBe('Dolby TrueHD');
+            expect(format.codec).toBe('truehd');
             expect(format.lossless).toBe(true);
             expect(format.sampleRate).toBe(sampleRate);
             expect(format.trackInfo[0].audio?.samplingFrequency).toBe(sampleRate);
@@ -913,10 +933,10 @@ describe('MPEG-4 format', () => {
       });
 
       it.each([
-        { dataFormat: 'ec-3', codec: 'E-AC-3', lossless: false },
-        { dataFormat: 'fLaC', codec: 'FLAC', lossless: true },
-        { dataFormat: 'Opus', codec: 'Opus', lossless: false },
-        { dataFormat: 'ac-4', codec: 'AC-4', lossless: false }
+        { dataFormat: 'ec-3', codec: 'eac3', lossless: false },
+        { dataFormat: 'fLaC', codec: 'flac', lossless: true },
+        { dataFormat: 'Opus', codec: 'opus', lossless: false },
+        { dataFormat: 'ac-4', codec: 'ac4', lossless: false }
       ])('identifies $codec audio from the $dataFormat sample entry', async ({ dataFormat, codec, lossless }) => {
         const input = mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true });
         const { format } = await mm.parseBuffer(input, 'audio/mp4');
@@ -928,7 +948,7 @@ describe('MPEG-4 format', () => {
         expect(format.trackInfo[0]).toMatchObject({
           type: mm.TrackType.audio,
           codecId: dataFormat,
-          codecName: codec,
+          codec: codec,
           lossless
         });
       });
@@ -1968,15 +1988,15 @@ describe('MPEG-4 format', () => {
           expect(format.trackInfo[0].audio?.samplingFrequency).toBe(timeScale);
         });
 
-        for (const type of [0, 2, 5, 29, 35, 63]) {
-          it(`preserves the AAC fallback for Audio Object Type ${type}`, async () => {
+        for (const type of [2, 5, 29]) {
+          it(`reads AAC from Audio Object Type ${type}`, async () => {
             const specific =
               type < 32 ? Uint8Array.of(type << 3) : Uint8Array.of(0xf8 | ((type - 32) >> 3), (type - 32) << 5);
             const { format } = await parse(box('esds', config(specific)));
-            expect(format.codec).toBe('MPEG-4/AAC');
+            expect(format.codec).toBe('aac');
             expect(format.codecProfile).toBeUndefined();
             expect(format.lossless).toBe(false);
-            expect(format.trackInfo[0]).toMatchObject({ codecName: 'MPEG-4/AAC', lossless: false });
+            expect(format.trackInfo[0]).toMatchObject({ codec: 'aac', lossless: false });
           });
         }
 
@@ -2013,10 +2033,12 @@ describe('MPEG-4 format', () => {
         });
 
         it.each([
-          [0x69, 'MPEG-2 layer 3'],
-          [0x6b, 'MPEG-1 layer 3'],
-          [0xa9, 'DTS'],
-          [0xdd, 'Vorbis']
+          [0x69, 'mp3'],
+          [0x6b, 'mp3'],
+          [0xa9, 'dts'],
+          [0xad, 'opus'],
+          [0xdd, 'vorbis'],
+          [0xe1, 'qcelp']
         ])('identifies audio other than MPEG-4 from object type indication %i', async (indication, codec) => {
           const data = es(
             concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(indication, 0x15), new Uint8Array(11))))
@@ -2024,14 +2046,70 @@ describe('MPEG-4 format', () => {
           const { format } = await parse(box('esds', data));
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(false);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: 'mp4a', codecName: codec, lossless: false });
+          expect(format.trackInfo[0]).toMatchObject({ codecId: 'mp4a', codec: codec, lossless: false });
+        });
+
+        it('has no codec for an object type indication which is not known', async () => {
+          // EVRC
+          const data = es(
+            concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(0xa0, 0x15), new Uint8Array(11))))
+          );
+          const { format } = await parse(box('esds', data));
+          expect(format.codec).toBeUndefined();
+          expect(format.lossless).toBeUndefined();
+          expect(format.codecId).toBe('mp4a');
+          expect(format.trackInfo[0].codec).toBeUndefined();
+          expect(format.trackInfo[0].lossless).toBeUndefined();
+        });
+
+        it('takes AAC of MPEG-2 for AAC', async () => {
+          const data = es(
+            concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(0x67, 0x15), new Uint8Array(11))))
+          );
+          const { format } = await parse(box('esds', data));
+          expect(format.codec).toBe('aac');
         });
 
         it.each([
-          ['.mp2', 'MPEG-1 layer 2'],
-          ['samr', 'AMR'],
-          ['sawb', 'AMR-WB'],
-          ['agsm', 'GSM 06.10']
+          { objectType: 0, codec: undefined, lossless: undefined },
+          { objectType: 8, codec: undefined, lossless: undefined }, // CELP
+          { objectType: 32, codec: 'mp1', lossless: false },
+          { objectType: 33, codec: 'mp2', lossless: false },
+          { objectType: 34, codec: 'mp3', lossless: false },
+          { objectType: 35, codec: 'dst', lossless: true },
+          { objectType: 36, codec: 'mp4als', lossless: true },
+          { objectType: 42, codec: 'aac', lossless: false },
+          { objectType: 63, codec: undefined, lossless: undefined }
+        ])('reads $codec from MPEG-4 audio object type $objectType', async ({ objectType, codec, lossless }) => {
+          const specific =
+            objectType < 31
+              ? Uint8Array.of(objectType << 3, 0)
+              : Uint8Array.of(0xf8 | ((objectType - 32) >> 3), ((objectType - 32) & 7) << 5);
+          const { format } = await parse(box('esds', config(specific)));
+          expect(format.codec).toBe(codec);
+          expect(format.lossless).toBe(lossless);
+        });
+
+        it.each([
+          ['dtsc', false],
+          ['dtse', false],
+          ['dtsh', undefined],
+          ['dtsl', true]
+        ])('reads DTS from a %s sample entry', async (dataFormat, lossless) => {
+          const { format } = await mm.parseBuffer(
+            mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
+            'audio/mp4'
+          );
+          expect(format.codec).toBe('dts');
+          expect(format.lossless).toBe(lossless);
+          expect(format.trackInfo[0].lossless).toBe(lossless);
+        });
+
+        it.each([
+          ['.mp2', 'mp2'],
+          ['samr', 'amr_nb'],
+          ['sawb', 'amr_wb'],
+          ['agsm', 'gsm']
         ])('names the codec of a %s sample entry', async (dataFormat, codec) => {
           const { format } = await mm.parseBuffer(
             mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
@@ -2039,19 +2117,19 @@ describe('MPEG-4 format', () => {
           );
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(false);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName: codec, lossless: false });
+          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codec: codec, lossless: false });
         });
 
         it('reads an MP4 file with MP3 audio', async () => {
           const { format } = await mm.parseFile(path.join(mp4Samples, 'mp3-in-mp4.m4a'));
-          expect(format.codec).toBe('MPEG-1 layer 3');
+          expect(format.codec).toBe('mp3');
           expect(format.sampleRate).toBe(48000);
         });
 
         it('reads an MP4 file with Vorbis audio above 65535 Hz', async () => {
           const { format } = await mm.parseFile(path.join(mp4Samples, 'vorbis-96khz.mp4'));
           // The sample entry has a sample rate of 48000 Hz
-          expect(format).toMatchObject({ codec: 'Vorbis', lossless: false, sampleRate: 96000, numberOfChannels: 2 });
+          expect(format).toMatchObject({ codec: 'vorbis', lossless: false, sampleRate: 96000, numberOfChannels: 2 });
           expect(format.trackInfo[0].audio?.samplingFrequency).toBe(96000);
         });
 
@@ -2075,7 +2153,7 @@ describe('MPEG-4 format', () => {
         ])('reads the sample rate of Vorbis headers with %s', async (_, headers, sampleRate) => {
           const specific = concat(Uint8Array.of(0xdd, 0x15), new Uint8Array(11), descriptor(5, headers));
           const { format } = await parse(box('esds', es(concat(new Uint8Array(3), descriptor(4, specific)))));
-          expect(format).toMatchObject({ codec: 'Vorbis', sampleRate });
+          expect(format).toMatchObject({ codec: 'vorbis', sampleRate });
         });
 
         it.each([
@@ -2085,12 +2163,12 @@ describe('MPEG-4 format', () => {
         ])('keeps the sample rate of the sample entry with %s Vorbis decoder specific info', async (_, bytes) => {
           const specific = concat(Uint8Array.of(0xdd, 0x15), new Uint8Array(11), Uint8Array.from(bytes));
           const { format } = await parse(box('esds', es(concat(new Uint8Array(3), descriptor(4, specific)))));
-          expect(format).toMatchObject({ codec: 'Vorbis', sampleRate: timeScale });
+          expect(format).toMatchObject({ codec: 'vorbis', sampleRate: timeScale });
         });
 
         it('identifies USAC from escaped Audio Object Type 42', async () => {
           const { format } = await parse(box('esds', config(Uint8Array.of(0xf9, 0x48, 0x24, 0x21))));
-          expect(format.codec).toBe('MPEG-4/AAC');
+          expect(format.codec).toBe('aac');
           expect(format.codecProfile).toBe('xHE-AAC');
           expect(format.lossless).toBe(false);
         });
@@ -2141,9 +2219,9 @@ describe('MPEG-4 format', () => {
             mp4({ handler: 'soun', dataFormat: 'alac', entrySize: 36, audioLike: true }),
             'audio/mp4'
           );
-          expect(format.codec).toBe('ALAC');
+          expect(format.codec).toBe('alac');
           expect(format.lossless).toBe(true);
-          expect(format.trackInfo[0]).toMatchObject({ codecName: 'ALAC', lossless: true });
+          expect(format.trackInfo[0]).toMatchObject({ codec: 'alac', lossless: true });
         });
 
         it('skips unrelated child boxes and handles QuickTime sound entry version 1', async () => {
@@ -2158,7 +2236,7 @@ describe('MPEG-4 format', () => {
             }),
             'audio/mp4'
           );
-          expect(format.codec).toBe('MPEG-4/ALS');
+          expect(format.codec).toBe('mp4als');
         });
 
         it('handles audio sample entry version 1, which lacks the fields of QuickTime', async () => {
@@ -2174,7 +2252,7 @@ describe('MPEG-4 format', () => {
             }),
             'audio/mp4'
           );
-          expect(format.codec).toBe('MPEG-4/ALS');
+          expect(format.codec).toBe('mp4als');
         });
 
         for (const extended of [false, true]) {
@@ -2188,14 +2266,14 @@ describe('MPEG-4 format', () => {
               view.setBigUint64(8, BigInt(header.length + data.length));
             }
             const { format } = await parse(concat(header, data));
-            expect(format.codec).toBe('MPEG-4/ALS');
+            expect(format.codec).toBe('mp4als');
           });
         }
 
         it('honors dependency, URL and OCR fields before nested descriptors', async () => {
           const optional = Uint8Array.from([0, 1, 0xe0, 0, 2, 3, 97, 98, 99, 0, 3]);
           const { format } = await parse(box('esds', es(concat(optional, decoder(descriptor(5, als))))));
-          expect(format.codec).toBe('MPEG-4/ALS');
+          expect(format.codec).toBe('mp4als');
         });
 
         it('accepts a four-byte descriptor length and skips unrelated descriptors', async () => {
@@ -2210,7 +2288,7 @@ describe('MPEG-4 format', () => {
             Uint8Array.of(3, 0x80, 0x80, 0x80, body.length),
             body
           );
-          expect((await parse(box('esds', data))).format.codec).toBe('MPEG-4/ALS');
+          expect((await parse(box('esds', data))).format.codec).toBe('mp4als');
         });
 
         for (const [name, data] of [
@@ -2237,7 +2315,7 @@ describe('MPEG-4 format', () => {
           ]
         ] as const) {
           it(`preserves the fallback with ${name}`, async () => {
-            expect((await parse(box('esds', data))).format.codec).toBe('MPEG-4/AAC');
+            expect((await parse(box('esds', data))).format.codec).toBe('aac');
           });
         }
 
@@ -2306,7 +2384,7 @@ describe('MPEG-4 format', () => {
         const { format } = await mm.parseBuffer(mp4({ ...videoTrack, noDescription: true }), { mimeType: 'video/mp4' });
         expect(format.trackInfo).toHaveLength(1);
         expect(format.trackInfo[0]).toMatchObject({ id: 1, type: mm.TrackType.video, duration: 1 });
-        expect(format.trackInfo[0].codecName).toBeUndefined();
+        expect(format.trackInfo[0].codec).toBeUndefined();
         expect(format.hasAudio).toBe(false);
         expect(format.hasVideo).toBe(true);
       });
@@ -2404,11 +2482,12 @@ describe('MPEG-4 format', () => {
 
         const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        expect(format.trackInfo[0].codecName, 'video track codec name').toBe('<avc1>');
-        expect(format.trackInfo[1].codecName, 'metadata track codec name').toBe('<djmd>');
+        expect(format.trackInfo[0].codec, 'video track codec').toBe('h264');
+        expect(format.trackInfo[1].codec, 'metadata track codec').toBeUndefined();
+        expect(format.trackInfo[1].codecId, 'metadata track codec ID').toBe('djmd');
       });
 
-      describe('codec name of a video track', () => {
+      describe('codec of a video track', () => {
         /** An `esds` box with a decoder configuration of the given object type indication, for a visual stream */
         const visual = 0x11;
         const audio = 0x15;
@@ -2433,34 +2512,46 @@ describe('MPEG-4 format', () => {
           );
 
         it.each([
-          ['MPEG-4 Visual', 'mp4v', esds(0x20)],
-          ['MPEG-2 Video', 'mp4v', esds(0x61)],
-          ['MPEG-1 Video', 'mp4v', esds(0x6a)],
-          ['JPEG', 'mp4v', esds(0x6c)],
-          ['PNG', 'mp4v', concat(box('pasp', new Uint8Array(8)), esds(0x6d))],
-          ['JPEG', 'jpeg', undefined],
-          ['PNG', 'png ', undefined],
-          ['<mp4v>', 'mp4v', undefined],
-          ['<mp4v>', 'mp4v', esds(0xff)],
+          ['mpeg4', 'mp4v', esds(0x20)],
+          ['mpeg2video', 'mp4v', esds(0x61)],
+          ['mpeg1video', 'mp4v', esds(0x6a)],
+          ['mjpeg', 'mp4v', esds(0x6c)],
+          ['png', 'mp4v', concat(box('pasp', new Uint8Array(8)), esds(0x6d))],
+          ['mjpeg', 'jpeg', undefined],
+          ['png', 'png ', undefined],
+          ['h264', 'avc1', undefined],
+          ['h264', 'avc3', undefined],
+          ['hevc', 'hvc1', undefined],
+          ['hevc', 'hev1', undefined],
+          ['hevc', 'dvh1', undefined],
+          ['vvc', 'vvc1', undefined],
+          ['h263', 's263', undefined],
+          ['vp9', 'vp09', undefined],
+          ['av1', 'av01', undefined],
+          ['prores', 'apch', undefined],
+          [undefined, 'zzzz', undefined],
+          [undefined, 'mp4v', undefined],
+          [undefined, 'mp4v', esds(0xff)],
           // The decoder configuration of an audio stream
-          ['<mp4v>', 'mp4v', esds(0x20, audio)],
+          [undefined, 'mp4v', esds(0x20, audio)],
           // The decoder configuration of the video follows another one
-          ['MPEG-4 Visual', 'mp4v', esds(0x20, audio, decoderConfig(0x20, visual))],
-          ['MPEG-2 Video', 'mp4v', esds(0xff, visual, decoderConfig(0x61, visual))],
-          ['<mp4v>', 'mp4v', box('esds', new Uint8Array(3))]
-        ])('is %s for sample entry %s', async (codecName, dataFormat, children) => {
+          ['mpeg4', 'mp4v', esds(0x20, audio, decoderConfig(0x20, visual))],
+          ['mpeg2video', 'mp4v', esds(0xff, visual, decoderConfig(0x61, visual))],
+          [undefined, 'mp4v', box('esds', new Uint8Array(3))]
+        ])('is %s for sample entry %s', async (codec, dataFormat, children) => {
           const { format, quality } = await parse(dataFormat, children);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName });
-          expect(format.codec, 'the codec of the audio').toBe('MPEG-4/AAC');
+          expect(format.trackInfo[0].codecId).toBe(dataFormat);
+          expect(format.trackInfo[0].codec).toBe(codec);
+          expect(format.codec, 'the codec of the audio').toBe('aac');
           expect(quality.warnings).toEqual([]);
         });
 
         it.each([
-          ['issue-744.mp4', 'JPEG'],
-          ['mp4-video.mp4', 'MPEG-4 Visual']
-        ])('is read from %s', async (file, codecName) => {
+          ['issue-744.mp4', 'mjpeg'],
+          ['mp4-video.mp4', 'mpeg4']
+        ])('is read from %s', async (file, codec) => {
           const { format } = await mm.parseFile(path.join(mp4Samples, file));
-          expect(format.trackInfo.find(track => track.codecId === 'mp4v')?.codecName).toBe(codecName);
+          expect(format.trackInfo.find(track => track.codecId === 'mp4v')?.codec).toBe(codec);
         });
       });
 
@@ -2528,7 +2619,7 @@ describe('OpenClaw integration: Matrix MP4 AAC duration', () => {
         { mimeType: 'audio/mp4', size: buffer.byteLength, path: 'clip.m4a' },
         { duration: true, skipCovers: true }
       );
-      expect(format.codec).toBe('MPEG-4/AAC');
+      expect(format.codec).toBe('aac');
       expect(format.trackInfo).toHaveLength(edits.length);
       expect(Math.round((format.containerDuration ?? Number.NaN) * 1000)).toBe(containerDurationMs);
       expect(Math.round((format.duration ?? Number.NaN) * 1000)).toBe(durationMs);

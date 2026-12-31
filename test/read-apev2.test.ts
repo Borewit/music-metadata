@@ -82,7 +82,7 @@ describe('APEv2 tags', () => {
       });
       const { format, common, quality } = metadata;
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.codec, 'format.codec').toBe('mp3');
       expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
       expect(format.tool, 'format.codecProfile').toBe('LAME 3.99r');
       expect(format.duration!, 'format.duration').closeTo(348.421, 1 / 500);

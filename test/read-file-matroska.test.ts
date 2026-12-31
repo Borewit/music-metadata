@@ -35,7 +35,7 @@ describe('Matroska formats', () => {
 
       // format chunk information
       expect(format.container, 'format.container').toBe('EBML/matroska');
-      expect(format.codec, 'format.codec').toBe('ALAC');
+      expect(format.codec, 'format.codec').toBe('alac');
       expect(format.duration!, 'format.duration').closeTo(196608 / 41000, 1 / 100000);
       expect(format.sampleRate, 'format.sampleRate').toBe(41000);
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
@@ -50,7 +50,7 @@ describe('Matroska formats', () => {
 
       // format chunk information
       expect(format.container, 'format.container').toBe('EBML/matroska');
-      expect(format.codec, 'format.codec').toBe('AAC');
+      expect(format.codec, 'format.codec').toBe('aac');
       expect(format.duration!, 'format.duration').closeTo(221184 / 44100, 1 / 100000);
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
@@ -77,7 +77,7 @@ describe('Matroska formats', () => {
 
       // format chunk information
       expect(format.container, 'format.container').toBe('EBML/webm');
-      expect(format.codec, 'format.codec').toBe('VORBIS');
+      expect(format.codec, 'format.codec').toBe('vorbis');
       expect(format.duration!, 'format.duration').closeTo(7.143, 1 / 100000);
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
@@ -98,7 +98,7 @@ describe('Matroska formats', () => {
 
       // format chunk information
       expect(format.container, 'format.container').toBe('EBML/webm');
-      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.duration!, 'format.duration').closeTo(5.006509896, 1 / 100000);
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
@@ -116,7 +116,7 @@ describe('Matroska formats', () => {
 
       const { format, common } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('EBML/webm');
-      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
@@ -159,7 +159,7 @@ describe('Matroska formats', () => {
       expect(reads.filter(inClusters), 'reads in the Clusters').toStrictEqual([]);
       expect(position, 'position: the end of the file, behind the tags').toBe(2068227);
       expect(format.container, 'format.container').toBe('EBML/matroska');
-      expect(format.codec, 'format.codec').toBe('AAC');
+      expect(format.codec, 'format.codec').toBe('aac');
       expect(format.duration, 'format.duration').toBe(all.format.duration);
       expect(format.hasVideo, 'format.hasVideo').toBe(true);
       expect(format.trackInfo, 'format.trackInfo').toHaveLength(11);
@@ -185,7 +185,7 @@ describe('Matroska formats', () => {
       const tokenizer = await fromStream(Readable.from([data], { objectMode: false }));
       const { common, format } = await parseFromTokenizer(tokenizer, { skipPostHeaders: true });
       await tokenizer.close();
-      expect(format.codec, 'format.codec').toBe('AAC');
+      expect(format.codec, 'format.codec').toBe('aac');
       expect(common.title, 'common.title: the tags behind the Clusters are skipped').toBeUndefined();
     });
 
@@ -231,7 +231,7 @@ describe('Matroska formats', () => {
       expect(format.container, 'format.container').toStrictEqual('EBML/matroska');
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['matroska']);
 
-      expect(format.codec, 'format.codec').toStrictEqual('AAC');
+      expect(format.codec, 'format.codec').toStrictEqual('aac');
       expect(format.duration!, 'format.duration').closeTo(3.417, 1 / 100000);
       expect(format.sampleRate, 'format.sampleRate').toBe(48000);
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
@@ -832,14 +832,14 @@ describe('Matroska formats', () => {
     it('parses a stream', async () => {
       const { format } = await mm.parseFile(mkvPath);
       expect(format.container, 'format.container').toBe('EBML/webm');
-      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
     });
 
     it('parses a stream with the `mkvUseIndex` flag', async () => {
       const { format } = await mm.parseFile(mkvPath, { mkvUseIndex: true });
       expect(format.container, 'format.container').toBe('EBML/webm');
-      expect(format.codec, 'format.codec').toBe('OPUS');
+      expect(format.codec, 'format.codec').toBe('opus');
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
     });
   });
@@ -1356,7 +1356,7 @@ describe('Matroska formats', () => {
             try {
               const { common, format } = await parseFromTokenizer(tokenizer);
               expect(common.title).toBe('After attachments');
-              expect(format.codec).toBe('AAC');
+              expect(format.codec).toBe('aac');
               expect(common.picture).toHaveLength(1);
               expect(common.picture[0]).toMatchObject({
                 name: 'cover.png',
@@ -1860,7 +1860,7 @@ describe('Matroska formats', () => {
             try {
               const { format, common } = await mm.parseFromTokenizer(tokenizer, { duration: true });
               expect(common.title).toBe('Before truncated block');
-              expect(format.codec).toBe('OPUS');
+              expect(format.codec).toBe('opus');
               expect(format.trackInfo).toHaveLength(1);
               expect(format.duration).toBeUndefined();
               expect(format.trackInfo[0].duration).toBeUndefined();

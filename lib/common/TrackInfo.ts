@@ -11,7 +11,10 @@ export function createAudioTrackInfo(format: IFormat): ITrackInfo {
   const audio: NonNullable<ITrackInfo['audio']> = {};
   const track: ITrackInfo = { type: TrackType.audio, audio };
   if (format.codec !== undefined) {
-    track.codecName = format.codec;
+    track.codec = format.codec;
+  }
+  if (format.codecId !== undefined) {
+    track.codecId = format.codecId;
   }
   if (format.codecProfile !== undefined) {
     track.codecProfile = format.codecProfile;

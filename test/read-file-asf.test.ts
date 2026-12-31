@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { fromBuffer, fromStream } from 'strtok3';
+import { fromBuffer } from 'strtok3';
 import AsfGuid from '../lib/asf/AsfGuid.js';
 import {
   AsfContentParseError,
@@ -15,7 +15,6 @@ import {
   HeaderObjectToken,
   MetadataLibraryObjectState,
   MetadataObjectState,
-  readCodecEntries,
   StreamPropertiesObject,
   TopLevelHeaderObjectToken,
   WmPictureToken
@@ -547,7 +546,7 @@ describe('Parse ASF', () => {
         bitrate: 128000
       });
       expect(format.trackInfo[0].audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, bitDepth: 16 });
-      expect(format.trackInfo[0].codecName).toBeUndefined();
+      expect(format.trackInfo[0].codec).toBe('wmav2');
       expect(format.hasAudio).toBe(true);
       expect(format.hasVideo).toBe(false);
     });
@@ -560,7 +559,7 @@ describe('Parse ASF', () => {
         expect(format.trackInfo).toHaveLength(2);
         expect(format.trackInfo.map(track => track.id)).toStrictEqual([1, 2]);
         for (const track of format.trackInfo) {
-          expect(track).toMatchObject({ type: mm.TrackType.audio, codecName: 'WMA' });
+          expect(track).toMatchObject({ type: mm.TrackType.audio, codec: 'wmav2' });
         }
         expect(format.hasVideo, 'Unused codec does not imply a video track').toBe(false);
       });
@@ -647,7 +646,7 @@ describe('Parse ASF', () => {
           ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
           : await mm.parseBuffer(data, asfMimeType);
         expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({ id: 2, codecName: 'WMA', bitrate: 96000 });
+        expect(format.trackInfo[0]).toMatchObject({ id: 2, codec: 'wmav2', bitrate: 96000 });
         expect(format.hasAudio).toBe(true);
         expect(format.hasVideo).toBe(false);
       }
@@ -949,7 +948,7 @@ describe('Parse ASF', () => {
   describe('parse', () => {
     function checkFormat(format: mm.IFormat) {
       expect(format.container, 'format.container').toBe('ASF/audio');
-      expect(format.codec, 'format.codec').toBe('Windows Media Audio 9.1');
+      expect(format.codec, 'format.codec').toBe('wmav2');
       expect(format.duration!, 'format.duration').closeTo(243.306, 1 / 10000);
       expect(format.bitrate, 'format.bitrate').toBe(192639);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
@@ -1025,7 +1024,7 @@ describe('Parse ASF', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('ASF/audio');
-      expect(format.codec, 'format.codec').toBe('Windows Media Audio 9');
+      expect(format.codec, 'format.codec').toBe('wmav2');
       expect(format.duration!, 'format.duration').closeTo(14.466, 1 / 10000);
       expect(format.bitrate!, 'format.bitrate').closeTo(128639, 1);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
@@ -1081,7 +1080,7 @@ describe('Parse ASF', () => {
           path.join(asfFilePath, 'replaygain-lowercase-totals.wma'),
           'audio/x-ms-wma'
         );
-        expect(metadata.format.codec).toBe('Windows Media Audio V8');
+        expect(metadata.format.codec).toBe('wmav2');
         expect(metadata.common.replayGainTrackGain.dB).toBe(-3);
         expect(metadata.common.replayGainTrackGain.ratio).closeTo(10 ** (-3 / 10), 1e-12);
         expect(metadata.common.replayGainAlbumGain.dB).toBe(-2);
@@ -1251,7 +1250,7 @@ describe('Parse ASF', () => {
             expect(format.hasVideo, 'format.hasVideo').toBe(hasVideo);
             expect(format.trackInfo, 'Tracks from Stream Properties').toHaveLength(Number(hasAudio) + Number(hasVideo));
             for (const track of format.trackInfo) {
-              expect(track.codecName, 'No Codec List entry supplies a codec name').toBeUndefined();
+              expect(track.codec, 'track.codec').toBe(track.type === mm.TrackType.audio ? 'wmav2' : 'wmv2');
             }
             expect(format.duration, 'The fixture contains media').toBeGreaterThan(0);
           });
@@ -1303,14 +1302,11 @@ describe('Parse ASF', () => {
 
           const { streamType } = new StreamPropertiesObject(header).get(source, offset + HeaderObjectToken.len);
           expect(['audio', 'video']).toContain(streamType);
-          const codecName = Buffer.from(
-            streamType === 'audio' ? 'Windows Media Audio' : 'Windows Media Video',
-            'utf16le'
-          );
-          const entry = Buffer.alloc(8 + codecName.length);
+          const codec = Buffer.from(streamType === 'audio' ? 'Windows Media Audio' : 'Windows Media Video', 'utf16le');
+          const entry = Buffer.alloc(8 + codec.length);
           entry.writeUInt16LE(streamType === 'audio' ? 2 : 1, 0);
-          entry.writeUInt16LE(codecName.length / 2, 2);
-          entry.set(codecName, 4); // Empty description and codec information follow.
+          entry.writeUInt16LE(codec.length / 2, 2);
+          entry.set(codec, 4); // Empty description and codec information follow.
           codecEntries.push(entry);
         } else {
           objects.push(object);
@@ -1487,119 +1483,6 @@ describe('Parse ASF', () => {
       });
     }
 
-    it('bounds Codec List entries to their containing object', async () => {
-      const codecListSize = 24 + 20;
-      const paddingSize = 24;
-      const data = new Uint8Array(TopLevelHeaderObjectToken.len + codecListSize + paddingSize);
-      const codecListOffset = TopLevelHeaderObjectToken.len;
-      const paddingOffset = codecListOffset + codecListSize;
-      data.set(AsfGuid.HeaderObject.toBin());
-      data.set(AsfGuid.CodecListObject.toBin(), codecListOffset);
-      data.set(AsfGuid.PaddingObject.toBin(), paddingOffset);
-      const view = new DataView(data.buffer);
-      view.setBigUint64(16, BigInt(data.length), true);
-      view.setUint32(24, 2, true);
-      view.setBigUint64(codecListOffset + 16, BigInt(codecListSize), true);
-      view.setUint16(codecListOffset + 24 + 16, 1, true);
-      view.setBigUint64(paddingOffset + 16, BigInt(paddingSize), true);
-
-      await expect(mm.parseBuffer(data, { mimeType: 'audio/ms-wma' })).rejects.toThrowError({
-        asymmetricMatch: (error: Error) =>
-          error instanceof AsfContentParseError &&
-          expect.stringMatching(/Invalid ASF Codec List Object/).asymmetricMatch(error.message)
-      });
-    });
-
-    for (const streamed of [false, true]) {
-      it(`leaves the Codec List source open and preserves following bytes (stream=${streamed})`, async () => {
-        const data = new Uint8Array(26);
-        data[25] = 42;
-        const tokenizer = streamed ? await fromStream(createUnknownSizeStream(data)) : fromBuffer(data);
-        let closed = false;
-        const close = tokenizer.close.bind(tokenizer);
-        tokenizer.close = async () => {
-          closed = true;
-          await close();
-        };
-        try {
-          expect(await readCodecEntries(tokenizer, 25)).toStrictEqual([]);
-          expect(closed).toBe(false);
-          expect(tokenizer.position).toBe(25);
-          expect(await tokenizer.readToken({ len: 1, get: (buf, off) => buf[off] })).toBe(42);
-        } finally {
-          await tokenizer.close();
-        }
-      });
-
-      it(`rejects a physically truncated Codec List remainder (stream=${streamed})`, async () => {
-        const data = new Uint8Array(20);
-        const tokenizer = streamed ? await fromStream(createUnknownSizeStream(data)) : fromBuffer(data);
-        try {
-          await expect(readCodecEntries(tokenizer, 25)).rejects.toThrowError({
-            asymmetricMatch: (error: Error) =>
-              error instanceof AsfContentParseError &&
-              expect.stringMatching(/Unexpected end of ASF Codec List Object/).asymmetricMatch(error.message)
-          });
-        } finally {
-          await tokenizer.close();
-        }
-      });
-    }
-
-    it('rejects a truncated large Codec List without allocating its declared size', async () => {
-      const codecListHeader = new Uint8Array(20);
-
-      await expect(readCodecEntries(fromBuffer(codecListHeader), 2 ** 32)).rejects.toThrowError({
-        asymmetricMatch: (error: Error) =>
-          error instanceof AsfContentParseError &&
-          expect.stringMatching(/Unexpected end of ASF Codec List Object/).asymmetricMatch(error.message)
-      });
-    });
-
-    it('rejects Codec List entry counts exceeding the decoded-entry allocation limit', async () => {
-      const codecListHeader = new Uint8Array(20);
-      new DataView(codecListHeader.buffer).setUint16(16, 2, true);
-
-      await expect(readCodecEntries(fromBuffer(codecListHeader), codecListHeader.length, 1)).rejects.toThrowError({
-        asymmetricMatch: (error: Error) =>
-          error instanceof AsfContentParseError &&
-          expect.stringContaining('ASF Codec List entry count 2 exceeds entry limit 1').asymmetricMatch(error.message)
-      });
-    });
-
-    it('accepts Codec List objects whose total exceeds the per-buffer byte limit', async () => {
-      const payloadSize = 140;
-      const objectSize = HeaderObjectToken.len + payloadSize;
-      const data = new Uint8Array(TopLevelHeaderObjectToken.len + objectSize * 2);
-      writeTopLevelHeader(data, data.length, 2);
-      for (let index = 0; index < 2; ++index) {
-        writeObjectHeader(
-          data,
-          TopLevelHeaderObjectToken.len + index * objectSize,
-          AsfGuid.CodecListObject,
-          objectSize
-        );
-      }
-      // Empty codec lists with legal trailing padding; neither payload exceeds 256 bytes.
-      await mm.parseBuffer(data, asfMimeType, { maxMemoryAllocation: 256 });
-    });
-
-    it('caps retained Codec List metadata for streams with an unknown size', async () => {
-      const payloadSize = 16 * 1024 * 1024 + 1;
-      const objectSize = 24 + payloadSize;
-      const stream = createUnknownSizeStream(createSingleObjectAsf(AsfGuid.CodecListObject, objectSize));
-
-      await expect(mm.parseStream(stream, asfMimeType, { maxMemoryAllocation: 16 * 1024 * 1024 })).rejects.toThrowError(
-        {
-          asymmetricMatch: (error: Error) =>
-            error instanceof AsfContentParseError &&
-            expect
-              .stringMatching(/Codec List Object: Metadata size 16777217 exceeds allocation limit 16777216/)
-              .asymmetricMatch(error.message)
-        }
-      );
-    });
-
     it('rejects object payloads larger than the known remaining input', async () => {
       const payloadSize = 16 * 1024 * 1024 + 1;
       const objectSize = 24 + payloadSize;
@@ -1674,9 +1557,9 @@ describe('Parse ASF', () => {
   });
 
   it.each([
-    ['Windows Media Audio 9', 0x0161, false],
-    ['Windows Media Audio Professional', 0x0162, false],
-    ['Windows Media Audio Lossless', 0x0163, true],
+    ['wmav2', 0x0161, false],
+    ['wmapro', 0x0162, false],
+    ['wmalossless', 0x0163, true],
     ['an unknown codec', 0x7fff, undefined]
   ])('lossless of %s', async (_name, formatTag, lossless) => {
     const buffer = readFileSync(path.join(asfFilePath, 'asf.wma'));

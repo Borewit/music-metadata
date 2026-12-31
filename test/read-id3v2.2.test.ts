@@ -129,7 +129,7 @@ describe('ID3v2Parser', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.codec, 'format.codec').toBe('mp3');
     expect(format.sampleRate, 'format.sampleRate').toBe(44100);
     const pics = common.picture;
     expect(pics[0].format, 'picture format').toBe('image/jpeg');
@@ -142,7 +142,7 @@ describe('ID3v2Parser', () => {
 
       const { format, common } = await mm.parseFile(filePath, { duration: true });
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.codec, 'format.codec').toBe('mp3');
 
       expect(common.title, 'common.title').toBe('Betty Lou');
       expect(common.artist, 'common.artist,').toBe('The Hub Caps');

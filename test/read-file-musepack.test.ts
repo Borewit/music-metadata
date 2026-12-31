@@ -53,7 +53,7 @@ describe('Parse Musepack (.mpc)', () => {
         expect(format.numberOfChannels).toBe(2);
         expect(format.duration!).closeTo(11940 / 44100, 1e-6);
         expect(format.bitrate!).closeTo(269649, 1);
-        expect(format.codec).toBe('1.15');
+        expect(format.codec).toBe('musepack7');
         expect(format.hasAudio, 'format.hasAudio').toBe(true);
         expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
@@ -87,7 +87,7 @@ describe('Parse Musepack (.mpc)', () => {
         expect(format.numberOfChannels).toBe(2);
         expect(format.duration!).closeTo(11940 / 44100, 1e-6);
         expect(format.bitrate!).closeTo(269649, 1);
-        expect(format.codec).toBe('1.15');
+        expect(format.codec).toBe('musepack7');
 
         // Check generic metadata
         expect(common.title).toBe('God Inside');

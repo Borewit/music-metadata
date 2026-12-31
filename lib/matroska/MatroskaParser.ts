@@ -1,11 +1,12 @@
 import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { getPcmCodec } from '../common/Codec.js';
 import { projectionTypes, readProjectionBounds, type SphericalVideo } from '../common/SphericalVideo.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
 import { findLast, uint8ArrayToHex } from '../common/Util.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
-import type { AnyTagValue, ITag, ITrackInfo, IVideoTrack } from '../type.js';
+import type { AnyTagValue, AudioCodec, ITag, ITrackInfo, IVideoTrack, VideoCodec } from '../type.js';
 import { matroskaDtd } from './MatroskaDtd.js';
 import {
   type IAttachedFile,
@@ -19,6 +20,60 @@ import {
 } from './types.js';
 
 const targetTypes: Readonly<Record<number, string | undefined>> = TargetType;
+
+/** Ref: https://www.matroska.org/technical/codec_specs.html */
+const videoCodecs: ReadonlyMap<string, VideoCodec> = new Map([
+  ['V_AV1', 'av1'],
+  ['V_FFV1', 'ffv1'],
+  ['V_JPEG2000', 'jpeg2000'],
+  ['V_MJPEG', 'mjpeg'],
+  ['V_MPEG1', 'mpeg1video'],
+  ['V_MPEG2', 'mpeg2video'],
+  ['V_MPEG4/ISO/SP', 'mpeg4'],
+  ['V_MPEG4/ISO/ASP', 'mpeg4'],
+  ['V_MPEG4/ISO/AP', 'mpeg4'],
+  ['V_MPEG4/ISO/AVC', 'h264'],
+  ['V_MPEG4/MS/V3', 'msmpeg4v3'],
+  ['V_MPEGH/ISO/HEVC', 'hevc'],
+  ['V_MPEGI/ISO/VVC', 'vvc'],
+  ['V_PRORES', 'prores'],
+  ['V_THEORA', 'theora'],
+  ['V_VP8', 'vp8'],
+  ['V_VP9', 'vp9']
+]);
+
+/** Audio codecs, by codec ID without the variant which may follow it, as in `A_AAC/MPEG4/LC` */
+const audioCodecs: ReadonlyMap<string, AudioCodec> = new Map([
+  ['A_AAC', 'aac'],
+  ['A_AC3', 'ac3'],
+  ['A_ALAC', 'alac'],
+  ['A_DTS', 'dts'],
+  ['A_EAC3', 'eac3'],
+  ['A_FLAC', 'flac'],
+  ['A_MLP', 'mlp'],
+  ['A_MPC', 'musepack8'],
+  ['A_MPEG/L1', 'mp1'],
+  ['A_MPEG/L2', 'mp2'],
+  ['A_MPEG/L3', 'mp3'],
+  ['A_OPUS', 'opus'],
+  ['A_TRUEHD', 'truehd'],
+  ['A_TTA1', 'tta'],
+  ['A_VORBIS', 'vorbis'],
+  ['A_WAVPACK4', 'wavpack']
+]);
+
+function getAudioCodec(codecID: string, bitDepth: number | undefined): AudioCodec | undefined {
+  switch (codecID) {
+    case 'A_PCM/INT/LIT':
+      return getPcmCodec(bitDepth, { unsigned: true });
+    case 'A_PCM/INT/BIG':
+      return getPcmCodec(bitDepth, { unsigned: true, bigEndian: true });
+    case 'A_PCM/FLOAT/IEEE':
+      return getPcmCodec(bitDepth, { float: true });
+    default:
+      return audioCodecs.get(codecID) ?? audioCodecs.get(codecID.split('/', 1)[0]);
+  }
+}
 
 /** Tags of a track which provide a format-neutral property of that track, by upper case tag name */
 const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>> = {
@@ -403,7 +458,7 @@ export class MatroskaParser extends BasicParser {
                   const stream: ITrackInfo = {
                     id: entry.trackNumber,
                     codecId: entry.codecID,
-                    codecName: entry.codecName ?? entry.codecID.replace(/^[AV]_/, ''),
+                    codec: videoCodecs.get(entry.codecID) ?? getAudioCodec(entry.codecID, audio?.bitDepth),
                     codecSettings: entry.codecSettings,
                     lossless: entry.trackType === TrackType.audio ? isLosslessCodec(entry.codecID) : undefined,
                     flagDefault: entry.flagDefault ?? true,
@@ -473,7 +528,8 @@ export class MatroskaParser extends BasicParser {
                   if (audioTrack.uid) {
                     this.selectedAudioTrackUid = this.uidKey(audioTrack.uid);
                   }
-                  this.metadata.setFormat('codec', audioTrack.codecID.replace(/^A_/, ''));
+                  this.metadata.setFormat('codec', getAudioCodec(audioTrack.codecID, audioTrack.audio?.bitDepth));
+                  this.metadata.setFormat('codecId', audioTrack.codecID);
                   this.metadata.setFormat('lossless', isLosslessCodec(audioTrack.codecID));
                   this.metadata.setFormat('hasAudio', true);
                   this.metadata.setFormat(

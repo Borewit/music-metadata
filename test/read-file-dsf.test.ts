@@ -14,7 +14,7 @@ describe('Parse Sony DSF (DSD Stream File)', () => {
 
     // format chunk information
     expect(format.container).toBe('DSF');
-    expect(format.codec).toBe('DSD');
+    expect(format.codec).toBe('dsd_lsbf_planar');
     expect(format.lossless).toBe(true);
     expect(format.numberOfChannels).toBe(2);
     expect(format.bitsPerSample).toBe(1);

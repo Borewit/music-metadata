@@ -76,7 +76,7 @@ export class WavPackParser extends BasicParser {
         isDsd = header.flags.isDSD;
         totalSamples = firstAudioIndex === 0 && header.totalSamples > 0 ? header.totalSamples : undefined;
         this.metadata.setFormat('numberOfChannels', header.flags.isMono ? 1 : 2);
-        this.metadata.setFormat('codec', header.flags.isDSD ? 'DSD' : 'PCM');
+        this.metadata.setFormat('codec', 'wavpack');
       }
 
       const ignoreBytes = header.blockSize - (BlockHeaderToken.len - 8);

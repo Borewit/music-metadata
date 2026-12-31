@@ -156,7 +156,7 @@ export class MpegParser extends AbstractID3v1Parser {
     if (
       this.adtsProfile !== undefined &&
       format.codecProfile === this.adtsProfile &&
-      format.codec?.startsWith('MPEG ') &&
+      format.codec !== 'aac' &&
       this.audioFrameHeader
     ) {
       // A false ADTS sync, such as in junk before the audio, left its profile: it is not that of the MPEG audio,

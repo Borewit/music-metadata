@@ -452,6 +452,23 @@ import { parseFile, getCover } from 'music-metadata';
 })();
 ```
 
+##### `getCodecDisplayName` function
+
+Name of a codec to show to a user.
+
+```ts
+export function getCodecDisplayName(codec: Codec | undefined): string | undefined
+```
+
+```js
+import { parseFile, getCodecDisplayName } from 'music-metadata';
+
+const { tracks } = await parseFile('video.mp4');
+for (const { codec } of tracks) {
+  console.log(getCodecDisplayName(codec)); // 'H.265/HEVC' for codec 'hevc'
+}
+```
+
 ##### `selectCover` function
 
 Deprecated, use [`getCover`](#getcover-function). Selects a cover from `common.picture` only.
@@ -640,7 +657,10 @@ mocks must also provide the required `nativeTyped` and `tracks` properties.
 
 Audio properties from `IFormat`; `?` marks optional fields:
 - `format.container?: string` Audio encoding format. e.g.: 'flac'
-- `format.codec?` Codec name
+- `format.codec?: Codec` Codec of the audio, named as FFmpeg does, such as `aac`, `mp3`, `flac` or `pcm_s16le`.
+  It is the same for every container, and omitted when unknown.
+  Use [`getCodecDisplayName`](#getcodecdisplayname-function) for a readable name. In a file without audio it can be that of the video.
+- `format.codecId?: string` Codec identifier of the container, such as `mp4a`, `A_AAC` or WAVE format tag `0x0055`
 - `format.codecProfile?: string` Codec profile / settings
 - `format.tagTypes?: TagType[]`  List of tagging formats found in parsed audio file
 - `format.duration?: number` Duration in seconds (existing audio/container summary; complete presentation duration for video-only files)
@@ -699,7 +719,7 @@ Per-track properties from `ITrack`:
 - `track.id?: number` Container track ID/number, or Ogg stream serial number; only meaningful within the file
 - `track.type?: TrackType` Track type (`audio`, `video`, `subtitle`, `metadata`, or other known types)
 - `track.codecId?: string` Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
-- `track.codecName?: string` Codec name
+- `track.codec?: Codec` Codec, named as FFmpeg does, such as `aac` or `hevc`; see `format.codec`
 - `track.codecProfile?: string` Codec profile
 - `track.duration?: number` Track duration in seconds
 - `track.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this

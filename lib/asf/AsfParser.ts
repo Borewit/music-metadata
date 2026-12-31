@@ -1,9 +1,10 @@
 import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
-import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
+import { validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { getVideoCodecByFourCc } from '../common/Codec.js';
 import { type ITag, type ITrackInfo, TrackType } from '../type.js';
-import { waveFormats } from '../wav/WaveChunk.js';
+import { getWaveCodec, waveFormats } from '../wav/WaveChunk.js';
 import AsfGuid from './AsfGuid.js';
 import * as AsfObject from './AsfObject.js';
 import { AsfContentParseError } from './AsfObject.js';
@@ -13,6 +14,16 @@ const headerType = 'asf';
 /** The codec ID of an audio stream is its WAVE format tag; undefined if the tag is not known */
 function isLossless(audioStream: AsfObject.IStreamPropertiesObject): boolean | undefined {
   return waveFormats[Number(audioStream.codecId)]?.lossless;
+}
+
+function getCodec({ codecId, streamType, audio }: AsfObject.IStreamPropertiesObject): Pick<ITrackInfo, 'codec'> {
+  const codec =
+    streamType === 'audio'
+      ? getWaveCodec(Number(codecId), audio?.bitDepth)
+      : streamType === 'video'
+        ? getVideoCodecByFourCc(codecId)
+        : undefined;
+  return codec ? { codec } : {};
 }
 
 /**
@@ -27,7 +38,6 @@ function isLossless(audioStream: AsfObject.IStreamPropertiesObject): boolean | u
  */
 export class AsfParser extends BasicParser {
   private streams = new Map<number, AsfObject.IStreamPropertiesObject>();
-  private codecs: AsfObject.ICodecEntry[] = [];
   private extendedStreams = new Map<number, AsfObject.IExtendedStreamPropertiesObject>();
   private streamBitrates = new Map<number, number>();
   private languages: string[] = [];
@@ -54,24 +64,10 @@ export class AsfParser extends BasicParser {
               : stream.streamType === 'binary'
                 ? TrackType.metadata
                 : undefined;
-      const codec = this.codecs.find(codec => {
-        if (type === TrackType.audio && codec.type.audioCodec && codec.information.length >= 2) {
-          return stream.codecId === `0x${Token.UINT16_LE.get(codec.information, 0).toString(16).padStart(4, '0')}`;
-        }
-        return (
-          type === TrackType.video &&
-          codec.type.videoCodec &&
-          codec.information.length >= 4 &&
-          stream.codecId === new Token.StringType(4, 'ascii').get(codec.information, 0)
-        );
-      });
-      const track: ITrackInfo = { id: stream.streamNumber, type };
+      const track: ITrackInfo = { id: stream.streamNumber, type, ...getCodec(stream) };
       const extended = this.extendedStreams.get(stream.streamNumber);
       if (stream.codecId !== undefined) {
         track.codecId = stream.codecId;
-      }
-      if (codec) {
-        track.codecName = codec.codecName;
       }
       if (stream.audio) {
         track.audio = stream.audio;
@@ -107,6 +103,8 @@ export class AsfParser extends BasicParser {
     const audioStream = [...this.streams.values()].find(stream => stream.audio);
     if (audioStream?.audio) {
       const { audio } = audioStream;
+      this.metadata.setFormat('codec', getCodec(audioStream).codec);
+      this.metadata.setFormat('codecId', audioStream.codecId);
       this.metadata.setFormat('lossless', isLossless(audioStream));
       this.metadata.setFormat('sampleRate', audio.samplingFrequency);
       this.metadata.setFormat('numberOfChannels', audio.channels);
@@ -185,30 +183,6 @@ export class AsfParser extends BasicParser {
           await this.addTags(tags);
           break;
 
-        case AsfGuid.CodecListObject.str: {
-          this.validateAllocationSize(payloadSize, 'Codec List Object');
-          let codecs: AsfObject.ICodecEntry[];
-          try {
-            codecs = await AsfObject.readCodecEntries(
-              this.tokenizer,
-              payloadSize,
-              Math.min(getMaxMetadataEntries(this.options), getMaxTotalEntries(this.options) - this.codecs.length)
-            );
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            throw new AsfContentParseError(`Invalid ASF Codec List Object: ${message}`);
-          }
-          for (const codec of codecs) {
-            this.codecs.push(codec);
-          }
-          const audioCodecs = codecs
-            .filter(codec => codec.type.audioCodec)
-            .map(codec => codec.codecName)
-            .join('/');
-          this.metadata.setFormat('codec', audioCodecs);
-          break;
-        }
-
         case AsfGuid.StreamBitratePropertiesObject.str: {
           if (payloadSize < 2) {
             throw new AsfContentParseError('Truncated Stream Bitrate Properties Object');
@@ -224,6 +198,10 @@ export class AsfParser extends BasicParser {
           await this.ignorePayload(payloadSize - 2 - count * 6, 'Stream Bitrate Properties Object');
           break;
         }
+
+        case AsfGuid.CodecListObject.str: // Text on the codecs, for display
+          await this.ignorePayload(payloadSize, 'Codec List Object');
+          break;
 
         case AsfGuid.PaddingObject.str:
           // ToDo: register bytes pad

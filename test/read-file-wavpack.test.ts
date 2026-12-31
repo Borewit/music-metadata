@@ -85,7 +85,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
     trailer.writeUInt32LE(0, 20); // no audio samples
     const { format } = await mm.parseBuffer(Buffer.concat([file, trailer]), 'audio/x-wavpack');
     expect(format.audioMD5).toEqual(new Uint8Array(checksum));
-    expect(format.codec).toBe('DSD');
+    expect(format.codec).toBe('wavpack');
     expect(format.sampleRate).toBe(5644800);
   });
 
@@ -362,7 +362,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
       expect(format.container, 'format.container').toBe('WavPack');
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['APEv2']);
       expect(format.duration!, 'format.duration').closeTo(2.123, 1 / 1000);
-      expect(format.codec, 'format.codecProfile').toBe('PCM');
+      expect(format.codec, 'format.codec').toBe('wavpack');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     }
@@ -386,7 +386,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
   describe('codec: DSD128', () => {
     function checkFormat(format: IFormat) {
       expect(format.container, 'format.container').toBe('WavPack');
-      expect(format.codec, 'format.codecProfile').toBe('DSD');
+      expect(format.codec, 'format.codec').toBe('wavpack');
       expect(format.numberOfSamples, 'format.numberOfSamples').toStrictEqual(564480);
       expect(format.sampleRate, 'format.sampleRate').toBe(5644800);
       expect(format.duration, 'format.duration').toBe(0.1);
@@ -406,7 +406,7 @@ describe('Parse WavPack (audio/x-wavpack)', () => {
   describe('codec: DSD128 compressed', () => {
     function checkFormat(format: IFormat) {
       expect(format.container, 'format.container').toBe('WavPack');
-      expect(format.codec, 'format.codecProfile').toBe('DSD');
+      expect(format.codec, 'format.codec').toBe('wavpack');
       expect(format.numberOfSamples, 'format.numberOfSamples').toStrictEqual(564480);
       expect(format.sampleRate, 'format.sampleRate').toBe(5644800);
       expect(format.duration, 'format.duration').toBe(0.1);

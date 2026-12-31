@@ -1,13 +1,6 @@
-import { defaultMaxMetadataEntries } from '../common/Allocation.js';
 // ASF Objects
 
-import {
-  createTokenizerView,
-  EndOfStreamError,
-  type IGetToken,
-  type ITokenizer,
-  TokenizerBoundaryError
-} from 'strtok3';
+import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
 
 import { AttachedPictureType } from '../id3v2/ID3v2Token.js';
@@ -423,97 +416,6 @@ export class HeaderExtensionObject implements IGetToken<IHeaderExtensionObject> 
       extensionDataSize: view.getUint32(18, true)
     };
   }
-}
-
-/**
- * 3.5: The Codec-List-Object interface.
- */
-interface ICodecListObjectHeader {
-  entryCount: number;
-}
-
-/**
- * 3.5: The Codec List Object provides user-friendly information about the codecs and formats used to encode the content found in the ASF file.
- * Ref: http://drang.s4.xrea.com/program/tips/id3tag/wmp/03_asf_top_level_header_object.html#3_5
- */
-const CodecListObjectHeader: IGetToken<ICodecListObjectHeader> = {
-  len: 20,
-  get: (buf: Uint8Array, off: number): ICodecListObjectHeader => {
-    const view = new DataView(buf.buffer, off);
-    return {
-      entryCount: view.getUint16(16, true)
-    };
-  }
-};
-
-export interface ICodecEntry {
-  type: {
-    videoCodec: boolean;
-    audioCodec: boolean;
-  };
-  codecName: string;
-  description: string;
-  information: Uint8Array;
-}
-
-async function readString(reader: ITokenizer): Promise<string> {
-  const length = await reader.readNumber(Token.UINT16_LE);
-  return (await reader.readToken(new Token.StringType(length * 2, 'utf-16le'))).replace('\0', '');
-}
-
-/**
- * 3.5: Read the Codec-List-Object, which provides user-friendly information about the codecs and formats used to encode the content found in the ASF file.
- * Ref: http://drang.s4.xrea.com/program/tips/id3tag/wmp/03_asf_top_level_header_object.html#3_5
- */
-export async function readCodecEntries(
-  tokenizer: ITokenizer,
-  payloadSize: number,
-  maxEntries = defaultMaxMetadataEntries
-): Promise<ICodecEntry[]> {
-  const reader = createTokenizerView(tokenizer, payloadSize);
-  const entries: ICodecEntry[] = [];
-  try {
-    const codecHeader = await reader.readToken(CodecListObjectHeader);
-    if (codecHeader.entryCount > maxEntries) {
-      throw new AsfContentParseError(
-        `ASF Codec List entry count ${codecHeader.entryCount} exceeds entry limit ${maxEntries}`
-      );
-    }
-    for (let i = 0; i < codecHeader.entryCount; ++i) {
-      entries.push(await readCodecEntry(reader));
-    }
-    await reader.consumeRemainder();
-  } catch (error) {
-    if (error instanceof EndOfStreamError || error instanceof TokenizerBoundaryError) {
-      throw new AsfContentParseError(`Unexpected end of ASF Codec List Object: ${error.message}`);
-    }
-    throw error;
-  } finally {
-    await reader.close();
-  }
-  return entries;
-}
-
-async function readInformation(reader: ITokenizer): Promise<Uint8Array> {
-  const length = await reader.readNumber(Token.UINT16_LE);
-  return reader.readToken(new Token.Uint8ArrayType(length));
-}
-
-/**
- * Read Codec-Entries
- * @param reader
- */
-async function readCodecEntry(reader: ITokenizer): Promise<ICodecEntry> {
-  const type = await reader.readNumber(Token.UINT16_LE);
-  return {
-    type: {
-      videoCodec: (type & 0x0001) === 0x0001,
-      audioCodec: (type & 0x0002) === 0x0002
-    },
-    codecName: await readString(reader),
-    description: await readString(reader),
-    information: await readInformation(reader)
-  };
 }
 
 /**

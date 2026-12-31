@@ -37,8 +37,8 @@ export class MpcSv7Parser extends BasicParser {
     this.bitreader = new BitReader(this.tokenizer);
     // SV7 is always stereo, the stereo flags in the header only tell how the two channels are coded
     this.metadata.setFormat('numberOfChannels', 2);
-    const version = await this.bitreader.read(8);
-    this.metadata.setFormat('codec', (version / 100).toFixed(2));
+    await this.bitreader.read(8); // The version of the encoder
+    this.metadata.setFormat('codec', 'musepack7');
     await this.skipAudioData(header.frameCount);
     return tryParseApeHeader(this.metadata, this.tokenizer, this.options);
   }

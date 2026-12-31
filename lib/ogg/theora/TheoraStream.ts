@@ -70,7 +70,7 @@ export class TheoraStream implements Ogg.IPageConsumer {
    * Parse first Theora Ogg page. the initial identification header packet
    */
   protected async parseFirstPage(_header: Ogg.IPageHeader, pageData: Uint8Array): Promise<void> {
-    this.metadata.setFormat('codec', 'Theora');
+    this.metadata.setFormat('codec', 'theora');
     if (pageData.length < IdentificationHeader.len) {
       throw new TheoraContentError('Truncated Theora identification header');
     }
@@ -85,7 +85,7 @@ export class TheoraStream implements Ogg.IPageConsumer {
     const squarePixels = idHeader.aspn === 0 || idHeader.aspd === 0;
     this.metadata.addStreamInfo({
       type: TrackType.video,
-      codecName: 'Theora',
+      codec: 'theora',
       ...(idHeader.nombr > 0 ? { bitrate: idHeader.nombr } : {}),
       video: {
         pixelWidth: idHeader.picw,

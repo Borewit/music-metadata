@@ -31,7 +31,7 @@ export class SpeexStream extends VorbisStream {
       throw new SpeexContentError('Truncated Speex identification header');
     }
     const speexHeader = Speex.Header.get(pageData, 0);
-    this.metadata.setFormat('codec', `Speex ${speexHeader.version}`);
+    this.metadata.setFormat('codec', 'speex');
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('numberOfChannels', speexHeader.nb_channels);
     this.metadata.setFormat('sampleRate', speexHeader.rate);

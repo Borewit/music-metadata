@@ -84,7 +84,7 @@ describe('MPEG lookahead regressions', () => {
         const frame = makeFrame();
         const data = Buffer.concat([Buffer.alloc(offset), ...new Array(8).fill(frame)]);
         const metadata = await parse(data, source);
-        expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+        expect(metadata.format.codec).toBe('mp3');
         expect(metadata.format.numberOfSamples).toBe(8 * 1152);
         expect(metadata.format.duration).toBe((8 * 1152) / 44100);
         expect(metadata.quality.warnings).toStrictEqual([]);

@@ -706,8 +706,90 @@ export interface IVideoTrack {
   gammaValue?: number;
 }
 
+/** Uncompressed audio, with the size and the byte order of the samples; also A-law and µ-law */
+export type PcmCodec =
+  `pcm_${'s8' | 'u8' | 'alaw' | 'mulaw'}` | `pcm_${'s16' | 's24' | 's32' | 's64' | 'f32' | 'f64'}${'le' | 'be'}`;
+
+export type AudioCodec =
+  | PcmCodec
+  | 'aac'
+  | 'aac_latm'
+  | 'ac3'
+  | 'ac4'
+  | 'adpcm_ima_qt'
+  | 'adpcm_ima_wav'
+  | 'adpcm_ms'
+  | 'alac'
+  | 'amr_nb'
+  | 'amr_wb'
+  | 'ape'
+  | 'dsd_lsbf_planar'
+  | 'dsd_msbf'
+  | 'dsd_msbf_planar'
+  | 'dst'
+  | 'dts'
+  | 'eac3'
+  | 'flac'
+  | 'gsm'
+  | 'gsm_ms'
+  | 'mace3'
+  | 'mace6'
+  | 'mlp'
+  | 'mp1'
+  | 'mp2'
+  | 'mp3'
+  | 'mp4als'
+  | 'musepack7'
+  | 'musepack8'
+  | 'opus'
+  | 'qcelp'
+  | 'speex'
+  | 'truehd'
+  | 'tta'
+  | 'vorbis'
+  | 'wavpack'
+  | 'wmalossless'
+  | 'wmapro'
+  | 'wmav1'
+  | 'wmav2'
+  | 'wmavoice';
+
+export type VideoCodec =
+  | 'av1'
+  | 'ffv1'
+  | 'h263'
+  | 'h264'
+  | 'hevc'
+  | 'jpeg2000'
+  | 'mjpeg'
+  | 'mpeg1video'
+  | 'mpeg2video'
+  | 'mpeg4'
+  | 'msmpeg4v2'
+  | 'msmpeg4v3'
+  | 'png'
+  | 'prores'
+  | 'theora'
+  | 'vc1'
+  | 'vp8'
+  | 'vp9'
+  | 'vvc'
+  | 'wmv1'
+  | 'wmv2'
+  | 'wmv3';
+
+/** Codec, named as FFmpeg does. A minor release may add codecs. */
+export type Codec = AudioCodec | VideoCodec;
+
 /** Encoding properties with the same name and meaning in the summary of the file and in each track */
 export interface IStreamFormat {
+  /**
+   * Codec, the same for every container, such as 'aac' or 'hevc'; omitted when unknown.
+   * Use `getCodecDisplayName` for a readable name.
+   */
+  codec?: Codec;
+  /** Codec identifier of the container, such as 'mp4a', 'A_AAC' or WAVE format tag '0x0055'; omitted when it has none. */
+  codecId?: string;
   codecProfile?: string;
   /** Duration in seconds. */
   duration?: number;
@@ -729,9 +811,6 @@ export interface ITrackInfo extends IStreamFormat {
   /** Container track ID/number, or Ogg logical stream serial number. */
   id?: number;
   type?: TrackType;
-  /** Container-specific codec identifier, e.g. 'mp4a' or 'A_AAC'. */
-  codecId?: string;
-  codecName?: string;
   /** Positive, finite encoded track bitrate in bits per second; omitted when unknown. */
   bitrate?: number;
   codecSettings?: string;
@@ -818,11 +897,6 @@ export interface IFormat extends Readonly<IStreamFormat> {
    * Encoder brand, e.g.: LAME3.99r
    */
   readonly tool?: string;
-
-  /**
-   * Encoder name / compressionType, e.g.: 'PCM', 'ITU-T G.711 mu-law'
-   */
-  readonly codec?: string;
 
   /**
    * Number of audio channels
