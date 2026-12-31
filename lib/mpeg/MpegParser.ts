@@ -63,6 +63,8 @@ export class MpegParser extends AbstractID3v1Parser {
   private sampleBuffer?: Uint8Array;
   /** Size of the audio of which the duration is estimated from samples */
   private sampledSize?: number;
+  /** Size of the audio of which a Xing header gives the duration; a partial file holds less */
+  private xingSize?: number;
   private countRetry = 0;
   /** A variable bitrate is to be answered with an estimate; it is tried once */
   private estimateVbr = false;
@@ -173,12 +175,14 @@ export class MpegParser extends AbstractID3v1Parser {
     if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
       // All frames are counted: the bitrate which is set is that of the last one
       this.metadata.setFormat('bitrate', (this.frameBytes * 8) / format.duration);
+    } else if (this.xingSize && format.duration && format.audioCodec?.bitrateMode === 'VBR') {
+      this.metadata.setFormat('bitrate', (this.xingSize * 8) / format.duration);
     } else if (this.mpegOffset !== null && this.tokenizer.fileInfo.size) {
       const fileEnd = this.tokenizer.fileInfo.size - (hasID3v1 ? id3v1TagLength : 0);
       const mpegEnd = this.leaveOutApeTag(this.mpegOffset, fileEnd);
       const mpegSize = this.sampledSize ?? mpegEnd - this.mpegOffset;
       if (format.duration) {
-        if (format.codecProfile && format.codecProfile[0] === 'V') {
+        if (format.audioCodec?.bitrateMode === 'VBR') {
           this.metadata.setFormat('bitrate', (mpegSize * 8) / format.duration);
         }
       }
@@ -845,6 +849,7 @@ export class MpegParser extends AbstractID3v1Parser {
       const numberOfSamples = infoTag.numFrames * this.audioFrameHeader.samplesPerFrame;
       this.metadata.setFormat('numberOfSamples', numberOfSamples);
       this.metadata.setFormat('duration', numberOfSamples / this.audioFrameHeader.samplingRate);
+      this.xingSize = infoTag.streamSize;
     }
 
     // Always finish the Info/Xing frame, even when its duration is known.
