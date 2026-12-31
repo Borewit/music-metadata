@@ -2,7 +2,7 @@ import { EndOfStreamError } from 'strtok3';
 import * as Token from 'token-types';
 import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
-import { getVideoCodecByFourCc } from '../common/Codec.js';
+import { getVideoCodecByFourCc } from '../common/VideoFourCc.js';
 import { type AudioCodec, type ICodec, type ITag, type ITrackInfo, TrackType } from '../type.js';
 import { getWaveCodec, getWaveCodecId, waveFormats } from '../wav/WaveChunk.js';
 import AsfGuid from './AsfGuid.js';

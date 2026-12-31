@@ -1,5 +1,5 @@
 import * as Token from 'token-types';
-import { getVideoCodecByFourCc } from '../common/Codec.js';
+import { getVideoCodecByFourCc } from '../common/VideoFourCc.js';
 import { type ITrackInfo, TrackType } from '../type.js';
 import * as WaveChunk from '../wav/WaveChunk.js';
 

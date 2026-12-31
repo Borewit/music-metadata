@@ -145,7 +145,7 @@ export function parseFromTokenizer(tokenizer: ITokenizer, options?: IOptions): P
 }
 
 export { getArtist, getArtists } from './common/Artists.js';
-export { getCodecDisplayName } from './common/Codec.js';
+export { getCodecDisplayName } from './common/CodecDisplayName.js';
 
 /**
  * Create a dictionary ordered by their tag id (key)
