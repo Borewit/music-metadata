@@ -4,11 +4,11 @@ A contributor overview of how music-metadata reads media, maps metadata, and wri
 
 ## Entry points
 
-| Export condition (`package.json`) | File | Functions |
-|---|---|---|
-| `node` | `lib/index.ts` | `parseFile`, `parseStream` (Node streams and files, via `strtok3` `fromFile`/`fromStream`). Also exports `MediaFile`, `updateFile`, `updateBuffer`, `updateBlob`, `planUpdate` from the writer. Re-exports everything from `core.ts`. |
-| `default` (browsers, other runtimes) | `lib/core.ts` | `parseBuffer`, `parseBlob`, `parseWebStream`, `parseFromTokenizer`, plus helpers `orderTags`, `ratingToStars`, `getCover`, `getSupportedMimeTypes`. Re-exports `updateBuffer` (Blob/Uint8Array), `updateBlob` and `planUpdate` from `lib/write/browser.ts`. Its `parseFile`/`parseStream` stubs always throw. |
-| subpath `./parsers` | `lib/parsers.ts` | `createParser` and the parser loader of each format. Includes only the parsers which the caller imports, so a bundler can leave out the others. |
+| Export condition (`package.json`)    | File             | Functions                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node`                               | `lib/index.ts`   | `parseFile`, `parseStream` (Node streams and files, via `strtok3` `fromFile`/`fromStream`). Also exports `MediaFile`, `updateFile`, `updateBuffer`, `updateBlob`, `planUpdate` from the writer. Re-exports everything from `core.ts`.                                                                         |
+| `default` (browsers, other runtimes) | `lib/core.ts`    | `parseBuffer`, `parseBlob`, `parseWebStream`, `parseFromTokenizer`, plus helpers `orderTags`, `ratingToStars`, `getCover`, `getSupportedMimeTypes`. Re-exports `updateBuffer` (Blob/Uint8Array), `updateBlob` and `planUpdate` from `lib/write/browser.ts`. Its `parseFile`/`parseStream` stubs always throw. |
+| subpath `./parsers`                  | `lib/parsers.ts` | `createParser` and the parser loader of each format. Includes only the parsers which the caller imports, so a bundler can leave out the others.                                                                                                                                                               |
 
 The input adapters build a `strtok3` tokenizer using `getTokenizerOptions` in [Allocation.ts](../lib/common/Allocation.ts). `parseBuffer`, `parseBlob`, `parseWebStream` and `parseStream` pass it to `parseFromTokenizer`, which delegates to `ParserFactory.parse()`. `parseFile` calls the factory directly with the file tokenizer.
 
@@ -24,29 +24,29 @@ tags to the destination container’s native representation and copies the audio
 
 ### Core writer modules (`lib/write/core/`)
 
-| Module | Purpose |
-|---|---|
-| `types.ts` | Patch types (`TagPatch`, `Picture`, `LyricsEntry`, `Comment`, etc.) aligned with `ICommonTagsResult` for round-trip compatibility. |
-| `detect.ts` | `detectFormat` — identifies container (FLAC, MP3/ID3, WAV, MP4, Ogg) from a `ByteSource`. |
-| `source.ts` / `source.browser.ts` | `ByteSource` abstraction and `openSource` for random-access reading (file/buffer in Node, Blob/buffer in browser). |
-| `writer.ts` / `writer.browser.ts` | `writeChunks` (file/atomic) and `writeBuffer` (in-memory assembly). |
-| `chunks.ts` | `WriteChunk`, the ordered output of every container writer, and `readPieces`, which reads it for every way to write. |
-| `plan.ts` | `planChunks` — which bytes of the original stay in place, for `planUpdate` and to leave an unchanged file alone in `updateFile`. |
-| `patch.ts` | Validation helpers: `validatePictures`, `normalizeComments`, `textValues`, `normalizeNumberPair`. |
-| `bytes.ts` | Low-level read/write utilities: `readUInt*`, `encodeUtf8`, `decodeUtf8`, `concatBytes`, `ensureAvailable`. |
-| `lyrics.ts` | `normalizeLyrics`, `lyricsText` — cross-format lyrics normalization. |
-| `errors.ts` | Writer-specific errors: `InvalidPatchError`, `UnsupportedFormatError`, `UnsupportedFeatureError`, `WriteError`. |
-| `shared.ts` | Shared format dispatch (`buildUpdate`), the buffer update of both entry points (`updateSourceBuffer`) and validation (`assertPatch`, `assertSupported`) used by both Node and browser entry points. |
+| Module                            | Purpose                                                                                                                                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `types.ts`                        | Patch types (`TagPatch`, `Picture`, `LyricsEntry`, `Comment`, etc.) aligned with `ICommonTagsResult` for round-trip compatibility.                                                                  |
+| `detect.ts`                       | `detectFormat` — identifies container (FLAC, MP3/ID3, WAV, MP4, Ogg) from a `ByteSource`.                                                                                                           |
+| `source.ts` / `source.browser.ts` | `ByteSource` abstraction and `openSource` for random-access reading (file/buffer in Node, Blob/buffer in browser).                                                                                  |
+| `writer.ts` / `writer.browser.ts` | `writeChunks` (file/atomic) and `writeBuffer` (in-memory assembly).                                                                                                                                 |
+| `chunks.ts`                       | `WriteChunk`, the ordered output of every container writer, and `readPieces`, which reads it for every way to write.                                                                                |
+| `plan.ts`                         | `planChunks` — which bytes of the original stay in place, for `planUpdate` and to leave an unchanged file alone in `updateFile`.                                                                    |
+| `patch.ts`                        | Validation helpers: `validatePictures`, `normalizeComments`, `textValues`, `normalizeNumberPair`.                                                                                                   |
+| `bytes.ts`                        | Low-level read/write utilities: `readUInt*`, `encodeUtf8`, `decodeUtf8`, `concatBytes`, `ensureAvailable`.                                                                                          |
+| `lyrics.ts`                       | `normalizeLyrics`, `lyricsText` — cross-format lyrics normalization.                                                                                                                                |
+| `errors.ts`                       | Writer-specific errors: `InvalidPatchError`, `UnsupportedFormatError`, `UnsupportedFeatureError`, `WriteError`.                                                                                     |
+| `shared.ts`                       | Shared format dispatch (`buildUpdate`), the buffer update of both entry points (`updateSourceBuffer`) and validation (`assertPatch`, `assertSupported`) used by both Node and browser entry points. |
 
 ### Format writers
 
-| Format | Entry | Notes |
-|---|---|---|
-| FLAC | `lib/write/flac/flac.ts` | Rewrites PICTURE, VORBIS_COMMENT and PADDING blocks; preserves other metadata blocks and audio. |
-| MP3/ID3v2.4 | `lib/write/id3v2/id3v2.ts` | Replaces the leading ID3v2 tags by one, optionally removes a trailing ID3v1; frames via `frames.ts`. |
-| WAV | `lib/write/wav/wav.ts` | Rewrites the `id3 ` chunk and copies all other chunks, including LIST/INFO, unchanged. |
-| MP4 | `lib/write/mp4/mp4.ts` | Box-based rebuild; tags via `tags.ts`, atoms via `atoms.ts`. |
-| Ogg Vorbis/Opus/Speex/FLAC | `lib/write/ogg/ogg.ts` | Page-based rebuild; Vorbis comments via `vorbis/comment.ts`, FLAC metadata blocks via `flac/flac.ts`. |
+| Format                     | Entry                      | Notes                                                                                                 |
+| -------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| FLAC                       | `lib/write/flac/flac.ts`   | Rewrites PICTURE, VORBIS_COMMENT and PADDING blocks; preserves other metadata blocks and audio.       |
+| MP3/ID3v2.4                | `lib/write/id3v2/id3v2.ts` | Replaces the leading ID3v2 tags by one, optionally removes a trailing ID3v1; frames via `frames.ts`.  |
+| WAV                        | `lib/write/wav/wav.ts`     | Rewrites the `id3 ` chunk and copies all other chunks, including LIST/INFO, unchanged.                |
+| MP4                        | `lib/write/mp4/mp4.ts`     | Box-based rebuild; tags via `tags.ts`, atoms via `atoms.ts`.                                          |
+| Ogg Vorbis/Opus/Speex/FLAC | `lib/write/ogg/ogg.ts`     | Page-based rebuild; Vorbis comments via `vorbis/comment.ts`, FLAC metadata blocks via `flac/flac.ts`. |
 
 ### Common mapping (`lib/write/mapping/`)
 
@@ -77,11 +77,11 @@ The [test fixtures](../test/helpers/common-tags.ts) specify the expected native 
 
 ## Resource limits (`lib/common/Allocation.ts`)
 
-| Option | Default | Scope |
-|---|---|---|
-| `maxMemoryAllocation` | 64 MiB | A single metadata payload, accumulated Ogg packet, tokenizer lookahead or `file-type` read buffer. |
-| `maxMetadataEntries` | 100,000 | An individual decoded metadata list, table or buffered container structure. |
-| `maxChapterCount` | 1,000 | Returned MP4, ID3v2 and Vorbis comment chapters; excess chapters are omitted with a warning. MP4 chapters still require `includeChapters`. |
+| Option                | Default | Scope                                                                                                                                      |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxMemoryAllocation` | 64 MiB  | A single metadata payload, accumulated Ogg packet, tokenizer lookahead or `file-type` read buffer.                                         |
+| `maxMetadataEntries`  | 100,000 | An individual decoded metadata list, table or buffered container structure.                                                                |
+| `maxChapterCount`     | 1,000   | Returned MP4, ID3v2 and Vorbis comment chapters; excess chapters are omitted with a warning. MP4 chapters still require `includeChapters`. |
 
 `ParserFactory.parse()` validates all three options as positive safe integers before scanning or parsing. Parsers use `validateAllocation`/`readBuffer`/`readToken` before allocating buffers from untrusted lengths, and the entry/chapter helpers where those limits apply. These are per-buffer or per-structure limits, not a cap on total process memory or total collected metadata. See [read-allocation-limits.test.ts](../test/read-allocation-limits.test.ts).
 
@@ -132,11 +132,11 @@ graph TD;
 
 Direct dependencies and their roles (see [package.json](../package.json) for versions):
 
-| Dependency | Role |
-|---|---|
-| [strtok3](https://github.com/Borewit/strtok3) | Tokenizers for files, buffers, blobs and streams. |
-| [@tokenizer/token](https://github.com/Borewit/tokenizer-token) | Token interfaces shared by tokenizers and binary decoders. |
-| [token-types](https://github.com/Borewit/token-types) | Binary numeric and string tokens. |
-| [@borewit/text-codec](https://github.com/Borewit/text-codec) | Metadata text encoding and decoding. |
-| [content-type](https://github.com/jshttp/content-type), [media-typer](https://github.com/jshttp/media-typer) | Content-Type and MIME parsing for loader selection. |
-| [win-guid](https://github.com/Borewit/win-guid) | Windows GUID decoding for ASF. |
+| Dependency                                                                                                   | Role                                                       |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| [strtok3](https://github.com/Borewit/strtok3)                                                                | Tokenizers for files, buffers, blobs and streams.          |
+| [@tokenizer/token](https://github.com/Borewit/tokenizer-token)                                               | Token interfaces shared by tokenizers and binary decoders. |
+| [token-types](https://github.com/Borewit/token-types)                                                        | Binary numeric and string tokens.                          |
+| [@borewit/text-codec](https://github.com/Borewit/text-codec)                                                 | Metadata text encoding and decoding.                       |
+| [content-type](https://github.com/jshttp/content-type), [media-typer](https://github.com/jshttp/media-typer) | Content-Type and MIME parsing for loader selection.        |
+| [win-guid](https://github.com/Borewit/win-guid)                                                              | Windows GUID decoding for ASF.                             |

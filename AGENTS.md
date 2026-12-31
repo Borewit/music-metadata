@@ -17,14 +17,14 @@ These instructions apply to AI coding agents, and to contributors who use them.
 - Choose the type of the title by what the change does for a user of the library.
   It tells which release the change needs:
 
-  | Type          | Use when                                                                           | Release |
-  |---------------|------------------------------------------------------------------------------------|---------|
+  | Type          | Use when                                                                          | Release |
+  | ------------- | --------------------------------------------------------------------------------- | ------- |
   | `api`         | the public API or supported behaviour breaks: users may have to change their code | major   |
-  | `feat`        | a feature is added: an option, a function, a format or a common tag                | minor   |
-  | `fix`         | something is broken: a wrong value, a lost tag or an exception                     | patch   |
-  | `improvement` | nothing is broken, no feature is added: the result is more complete or precise  | patch   |
-  | `perf`        | the result is the same, faster or with less memory                                 | patch   |
-  | `refactor`    | the result is the same, the code is in a better shape                              | patch   |
+  | `feat`        | a feature is added: an option, a function, a format or a common tag               | minor   |
+  | `fix`         | something is broken: a wrong value, a lost tag or an exception                    | patch   |
+  | `improvement` | nothing is broken, no feature is added: the result is more complete or precise    | patch   |
+  | `perf`        | the result is the same, faster or with less memory                                | patch   |
+  | `refactor`    | the result is the same, the code is in a better shape                             | patch   |
 
   A minor release adds something a user can start to use; a patch release changes nothing in how the library is used.
   A major release may require users to change their code: discuss such a change in an issue first.

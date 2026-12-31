@@ -38,25 +38,25 @@ see [Writing metadata](#writing-metadata) for supported formats.
 
 ![Logos of the audio formats music-metadata supports](./image/supported-formats.svg)
 
-| Format | File extensions | Tags read | Tags written | Chapters |
-|---|---|---|---|---|
-| [MP3](https://wikipedia.org/wiki/MP3), MPEG audio layer 1, 2 and 3 | `mp3`, `mp2`, `mp1`, `m2a` | ID3v1, ID3v2, APEv2 | ID3v2 | read, write |
-| [AAC](https://en.wikipedia.org/wiki/Advanced_Audio_Coding), ADTS stream | `aac`, `aacp` | ID3v1, ID3v2, APEv2 | ID3v2 | read, write |
-| [MPEG-4](https://wikipedia.org/wiki/MPEG-4) and QuickTime | `mp4`, `m4a`, `m4b`, `m4pa`, `m4v`, `m4r`, `3gp`, `mov`, `movie`, `qt` | iTunes | iTunes | read, write |
-| [FLAC](https://wikipedia.org/wiki/FLAC) | `flac` | Vorbis comment, ID3v1, ID3v2, APEv2 | Vorbis comment | read, write |
-| [Ogg](https://en.wikipedia.org/wiki/Ogg) with [Vorbis](https://wikipedia.org/wiki/Ogg_Vorbis), [Opus](https://wikipedia.org/wiki/Opus_(audio_format)), [Speex](https://wikipedia.org/wiki/Speex), FLAC or [Theora](https://en.wikipedia.org/wiki/Theora) | `ogg`, `oga`, `ogv`, `ogm`, `ogx`, `opus`, `spx` | Vorbis comment | Vorbis comment (audio only) | read, write (audio only) |
-| [Matroska](https://wikipedia.org/wiki/Matroska) and [WebM](https://wikipedia.org/wiki/WebM) | `mka`, `mkv`, `mk3d`, `mks`, `webm` | Matroska | | |
-| [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format), [WMA](https://wikipedia.org/wiki/Windows_Media_Audio) | `asf`, `wma`, `wmv` | ASF | ASF (audio only) | |
-| [WAV](https://wikipedia.org/wiki/WAV), [BWF](https://en.wikipedia.org/wiki/Broadcast_Wave_Format), RF64, BW64 | `wav`, `wave`, `bwf` | RIFF INFO, ID3v2 | ID3v2 | read, write |
-| [AVI](https://wikipedia.org/wiki/Audio_Video_Interleave) | `avi` | RIFF INFO | | |
-| [AIFF / AIFF-C](https://wikipedia.org/wiki/Audio_Interchange_File_Format) | `aif`, `aiff`, `aifc` | AIFF, ID3v2 | | read |
-| [CAF](https://en.wikipedia.org/wiki/Core_Audio_File_Format) | `caf`, `caff` | CAF | | |
-| [Monkey's Audio](https://wikipedia.org/wiki/Monkey's_Audio) | `ape` | APEv2 | APEv2 | |
-| [WavPack](https://wikipedia.org/wiki/WavPack) | `wv`, `wvp` | APEv2 | APEv2 | |
-| [Musepack](https://wikipedia.org/wiki/Musepack) SV7 and SV8 | `mpc` | APEv2, ID3v1 | APEv2 | |
-| [DSF](https://wikipedia.org/wiki/Direct_Stream_Digital) | `dsf` | ID3v1, ID3v2, APEv2 | | read |
-| [DSDIFF](https://wikipedia.org/wiki/Direct_Stream_Digital) | `dff` | ID3v2 | | read |
-| [AMR](https://wikipedia.org/wiki/Adaptive_Multi-Rate_audio_codec), AMR-WB | `amr`, `awb` | | | |
+| Format                                                                                                                                                                                                                                                   | File extensions                                                        | Tags read                           | Tags written                | Chapters                 |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------- | --------------------------- | ------------------------ |
+| [MP3](https://wikipedia.org/wiki/MP3), MPEG audio layer 1, 2 and 3                                                                                                                                                                                       | `mp3`, `mp2`, `mp1`, `m2a`                                             | ID3v1, ID3v2, APEv2                 | ID3v2                       | read, write              |
+| [AAC](https://en.wikipedia.org/wiki/Advanced_Audio_Coding), ADTS stream                                                                                                                                                                                  | `aac`, `aacp`                                                          | ID3v1, ID3v2, APEv2                 | ID3v2                       | read, write              |
+| [MPEG-4](https://wikipedia.org/wiki/MPEG-4) and QuickTime                                                                                                                                                                                                | `mp4`, `m4a`, `m4b`, `m4pa`, `m4v`, `m4r`, `3gp`, `mov`, `movie`, `qt` | iTunes                              | iTunes                      | read, write              |
+| [FLAC](https://wikipedia.org/wiki/FLAC)                                                                                                                                                                                                                  | `flac`                                                                 | Vorbis comment, ID3v1, ID3v2, APEv2 | Vorbis comment              | read, write              |
+| [Ogg](https://en.wikipedia.org/wiki/Ogg) with [Vorbis](https://wikipedia.org/wiki/Ogg_Vorbis), [Opus](https://wikipedia.org/wiki/Opus_(audio_format)), [Speex](https://wikipedia.org/wiki/Speex), FLAC or [Theora](https://en.wikipedia.org/wiki/Theora) | `ogg`, `oga`, `ogv`, `ogm`, `ogx`, `opus`, `spx`                       | Vorbis comment                      | Vorbis comment (audio only) | read, write (audio only) |
+| [Matroska](https://wikipedia.org/wiki/Matroska) and [WebM](https://wikipedia.org/wiki/WebM)                                                                                                                                                              | `mka`, `mkv`, `mk3d`, `mks`, `webm`                                    | Matroska                            |                             |                          |
+| [ASF](https://wikipedia.org/wiki/Advanced_Systems_Format), [WMA](https://wikipedia.org/wiki/Windows_Media_Audio)                                                                                                                                         | `asf`, `wma`, `wmv`                                                    | ASF                                 | ASF (audio only)            |                          |
+| [WAV](https://wikipedia.org/wiki/WAV), [BWF](https://en.wikipedia.org/wiki/Broadcast_Wave_Format), RF64, BW64                                                                                                                                            | `wav`, `wave`, `bwf`                                                   | RIFF INFO, ID3v2                    | ID3v2                       | read, write              |
+| [AVI](https://wikipedia.org/wiki/Audio_Video_Interleave)                                                                                                                                                                                                 | `avi`                                                                  | RIFF INFO                           |                             |                          |
+| [AIFF / AIFF-C](https://wikipedia.org/wiki/Audio_Interchange_File_Format)                                                                                                                                                                                | `aif`, `aiff`, `aifc`                                                  | AIFF, ID3v2                         |                             | read                     |
+| [CAF](https://en.wikipedia.org/wiki/Core_Audio_File_Format)                                                                                                                                                                                              | `caf`, `caff`                                                          | CAF                                 |                             |                          |
+| [Monkey's Audio](https://wikipedia.org/wiki/Monkey's_Audio)                                                                                                                                                                                              | `ape`                                                                  | APEv2                               | APEv2                       |                          |
+| [WavPack](https://wikipedia.org/wiki/WavPack)                                                                                                                                                                                                            | `wv`, `wvp`                                                            | APEv2                               | APEv2                       |                          |
+| [Musepack](https://wikipedia.org/wiki/Musepack) SV7 and SV8                                                                                                                                                                                              | `mpc`                                                                  | APEv2, ID3v1                        | APEv2                       |                          |
+| [DSF](https://wikipedia.org/wiki/Direct_Stream_Digital)                                                                                                                                                                                                  | `dsf`                                                                  | ID3v1, ID3v2, APEv2                 |                             | read                     |
+| [DSDIFF](https://wikipedia.org/wiki/Direct_Stream_Digital)                                                                                                                                                                                               | `dff`                                                                  | ID3v2                               |                             | read                     |
+| [AMR](https://wikipedia.org/wiki/Adaptive_Multi-Rate_audio_codec), AMR-WB                                                                                                                                                                                | `amr`, `awb`                                                           |                                     |                             |                          |
 
 Audio properties are read for every format, also from MP4, Matroska, WebM, AVI, ASF and Ogg files with video.
 See [Writing metadata](#writing-metadata) for the limits and examples of writing.
@@ -65,20 +65,21 @@ See [Writing metadata](#writing-metadata) for the limits and examples of writing
 
 Each tag type links to the common tags it maps to.
 
-| Tag type | Name in `metadata.native` | Found in |
-|---|---|---|
-| [ID3v1, ID3v1.1](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1) | `ID3v1` | MP3, AAC, FLAC, DSF, Musepack |
-| [ID3v2.2, ID3v2.3, ID3v2.4, with chapters](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.2,ID3v2.3,ID3v2.4) | `ID3v2.2`, `ID3v2.3`, `ID3v2.4` | MP3, AAC, WAV, AIFF, DSF, DSDIFF, FLAC |
-| [Vorbis comment](https://borewit.github.io/music-metadata/doc/mapping/?formats=vorbis) | `vorbis` | FLAC, Ogg |
-| [iTunes](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes) | `iTunes` | MP4, M4A, M4B |
-| [APEv2](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2) | `APEv2` | Monkey's Audio, WavPack, Musepack, MP3, AAC, FLAC, DSF |
-| [ASF](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf) | `asf` | WMA, WMV, ASF |
-| [Matroska](https://borewit.github.io/music-metadata/doc/mapping/?formats=matroska) | `matroska` | Matroska, WebM |
-| [RIFF INFO](https://borewit.github.io/music-metadata/doc/mapping/?formats=exif) | `exif` | WAV, AVI |
-| [AIFF text chunks](https://borewit.github.io/music-metadata/doc/mapping/?formats=AIFF) | `AIFF` | AIFF, AIFF-C |
-| [CAF information](https://borewit.github.io/music-metadata/doc/mapping/?formats=CAF) | `CAF` | CAF |
+| Tag type                                                                                                                          | Name in `metadata.native`       | Found in                                               |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| [ID3v1, ID3v1.1](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v1)                                             | `ID3v1`                         | MP3, AAC, FLAC, DSF, Musepack                          |
+| [ID3v2.2, ID3v2.3, ID3v2.4, with chapters](https://borewit.github.io/music-metadata/doc/mapping/?formats=ID3v2.2,ID3v2.3,ID3v2.4) | `ID3v2.2`, `ID3v2.3`, `ID3v2.4` | MP3, AAC, WAV, AIFF, DSF, DSDIFF, FLAC                 |
+| [Vorbis comment](https://borewit.github.io/music-metadata/doc/mapping/?formats=vorbis)                                            | `vorbis`                        | FLAC, Ogg                                              |
+| [iTunes](https://borewit.github.io/music-metadata/doc/mapping/?formats=iTunes)                                                    | `iTunes`                        | MP4, M4A, M4B                                          |
+| [APEv2](https://borewit.github.io/music-metadata/doc/mapping/?formats=APEv2)                                                      | `APEv2`                         | Monkey's Audio, WavPack, Musepack, MP3, AAC, FLAC, DSF |
+| [ASF](https://borewit.github.io/music-metadata/doc/mapping/?formats=asf)                                                          | `asf`                           | WMA, WMV, ASF                                          |
+| [Matroska](https://borewit.github.io/music-metadata/doc/mapping/?formats=matroska)                                                | `matroska`                      | Matroska, WebM                                         |
+| [RIFF INFO](https://borewit.github.io/music-metadata/doc/mapping/?formats=exif)                                                   | `exif`                          | WAV, AVI                                               |
+| [AIFF text chunks](https://borewit.github.io/music-metadata/doc/mapping/?formats=AIFF)                                            | `AIFF`                          | AIFF, AIFF-C                                           |
+| [CAF information](https://borewit.github.io/music-metadata/doc/mapping/?formats=CAF)                                              | `CAF`                           | CAF                                                    |
 
 Supported lyric formats:
+
 - [LRC](https://en.wikipedia.org/wiki/LRC_(file_format))
 - Synchronized lyrics (SLT, SYLT)
 - Unsynchronized lyrics (USLT)
@@ -97,6 +98,7 @@ Also reads [MusicBrainz](https://musicbrainz.org/) tags written by
 - **JavaScript target:** [ECMAScript 2023 (14th Edition)](https://262.ecma-international.org/14.0/).
 
 ## Online demos
+
 - [<img src="https://raw.githubusercontent.com/Borewit/audio-tag-analyzer-vite/master/public/favicon.svg" width="40" alt="Audio Tag Analyzer logo"> Audio Tag Analyzer](https://audio-tag-analyzer.netlify.app/) ([source code](https://github.com/Borewit/audio-tag-analyzer-vite))
 - [ICY Radio Stream Player](https://icy-radio-stream-player.netlify.app/)
 
@@ -137,14 +139,14 @@ yarn add music-metadata
 
 Choose a function based on your input:
 
-| Input | Function | Environment |
-| --- | --- | --- |
-| File path | [`parseFile`](#parsefile-function) | Node.js |
-| Node.js `Readable` stream | [`parseStream`](#parsestream-function) | Node.js |
-| Web `ReadableStream` | [`parseWebStream`](#parsewebstream-function) | Node.js and browsers |
-| `Blob` or `File` | [`parseBlob`](#parseblob-function) | Node.js and browsers |
-| `Uint8Array` or Node.js `Buffer` | [`parseBuffer`](#parsebuffer-function) | Node.js and browsers |
-| Custom `ITokenizer` | [`parseFromTokenizer`](#parsefromtokenizer-function) | Depends on the tokenizer |
+| Input                            | Function                                             | Environment              |
+| -------------------------------- | ---------------------------------------------------- | ------------------------ |
+| File path                        | [`parseFile`](#parsefile-function)                   | Node.js                  |
+| Node.js `Readable` stream        | [`parseStream`](#parsestream-function)               | Node.js                  |
+| Web `ReadableStream`             | [`parseWebStream`](#parsewebstream-function)         | Node.js and browsers     |
+| `Blob` or `File`                 | [`parseBlob`](#parseblob-function)                   | Node.js and browsers     |
+| `Uint8Array` or Node.js `Buffer` | [`parseBuffer`](#parsebuffer-function)               | Node.js and browsers     |
+| Custom `ITokenizer`              | [`parseFromTokenizer`](#parsefromtokenizer-function) | Depends on the tokenizer |
 
 All parsing functions return a [`Promise<IAudioMetadata>`](#iaudiometadata-interface)
 with [common tags](#metadatacommon), [native tags](#metadatanativetyped),
@@ -162,6 +164,7 @@ formats need it to calculate duration.
 > File access in Node.js is generally faster than streaming because the parser can seek without reading intermediate data.
 
 #### Node.js specific functions
+
 These functions are available only in Node.js.
 
 ##### `parseFile` function
@@ -185,7 +188,7 @@ import { inspect } from 'node:util';
 
 (async () => {
   try {
-    const filePath = 'test/samples/mp3/MusicBrainz - Beth Hart - Sinner\'s Prayer [id3v2.3].V2.mp3';
+    const filePath = "test/samples/mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].V2.mp3";
     const metadata = await parseFile(filePath);
 
     console.log(inspect(metadata, { showHidden: false, depth: null }));
@@ -221,6 +224,7 @@ import { createReadStream } from 'fs';
 ```
 
 #### Cross-platform functions
+
 These functions work in Node.js and browsers.
 Custom tokenizers may have their own platform requirements.
 
@@ -238,7 +242,9 @@ import { parseWebStream } from 'music-metadata';
 
 (async () => {
   try {
-    const response = await fetch('https://github.com/Borewit/test-audio/raw/refs/heads/master/Various%20Artists%20-%202008%20-%20netBloc%20Vol%2013%20-%20Color%20in%20a%20World%20of%20Monochrome%20%5BAAC-40%5D/1.02.%20Solid%20Ground.m4a');
+    const response = await fetch(
+      'https://github.com/Borewit/test-audio/raw/refs/heads/master/Various%20Artists%20-%202008%20-%20netBloc%20Vol%2013%20-%20Color%20in%20a%20World%20of%20Monochrome%20%5BAAC-40%5D/1.02.%20Solid%20Ground.m4a'
+    );
 
     const contentLength = response.headers.get('Content-Length');
     const size = contentLength ? parseInt(contentLength, 10) : undefined;
@@ -308,6 +314,7 @@ import fs from 'fs';
 ```
 
 ##### `parseFromTokenizer` function
+
 Reads metadata through a [strtok3](https://github.com/Borewit/strtok3) `ITokenizer` for custom data sources, including S3 objects and HTTP range requests.
 
 Use [@tokenizer/http](https://github.com/Borewit/tokenizer-http)
@@ -347,13 +354,14 @@ Parsing can reject with the library's exported `Error` subclasses or filesystem,
 stream and tokenizer errors. In TypeScript, treat caught values as `unknown` and
 narrow them before accessing properties. `UnionOfParseErrors` covers only the
 library errors, not every possible rejection:
+
 ```ts
 export type UnionOfParseErrors =
-        | CouldNotDetermineFileTypeError
-        | UnsupportedFileTypeError
-        | UnexpectedFileContentError
-        | FieldDecodingError
-        | InternalParserError;
+  | CouldNotDetermineFileTypeError
+  | UnsupportedFileTypeError
+  | UnexpectedFileContentError
+  | FieldDecodingError
+  | InternalParserError;
 ```
 
 - `CouldNotDetermineFileTypeError`: The file type could not be detected.
@@ -381,7 +389,7 @@ which work like the functions of the main entry point.
 Other functions, such as `getCover`, can still be imported from `music-metadata`.
 
 | Parser                 | Formats                                |
-|------------------------|----------------------------------------|
+| ---------------------- | -------------------------------------- |
 | `aiffParserLoader`     | AIFF, AIFF-C                           |
 | `amrParserLoader`      | AMR                                    |
 | `apeParserLoader`      | Monkey's Audio                         |
@@ -430,7 +438,7 @@ import { inspect } from 'util';
 
 (async () => {
   try {
-    const metadata = await parseFile('../test/samples/mp3/MusicBrainz - Beth Hart - Sinner\'s Prayer [id3v2.3].V2.mp3');
+    const metadata = await parseFile("../test/samples/mp3/MusicBrainz - Beth Hart - Sinner's Prayer [id3v2.3].V2.mp3");
     const orderedTags = orderTags(metadata.native['ID3v2.3'] ?? []);
     console.log(inspect(orderedTags, { showHidden: false, depth: null }));
   } catch (error) {
@@ -480,7 +488,7 @@ Gets the [cover image](#access-cover-art): the front cover in `common.picture`, 
 Without any, it is the cover of a track: from the tags of a track (`track.common.picture`), or else the picture of a video track (`track.video.picture`).
 
 ```ts
-export function getCover(metadata: Pick<IAudioMetadata, 'common' | 'tracks'>): IPicture | null
+export function getCover(metadata: Pick<IAudioMetadata, 'common' | 'tracks'>): IPicture | null;
 ```
 
 ```js
@@ -497,7 +505,7 @@ import { parseFile, getCover } from 'music-metadata';
 Name of a codec to show to a user, with its profile and bitrate mode: `H.265/HEVC`, `AAC LC`, `MP3 MPEG-1 V2`.
 
 ```ts
-export function getCodecDisplayName(codec: ICodec | undefined): string | undefined
+export function getCodecDisplayName(codec: ICodec | undefined): string | undefined;
 ```
 
 ```js
@@ -516,7 +524,7 @@ console.log(getCodecDisplayName({ name: format.audioCodec?.name })); // 'AAC': t
 Deprecated, use [`getCover`](#getcover-function). Selects a cover from `common.picture` only.
 
 ```ts
-export function selectCover(pictures?: IPicture[]): IPicture | null
+export function selectCover(pictures?: IPicture[]): IPicture | null;
 ```
 
 ##### `getSupportedMimeTypes` function
@@ -525,6 +533,7 @@ Returns supported MIME types, including some unofficial types.
 See [Supported formats](#supported-formats) for the supported formats.
 
 #### `IOptions` Interface
+
 - `duration`: `boolean` (default: `false`)
 
   Allows extra scanning, up to the entire file, to calculate duration when needed.
@@ -664,6 +673,7 @@ See [Supported formats](#supported-formats) for the supported formats.
 #### `IAudioMetadata` interface
 
 The returned `IAudioMetadata` object contains:
+
 - [`metadata.format`](#metadataformat): Audio properties.
 - [`metadata.common`](#metadatacommon): Normalized tags shared across formats.
 - [`metadata.tracks`](#metadatatracks): Individual audio and video tracks, with their own tags, when available.
@@ -698,12 +708,13 @@ mocks must also provide the required `nativeTyped` and `tracks` properties.
 ##### `metadata.format`
 
 Audio properties from `IFormat`; `?` marks optional fields:
+
 - `format.container?: string` Audio encoding format. e.g.: 'flac'
 - `format.audioCodec?: ICodec` [Codec](#codec) of the audio: that of the first audio track; in Matroska of the first enabled audio track, a default one first
 - `format.videoCodec?: ICodec` [Codec](#codec) of the video: that of the first video track
 - `format.codec?: string` Deprecated, use `format.audioCodec`. Codec name, a text which differs per container
 - `format.codecProfile?: string` Deprecated, use `profile`, `bitrateMode` and `vbrQuality` of `format.audioCodec`. Codec profile / settings
-- `format.tagTypes?: TagType[]`  List of tagging formats found in parsed audio file
+- `format.tagTypes?: TagType[]` List of tagging formats found in parsed audio file
 - `format.duration?: number` Duration in seconds (existing audio/container summary; complete presentation duration for video-only files)
 - `format.bitrate?: number` Existing audio/container summary bitrate in bits per second
 - `format.containerDuration?: number` Complete media presentation duration in seconds, including video
@@ -754,6 +765,7 @@ information. For whole-file duration and average bitrate, use
 ###### track
 
 Per-track properties from `ITrack`:
+
 - `track.common: ITrackCommon` Tags of the track itself, mapped as in [`metadata.common`](#metadatacommon); MP4 and Matroska only, otherwise empty.
   Tags about the release or the file, such as `album` and `trackNumber`, are not mapped for a track: find these in `metadata.common`, or in `track.native`
 - `track.native: INativeTags` Native tags of the track itself, by format, such as `{ iTunes: [{ id: '©cmt', value: 'Chapter 1' }] }`
@@ -809,6 +821,7 @@ Per-track properties from `ITrack`:
 ###### codec
 
 Codec properties from `ICodec`, of `format.audioCodec`, `format.videoCodec` and `track.codec`:
+
 - `codec.name?: Codec` Name of the codec, the same for every container and named as FFmpeg does, such as `aac`, `mp3`, `pcm_s16le`, `hevc` or `subrip`.
   Omitted when the codec is unknown. A minor release may add names
 - `codec.id?: string` Code of the codec in the container, such as `mp4a`, `A_AAC` or WAVE format tag `0x0055`
@@ -866,7 +879,6 @@ const credit = getArtist(common);
 const artists = getArtists(common);
 ```
 
-
 ##### `metadata.common.chapters`
 
 For MP4 QuickTime and Nero lists, and FLAC cue sheets, set [`includeChapters: true`](#ioptions-interface).
@@ -911,7 +923,7 @@ Links to web pages, as a list of `{ type, url, description }`.
 They are read from, and written to, the URL link frames of ID3v2:
 
 | `type`         | ID3v2 frame | Link                                   |
-|----------------|-------------|----------------------------------------|
+| -------------- | ----------- | -------------------------------------- |
 | `commercial`   | `WCOM`      | Commercial information                 |
 | `audioFile`    | `WOAF`      | Official web page of the audio file    |
 | `audioSource`  | `WOAS`      | Official web page of the audio source  |
@@ -938,16 +950,16 @@ Other formats reject an update with `urls`.
 
 For streamed formats that need file size to calculate duration, pass the size in
 bytes to [`parseStream`](#parsestream-function) with [`duration: true`](#ioptions-interface):
+
 ```js
 import { parseStream } from 'music-metadata';
 import { inspect } from 'util';
 
 (async () => {
-          const metadata = await parseStream(someReadStream, {mimeType: 'audio/mpeg', size: 26838}, {duration: true});
-          console.log(inspect(metadata, {showHidden: false, depth: null}));
-          someReadStream.close();
-        }
-)();
+  const metadata = await parseStream(someReadStream, { mimeType: 'audio/mpeg', size: 26838 }, { duration: true });
+  console.log(inspect(metadata, { showHidden: false, depth: null }));
+  someReadStream.close();
+})();
 ```
 
 ##### Access cover art
@@ -966,8 +978,9 @@ export interface IPicture {
 Use [`getCover`](#getcover-function) to choose the cover.
 
 To display a picture in an HTML `img` element:
+
 ```js
-const coverUrl = URL.createObjectURL(new Blob([picture.data], {type: picture.format}));
+const coverUrl = URL.createObjectURL(new Blob([picture.data], { type: picture.format }));
 img.src = coverUrl;
 ```
 
@@ -1011,11 +1024,15 @@ includes both `date` and `year`, `date` takes precedence. To set the year to
 ```js
 import { updateFile } from 'music-metadata';
 
-await updateFile('track.flac', {
-  title: 'New title',
-  artists: ['Artist A'],
-  genres: null // Remove the genres
-}, { backup: true });
+await updateFile(
+  'track.flac',
+  {
+    title: 'New title',
+    artists: ['Artist A'],
+    genres: null // Remove the genres
+  },
+  { backup: true }
+);
 ```
 
 Use [common field names](https://borewit.github.io/music-metadata/doc/mapping/) such as `title`, `artists` and
@@ -1115,11 +1132,11 @@ if (plan.action !== 'none') {
 }
 ```
 
-| `action`  | To save the update                                                                  |
-|-----------|-------------------------------------------------------------------------------------|
-| `none`    | Nothing to do.                                                                      |
-| `patch`   | Write only the parts with `data` to the original, and set its size to `plan.size`.  |
-| `rewrite` | Write all parts to a new file, and replace the original.                            |
+| `action`  | To save the update                                                                 |
+| --------- | ---------------------------------------------------------------------------------- |
+| `none`    | Nothing to do.                                                                     |
+| `patch`   | Write only the parts with `data` to the original, and set its size to `plan.size`. |
+| `rewrite` | Write all parts to a new file, and replace the original.                           |
 
 The parts are in order, without gaps, and `position` is the position in the updated file.
 The ranges are in the order of the original and do not overlap, so it can be copied reading forward only.
@@ -1216,11 +1233,15 @@ Text is written in UTF-8, or in UTF-16 with `id3TextEncoding: 'utf-16'`, which i
 With `id3Version: 3` an ID3v2.3 tag is written instead, for players which do not read ID3v2.4:
 
 ```js
-await updateFile('song.mp3', { title: 'Title', artists: ['AC/DC', 'B'] }, {
-  id3Version: 3,
-  id3v23Separator: '; ',
-  replaceId3: true
-});
+await updateFile(
+  'song.mp3',
+  { title: 'Title', artists: ['AC/DC', 'B'] },
+  {
+    id3Version: 3,
+    id3v23Separator: '; ',
+    replaceId3: true
+  }
+);
 ```
 
 ID3v2.3 text is always written in UTF-16. `id3v23Separator` separates several artists, composers and the like,
@@ -1264,10 +1285,10 @@ are rejected.
 
 Chapters are common metadata, alongside titles, lyrics and artwork. Write `common.chapters` to an MP4/M4A/M4B audio file and select the on-disk chapter representation with `mp4ChapterFormat`:
 
-| `mp4ChapterFormat` | Chapter representation |
-| --- | --- |
-| `'nero'` (default) | Nero `chpl` chapter list |
-| `'quicktime'` | Referenced QuickTime text track |
+| `mp4ChapterFormat` | Chapter representation          |
+| ------------------ | ------------------------------- |
+| `'nero'` (default) | Nero `chpl` chapter list        |
+| `'quicktime'`      | Referenced QuickTime text track |
 
 Both formats use the same `common.chapters` values; there is no separate native chapter model to construct.
 
@@ -1338,11 +1359,13 @@ A FLAC `CUESHEET` block is left unchanged.
 
 In Node.js ≥ 22.12, CommonJS projects can load `music-metadata` with `require`
 in the default configuration:
+
 ```js
 const mm = require('music-metadata');
 ```
 
 For earlier versions, use dynamic `import()`:
+
 ```js
 (async () => {
   const mm = await import('music-metadata');
@@ -1355,14 +1378,14 @@ For CommonJS TypeScript projects, use `node16` or `nodenext` for the compiler's
 If you need `module: "commonjs"`, use `load-esm`:
 
 ```ts
-import {loadEsm} from 'load-esm';
+import { loadEsm } from 'load-esm';
 
 (async () => {
   const mm = await loadEsm<typeof import('music-metadata')>('music-metadata');
 })();
 ```
 
-###  How can I traverse (a long) list of files?
+### How can I traverse (a long) list of files?
 
 Await each [`parseFile`](#parsefile-function) call before starting the next file,
 or limit concurrency.
