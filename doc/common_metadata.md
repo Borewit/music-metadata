@@ -20,13 +20,13 @@ The mapping of native tags to common tags is in the [tag mapping viewer](https:/
 - `url`: optional chapter URL (`IUrl`).
 - `image`: optional embedded chapter picture (`IPicture`).
 
-| Chapter source | Timestamp units | `timeScale` |
-| --- | --- | --- |
-| ID3v2 CHAP | Seconds | Omitted (equivalent to `1`) |
-| Vorbis comment `CHAPTERxxx` | Seconds | Omitted (equivalent to `1`) |
-| FLAC `CUESHEET` block | Seconds, with `sampleOffset` | Omitted (equivalent to `1`) |
-| MP4 QuickTime chapter track | Chapter track time units | Chapter track's timescale |
-| MP4 Nero `chpl` | 100-nanosecond units | `10000000` |
+| Chapter source              | Timestamp units              | `timeScale`                 |
+| --------------------------- | ---------------------------- | --------------------------- |
+| ID3v2 CHAP                  | Seconds                      | Omitted (equivalent to `1`) |
+| Vorbis comment `CHAPTERxxx` | Seconds                      | Omitted (equivalent to `1`) |
+| FLAC `CUESHEET` block       | Seconds, with `sampleOffset` | Omitted (equivalent to `1`) |
+| MP4 QuickTime chapter track | Chapter track time units     | Chapter track's timescale   |
+| MP4 Nero `chpl`             | 100-nanosecond units         | `10000000`                  |
 
 ### Source selection and fallbacks
 

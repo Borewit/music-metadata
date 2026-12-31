@@ -95,6 +95,15 @@
   ],
   "files": {
     "ignoreUnknown": true,
-    "includes": ["biome.jsonc", "lib/**/*.ts", "test/**/*.ts", "doc/mapping/*.{js,mjs}", "!**/*.d.ts"]
+    "includes": [
+      "biome.jsonc",
+      "lib/**/*.ts",
+      "test/**/*.ts",
+      "doc/mapping/*.{js,mjs}",
+      "*.md",
+      "doc/**/*.md",
+      "test/**/*.md",
+      "!**/*.d.ts"
+    ]
   }
 }

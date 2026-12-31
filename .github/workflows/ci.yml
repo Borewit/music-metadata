@@ -24,11 +24,8 @@ jobs:
       - name: Yarn install
         run: yarn install
 
-      - name: Lint TypeScript
-        run: yarn run lint:ts
-
-      - name: Lint Markdown
-        run: yarn run lint:md
+      - name: Lint
+        run: yarn run lint
 
       - name: Build with source maps
         run: yarn run build:dev

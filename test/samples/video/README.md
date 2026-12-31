@@ -79,12 +79,12 @@ recorder.start();
 setTimeout(() => recorder.stop(), 3000);
 ```
 
-| File | `mimeType` |
-|---|---|
+| File                                            | `mimeType`                   |
+| ----------------------------------------------- | ---------------------------- |
 | `chrome-vp8-opus.webm`, `firefox-vp8-opus.webm` | `video/webm;codecs=vp8,opus` |
-| `chrome-vp9-video-only.webm` | `video/webm;codecs=vp9` |
-| `firefox-video-only.webm` | `video/webm` |
-| `chrome-vp9-opus.mp4` | `video/mp4;codecs=vp9,opus` |
+| `chrome-vp9-video-only.webm`                    | `video/webm;codecs=vp9`      |
+| `firefox-video-only.webm`                       | `video/webm`                 |
+| `chrome-vp9-opus.mp4`                           | `video/mp4;codecs=vp9,opus`  |
 
 Chrome writes the duration in the header when the recording stops, Firefox writes none.
 
