@@ -404,6 +404,92 @@ describe('Parse ASF', () => {
       return result;
     }
 
+    describe('values in both a description object and the Metadata Library Object', () => {
+      type Attribute = [name: string, value: string | number | Uint8Array, language?: number];
+      const utf16 = (text: string) => Buffer.from(`${text}\0`, 'utf16le');
+      const uint = (size: 2 | 4, value: number) => {
+        const bytes = Buffer.alloc(size);
+        bytes.writeUIntLE(value, 0, size);
+        return bytes;
+      };
+      const encode = (value: Attribute[1]): [type: number, bytes: Uint8Array] =>
+        typeof value === 'string'
+          ? [DataType.UnicodeString, utf16(value)]
+          : typeof value === 'number'
+            ? [DataType.DWord, uint(4, value)]
+            : [DataType.ByteArray, value];
+      const description = (...attributes: Attribute[]) =>
+        object(
+          AsfGuid.ExtendedContentDescriptionObject,
+          Buffer.concat([
+            uint(2, attributes.length),
+            ...attributes.flatMap(([name, value]) => {
+              const [type, bytes] = encode(value);
+              return [uint(2, utf16(name).length), utf16(name), uint(2, type), uint(2, bytes.length), bytes];
+            })
+          ])
+        );
+      const extension = (...objects: Uint8Array[]) => {
+        const data = Buffer.concat(objects);
+        return object(AsfGuid.HeaderExtensionObject, Buffer.concat([Buffer.alloc(18), uint(4, data.length), data]));
+      };
+      const library = (...attributes: Attribute[]) =>
+        extension(
+          object(
+            AsfGuid.MetadataLibraryObject,
+            Buffer.concat([
+              uint(2, attributes.length),
+              ...attributes.flatMap(([name, value, language = 0]) => {
+                const [type, bytes] = encode(value);
+                return [
+                  uint(2, language),
+                  uint(2, 0),
+                  uint(2, utf16(name).length),
+                  uint(2, type),
+                  uint(4, bytes.length),
+                  utf16(name),
+                  bytes
+                ];
+              })
+            ])
+          )
+        );
+      const cover = (type: number, size: number) =>
+        Buffer.concat([Buffer.from([type]), uint(4, size), utf16('image/png'), utf16(''), Buffer.alloc(size)]);
+
+      it('adds the further values of a list after the first value', async () => {
+        const { common } = await mm.parseBuffer(
+          asf(
+            library(['WM/Producer', 'Second'], ['WM/Producer', 'Third'], ['WM/AlbumArtist', 'Second artist']),
+            description(['WM/Producer', 'First'], ['WM/AlbumArtist', 'First artist'])
+          ),
+          asfMimeType
+        );
+        expect(common.producers).toEqual(['First', 'Second', 'Third']);
+        expect(common.albumArtist).toBe('First artist');
+        expect(common.albumArtists).toEqual(['First artist', 'Second artist']);
+      });
+
+      it('keeps the value of the description object for a field with a single value', async () => {
+        const { common } = await mm.parseBuffer(
+          asf(
+            library(['Title', 'Lied', 1], ['WM/Mood', 'Calm'], ['WM/TrackNumber', 7]),
+            description(['Title', 'Song'], ['WM/Mood', 'Happy'], ['WM/TrackNumber', 3])
+          ),
+          asfMimeType
+        );
+        expect(common).toMatchObject({ title: 'Song', mood: 'Happy', trackNumber: 3 });
+      });
+
+      it('keeps the order of pictures, of which one over 64 KB is in the library', async () => {
+        const { common } = await mm.parseBuffer(
+          asf(library(['WM/Picture', cover(3, 70_000)]), description(['WM/Picture', cover(4, 10)])),
+          asfMimeType
+        );
+        expect(common.picture?.map(({ type }) => type)).toEqual(['Cover (front)', 'Cover (back)']);
+      });
+    });
+
     function audioStream(id: number): Uint8Array {
       const payload = new Uint8Array(54 + 18);
       const view = new DataView(payload.buffer);

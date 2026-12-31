@@ -3,11 +3,13 @@ import * as Token from 'token-types';
 import { getMaxMetadataEntries, getMaxTotalEntries, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { getVideoCodecByFourCc } from '../common/Codec.js';
+import { isSingleton } from '../common/GenericTagTypes.js';
 import { type AudioCodec, type ICodec, type ITag, type ITrackInfo, TrackType } from '../type.js';
 import { getWaveCodec, getWaveCodecId, waveFormats } from '../wav/WaveChunk.js';
 import AsfGuid from './AsfGuid.js';
 import * as AsfObject from './AsfObject.js';
 import { AsfContentParseError } from './AsfObject.js';
+import { asfTagMap } from './AsfTagMapper.js';
 
 const headerType = 'asf';
 
@@ -58,6 +60,18 @@ function getCodec(stream: AsfObject.IStreamPropertiesObject, codecs: AsfObject.I
 }
 
 /**
+ * Whether a tag can hold a further value of a list, of which the first value is in a description object.
+ * Repeated values of the artist and the album artist fill the lists of these. A picture over 64 KB is always in the
+ * Metadata Library Object, so its place does not tell the order.
+ */
+function isListValue({ id }: ITag): boolean {
+  const field = Object.hasOwn(asfTagMap, id) ? asfTagMap[id] : undefined;
+  return (
+    field !== undefined && field !== 'picture' && (field === 'artist' || field === 'albumArtist' || !isSingleton(field))
+  );
+}
+
+/**
  * Windows Media Metadata Usage Guidelines
  * - Ref: https://msdn.microsoft.com/en-us/library/ms867702.aspx
  *
@@ -73,6 +87,8 @@ export class AsfParser extends BasicParser {
   private extendedStreams = new Map<number, AsfObject.IExtendedStreamPropertiesObject>();
   private streamBitrates = new Map<number, number>();
   private languages: string[] = [];
+  /** Tags of the Metadata Library Object which are added after those of the description objects */
+  private libraryTags: ITag[] = [];
   public async parse() {
     const header = await this.readToken<AsfObject.IAsfTopLevelObjectHeader>(AsfObject.TopLevelHeaderObjectToken);
     if (!header.objectId.equals(AsfGuid.HeaderObject)) {
@@ -85,6 +101,7 @@ export class AsfParser extends BasicParser {
       header.numberOfHeaderObjects,
       header.objectSize - AsfObject.TopLevelHeaderObjectToken.len
     );
+    await this.addTags(this.libraryTags);
     for (const stream of this.streams.values()) {
       const type =
         stream.streamType === 'audio'
@@ -381,8 +398,20 @@ export class AsfParser extends BasicParser {
         case AsfObject.MetadataLibraryObjectState.guid.str: {
           // 4.8
           this.validateAllocationSize(payloadSize, 'Metadata Library Object');
+          // It precedes the description objects, but holds the further values of an attribute with several values
           const mlTags = await this.readToken<ITag[]>(new AsfObject.MetadataLibraryObjectState(header));
-          await this.addTags(mlTags);
+          const limit = getMaxTotalEntries(this.options);
+          for (const tag of mlTags) {
+            if (!isListValue(tag)) {
+              await this.addTags([tag]);
+              continue;
+            }
+            // The collector counts these when they are added, which is after all objects are read
+            if (this.libraryTags.length >= limit) {
+              throw new AsfContentParseError(`Metadata Library entry count exceeds limit ${limit}`);
+            }
+            this.libraryTags.push(tag);
+          }
           break;
         }
 
