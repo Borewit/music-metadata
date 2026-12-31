@@ -179,6 +179,36 @@ jobs:
           fail_ci_if_error: true
           use_oidc: true
 
+  bundle-size:
+    name: Report the bundle sizes
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+
+      - name: 'Checkout the repository'
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build as published
+        run: yarn run compile-src:prod
+
+      - name: Bundle, and upload the sizes to Codecov
+        run: yarn run bundle:analyze --upload
+
   test-bun:
     name: Test with Bun ${{ matrix.bun-version }}
     runs-on: ubuntu-latest

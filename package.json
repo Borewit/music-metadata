@@ -117,6 +117,7 @@
     "build:dev": "yarn run clean && yarn compile:dev",
     "build:prod": "yarn run clean && yarn compile:prod",
     "build:mapping": "yarn node doc/mapping/generate.mjs",
+    "bundle:analyze": "node bundle/analyze.mjs",
     "build": "yarn run build:prod",
     "prepublishOnly": "yarn run build:prod",
     "test-coverage": "yarn build:test && yarn test-coverage:compiled",
@@ -135,6 +136,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@codecov/bundle-analyzer": "^2.0.1",
     "@types/media-typer": "^1.1.3",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.2",

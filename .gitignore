@@ -9,6 +9,7 @@ lib/**/*.d.ts
 test/samples/originals
 test/_test-issues.ts
 coverage/
+bundle/dist/
 .nyc_output/
 test/samples/flac/zeroes.flac
 
