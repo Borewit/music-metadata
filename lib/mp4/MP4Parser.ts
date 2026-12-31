@@ -461,6 +461,23 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
 }
 
 /**
+ * Read the number of channels from the Opus specific box: Apple writes 2 channels in the sample entry of mono as well.
+ * Ref: https://opus-codec.org/docs/opus_in_isobmff.html#4.3.2
+ */
+function readOpusChannels(sampleEntry: Uint8Array, offset: number): number | undefined {
+  try {
+    for (const { name, payload } of sampleEntryChildren(sampleEntry, offset)) {
+      // Version 0 has at least 11 bytes. The fields of another version shall not be read.
+      if (name === 'dOps' && payload.length >= 11 && payload[0] === 0) {
+        return payload[1] || undefined;
+      }
+    }
+  } catch {
+    // Without a readable Opus specific box, the number of channels of the sample entry is kept
+  }
+}
+
+/**
  * Determine if a track carries audio.
  *
  * Ref: ISO/IEC 14496-12, 8.5.2: the sample entries in a sample description box are track-type specific,
@@ -2332,6 +2349,9 @@ export class MP4Parser extends BasicParser {
             ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
             ssd.description.numAudioChannels = channels ?? ssd.description.numAudioChannels;
             ssd.littleEndian = littleEndian;
+          } else if (ssd.dataFormat === 'Opus') {
+            ssd.description.numAudioChannels =
+              readOpusChannels(description, childOffset) ?? ssd.description.numAudioChannels;
           } else {
             ssd.description.sampleSize =
               (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat] ?? getWaveEncoder(ssd.dataFormat))

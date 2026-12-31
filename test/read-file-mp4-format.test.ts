@@ -943,6 +943,46 @@ describe('MPEG-4 format', () => {
         });
       });
 
+      describe('channels of Opus', () => {
+        /** Ref: https://opus-codec.org/docs/opus_in_isobmff.html#4.3.2, Opus Specific Box */
+        function opusSpecificBox(version: number, channels: number, length = 11): Uint8Array {
+          const payload = new Uint8Array(length);
+          payload.set([version, channels]);
+          return box('dOps', payload);
+        }
+
+        function parse(sampleEntryChildren: Uint8Array) {
+          return mm.parseBuffer(
+            mp4({ handler: 'soun', dataFormat: 'Opus', entrySize: 36, audioLike: true, sampleEntryChildren }),
+            'audio/mp4'
+          );
+        }
+
+        it('reads the number of channels from the Opus specific box', async () => {
+          // Apple writes 2 channels in the sample entry of mono as well
+          const { format, tracks } = await mm.parseFile(path.join(mp4Samples, 'opus-mono.mp4'));
+          expect(format.numberOfChannels).toBe(1);
+          expect(tracks[0].audio?.channels).toBe(1);
+        });
+
+        it('finds the Opus specific box after another box', async () => {
+          const { format } = await parse(concat(box('btrt', new Uint8Array(12)), opusSpecificBox(0, 6)));
+          expect(format.numberOfChannels).toBe(6);
+        });
+
+        it.each([
+          { name: 'is missing', children: new Uint8Array() },
+          { name: 'is empty', children: box('dOps') },
+          { name: 'is too short', children: opusSpecificBox(0, 1, 10) },
+          { name: 'does not fit in the sample entry', children: opusSpecificBox(0, 1).subarray(0, -1) },
+          { name: 'has an unknown version', children: opusSpecificBox(1, 1) },
+          { name: 'has no channels', children: opusSpecificBox(0, 0) }
+        ])('keeps the channels of the sample entry when the Opus specific box $name', async ({ children }) => {
+          const { format } = await parse(children);
+          expect(format.numberOfChannels).toBe(2);
+        });
+      });
+
       describe('explicit track context', () => {
         const audioTrack: ITrackSpec = {
           handler: 'soun',
