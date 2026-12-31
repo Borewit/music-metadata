@@ -37,7 +37,16 @@ function isLyricsTag(tagType: string, tag: ITag): boolean {
 /** Key to recognize a loaded chapter by */
 const chapterTimes = ({ start, timeScale, end }: IChapter): string => `${start}/${timeScale}/${end}`;
 
+/** Fields which are written to the same tag: if one of these changes, all are written anew */
+const sharedFields: readonly (readonly string[])[] = [
+  ['artist', 'artists'],
+  ['albumArtist', 'albumArtists'],
+  ['date', 'year']
+];
+
 export class FileTagSnapshot {
+  /** The common tags as these were loaded, without pictures and chapters */
+  private readonly loaded: Record<string, unknown>;
   private chapters: TagPatch['chapters'];
   /** The file holds more chapters than `maxChapterCount` */
   private chaptersIncomplete: boolean;
@@ -74,6 +83,7 @@ export class FileTagSnapshot {
     readonly framesSkipped = false,
     readonly inflateLimit?: number
   ) {
+    this.loaded = structuredClone({ ...common, picture: undefined, chapters: undefined });
     this.chaptersIncomplete = chaptersIncomplete;
     this.loadedChapters = new Set(common.chapters);
     this.flac = container === 'FLAC';
@@ -142,6 +152,23 @@ export class FileTagSnapshot {
     ) {
       delete patch.movementIndex;
     }
+  }
+
+  /**
+   * The fields of a patch which differ from what was loaded. That is not updated by a save: a field which is set back
+   * to what was loaded has already replaced its former text.
+   */
+  changes(patch: TagPatch): TagPatch {
+    const values = patch as Record<string, unknown>;
+    const changed = new Set(Object.keys(values).filter(field => !isDeepStrictEqual(values[field], this.loaded[field])));
+    for (const fields of sharedFields) {
+      if (fields.some(field => changed.has(field))) {
+        for (const field of fields) {
+          changed.add(field);
+        }
+      }
+    }
+    return Object.fromEntries(Object.entries(values).filter(([field]) => changed.has(field)));
   }
 
   normalizeDate(patch: TagPatch, reconciliation?: DateReconciliation): void {
@@ -438,6 +465,7 @@ export async function writeFileTags(
     snapshot?.normalizeDate(patch, dateReconciliation);
     snapshot?.normalize(patch, options);
     const normalized = normalizeCommonPatch(patch);
+    const changed = snapshot && normalizeCommonPatch(snapshot.changes(patch));
     const source = await openSource(filePath);
     try {
       if (snapshot && normalized.chapters && (await detectFormat(source)) === 'mp4') {
@@ -449,7 +477,7 @@ export async function writeFileTags(
         }
         normalized.chapters = snapshot.withoutLoadedEnds(normalized.chapters, explicitFormat);
       }
-      const update = await buildUpdate(source, normalized, options, snapshot?.inflateLimit);
+      const update = await buildUpdate(source, normalized, options, snapshot?.inflateLimit, changed);
       const result = await writeChunks(filePath, source, update.chunks, {
         atomic: options.atomic ?? true,
         stageToFile: update.stageToFile,
