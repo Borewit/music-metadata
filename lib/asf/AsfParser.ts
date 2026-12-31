@@ -16,34 +16,39 @@ function isLossless(audioStream: AsfObject.IStreamPropertiesObject): boolean | u
   return waveFormats[Number(audioStream.codecId)]?.lossless;
 }
 
-/** Text of the Codec List Object on the codec of a stream */
-function getDescription(
-  { codecId, streamType }: AsfObject.IStreamPropertiesObject,
+/** Entry of the Codec List Object on the codec of a stream */
+function findCodecEntry(
+  { codecId, formatTag, streamType }: AsfObject.IStreamPropertiesObject,
   codecs: AsfObject.ICodecEntry[]
-): string | undefined {
-  const entry = codecs.find(({ type, information }) => {
-    if (streamType === 'audio' && type.audioCodec && information.length >= 2) {
-      return codecId === getWaveCodecId(Token.UINT16_LE.get(information, 0));
-    }
+): AsfObject.ICodecEntry | undefined {
+  if (streamType === 'audio') {
+    const entries = codecs.filter(({ type, information }) => type.audioCodec && information.length >= 2);
+    const tagOf = ({ information }: AsfObject.ICodecEntry) => Token.UINT16_LE.get(information, 0);
+    // The specification (3.5) leaves the meaning of these bytes to the codec: accept the tag of the SubFormat of an
+    // extensible stream, which FFmpeg writes, and else the tag of the stream itself, which more streams can have
     return (
+      entries.find(entry => codecId === getWaveCodecId(tagOf(entry))) ??
+      entries.find(entry => tagOf(entry) === formatTag)
+    );
+  }
+  return codecs.find(
+    ({ type, information }) =>
       streamType === 'video' &&
       type.videoCodec &&
       information.length >= 4 &&
       codecId === new Token.StringType(4, 'ascii').get(information, 0)
-    );
-  });
-  return entry?.codecName || undefined;
+  );
 }
 
 function getCodec(stream: AsfObject.IStreamPropertiesObject, codecs: AsfObject.ICodecEntry[]): ICodec | undefined {
-  const { codecId, streamType, audio } = stream;
+  const { codecId, streamType, bitsPerSample } = stream;
   const name =
     streamType === 'audio'
-      ? getWaveCodec(Number(codecId), audio?.bitDepth)
+      ? getWaveCodec(Number(codecId), bitsPerSample)
       : streamType === 'video'
         ? getVideoCodecByFourCc(codecId)
         : undefined;
-  const description = getDescription(stream, codecs);
+  const description = findCodecEntry(stream, codecs)?.codecName;
   const codec: ICodec = {
     ...(name ? { name } : {}),
     ...(codecId === undefined ? {} : { id: codecId }),
@@ -91,20 +96,7 @@ export class AsfParser extends BasicParser {
               : stream.streamType === 'binary'
                 ? TrackType.metadata
                 : undefined;
-      const codec = this.codecs.find(codec => {
-        if (type === TrackType.audio && codec.type.audioCodec && codec.information.length >= 2) {
-          // The specification (3.5) leaves the meaning of these bytes to the codec: accept the tag of an extensible
-          // stream, and the tag of its SubFormat, which FFmpeg writes
-          const formatTag = Token.UINT16_LE.get(codec.information, 0);
-          return formatTag === stream.formatTag || stream.codecId === `0x${formatTag.toString(16).padStart(4, '0')}`;
-        }
-        return (
-          type === TrackType.video &&
-          codec.type.videoCodec &&
-          codec.information.length >= 4 &&
-          stream.codecId === new Token.StringType(4, 'ascii').get(codec.information, 0)
-        );
-      });
+      const codec = findCodecEntry(stream, this.codecs);
       const track: ITrackInfo = { id: stream.streamNumber, type };
       const extended = this.extendedStreams.get(stream.streamNumber);
       const trackCodec = getCodec(stream, this.codecs);

@@ -335,6 +335,8 @@ export interface IStreamPropertiesObject {
   codecId?: string;
   /** Format tag of the stream itself, which is 0xFFFE if the codec ID is taken from the SubFormat */
   formatTag?: number;
+  /** Number of bits in which a sample is stored: the bit depth is the number of valid bits */
+  bitsPerSample?: number;
   audio?: IAudioTrack;
   video?: IVideoTrack;
   bitrate?: number;
@@ -366,6 +368,7 @@ export class StreamPropertiesObject extends State<IStreamPropertiesObject> {
     if (result.streamType === 'audio' && typeSpecificSize >= 16) {
       const format = new Format({ chunkID: 'fmt ', chunkSize: typeSpecificSize }).get(buf, data);
       result.formatTag = Token.UINT16_LE.get(buf, data);
+      result.bitsPerSample = format.wBitsPerSample;
       result.codecId = `0x${format.wFormatTag.toString(16).padStart(4, '0')}`;
       result.audio = {
         channels: format.nChannels,

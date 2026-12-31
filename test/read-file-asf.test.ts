@@ -1691,18 +1691,43 @@ describe('Parse ASF', () => {
     const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
 
     expect(format.trackInfo[0]).toMatchObject({ codecId: '0x0001', codecName: 'pcm_s16le', lossless: true });
+    expect(format.trackInfo[0].codec).toEqual({ name: 'pcm_s16le', id: '0x0001', description: 'pcm_s16le' });
+    expect(format.audioCodec).toEqual(format.trackInfo[0].codec);
+  });
+
+  it('prefers the codec entry of the actual format over one of another extensible stream', async () => {
+    const file = readFileSync(path.join(asfFilePath, 'pcm-extensible.wma'));
+    const codecList = file.indexOf(AsfGuid.CodecListObject.toBin());
+    const size = Number(file.readBigUInt64LE(codecList + 16));
+    // The only entry follows the GUID, the size, the reserved GUID and the number of entries
+    const entry = Buffer.from(file.subarray(codecList + 44, codecList + size));
+    // A copy of it in front, for floating point audio of another extensible stream
+    const other = Buffer.from(entry);
+    other.write('f', 4, 'utf16le');
+    other.writeUInt16LE(0xfffe, other.length - 2);
+    const buffer = Buffer.concat([file.subarray(0, codecList + 44), other, file.subarray(codecList + 44)]);
+    buffer.writeBigUInt64LE(BigInt(size + other.length), codecList + 16);
+    buffer.writeUInt32LE(2, codecList + 40);
+    // The Header Object holds the Codec List Object
+    buffer.writeBigUInt64LE(buffer.readBigUInt64LE(16) + BigInt(other.length), 16);
+
+    const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+
+    expect(format.trackInfo[0]).toMatchObject({ codecName: 'pcm_s16le', codec: { description: 'pcm_s16le' } });
   });
 
   it('reads the number of valid bits as bit depth of WAVE_FORMAT_EXTENSIBLE audio', async () => {
     const buffer = readFileSync(path.join(asfFilePath, 'pcm-extensible.wma'));
     const format = buffer.indexOf(AsfGuid.StreamPropertiesObject.toBin()) + 24 + 54;
-    buffer.writeUInt16LE(24, format + 14); // wBitsPerSample
-    buffer.writeUInt16LE(20, format + 18); // wValidBitsPerSample
+    buffer.writeUInt16LE(32, format + 14); // wBitsPerSample
+    buffer.writeUInt16LE(24, format + 18); // wValidBitsPerSample
 
     const metadata = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
 
-    expect(metadata.format.bitsPerSample).toBe(20);
-    expect(metadata.format.trackInfo[0].audio?.bitDepth).toBe(20);
+    expect(metadata.format.bitsPerSample).toBe(24);
+    expect(metadata.format.trackInfo[0].audio?.bitDepth).toBe(24);
+    // The name tells how the samples are stored, as for WAV
+    expect(metadata.format.trackInfo[0].codec?.name).toBe('pcm_s32le');
   });
 
   it('leaves out the bitrate of a stream which does not give it', async () => {
