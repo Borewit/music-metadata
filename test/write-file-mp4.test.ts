@@ -677,6 +677,52 @@ describe('MP4 metadata', () => {
       return boxes(bytes, udta.start + udta.header, udta.end).map(box => box.type);
     };
 
+    /** The movie with further text in its user data: a list of texts, each with its language */
+    const movieWith = async (texts: Record<string, [language: number, text: string][]>) => {
+      const input = await movie();
+      const added = Object.entries(texts).map(([name, list]) =>
+        atom(
+          name,
+          Buffer.concat(
+            list.map(([language, text]) => {
+              const bytes = Buffer.alloc(4 + text.length);
+              bytes.writeUInt16BE(text.length, 0);
+              bytes.writeUInt16BE(language, 2);
+              bytes.write(text, 4, 'latin1');
+              return bytes;
+            })
+          )
+        )
+      );
+      // The user data ends the movie, which ends the file
+      const output = Buffer.concat([input, ...added]);
+      const moov = boxes(input).find(box => box.type === 'moov')!;
+      const udta = boxes(input, moov.start + moov.header, moov.end).find(box => box.type === 'udta')!;
+      expect([moov.end, udta.end]).toEqual([input.length, input.length]);
+      for (const { start } of [moov, udta]) {
+        output.writeUInt32BE(output.length - start, start);
+      }
+      return output;
+    };
+    /** Save a movie with MediaFile, and return the saved bytes */
+    const save = async (input: Uint8Array, ...edits: ((common: TagPatch) => void)[]) => {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-mp4-'));
+      try {
+        const file = path.join(dir, 'movie.mov');
+        await fs.writeFile(file, input);
+        const media = await MediaFile.open(file);
+        for (const edit of edits) {
+          edit(media.metadata.common as TagPatch);
+          await media.save();
+        }
+        return new Uint8Array(await fs.readFile(file));
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true });
+      }
+    };
+    const english = 0x15c7;
+    const german = 0x10b2;
+
     it('removes the text of a removed field', async () => {
       const input = await movie();
       expect((await parseBuffer(input)).common).toMatchObject({ title: 'Old title', artist: 'Old artist' });
@@ -739,16 +785,59 @@ describe('MP4 metadata', () => {
     });
 
     it('saves the removal of a field through MediaFile', async () => {
-      const file = await fs.mkdtemp(path.join(os.tmpdir(), 'mm-mp4-')).then(dir => path.join(dir, 'movie.mov'));
-      try {
-        await fs.writeFile(file, await movie());
-        const media = await MediaFile.open(file);
-        media.metadata.common.title = null;
-        await media.save();
-        expect((await parseFile(file)).common.title).toBeUndefined();
-      } finally {
-        await fs.rm(path.dirname(file), { recursive: true, force: true });
-      }
+      const saved = await save(await movie(), common => {
+        common.title = null;
+      });
+      expect((await parseBuffer(saved)).common.title).toBeUndefined();
+    });
+
+    it('keeps the text of fields which did not change through MediaFile', async () => {
+      const input = await movieWith({
+        '©alb': [
+          [english, 'Album'],
+          [german, 'Albumtitel']
+        ],
+        '©wrt': [[english, 'Writer']],
+        '©com': [[english, 'Composer']]
+      });
+      expect((await parseBuffer(input)).common).toMatchObject({ album: 'Album', composers: ['Writer'] });
+
+      const unedited = await save(input, () => undefined);
+      expect(userData(unedited).filter(name => name !== 'meta')).toEqual(userData(input));
+
+      const saved = await save(input, common => {
+        common.title = 'New title';
+      });
+      expect(userData(saved)).toEqual(['©ART', '©day', '©gen', '©alb', '©wrt', '©com', 'meta']);
+      expect(Buffer.from(saved).includes('Albumtitel')).toBe(true);
+      expect((await parseBuffer(saved)).common).toMatchObject({ title: 'New title', album: 'Album' });
+
+      const composed = await save(input, common => {
+        common.composers = ['New composer'];
+      });
+      expect(userData(composed)).toEqual(['©ART', '©nam', '©day', '©gen', '©alb', 'meta']);
+      expect((await parseBuffer(composed)).common.composers).toEqual(['New composer']);
+    });
+
+    it('replaces the text of an artist of which only the list changed', async () => {
+      const saved = await save(await movie(), common => {
+        common.artists = ['Old artist', 'New artist'];
+      });
+      expect(userData(saved)).not.toContain('©ART');
+    });
+
+    it('keeps the last value of a field which is set back to the loaded text', async () => {
+      const saved = await save(
+        await movie(),
+        common => {
+          common.title = 'New title';
+        },
+        common => {
+          common.title = 'Old title';
+        }
+      );
+      expect(userData(saved)).not.toContain('©nam');
+      expect((await parseBuffer(saved)).common.title).toBe('Old title');
     });
   });
 

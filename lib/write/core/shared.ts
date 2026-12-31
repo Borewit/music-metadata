@@ -22,12 +22,14 @@ export interface WriteUpdate {
  * A builder is loaded when its format is first written, so a bundle can leave the other formats out of its initial code.
  * @param inflateLimit Number of bytes to which the compressed ID3v2 frames could decompress when the file was read.
  *   Not one of the options, as these are given by the caller
+ * @param changed The fields of the patch which differ from what was read, if the patch holds all fields of a model
  */
 export async function buildUpdate(
   source: ByteSource,
   patch: InternalPatch,
   options: WriteOptions,
-  inflateLimit?: number
+  inflateLimit?: number,
+  changed?: InternalPatch
 ): Promise<WriteUpdate> {
   const format = await detectFormat(source);
   assertSupported(format);
@@ -65,7 +67,7 @@ export async function buildUpdate(
     }
     case 'mp4': {
       const { buildMp4Update } = await import('../mp4/mp4.js');
-      return { format, ...(await buildMp4Update(source, patch, options)), stageToFile: true };
+      return { format, ...(await buildMp4Update(source, patch, options, changed)), stageToFile: true };
     }
     case 'ogg': {
       const { buildOggUpdate } = await import('../ogg/ogg.js');

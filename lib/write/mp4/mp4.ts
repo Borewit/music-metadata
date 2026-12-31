@@ -14,11 +14,13 @@ import { editItems, replacedItemKeys } from './tags.js';
  * Relocate stco/co64 offsets after the movie by the combined metadata and chapter-media size delta.
  * The fragments of a fragmented file move as well, see relocateFragments.
  * https://developer.apple.com/documentation/quicktime-file-format/chunk_offset_atom
+ * @param changed The fields of the patch which differ from the file: the user data text of others is kept
  */
 export async function buildMp4Update(
   source: ByteSource,
   patch: InternalPatch,
-  options: WriteOptions
+  options: WriteOptions,
+  changed = patch
 ): Promise<{ chunks: WriteChunk[]; paddingBytes: number }> {
   if (options.padding !== undefined) {
     throw new UnsupportedFeatureError('MP4 padding options are not supported');
@@ -132,7 +134,7 @@ export async function buildMp4Update(
     );
     return atom('meta', zeros, handler, editItems(new Uint8Array(), patch, budget));
   };
-  const replacedKeys = replacedItemKeys(patch);
+  const replacedKeys = replacedItemKeys(changed);
   const rebuild = (bytes: Uint8Array, box: Box, delta: number, depth = 0, path = ''): Uint8Array => {
     path = `${path}/${box.type}`;
     if (depth > 32) {
