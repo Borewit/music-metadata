@@ -13,6 +13,7 @@ import * as Token from 'token-types';
 import { AttachedPictureType } from '../id3v2/ID3v2Token.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
 import type { AnyTagValue, IAudioTrack, IPicture, ITag, IVideoTrack } from '../type.js';
+import { Format, getBitsPerSample } from '../wav/WaveChunk.js';
 import AsfGuid from './AsfGuid.js';
 import { getParserForAttr, parseUnicodeAttr } from './AsfUtil.js';
 
@@ -332,6 +333,8 @@ export interface IStreamPropertiesObject {
   errorCorrectionType: AsfGuid;
   streamNumber: number;
   codecId?: string;
+  /** Format tag of the stream itself, which is 0xFFFE if the codec ID is taken from the SubFormat */
+  formatTag?: number;
   audio?: IAudioTrack;
   video?: IVideoTrack;
   bitrate?: number;
@@ -361,18 +364,19 @@ export class StreamPropertiesObject extends State<IStreamPropertiesObject> {
     };
     const data = off + 54;
     if (result.streamType === 'audio' && typeSpecificSize >= 16) {
-      result.codecId = `0x${Token.UINT16_LE.get(buf, data).toString(16).padStart(4, '0')}`;
+      const format = new Format({ chunkID: 'fmt ', chunkSize: typeSpecificSize }).get(buf, data);
+      result.formatTag = Token.UINT16_LE.get(buf, data);
+      result.codecId = `0x${format.wFormatTag.toString(16).padStart(4, '0')}`;
       result.audio = {
-        channels: Token.UINT16_LE.get(buf, data + 2),
-        samplingFrequency: Token.UINT32_LE.get(buf, data + 4)
+        channels: format.nChannels,
+        samplingFrequency: format.nSamplesPerSec
       };
-      const bitDepth = Token.UINT16_LE.get(buf, data + 14);
+      const bitDepth = getBitsPerSample(format);
       if (bitDepth > 0) {
         result.audio.bitDepth = bitDepth;
       }
-      const bytesPerSecond = Token.UINT32_LE.get(buf, data + 8);
-      if (bytesPerSecond > 0) {
-        result.bitrate = bytesPerSecond * 8;
+      if (format.nAvgBytesPerSec > 0) {
+        result.bitrate = format.nAvgBytesPerSec * 8;
       }
     } else if (result.streamType === 'video' && typeSpecificSize >= 11) {
       result.video = {

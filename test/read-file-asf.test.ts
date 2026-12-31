@@ -1673,6 +1673,49 @@ describe('Parse ASF', () => {
     });
   });
 
+  it('reads the format of WAVE_FORMAT_EXTENSIBLE audio', async () => {
+    const { format } = await mm.parseFile(path.join(asfFilePath, 'pcm-extensible.wma'));
+
+    expect(format).toMatchObject({ lossless: true, sampleRate: 8000, numberOfChannels: 6, bitsPerSample: 16 });
+    expect(format.trackInfo[0]).toMatchObject({ codecId: '0x0001', codecName: 'pcm_s16le', lossless: true });
+  });
+
+  it('finds the codec name of WAVE_FORMAT_EXTENSIBLE audio by the format tag of the stream itself', async () => {
+    const buffer = readFileSync(path.join(asfFilePath, 'pcm-extensible.wma'));
+    // The codec information is the last field of the only entry in the Codec List Object
+    const codecList = buffer.indexOf(AsfGuid.CodecListObject.toBin());
+    const information = codecList + Number(buffer.readBigUInt64LE(codecList + 16)) - 2;
+    expect(buffer.readUInt16LE(information)).toBe(0x0001);
+    buffer.writeUInt16LE(0xfffe, information);
+
+    const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+
+    expect(format.trackInfo[0]).toMatchObject({ codecId: '0x0001', codecName: 'pcm_s16le', lossless: true });
+  });
+
+  it('reads the number of valid bits as bit depth of WAVE_FORMAT_EXTENSIBLE audio', async () => {
+    const buffer = readFileSync(path.join(asfFilePath, 'pcm-extensible.wma'));
+    const format = buffer.indexOf(AsfGuid.StreamPropertiesObject.toBin()) + 24 + 54;
+    buffer.writeUInt16LE(24, format + 14); // wBitsPerSample
+    buffer.writeUInt16LE(20, format + 18); // wValidBitsPerSample
+
+    const metadata = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+
+    expect(metadata.format.bitsPerSample).toBe(20);
+    expect(metadata.format.trackInfo[0].audio?.bitDepth).toBe(20);
+  });
+
+  it('leaves out the bitrate of a stream which does not give it', async () => {
+    const buffer = readFileSync(path.join(asfFilePath, 'pcm-extensible.wma'));
+    // The average number of bytes per second in the Stream Properties Object
+    const streamProperties = buffer.indexOf(AsfGuid.StreamPropertiesObject.toBin());
+    buffer.writeUInt32LE(0, streamProperties + 24 + 54 + 8);
+
+    const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+
+    expect(format.trackInfo[0].bitrate).toBeUndefined();
+  });
+
   it.each([
     ['Windows Media Audio 9', 0x0161, false],
     ['Windows Media Audio Professional', 0x0162, false],
