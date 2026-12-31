@@ -378,7 +378,7 @@ function* sampleEntryChildren(data: Uint8Array, offset: number): Generator<{ nam
   }
 }
 
-interface ILosslessConfig {
+interface ICodecConfig {
   littleEndian?: boolean;
   sampleRate?: number;
   bitsPerSample?: number;
@@ -386,10 +386,11 @@ interface ILosslessConfig {
 }
 
 /**
- * Read the sample rate, the bits per sample and the channels from the codec configuration of lossless audio.
+ * Read the sample rate, the bits per sample and the channels from the codec configuration of lossless audio,
+ * and the channels from that of Opus.
  * The 16.16 fixed-point sample rate of an AudioSampleEntry cannot hold more than 65535 Hz:
  * a file of 96 or 192 kHz has 48 kHz there. The number of bits is 16 in most sample entries.
- * Apple writes 2 channels there for every ALAC track of an MP4 file.
+ * Apple writes 2 channels there for every ALAC or Opus track of an MP4 file.
  * PCM above 65535 Hz has its actual rate in a sampling rate box, before or after the PCM configuration box.
  *
  * Ref:
@@ -398,17 +399,18 @@ interface ILosslessConfig {
  * - ISO/IEC 14496-12:2026, 12.2.3, sampling rate box
  * - ISO/IEC 23003-5, PCM configuration box
  * - Dolby TrueHD (MLP) bitstreams within the ISO base media file format, MLP specific box
+ * - https://opus-codec.org/docs/opus_in_isobmff.html#4.3.2, Opus specific box
  * @returns Values which the codec configuration has, undefined for the others
  */
-function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset: number): ILosslessConfig {
-  const pcm: ILosslessConfig = {};
+function readCodecConfig(dataFormat: string, sampleEntry: Uint8Array, offset: number): ICodecConfig {
+  const pcm: ICodecConfig = {};
   try {
     for (const { name, payload } of sampleEntryChildren(sampleEntry, offset)) {
       // The configuration follows the version and flags of the box
       const config = payload.subarray(4);
       switch (name) {
         case 'wave': // QuickTime puts the codec configuration in a box of its own
-          return readLosslessConfig(dataFormat, payload, 0);
+          return readCodecConfig(dataFormat, payload, 0);
 
         case 'alac':
           return dataFormat === 'alac' && config.length >= 24
@@ -438,6 +440,10 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
           return { sampleRate: rate === 0xf ? undefined : (rate & 8 ? 44100 : 48000) << (rate & 7) };
         }
 
+        case 'dOps':
+          // No version and flags either. Version 0 has at least 11 bytes, the fields of another version shall not be read.
+          return payload.length >= 11 && payload[0] === 0 ? { channels: payload[1] || undefined } : {};
+
         case 'enda': // QuickTime: not zero for little-endian
           pcm.littleEndian = payload.length >= 2 && payload[1] !== 0;
           break;
@@ -458,23 +464,6 @@ function readLosslessConfig(dataFormat: string, sampleEntry: Uint8Array, offset:
     // Without a readable codec configuration, the values of the sample entry are kept
   }
   return pcm;
-}
-
-/**
- * Read the number of channels from the Opus specific box: Apple writes 2 channels in the sample entry of mono as well.
- * Ref: https://opus-codec.org/docs/opus_in_isobmff.html#4.3.2
- */
-function readOpusChannels(sampleEntry: Uint8Array, offset: number): number | undefined {
-  try {
-    for (const { name, payload } of sampleEntryChildren(sampleEntry, offset)) {
-      // Version 0 has at least 11 bytes. The fields of another version shall not be read.
-      if (name === 'dOps' && payload.length >= 11 && payload[0] === 0) {
-        return payload[1] || undefined;
-      }
-    }
-  } catch {
-    // Without a readable Opus specific box, the number of channels of the sample entry is kept
-  }
 }
 
 /**
@@ -2337,10 +2326,10 @@ export class MP4Parser extends BasicParser {
           } else if (ssd.dataFormat === 'mlpa') {
             // The sample entry of MLP has the sample rate as a 32-bit integer, not as a fixed-point number.
             // Version 2 has it as a floating-point number, as for any other codec.
-            const { sampleRate } = readLosslessConfig(ssd.dataFormat, description, childOffset);
+            const { sampleRate } = readCodecConfig(ssd.dataFormat, description, childOffset);
             ssd.description.sampleRate = sampleRate ?? ssd.description.sampleRate * (version.version === 2 ? 1 : 65536);
-          } else if (['alac', 'fLaC', 'ipcm', 'fpcm'].includes(ssd.dataFormat)) {
-            const { sampleRate, bitsPerSample, channels, littleEndian } = readLosslessConfig(
+          } else if (['alac', 'fLaC', 'ipcm', 'fpcm', 'Opus'].includes(ssd.dataFormat)) {
+            const { sampleRate, bitsPerSample, channels, littleEndian } = readCodecConfig(
               ssd.dataFormat,
               description,
               childOffset
@@ -2349,15 +2338,12 @@ export class MP4Parser extends BasicParser {
             ssd.description.sampleSize = bitsPerSample ?? ssd.description.sampleSize;
             ssd.description.numAudioChannels = channels ?? ssd.description.numAudioChannels;
             ssd.littleEndian = littleEndian;
-          } else if (ssd.dataFormat === 'Opus') {
-            ssd.description.numAudioChannels =
-              readOpusChannels(description, childOffset) ?? ssd.description.numAudioChannels;
           } else {
             ssd.description.sampleSize =
               (pcmFormats[ssd.dataFormat] ?? encoderDict[ssd.dataFormat] ?? getWaveEncoder(ssd.dataFormat))
                 ?.bitsPerSample ?? ssd.description.sampleSize;
             if (pcmFormats[ssd.dataFormat]?.bitsPerSample) {
-              ssd.littleEndian = readLosslessConfig(ssd.dataFormat, description, childOffset).littleEndian;
+              ssd.littleEndian = readCodecConfig(ssd.dataFormat, description, childOffset).littleEndian;
             }
           }
         }
