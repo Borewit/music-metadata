@@ -56,7 +56,10 @@ export class AsfParser extends BasicParser {
                 : undefined;
       const codec = this.codecs.find(codec => {
         if (type === TrackType.audio && codec.type.audioCodec && codec.information.length >= 2) {
-          return stream.codecId === `0x${Token.UINT16_LE.get(codec.information, 0).toString(16).padStart(4, '0')}`;
+          // The specification (3.5) leaves the meaning of these bytes to the codec: accept the tag of an extensible
+          // stream, and the tag of its SubFormat, which FFmpeg writes
+          const formatTag = Token.UINT16_LE.get(codec.information, 0);
+          return formatTag === stream.formatTag || stream.codecId === `0x${formatTag.toString(16).padStart(4, '0')}`;
         }
         return (
           type === TrackType.video &&
