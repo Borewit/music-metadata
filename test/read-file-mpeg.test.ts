@@ -23,7 +23,7 @@ describe('Parse MPEG', () => {
           const metadata = await mm.parseBuffer(data, 'audio/mpeg', { duration });
           expect(metadata.format.duration).toBe((100 * 1152) / 44100);
           expect(metadata.format.numberOfSamples).toBe(100 * 1152);
-          expect(metadata.format.codecProfile).toBe('VBR');
+          expect(metadata.format.audioCodec?.bitrateMode).toBe('VBR');
         }
       });
     }
@@ -70,7 +70,7 @@ describe('Parse MPEG', () => {
           expect(actual.format).toStrictEqual(fallback.format);
           expect(actual.format.numberOfSamples).not.toBe(declaredFrames * header.samplesPerFrame);
           expect(actual.format.duration).not.toBe((declaredFrames * header.samplesPerFrame) / header.samplingRate);
-          expect(actual.format.codecProfile).not.toBe('VBR');
+          expect(actual.format.audioCodec?.bitrateMode).not.toBe('VBR');
         });
       }
     }
@@ -110,7 +110,7 @@ describe('Parse MPEG', () => {
 
     expect(format.tagTypes, 'Tags: ID3v1 & ID3v2.3').toStrictEqual(['ID3v2.3', 'ID3v1']);
     expect(format.container, 'format.container = MPEG').toBe('MPEG');
-    expect(format.codec, 'format.codec = MPEG-1 Audio Layer II').toBe('MPEG 1 Layer 2');
+    expect(format.audioCodec?.name, 'format.codec = MPEG-1 Audio Layer II').toBe('mp2');
     expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
     expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
     expect(format.numberOfSamples, 'format.numberOfSamples = 23040').toBe(23040);
@@ -160,7 +160,7 @@ describe('Parse MPEG', () => {
         expect(format.bitrate!, 'average of one frame of 224 kbit/s, and the others of 320 kbit/s').closeTo(320000, 1);
         expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
 
-        // t.strictEqual(format.codec, 'LAME3.91', 'format.codec');
+        // t.strictEqual(format.audioCodec?.name, 'LAME3.91', 'format.audioCodec.name');
         // t.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
       }
 
@@ -226,7 +226,7 @@ describe('Parse MPEG', () => {
         expect(format.duration!, 'format.duration').closeTo(200.9, 1 / 10); // FooBar says 3:26.329 seconds
         expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(320000);
         expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
-        // t.strictEqual(format.codec, 'LAME3.98r', 'format.codec'); // 'LAME3.91' found on position 81BCF=531407// 'LAME3.91' found on position 81BCF=531407
+        // t.strictEqual(format.audioCodec?.name, 'LAME3.98r', 'format.audioCodec.name'); // 'LAME3.91' found on position 81BCF=531407// 'LAME3.91' found on position 81BCF=531407
         // t.strictEqual(format.codecProfile, 'CBR', 'format.codecProfile');
       }
 
@@ -291,7 +291,7 @@ describe('Parse MPEG', () => {
       function checkFormat(format: mm.IFormat) {
         expect(format.tagTypes, 'format.type').toStrictEqual(['ID3v2.3', 'ID3v1']);
         expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
-        expect(format.codecProfile, 'format.codecProfile').toBe('VBR');
+        expect(format.audioCodec?.bitrateMode, 'format.audioCodec').toBe('VBR');
         expect(format.bitrate!, 'average of the frames which are counted').closeTo(215702, 1);
         expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
       }
@@ -307,8 +307,8 @@ describe('Parse MPEG', () => {
     const filePath = path.join(issueDir, 'mp3', 'issue-347.mp3');
     const { format } = await mm.parseFile(filePath);
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 2.5 Layer 3');
-    expect(format.codecProfile, 'format.codec').toBe('CBR');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
+    expect(format.audioCodec?.bitrateMode, 'format.audioCodec.name').toBe('CBR');
     expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(1);
     expect(format.sampleRate, 'format.sampleRate').toStrictEqual(8000);
     expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
@@ -342,7 +342,7 @@ describe('Parse MP3 files', () => {
           });
           expect(metadata.common.title).toBe('TagLib parity tone');
           expect(metadata.format.container).toBe('MPEG');
-          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.audioCodec?.name).toBe('mp3');
           expect(metadata.format.sampleRate).toBe(44100);
           expect(metadata.format.numberOfChannels).toBe(2);
           expect(metadata.format.bitrate).toBe(128000);
@@ -367,7 +367,7 @@ describe('Parse MP3 files', () => {
       try {
         const metadata = await mm.parseStream(stream, 'audio/mpeg', { duration: true });
         expect(metadata.common.title).toBe('TagLib parity tone');
-        expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+        expect(metadata.format.audioCodec?.name).toBe('mp3');
         expect(metadata.format.numberOfSamples).toBe(14976);
         expect(metadata.format.duration).toBe(14976 / 44100);
         expect(metadata.quality.warnings).toHaveLength(0);
@@ -381,7 +381,7 @@ describe('Parse MP3 files', () => {
     const filePath = path.join(mp3SamplePath, 'notags.mp3');
     const { format, native } = await mm.parseFile(filePath, { includeChapters: true });
     expect(format.container).toBe('MPEG');
-    expect(format.codec).toBe('MPEG 2 Layer 3');
+    expect(format.audioCodec?.name).toBe('mp3');
     expect(Object.keys(native).length, 'Should be empty').toBe(0);
   });
 
@@ -402,7 +402,7 @@ describe('Parse MP3 files', () => {
       for (const sample of samples) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer1', sample.filename), { duration: true });
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 1');
+        expect(format.audioCodec?.name, `'${sample.filename}' format.audioCodec?.name`).toBe('mp1');
         expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
         expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
         expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
@@ -426,7 +426,7 @@ describe('Parse MP3 files', () => {
       for (const sample of samples) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer2', sample.filename), { duration: true });
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 2');
+        expect(format.audioCodec?.name, `'${sample.filename}' format.audioCodec?.name`).toBe('mp2');
         expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
         expect(format.sampleRate, `'${sample.filename}' format.sampleRate`).toBe(sample.sampleRate);
         expect(format.numberOfChannels, `'${sample.filename}' format.channels`).toBe(sample.channels);
@@ -451,7 +451,7 @@ describe('Parse MP3 files', () => {
       for (const sample of samples) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, 'layer3', sample.filename), { duration: true });
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, `'${sample.filename}' format.codec`).toBe('MPEG 1 Layer 3');
+        expect(format.audioCodec?.name, `'${sample.filename}' format.audioCodec?.name`).toBe('mp3');
         if (sample.bitRate) {
           expect(format.bitrate, `'${sample.filename}' format.bitrate`).toBe(sample.bitRate * 1000);
         }
@@ -474,9 +474,9 @@ describe('Parse MP3 files', () => {
     async sample => {
       for (const options of [{}, { duration: true }]) {
         const { format } = await mm.parseFile(path.join(mp3SamplePath, sample), options);
-        expect(format.codec).toBe('MPEG 1 Layer 3');
-        expect(format.codecProfile ?? '').not.toContain('AAC');
-        expect(format.trackInfo[0].codecProfile ?? '').not.toContain('AAC');
+        expect(format.audioCodec?.name).toBe('mp3');
+        expect(format.audioCodec?.profile ?? '').not.toContain('AAC');
+        expect(format.trackInfo[0].codec?.profile ?? '').not.toContain('AAC');
       }
     }
   );
@@ -488,7 +488,7 @@ describe('Parse MP3 files', () => {
     const { format, common } = metadata;
 
     expect(format.container, 'format.container').toStrictEqual('MPEG');
-    expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('mp3');
     expect(format.sampleRate, 'format.sampleRate').toBe(44100);
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
 
@@ -513,8 +513,8 @@ describe('Parse MP3 files', () => {
     await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
-    expect(format.codecProfile, 'format.codecProfile').toBe('V2');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
+    expect(format.audioCodec?.vbrQuality, 'format.audioCodec').toBe(2);
     expect(format.tool, 'format.tool').toBe('LAME 3.97b');
     expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
 
@@ -529,7 +529,7 @@ describe('Parse MP3 files', () => {
     const { format, quality } = await mm.parseFile(filePath, { duration: true });
 
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
     expect(format.duration!, 'format.duration').closeTo(817.92, 1 / 200);
     expect(format.sampleRate, 'format.sampleRate').toBe(22050);
 
@@ -545,7 +545,7 @@ describe('Parse MP3 files', () => {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
       expect(format.duration!, 'format.duration').closeTo(61.73, 1 / 100);
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
       expect(format.lossless, 'format.lossless').toBe(false);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(22050);
       expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(64000);

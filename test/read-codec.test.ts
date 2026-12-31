@@ -154,17 +154,15 @@ describe('codec', () => {
     expect(format.videoCodec).toBeUndefined();
   });
 
-  it('leaves the deprecated properties as they were', async () => {
-    const { format, tracks } = await mm.parseFile(path.join(samplePath, 'video/h264-v3-a2.mp4'));
-    expect(format.codec).toBe('MPEG-4/AAC');
-    expect(format.audioCodec).toEqual({ name: 'aac', id: 'mp4a', profile: 'LC' });
-    const audio = tracks.find(track => track.type === TrackType.audio);
-    expect(audio).toMatchObject({ codecId: 'mp4a', codecName: 'MPEG-4/AAC', codec: { name: 'aac', id: 'mp4a' } });
-
-    const mp3 = await mm.parseFile(path.join(samplePath, 'mp3', 'id3v2.4.mp3'));
-    expect(mp3.format.codec).toBe('MPEG 1 Layer 3');
-    expect(mp3.format.codecProfile).toBe('CBR');
-    expect(mp3.format.audioCodec).toEqual({ name: 'mp3', profile: 'MPEG-1', bitrateMode: 'CBR' });
+  it.each(['video/h264-v3-a2.mp4', 'mp3/id3v2.4.mp3'])('is not reported as text in %s', async file => {
+    const { format, tracks } = await mm.parseFile(path.join(samplePath, file));
+    expect(format).not.toHaveProperty('codec');
+    expect(format).not.toHaveProperty('codecProfile');
+    for (const track of [...format.trackInfo, ...tracks]) {
+      expect(track).not.toHaveProperty('codecId');
+      expect(track).not.toHaveProperty('codecName');
+      expect(track).not.toHaveProperty('codecProfile');
+    }
   });
 
   it('is a type which only accepts known codecs', () => {

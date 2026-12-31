@@ -138,8 +138,6 @@ export class WaveParser extends BasicParser {
           // The Util Chunk, non-PCM Formats
           const fmt = await this.readToken<WaveChunk.IWaveFormat>(new WaveChunk.Format(header));
 
-          const formatName = WaveChunk.waveFormats[fmt.wFormatTag]?.name ?? `non-PCM (${fmt.wFormatTag})`;
-          this.metadata.setFormat('codec', formatName);
           this.metadata.setAudioCodec({
             name: WaveChunk.getWaveCodec(fmt.wFormatTag, fmt.wBitsPerSample),
             id: WaveChunk.getWaveCodecId(fmt.wFormatTag)
@@ -364,7 +362,6 @@ export class WaveParser extends BasicParser {
     // The format describes the first audio stream
     const audioTrack = tracks.find(track => track.audio);
     if (audioTrack?.audio) {
-      this.metadata.setFormat('codec', audioTrack.codecName);
       this.metadata.setFormat(
         'audioCodec',
         audioTrack.codec ? ({ ...audioTrack.codec } as ICodec<AudioCodec>) : undefined

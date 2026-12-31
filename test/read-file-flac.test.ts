@@ -186,7 +186,7 @@ describe('Parse FLAC Vorbis comment', () => {
 
   function checkFormat(format: mm.IFormat) {
     expect(format.container, 'format.container').toBe('FLAC');
-    expect(format.codec, 'format.codec').toBe('FLAC');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
     expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
     expect(format.duration, 'format.duration').toBe(271.7733333333333);
     expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
@@ -779,7 +779,7 @@ describe('Parse FLAC Vorbis comment', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('FLAC');
-    expect(format.codec, 'format.codec').toBe('FLAC');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
     expect(format.hasAudio, 'format.hasAudio').toBe(true);
     expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
@@ -828,7 +828,7 @@ describe('Parse FLAC Vorbis comment', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('FLAC');
-    expect(format.codec, 'format.codec').toBe('FLAC');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
 
     expect(Array.isArray(common.lyrics), 'common.lyrics').toBe(true);
     expect(common.lyrics, 'common.lyrics').not.toHaveLength(0);

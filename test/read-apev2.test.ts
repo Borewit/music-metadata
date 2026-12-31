@@ -82,9 +82,9 @@ describe('APEv2 tags', () => {
       });
       const { format, common, quality } = metadata;
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
-      expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
-      expect(format.tool, 'format.codecProfile').toBe('LAME 3.99r');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
+      expect(format.audioCodec?.bitrateMode, 'format.audioCodec').toBe('CBR');
+      expect(format.tool, 'format.audioCodec').toBe('LAME 3.99r');
       expect(format.duration!, 'format.duration').closeTo(348.421, 1 / 500);
       expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4', 'APEv2', 'ID3v1']);

@@ -46,7 +46,7 @@ describe('format.trackInfo of Ogg', () => {
         const [track] = format.trackInfo;
         expect(track.type).toBe(TrackType.audio);
         expect(track.id).toBeTypeOf('number');
-        expect(track.codecName).toBe(format.codec);
+        expect(track.codec).toEqual(format.audioCodec);
         expect(track.audio.channels).toBe(format.numberOfChannels);
         expect(track.audio.samplingFrequency).toBe(format.sampleRate);
         expect(track.duration).toBe(format.duration);
@@ -563,7 +563,7 @@ describe('format.trackInfo of Ogg', () => {
       const { format } = await mm.parseFile(path.join(samplePath, 'ogg', 'short.ogv'), { duration: true });
       expect(format.trackInfo).toHaveLength(2);
       const [video, audio] = format.trackInfo;
-      expect(video).toMatchObject({ id: 6499, type: TrackType.video, codecName: 'Theora' });
+      expect(video).toMatchObject({ id: 6499, type: TrackType.video, codec: { name: 'theora' } });
       expect(video.video).toStrictEqual({
         pixelWidth: 640,
         pixelHeight: 480,
@@ -572,7 +572,7 @@ describe('format.trackInfo of Ogg', () => {
         frameRate: 30
       });
       expect(video.audio).toBeUndefined();
-      expect(audio).toMatchObject({ id: 8012, type: TrackType.audio, codecName: 'Vorbis I' });
+      expect(audio).toMatchObject({ id: 8012, type: TrackType.audio, codec: { name: 'vorbis' } });
       expect(audio.bitrate, 'average').closeTo(64995.5, 1);
       expect(audio.audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, numberOfSamples: 253952 });
       expect(audio.duration).closeTo(5.75855, 0.00001);

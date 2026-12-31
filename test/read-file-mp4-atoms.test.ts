@@ -155,7 +155,7 @@ describe('MPEG-4 atoms and limits', () => {
 
         const { format } = await parser.parse(filePath, 'video/mp4');
         expect(format.container, 'format.container').toStrictEqual('M4A/mp42/isom');
-        expect(format.codec, 'format.codec').toStrictEqual('MPEG-4/AAC');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('aac');
         expect(format.hasAudio, 'format.hasAudio').toStrictEqual(true);
         expect(format.hasVideo, 'format.hasVideo').toStrictEqual(false);
       });
@@ -173,7 +173,7 @@ describe('MPEG-4 atoms and limits', () => {
     const { format, common } = await mm.parseBuffer(buffer, 'audio/mp4');
 
     expect(format.container, 'format.container').toBe('M4A/mp42/isom');
-    expect(format.codec, 'format.codec').toBe('MPEG-4/AAC');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('aac');
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
     expect(format.sampleRate, 'format.sampleRate').toBe(48000);
     expect(format.bitsPerSample, 'format.bitsPerSample').toBe(16);
@@ -1048,7 +1048,7 @@ describe('Errors where a box at the top level is expected', () => {
 
   it('warns when the file ends within the header of a box', async () => {
     const { format, common, quality } = await mm.parseBuffer(Buffer.concat([file, Buffer.alloc(4, 1)]), 'audio/mp4');
-    expect(format.codec).toBe('ALAC');
+    expect(format.audioCodec?.name).toBe('alac');
     expect(common.title).toBeDefined();
     expect(quality.warnings).toStrictEqual([{ message: `Error at offset=${file.length}: End-Of-Stream` }]);
   });

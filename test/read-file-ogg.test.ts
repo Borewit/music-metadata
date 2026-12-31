@@ -84,7 +84,7 @@ describe('Parse Ogg', () => {
     it('handles Ogg/Vorbis', async () => {
       const filePath = path.join(oggSamplePath, 'audio.vorbis.ogg');
       const { format } = await mm.parseFile(filePath);
-      expect(format.codec, 'format.codec').toStrictEqual('Vorbis I');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('vorbis');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
@@ -92,7 +92,8 @@ describe('Parse Ogg', () => {
     it('handles Ogg/Speex', async () => {
       const filePath = path.join(oggSamplePath, 'audio.speex.ogg');
       const { format } = await mm.parseFile(filePath);
-      expect(format.codec, 'format.codec').toStrictEqual('Speex 1.2.0');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('speex');
+      expect(format.tool, 'format.tool').toBe('Speex 1.2.0');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
@@ -100,7 +101,7 @@ describe('Parse Ogg', () => {
     it('handles Ogg/Opus', async () => {
       const filePath = path.join(oggSamplePath, 'audio.opus.ogg');
       const { format } = await mm.parseFile(filePath);
-      expect(format.codec, 'format.codec').toStrictEqual('Opus');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('opus');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
@@ -108,7 +109,7 @@ describe('Parse Ogg', () => {
     it('handles Ogg/FLAC', async () => {
       const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
       const { format } = await mm.parseFile(filePath);
-      expect(format.codec, 'format.codec').toStrictEqual('FLAC');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('flac');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
     });
@@ -116,7 +117,7 @@ describe('Parse Ogg', () => {
     it('handles Ogg/Theora', async () => {
       const filePath = path.join(oggSamplePath, 'short.ogv');
       const { format } = await mm.parseFile(filePath);
-      expect(format.codec, 'format.codec').toStrictEqual('Vorbis I');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('vorbis');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(true);
     });
@@ -124,12 +125,12 @@ describe('Parse Ogg', () => {
 
   describe('Ogg Skeleton', () => {
     for (const { filename, codec, hasAudio, hasVideo } of [
-      { filename: 'ogg-vorbis-skeleton-v3.ogg', codec: 'Vorbis I', hasAudio: true, hasVideo: false },
-      { filename: 'ogg-vorbis-skeleton-v4.ogg', codec: 'Vorbis I', hasAudio: true, hasVideo: false },
-      { filename: 'ogg-opus-skeleton-v3.ogg', codec: 'Opus', hasAudio: true, hasVideo: false },
-      { filename: 'ogg-speex-skeleton-v3.ogg', codec: 'Speex 1.2.0', hasAudio: true, hasVideo: false },
-      { filename: 'ogg-flac-skeleton-v3.ogg', codec: 'FLAC', hasAudio: true, hasVideo: false },
-      { filename: 'ogg-theora-skeleton-v3.ogg', codec: 'Theora', hasAudio: false, hasVideo: true }
+      { filename: 'ogg-vorbis-skeleton-v3.ogg', codec: 'vorbis', hasAudio: true, hasVideo: false },
+      { filename: 'ogg-vorbis-skeleton-v4.ogg', codec: 'vorbis', hasAudio: true, hasVideo: false },
+      { filename: 'ogg-opus-skeleton-v3.ogg', codec: 'opus', hasAudio: true, hasVideo: false },
+      { filename: 'ogg-speex-skeleton-v3.ogg', codec: 'speex', hasAudio: true, hasVideo: false },
+      { filename: 'ogg-flac-skeleton-v3.ogg', codec: 'flac', hasAudio: true, hasVideo: false },
+      { filename: 'ogg-theora-skeleton-v3.ogg', codec: 'theora', hasAudio: false, hasVideo: true }
     ]) {
       describe(filename, () => {
         for (const parser of Parsers) {
@@ -138,7 +139,8 @@ describe('Parse Ogg', () => {
             // so this regression remains independent of application/ogg parser selection.
             const { format, quality } = await parser.parse(path.join(oggSamplePath, filename), 'audio/ogg');
             expect(format.container).toBe('Ogg');
-            expect(format.codec).toBe(codec);
+            expect((hasAudio ? format.audioCodec : format.videoCodec)?.name).toBe(codec);
+            expect(hasAudio ? format.videoCodec : format.audioCodec).toBeUndefined();
             expect(format.hasAudio, 'format.hasAudio').toBe(hasAudio);
             expect(format.hasVideo, 'format.hasVideo').toBe(hasVideo);
             if (hasAudio) {
@@ -214,7 +216,7 @@ describe('Parse Ogg', () => {
 
       const { format, native, common } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Vorbis I');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('vorbis');
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
@@ -238,7 +240,7 @@ describe('Parse Ogg', () => {
       const { format, common } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('Vorbis I');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('vorbis');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
 
@@ -261,14 +263,14 @@ describe('Parse Ogg', () => {
       it('does not calculate the duration when the duration flag is not set', async () => {
         const filePath = path.join(oggSamplePath, 'issue_70.ogg');
         const { format } = await mm.parseFile(filePath);
-        expect(format.codec, 'format.codec').toBe('Vorbis I');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('vorbis');
         expect(format.duration, 'format.duration').toBeUndefined();
       });
 
       it('calculates the duration when the duration flag is set', async () => {
         const filePath = path.join(oggSamplePath, 'issue_70.ogg');
         const { format } = await mm.parseFile(filePath, { duration: true });
-        expect(format.codec, 'format.codec').toBe('Vorbis I');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('vorbis');
         expect(format.duration!, 'format.duration').closeTo(1.32, 0.005);
       });
     });
@@ -316,7 +318,8 @@ describe('Parse Ogg', () => {
 
       function checkFormat(format: IFormat) {
         expect(format.container, 'format.container').toBe('Ogg');
-        expect(format.codec).toBe('Speex 1.0beta1');
+        expect(format.audioCodec?.name).toBe('speex');
+        expect(format.tool).toBe('Speex 1.0beta1');
         expect(format.sampleRate, 'format.sampleRate = 8 kHz').toBe(8000);
         expect(format.hasAudio, 'format.hasAudio').toBe(true);
         expect(format.hasVideo, 'format.hasVideo').toBe(false);
@@ -349,7 +352,7 @@ describe('Parse Ogg', () => {
         it(parser.description, async () => {
           const { format, common } = await parser.parse(filePath, 'audio/ogg');
           expect(format.container, 'format.container').toBe('Ogg');
-          expect(format.codec?.startsWith('Speex'), 'format.codec').toBe(true);
+          expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('speex');
           expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['vorbis']);
           expect(common.title, 'common.title').toBe('Speex Test Title');
           expect(common.artist, 'common.artist').toBe('Speex Test Artist');
@@ -375,7 +378,8 @@ describe('Parse Ogg', () => {
 
       const { format } = await mm.parseFile(filePath);
 
-      expect(format.codec, 'format.codec').toStrictEqual('Theora');
+      expect(format.videoCodec, 'format.videoCodec').toStrictEqual({ name: 'theora' });
+      expect(format.audioCodec, 'format.audioCodec').toBeUndefined();
       expect(format.bitrate, 'format.bitrate').toBeUndefined();
     });
   });
@@ -518,7 +522,7 @@ describe('Parse Ogg', () => {
               expect(metadata.native.vorbis).toEqual(
                 expect.arrayContaining([{ id: 'TITLE', value: 'A'.repeat(4000) }])
               );
-              expect(metadata.format.codec).toBe('FLAC');
+              expect(metadata.format.audioCodec?.name).toBe('flac');
               expect(metadata.format.sampleRate).toBe(44100);
               if (duration) {
                 expect(metadata.format.numberOfSamples).toBe(4410);
@@ -629,7 +633,7 @@ describe('Parse Ogg', () => {
           }
           const { common, format, quality } = await parseMetadataPacket(block(6, data, true));
           expect(common.picture).toBeUndefined();
-          expect(format.codec).toBe('FLAC');
+          expect(format.audioCodec?.name).toBe('flac');
           expect(
             quality.warnings.filter(warning => warning.message.startsWith('Malformed FLAC picture skipped: '))
           ).toHaveLength(1);
@@ -710,7 +714,7 @@ describe('Parse Ogg', () => {
             const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
 
             expect(format.container).toBe('Ogg');
-            expect(format.codec).toBe('FLAC');
+            expect(format.audioCodec?.name).toBe('flac');
             expect(format.sampleRate).toBe(44100);
             expect(format.numberOfSamples, 'last completed FLAC frames').toBe(9216);
             expect(format.duration, 'duration of completed frames').toBe(9216 / 44100);
@@ -742,7 +746,7 @@ describe('Parse Ogg', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('Ogg');
-      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
       expect(format.lossless, 'format.lossless').toBe(true);
@@ -758,7 +762,7 @@ describe('Parse Ogg', () => {
             const filePath = path.join(oggSamplePath, 'audio.flac.ogg');
             const { format, quality } = await parser.parse(filePath, 'audio/ogg', { duration });
 
-            expect(format.codec).toBe('FLAC');
+            expect(format.audioCodec?.name).toBe('flac');
             expect(quality.warnings, 'intentional early exit must not report truncation').toHaveLength(0);
             if (duration) {
               // Last page absolute granule position: 128180 samples at 44.1 kHz.
@@ -826,7 +830,7 @@ describe('Parse Ogg', () => {
             ? await mm.parseStream(Readable.from([data], { objectMode: false }), mime)
             : await mm.parseBuffer(data, mime);
           expect(format.container).toBe('Ogg');
-          expect(format.codec).toBe('Vorbis I');
+          expect(format.audioCodec?.name).toBe('vorbis');
           expect(format.sampleRate).toBe(8000);
           expect(format.numberOfChannels).toBe(1);
         });
@@ -836,7 +840,7 @@ describe('Parse Ogg', () => {
     it('parses Skeleton from an unhinted tokenizer', async () => {
       const { format } = await mm.parseFromTokenizer(fromBuffer(await readFile(fixture)));
       expect(format.container).toBe('Ogg');
-      expect(format.codec).toBe('Vorbis I');
+      expect(format.audioCodec?.name).toBe('vorbis');
       expect(format.sampleRate).toBe(8000);
       expect(format.numberOfChannels).toBe(1);
     });
@@ -898,7 +902,7 @@ describe('Parse Ogg', () => {
               expect(Array.from(picture.data.slice(-2)), 'complete JPEG').toStrictEqual([0xff, 0xd9]);
             }
             expect(quality.warnings).toHaveLength(0);
-            expect(format.codec).toBe('Vorbis I');
+            expect(format.audioCodec?.name).toBe('vorbis');
             expect(format.sampleRate).toBe(44100);
             if (duration) {
               expect(format.numberOfSamples).toBe(88896);
@@ -1001,7 +1005,7 @@ describe('Truncated Ogg metadata', () => {
         await parseBuffer(input, { path: 'x.ogg' }, { duration: true }),
         await parseStream(Readable.from([input], { objectMode: false }), { path: 'x.ogg' }, { duration: true })
       ]) {
-        expect(metadata.format.codec).toBe('Vorbis I');
+        expect(metadata.format.audioCodec?.name).toBe('vorbis');
         expect(metadata.format.sampleRate).toBe(44100);
       }
     });

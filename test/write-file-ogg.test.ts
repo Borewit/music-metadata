@@ -802,7 +802,7 @@ describe.each(['audio.flac.ogg', 'audio.speex.ogg', 'speex-with-comments.spx'])(
     expect(tags.common.title).toHaveLength(100000);
     const { format } = await parseBuffer(saved);
     expect(format.duration).toBe(before.format.duration);
-    expect(format.codec).toBe(before.format.codec);
+    expect(format.audioCodec?.name).toBe(before.format.audioCodec?.name);
 
     const cleared = await updateBuffer(saved, { title: null });
     expectValidPages(cleared);

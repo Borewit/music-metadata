@@ -165,8 +165,7 @@ describe('format.trackInfo', () => {
         const [track] = format.trackInfo;
         expect(track.type).toBe(TrackType.audio);
         expect(track.video).toBeUndefined();
-        expect(track.codecName).toBe(format.codec);
-        expect(track.codecProfile).toBe(format.codecProfile);
+        expect(track.codec).toEqual(format.audioCodec);
         expect(track.duration).toBe(format.duration);
         expect(track.bitrate).toBe(format.bitrate);
         expect(track.lossless).toBe(format.lossless);
@@ -201,8 +200,6 @@ describe('format.trackInfo', () => {
           id: 1,
           type: TrackType.audio,
           codec: { name: 'wmav2', id: '0x0161', description: 'Windows Media Audio 9.2' },
-          codecId: '0x0161',
-          codecName: 'Windows Media Audio 9.2',
           bitrate: 128639,
           lossless: false,
           audio: { bitDepth: 16, channels: 2, samplingFrequency: 44100 }
@@ -214,13 +211,12 @@ describe('format.trackInfo', () => {
       const { format } = await mm.parseFile(path.join(samplePath, 'asf', 'elephant.asf'));
       expect(format.trackInfo).toHaveLength(2);
       const [audio, video] = format.trackInfo;
-      expect(audio).toMatchObject({ id: 1, type: TrackType.audio, codecName: 'Windows Media Audio V2' });
+      expect(audio).toMatchObject({ id: 1, type: TrackType.audio, codec: { name: 'wmav2' } });
       expect(audio.audio).toStrictEqual({ bitDepth: 16, channels: 1, samplingFrequency: 8000 });
       expect(video).toMatchObject({
         id: 2,
         type: TrackType.video,
-        codecId: 'MP43',
-        codecName: 'Microsoft MPEG-4 Video Codec V3'
+        codec: { name: 'msmpeg4v3', id: 'MP43' }
       });
       expect(video.video).toStrictEqual({ pixelWidth: 160, pixelHeight: 120 });
       expect(video.audio).toBeUndefined();
@@ -232,7 +228,7 @@ describe('format.trackInfo', () => {
       const { format } = await mm.parseFile(path.join(samplePath, 'matroska', 'big-buck-bunny_trailer-short.vp8.webm'));
       expect(format.trackInfo).toHaveLength(2);
       const [video, audio] = format.trackInfo;
-      expect(video).toMatchObject({ id: 1, type: TrackType.video, codecId: 'V_VP8', codecName: 'VP8' });
+      expect(video).toMatchObject({ id: 1, type: TrackType.video, codec: { name: 'vp8', id: 'V_VP8' } });
       expect(video.video).toStrictEqual({
         displayHeight: 360,
         displayWidth: 640,
@@ -240,7 +236,7 @@ describe('format.trackInfo', () => {
         pixelWidth: 640,
         frameRate: 25
       });
-      expect(audio).toMatchObject({ id: 2, type: TrackType.audio, codecId: 'A_VORBIS', codecName: 'Vorbis' });
+      expect(audio).toMatchObject({ id: 2, type: TrackType.audio, codec: { name: 'vorbis', id: 'A_VORBIS' } });
       expect(audio.audio).toStrictEqual({ channels: 1, samplingFrequency: 44100 });
       for (const track of format.trackInfo) {
         expect(track).toMatchObject({
@@ -260,7 +256,7 @@ describe('format.trackInfo', () => {
       expect(video).toMatchObject({
         id: 1,
         type: TrackType.video,
-        codecId: 'V_MPEG4/ISO/AVC',
+        codec: { name: 'h264', id: 'V_MPEG4/ISO/AVC' },
         flagLacing: false,
         duration: 2,
         bitrate: 8008580
@@ -279,7 +275,7 @@ describe('format.trackInfo', () => {
         'jpn',
         'und'
       ]);
-      expect(subtitles.every(track => track.codecId === 'S_TEXT/UTF8' && !track.audio && !track.video)).toBe(true);
+      expect(subtitles.every(track => track.codec?.id === 'S_TEXT/UTF8' && !track.audio && !track.video)).toBe(true);
       const commentary = others.find(track => track.type === TrackType.audio);
       expect(commentary).toMatchObject({ id: 9, name: 'Commentary', flagDefault: false });
       expect(commentary.audio).toStrictEqual({ channels: 1, outputSamplingFrequency: 44100, samplingFrequency: 22050 });
@@ -294,8 +290,7 @@ describe('format.trackInfo', () => {
       expect(audio).toMatchObject({
         id: 1,
         type: TrackType.audio,
-        codecId: 'mp4a',
-        codecName: 'MPEG-4/AAC',
+        codec: { name: 'aac', id: 'mp4a' },
         language: 'eng',
         flagEnabled: true,
         lossless: false
@@ -303,7 +298,7 @@ describe('format.trackInfo', () => {
       expect(audio.audio).toStrictEqual({ bitDepth: 16, channels: 2, samplingFrequency: 48000 });
       expect(audio.duration).closeTo(679.4, 0.001);
       expect(audio.bitrate).closeTo(124766.37, 0.01);
-      expect(video).toMatchObject({ id: 2, type: TrackType.video, codecId: 'avc1', codecName: '<avc1>' });
+      expect(video).toMatchObject({ id: 2, type: TrackType.video, codec: { name: 'h264', id: 'avc1' } });
       expect(video.video).toMatchObject({
         pixelWidth: 1916,
         pixelHeight: 1076,
@@ -314,9 +309,14 @@ describe('format.trackInfo', () => {
       expect(video.duration).closeTo(679.3867, 0.001);
       expect(video.bitrate).closeTo(5105810.91, 0.01);
       expect(video.audio).toBeUndefined();
-      expect(alternateAudio).toMatchObject({ id: 3, type: TrackType.audio, codecName: 'AC-3', flagEnabled: false });
+      expect(alternateAudio).toMatchObject({
+        id: 3,
+        type: TrackType.audio,
+        codec: { name: 'ac3' },
+        flagEnabled: false
+      });
       expect(alternateAudio.audio).toStrictEqual({ bitDepth: 16, channels: 2, samplingFrequency: 48000 });
-      expect(captions).toMatchObject({ id: 4, type: TrackType.subtitle, codecName: 'CEA-608' });
+      expect(captions).toMatchObject({ id: 4, type: TrackType.subtitle, codec: { id: 'c608' } });
       expect(captions.audio).toBeUndefined();
     });
   });

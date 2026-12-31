@@ -5,7 +5,7 @@ import * as common from '../common/Util.js';
  * Ref: https://wiki.multimedia.cx/index.php/ADTS
  */
 export class AdtsFrameHeader {
-  private static readonly profiles = ['AAC Main', 'AAC LC', 'AAC SSR', 'AAC LTP'];
+  private static readonly profiles = ['Main', 'LC', 'SSR', 'LTP'];
   static readonly samplingRates = [
     96000,
     88200,
@@ -27,8 +27,6 @@ export class AdtsFrameHeader {
   private static readonly channelCounts = [undefined, 1, 2, 3, 4, 5, 6, 8];
 
   public readonly container: string;
-  public readonly codec = 'AAC';
-  public readonly codecProfile: string;
   public readonly name = 'aac';
   /** Profile as FFmpeg names it: 'LC' */
   public readonly profile: string;
@@ -62,8 +60,7 @@ export class AdtsFrameHeader {
   public constructor(buf: Uint8Array) {
     this.headerLength = AdtsFrameHeader.headerLengthAt(buf, 0);
     this.container = `ADTS/MPEG-${common.isBitSet(buf, 1, 4) ? 2 : 4}`;
-    this.codecProfile = AdtsFrameHeader.profiles[common.getBitAllignedNumber(buf, 2, 0, 2)];
-    this.profile = this.codecProfile.replace('AAC ', '');
+    this.profile = AdtsFrameHeader.profiles[common.getBitAllignedNumber(buf, 2, 0, 2)];
     this.samplingRate = AdtsFrameHeader.samplingRateAt(buf, 0);
     this.numberOfChannels = AdtsFrameHeader.channelCounts[AdtsFrameHeader.channelConfigurationAt(buf, 0)];
     this.frameLength = common.getBitAllignedNumber(buf, 3, 6, 2) << 11;

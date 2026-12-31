@@ -13,12 +13,6 @@ export function createAudioTrackInfo(format: IFormat): ITrackInfo {
   if (format.audioCodec !== undefined) {
     track.codec = { ...format.audioCodec };
   }
-  if (format.codec !== undefined) {
-    track.codecName = format.codec;
-  }
-  if (format.codecProfile !== undefined) {
-    track.codecProfile = format.codecProfile;
-  }
   if (format.duration !== undefined) {
     track.duration = format.duration;
   }

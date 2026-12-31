@@ -36,10 +36,6 @@ function getVbrQuality(vbrScale: number): number {
   return Math.floor((100 - vbrScale) / 10);
 }
 
-function getVbrCodecProfile(vbrScale: number): string {
-  return `V${getVbrQuality(vbrScale)}`;
-}
-
 export class MpegParser extends AbstractID3v1Parser {
   private frameCount = 0;
   /** Offset after the last frame counted */
@@ -70,7 +66,6 @@ export class MpegParser extends AbstractID3v1Parser {
   /** The last frame is ADTS: the frames in a lookahead are counted as such */
   private countAdts = false;
   /** The profile which is set by an ADTS frame */
-  private adtsProfile?: string;
   private countBuffer?: Uint8Array;
   private sampleBuffer?: Uint8Array;
   /** Size of the audio of which the duration is estimated from samples */
@@ -144,8 +139,7 @@ export class MpegParser extends AbstractID3v1Parser {
           this.calculateEofDuration = true;
         }
         if (this.calculateEofDuration) {
-          if (!this.adts && !this.constantBitrate && !this.metadata.format.codecProfile?.startsWith('V')) {
-            this.metadata.setFormat('codecProfile', 'VBR');
+          if (!this.adts && !this.constantBitrate && this.metadata.format.audioCodec?.bitrateMode !== 'VBR') {
             this.metadata.setAudioCodec({ bitrateMode: 'VBR' });
           }
           if (this.samplesPerFrame !== null) {
@@ -162,7 +156,7 @@ export class MpegParser extends AbstractID3v1Parser {
         throw err;
       }
     }
-    if (this.metadata.format.codec === undefined) {
+    if (this.metadata.format.audioCodec?.name === undefined) {
       this.metadata.setFormat('hasAudio', false);
       this.metadata.addWarning('No MPEG audio frame found');
     }
@@ -173,16 +167,6 @@ export class MpegParser extends AbstractID3v1Parser {
    */
   protected finalize() {
     const format = this.metadata.format;
-    if (
-      this.adtsProfile !== undefined &&
-      format.codecProfile === this.adtsProfile &&
-      format.codec?.startsWith('MPEG ') &&
-      this.audioFrameHeader
-    ) {
-      // A false ADTS sync, such as in junk before the audio, left its profile: it is not that of the MPEG audio,
-      // of which at least one frame is complete
-      this.metadata.setFormat('codecProfile', undefined);
-    }
     const hasID3v1 = !!this.metadata.native.ID3v1;
     if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
       // All frames are counted: the bitrate which is set is that of the last one
@@ -199,7 +183,7 @@ export class MpegParser extends AbstractID3v1Parser {
         }
       }
       // A Xing, Info or VBRI header gives the number of frames, without the frame which holds that header
-      if (format.codecProfile === 'CBR' && !this.calculateEofDuration && !format.duration) {
+      if (format.audioCodec?.bitrateMode === 'CBR' && !this.calculateEofDuration && !format.duration) {
         if (this.samplesPerFrame !== null && format.bitrate && format.sampleRate) {
           // CBR frames can alternate between padded and unpadded sizes.
           const frameCount = Math.round((mpegSize * 8 * format.sampleRate) / (format.bitrate * this.samplesPerFrame));
@@ -260,8 +244,7 @@ export class MpegParser extends AbstractID3v1Parser {
         this.frameSize = batch.header.frameSize;
         this.audioFrameHeader = batch.header;
         this.applyMpegFormat(batch.header);
-        if (!this.constantBitrate && this.metadata.format.codecProfile === 'CBR') {
-          this.metadata.setFormat('codecProfile', 'VBR');
+        if (!this.constantBitrate && this.metadata.format.audioCodec?.bitrateMode === 'CBR') {
           this.metadata.setAudioCodec({ bitrateMode: 'VBR' });
         }
       }
@@ -304,8 +287,7 @@ export class MpegParser extends AbstractID3v1Parser {
     }
     this.sampledSize = audioSize;
     const numberOfSamples = Math.round(audioSize * framesPerByte) * header.samplesPerFrame;
-    if (!this.metadata.format.codecProfile?.startsWith('V')) {
-      this.metadata.setFormat('codecProfile', 'VBR');
+    if (this.metadata.format.audioCodec?.bitrateMode !== 'VBR') {
       this.metadata.setAudioCodec({ bitrateMode: 'VBR' });
     }
     this.metadata.setFormat('numberOfSamples', numberOfSamples);
@@ -566,7 +548,6 @@ export class MpegParser extends AbstractID3v1Parser {
 
     if (header instanceof AdtsFrameHeader) {
       this.metadata.setFormat('container', header.container);
-      this.metadata.setFormat('codec', header.codec);
       if (this.metadata.format.audioCodec?.name !== header.name) {
         // The profile is that of the first complete frame, not that of a false MPEG frame before the audio
         this.metadata.setAudioCodec({
@@ -581,7 +562,6 @@ export class MpegParser extends AbstractID3v1Parser {
     }
 
     this.metadata.setFormat('container', header.container);
-    this.metadata.setFormat('codec', header.codec);
     this.metadata.setAudioCodec({ name: header.name, profile: header.profile });
     this.metadata.setFormat('lossless', false);
     // A false ADTS sync, such as in junk before the audio, does not make the frames which follow ADTS
@@ -601,7 +581,6 @@ export class MpegParser extends AbstractID3v1Parser {
         this.constantBitrate = this.priorConstantBitrate;
         this.audioFrameHeader = previousHeader;
         if (previousHeader) {
-          this.metadata.setFormat('codec', previousHeader.codec);
           this.metadata.setAudioCodec({ name: previousHeader.name, profile: previousHeader.profile });
         }
       }
@@ -667,7 +646,6 @@ export class MpegParser extends AbstractID3v1Parser {
             this.estimateVbr = false;
           }
         }
-        this.metadata.setFormat('codecProfile', constant ? 'CBR' : 'VBR');
         this.metadata.setAudioCodec({ bitrateMode: constant ? 'CBR' : 'VBR', vbrQuality: undefined });
         if (estimateDuration && constant) {
           // Estimate the duration from the file size in finalize, as without the duration option.
@@ -695,8 +673,7 @@ export class MpegParser extends AbstractID3v1Parser {
     }
     await this.skipSideInformation();
     this.applyMpegFormat(header);
-    if (this.calculateEofDuration && !this.constantBitrate && this.metadata.format.codecProfile === 'CBR') {
-      this.metadata.setFormat('codecProfile', 'VBR');
+    if (this.calculateEofDuration && !this.constantBitrate && this.metadata.format.audioCodec?.bitrateMode === 'CBR') {
       this.metadata.setAudioCodec({ bitrateMode: 'VBR' });
     }
     return false;
@@ -724,13 +701,11 @@ export class MpegParser extends AbstractID3v1Parser {
     const samples = frames * header.samplesPerFrame;
     this.metadata.setFormat('numberOfSamples', samples);
     this.metadata.setFormat('duration', samples / header.samplingRate);
-    this.metadata.setFormat('codecProfile', 'VBR');
     this.metadata.setAudioCodec({ bitrateMode: 'VBR' });
   }
 
   private applyMpegFormat(header: MpegFrameHeader): void {
     this.metadata.setFormat('container', header.container);
-    this.metadata.setFormat('codec', header.codec);
     this.metadata.setAudioCodec({ name: header.name, profile: header.profile });
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('sampleRate', header.samplingRate);
@@ -796,8 +771,6 @@ export class MpegParser extends AbstractID3v1Parser {
       this.metadata.setAudioCodec({ profile: header.profile });
     }
     if (this.frameCount === 1) {
-      this.adtsProfile = header.codecProfile;
-      this.metadata.setFormat('codecProfile', header.codecProfile);
       if (header.numberOfChannels) {
         this.metadata.setFormat('numberOfChannels', header.numberOfChannels);
       }
@@ -823,16 +796,11 @@ export class MpegParser extends AbstractID3v1Parser {
 
     switch (headerTag) {
       case 'Info':
-        this.metadata.setFormat('codecProfile', 'CBR');
         this.metadata.setAudioCodec({ bitrateMode: 'CBR', vbrQuality: undefined });
         return this.readXingInfoHeader();
 
       case 'Xing': {
         const infoTag = await this.readXingInfoHeader();
-        if (infoTag.vbrScale !== null) {
-          const codecProfile = getVbrCodecProfile(infoTag.vbrScale);
-          this.metadata.setFormat('codecProfile', codecProfile);
-        }
         // A Xing tag marks variable bitrate, also without the quality
         this.metadata.setAudioCodec({
           bitrateMode: 'VBR',

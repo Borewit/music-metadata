@@ -204,7 +204,6 @@ export class DsdiffParser extends BasicParser {
             this.metadata.setFormat('lossless', true);
             this.metadata.setFormat('bitsPerSample', 1);
           }
-          this.metadata.setFormat('codec', `${compressionIdCode} (${compressionName})`);
           this.metadata.setAudioCodec({
             name: compressionIdCode === 'DSD' ? 'dsd_msbf' : compressionIdCode === 'DST' ? 'dst' : undefined,
             id: compressionId,

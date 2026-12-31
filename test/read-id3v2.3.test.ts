@@ -283,9 +283,9 @@ describe('Extract metadata from ID3v2.3 header', () => {
       expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
       expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
       expect(format.tool, 'format.tool').toBe('LAME 3.98r');
-      expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
+      expect(format.audioCodec?.bitrateMode, 'format.audioCodec').toBe('CBR');
     }
 
     function checkCommon(common) {
@@ -350,7 +350,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
         expect(format.duration, 'format.duration').toBe(247.84979591836733);
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
         expect(format.lossless, 'format.lossless').toBe(false);
         expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
         expect(format.bitrate, 'format.bitrate = 128 bit/sec').toBe(128000);
@@ -530,7 +530,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
     const { format, common, native, quality } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
     expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
 
     const id3v23 = mm.orderTags(native['ID3v2.3']);
@@ -565,7 +565,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const filePath = path.join(samplePath, 'mp3', 'tcon.mp3');
       const { format, common } = await mm.parseFile(filePath);
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
       expect(common.genres, 'common.genre').toStrictEqual(['Electronic', 'Pop-Folk']);
     });
   });
@@ -656,7 +656,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const { format, native } = await mm.parseFile(filePath);
 
       expect(format.container).toBe('MPEG');
-      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name).toBe('mp3');
       expect(native['ID3v2.3'], 'Presence of ID3v2.3 tag header').toBeDefined();
       const id3v23 = mm.orderTags(native['ID3v2.3']);
       const syltTags = id3v23.SYLT as ILyricsTag[];
@@ -812,7 +812,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
         const { format, quality, common } = await mm.parseFile(path.join(samplePath, 'mp3', 'issue-471.mp3'));
 
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
         expect(format.duration, 'format.duration').closeTo(309.629387755102, 1 / 200);
         expect(format.sampleRate, 'format.sampleRate').toBe(44100);
         expect(format.bitrate, 'format.bitrate').toBe(128000);
@@ -833,7 +833,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
         const { format, quality } = await mm.parseFile(filePath);
 
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
 
         expect(quality.warnings, 'only the empty PRIV frame should produce a warning, not padding').toStrictEqual([
           { message: 'id3v2.3 header has empty tag type=PRIV' }

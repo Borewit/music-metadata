@@ -25,7 +25,7 @@ describe('Parse ADTS/AAC', () => {
           timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
         })
       ]);
-      expect(format.codec).toBe('AAC');
+      expect(format.audioCodec?.name).toBe('aac');
       expect(format.sampleRate).toBe(44100);
       expect(format.duration).toBeUndefined();
       expect(stream.readableEnded).toBe(false);
@@ -126,7 +126,7 @@ describe('Parse ADTS/AAC', () => {
     it('retains the default three-frame fast path', async () => {
       const { format } = await mm.parseFile(filename);
       expect(format.duration).toBeUndefined();
-      expect(format.codecProfile).toBe('AAC LC');
+      expect(format.audioCodec?.profile).toBe('LC');
     });
     for (const frames of [1, 2, 3]) {
       it(`provides duration for a short ${frames}-frame clip`, async () => {
@@ -294,15 +294,15 @@ describe('Parse ADTS/AAC', () => {
     format: IFormat,
     dataFormat: string,
     codec: string,
-    codecProfile: string,
+    profile: string,
     sampleRate: number,
     channels: number,
     bitrate: number,
     samples: number
   ) {
     expect(format.container, 'format.container').toBe(dataFormat);
-    expect(format.codec, 'format.codec').toBe(codec);
-    expect(format.codecProfile!, 'format.codecProfile').toBe(codecProfile);
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe(codec);
+    expect(format.audioCodec?.profile, 'format.audioCodec.profile').toBe(profile);
     expect(format.lossless, 'format.lossless').toBe(false);
     expect(format.sampleRate, 'format.sampleRate').toBe(sampleRate);
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(channels);
@@ -319,7 +319,7 @@ describe('Parse ADTS/AAC', () => {
         const { format } = await parser.parse(path.join(aacSamplePath, 'adts-mpeg4.aac'), 'audio/aac', {
           duration: true
         });
-        checkFormat(format, 'ADTS/MPEG-4', 'AAC', 'AAC LC', 16000, 1, 20399, 257024);
+        checkFormat(format, 'ADTS/MPEG-4', 'aac', 'LC', 16000, 1, 20399, 257024);
       });
     }
   });
@@ -330,7 +330,7 @@ describe('Parse ADTS/AAC', () => {
         const { format } = await parser.parse(path.join(aacSamplePath, 'adts-mpeg4-2.aac'), 'audio/aac', {
           duration: true
         });
-        checkFormat(format, 'ADTS/MPEG-4', 'AAC', 'AAC LC', 44100, 2, 128000, 14336);
+        checkFormat(format, 'ADTS/MPEG-4', 'aac', 'LC', 44100, 2, 128000, 14336);
       });
     }
   });
@@ -346,7 +346,7 @@ describe('Parse ADTS/AAC', () => {
           duration: true
         });
         expect(format.container, 'format.container').toBe('ADTS/MPEG-4');
-        expect(format.codec, 'format.codec').toBe('AAC');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('aac');
         expect(format.sampleRate, 'format.sampleRate should be unknown').toBeUndefined();
         expect(format.bitrate, 'format.bitrate cannot be calculated without a sampling rate').toBeUndefined();
       });
@@ -375,7 +375,6 @@ describe('ADTS/AAC after a false frame and a sync which is rejected', () => {
     falseFrame[2] &= 0x3f;
     const junk = Buffer.from([0xff, 0xe0, 0, 0, 0xff, 0xe0, 0, 0]);
     const { format } = await mm.parseBuffer(Buffer.concat([falseFrame, junk, aac]), 'audio/aac');
-    expect(format.codecProfile).toBe('AAC LC');
     expect(format.audioCodec).toEqual({ name: 'aac', profile: 'LC' });
   });
 });

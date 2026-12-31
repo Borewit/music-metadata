@@ -8,7 +8,7 @@ import { isMultiByteUtf8 } from '../common/Util.js';
 import { parseEmbeddedID3v2 } from '../id3v2/EmbeddedID3v2.js';
 import * as iff from '../iff/index.js';
 import * as AiffToken from './AiffToken.js';
-import { AiffContentError, type CompressionTypeCode, compressionTypes, uncompressedTypes } from './AiffToken.js';
+import { AiffContentError, uncompressedTypes } from './AiffToken.js';
 
 /**
  * AIFF - Audio Interchange File Format
@@ -136,12 +136,6 @@ export class AIFFParser extends BasicParser {
           // AIFF-C names its compression; AIFF has none
           description: common.compressionType ? common.compressionName || undefined : undefined
         });
-        if (common.compressionName || common.compressionType) {
-          this.metadata.setFormat(
-            'codec',
-            common.compressionName ?? compressionTypes[common.compressionType as CompressionTypeCode]
-          );
-        }
         return header.chunkSize;
       }
 

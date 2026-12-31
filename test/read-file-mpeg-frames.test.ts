@@ -84,7 +84,7 @@ describe('MPEG lookahead regressions', () => {
         const frame = makeFrame();
         const data = Buffer.concat([Buffer.alloc(offset), ...new Array(8).fill(frame)]);
         const metadata = await parse(data, source);
-        expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+        expect(metadata.format.audioCodec?.name).toBe('mp3');
         expect(metadata.format.numberOfSamples).toBe(8 * 1152);
         expect(metadata.format.duration).toBe((8 * 1152) / 44100);
         expect(metadata.quality.warnings).toStrictEqual([]);
@@ -125,7 +125,7 @@ describe('MPEG lookahead regressions', () => {
       expect(format.numberOfSamples).toBe(7 * 1152);
       expect(format.duration).toBe((7 * 1152) / 44100);
       expect(format.bitrate).toBe(((data.length - partial.length) * 8) / format.duration!);
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
     });
   }
 
@@ -205,11 +205,11 @@ describe('MPEG lookahead regressions', () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const loud = Array.from({ length: 200 }, () => makeFrame(0xfb, 0, 0xe0));
     const vbr = await mm.parseBuffer(Buffer.concat([...quiet, ...loud]), 'audio/mpeg');
-    expect(vbr.format.codecProfile).toBe('VBR');
+    expect(vbr.format.audioCodec?.bitrateMode).toBe('VBR');
     expect(vbr.format.duration).toBeUndefined();
 
     const cbr = await mm.parseBuffer(Buffer.concat([...loud, ...loud]), 'audio/mpeg');
-    expect(cbr.format.codecProfile).toBe('CBR');
+    expect(cbr.format.audioCodec?.bitrateMode).toBe('CBR');
     expect(cbr.format.duration).toBe((400 * 1152) / 44100);
   });
 
@@ -218,7 +218,7 @@ describe('MPEG lookahead regressions', () => {
       Array.from({ length: count }, (_, index) => makeFrame(0xfb, 0, index % 2 === 0 ? 0xe0 : 0x50))
     );
     const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
-    expect(format.codecProfile).toBe('VBR');
+    expect(format.audioCodec?.bitrateMode).toBe('VBR');
     expect(format.duration).toBe((count * 1152) / 44100);
     expect(format.bitrate!).closeTo((data.length * 8) / format.duration!, 0.001);
   });
@@ -228,7 +228,7 @@ describe('MPEG lookahead regressions', () => {
     const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
     expect(format.numberOfSamples).toBe(2 * 1152);
     expect(format.bitrate).toBe(128000);
-    expect(format.codecProfile).toBeUndefined();
+    expect(format.audioCodec?.bitrateMode).toBeUndefined();
   });
 
   describe('after a re-sync at an invalid frame header', () => {
@@ -242,7 +242,7 @@ describe('MPEG lookahead regressions', () => {
         const { format } = await mm.parseBuffer(data, 'audio/mpeg', options);
         expect(format.numberOfSamples).toBe(2 * 1152);
         expect(format.bitrate).toBe(128000);
-        expect(format.codecProfile).toBeUndefined();
+        expect(format.audioCodec?.bitrateMode).toBeUndefined();
       }
     );
 
@@ -323,7 +323,7 @@ describe('MPEG lookahead regressions', () => {
       }
       const { format } = await mm.parseFromTokenizer(tokenizer, options);
       const estimated = await mm.parseBuffer(cbr, 'audio/mpeg');
-      expect(format.codecProfile).toBe('CBR');
+      expect(format.audioCodec?.bitrateMode).toBe('CBR');
       expect(format.duration).toBe(estimated.format.duration);
       expect(format.duration).toBe((410 * 1152) / 44100);
       expect(calls).toBeLessThan(40);
@@ -332,7 +332,7 @@ describe('MPEG lookahead regressions', () => {
     it('counts all frames when the bitrate changes within the lookahead', async () => {
       const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
       const { format } = await mm.parseBuffer(Buffer.concat([...quiet, ...frames]), 'audio/mpeg', options);
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
       expect(format.numberOfSamples).toBe(412 * 1152);
     });
 
@@ -340,7 +340,7 @@ describe('MPEG lookahead regressions', () => {
       const mixed = [...frames];
       mixed[3] = makeFrame(0xfb, 0, 0x10);
       const { format } = await mm.parseBuffer(Buffer.concat(mixed), 'audio/mpeg', options);
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
       expect(format.numberOfSamples).toBe(400 * 1152);
     });
 
@@ -356,7 +356,7 @@ describe('MPEG lookahead regressions', () => {
       const counted = await mm.parseBuffer(resynced, 'audio/mpeg', { duration: true });
       expect(counted.format.duration).toBeDefined();
       const { format } = await mm.parseBuffer(resynced, 'audio/mpeg', options);
-      expect(format.codecProfile).toBe('CBR');
+      expect(format.audioCodec?.bitrateMode).toBe('CBR');
       expect(format.duration).toBe((400 * 1152) / 44100);
     });
 
@@ -396,7 +396,7 @@ describe('MPEG lookahead regressions', () => {
     it('estimates the duration from samples spread over the file', async () => {
       const data = Buffer.concat(vbr);
       const { format, bytes } = await parseCounted(data, options);
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
       expect(format.duration).not.toBe(duration);
       expect(Math.abs((format.duration as number) / duration - 1)).toBeLessThan(0.1);
       expect(format.numberOfSamples).toBe(Math.round((format.duration as number) * 44100));
@@ -452,7 +452,7 @@ describe('MPEG lookahead regressions', () => {
 
     it('counts all frames of a constant bitrate stream', async () => {
       const { format } = await mm.parseBuffer(Buffer.concat(new Array(1000).fill(loud)), 'audio/mpeg', options);
-      expect(format.codecProfile).toBe('CBR');
+      expect(format.audioCodec?.bitrateMode).toBe('CBR');
       expect(format.numberOfSamples).toBe(1000 * 1152);
     });
 
@@ -476,7 +476,7 @@ describe('MPEG lookahead regressions', () => {
       const expected = duration + (silence.length * 1152) / 44100;
       for (const both of [{ estimateDuration: true }, { estimateCbrDuration: true, estimateVbrDuration: true }]) {
         const { format, bytes } = await parseCounted(data, { duration: true, ...both });
-        expect(format.codecProfile).toBe('VBR');
+        expect(format.audioCodec?.bitrateMode).toBe('VBR');
         expect(Math.abs((format.duration as number) / expected - 1)).toBeLessThan(0.1);
         // The silence is not counted before the estimate
         expect(bytes).toBeLessThan(400_000);
@@ -496,7 +496,7 @@ describe('MPEG lookahead regressions', () => {
         const data = Buffer.concat([...frames, tag]);
         const stream = Readable.from([data], { objectMode: false });
         const { format } = await mm.parseStream(stream, { mimeType: 'audio/mpeg', size: data.length }, both);
-        expect(format.codecProfile).toBe(profile);
+        expect(format.audioCodec?.bitrateMode).toBe(profile);
         expect(format.numberOfSamples).toBe(frames.length * 1152);
       }
     });
@@ -515,7 +515,7 @@ describe('MPEG lookahead regressions', () => {
       const { format } = await mm.parseBuffer(data, 'audio/mpeg', both);
       const counted = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
       expect(format).toStrictEqual(counted.format);
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
       expect(format.numberOfSamples).toBe((quietFrames + loudFrames) * 1152);
     });
 
@@ -564,7 +564,7 @@ describe('MPEG lookahead regressions', () => {
         ]) {
           const { format, native } = await mm.parseBuffer(data, 'audio/mpeg', options);
           expect(native.APEv2).toHaveLength(1);
-          expect(format.codecProfile).toBe('CBR');
+          expect(format.audioCodec?.bitrateMode).toBe('CBR');
           expect(format.numberOfSamples).toBe(1000 * 1152);
           expect(format.duration).toBe(24);
         }
@@ -578,7 +578,7 @@ describe('MPEG lookahead regressions', () => {
         const audio = Buffer.concat([first, ...new Array<Buffer>(123).fill(makeFrame())]);
         const plain = await mm.parseBuffer(audio, 'audio/mpeg');
         const tagged = await mm.parseBuffer(Buffer.concat([audio, trailer]), 'audio/mpeg');
-        expect(plain.format.codecProfile).toMatch(/^V/);
+        expect(plain.format.audioCodec?.bitrateMode).toBe('VBR');
         expect(tagged.format.bitrate).toBe(plain.format.bitrate);
         expect(tagged.format.duration).toBe(plain.format.duration);
       });
@@ -602,14 +602,14 @@ describe('MPEG lookahead regressions', () => {
 
     it('gives no duration without the duration option', async () => {
       const { format } = await mm.parseBuffer(data, 'audio/mpeg');
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
       expect(format.duration).toBeUndefined();
       expect(format.numberOfSamples).toBeUndefined();
     });
 
     it('counts all frames with estimateCbrDuration', async () => {
       const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true, estimateCbrDuration: true });
-      expect(format.codecProfile).toBe('VBR');
+      expect(format.audioCodec?.bitrateMode).toBe('VBR');
       expect(format.numberOfSamples).toBe(1400 * 1152);
     });
 
@@ -621,7 +621,7 @@ describe('MPEG lookahead regressions', () => {
       ]);
       for (const options of [{}, { duration: true, estimateCbrDuration: true }]) {
         const { format } = await mm.parseBuffer(gap, 'audio/mpeg', options);
-        expect(format.codecProfile).toBe('CBR');
+        expect(format.audioCodec?.bitrateMode).toBe('CBR');
         expect(format.duration).toBeGreaterThan((2000 * 1152) / 44100);
       }
     });
@@ -631,7 +631,7 @@ describe('MPEG lookahead regressions', () => {
     const quiet = Array.from({ length: 12 }, () => makeFrame(0xfb, 0, 0x10));
     const truncated = makeFrame(0xfb, 0, 0xe0).subarray(0, 4);
     const { format } = await mm.parseBuffer(Buffer.concat([...quiet, truncated]), 'audio/mpeg');
-    expect(format.codecProfile).toBe('CBR');
+    expect(format.audioCodec?.bitrateMode).toBe('CBR');
     expect(format.duration).toBeDefined();
   });
 
@@ -642,11 +642,11 @@ describe('MPEG lookahead regressions', () => {
       const quiet = Array.from({ length: count }, () => makeFrame(0xfb, 0, 0x10));
       const { format } = await mm.parseBuffer(Buffer.concat([...quiet, ...loud]), 'audio/mpeg');
       const frames = `${count} frames before the bitrate changes`;
-      if (format.codecProfile === 'CBR') {
+      if (format.audioCodec?.bitrateMode === 'CBR') {
         // The change is beyond the lookahead: no frame of the higher bitrate starts in it.
         expect(count * quiet[0].length, frames).toBeGreaterThan(16 * 1024);
       } else {
-        expect(format.codecProfile, frames).toBe('VBR');
+        expect(format.audioCodec?.bitrateMode, frames).toBe('VBR');
         expect(format.duration, frames).toBeUndefined();
       }
     }
