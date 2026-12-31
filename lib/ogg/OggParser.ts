@@ -434,7 +434,11 @@ export class OggParser extends BasicParser {
         }
         this.metadata.addStreamInfo(track);
       } else if (format.hasVideo) {
-        const track = format.trackInfo[0] ?? { type: TrackType.video, codecName: format.codec };
+        const track = format.trackInfo[0] ?? {
+          type: TrackType.video,
+          codecName: format.codec,
+          ...(format.videoCodec ? { codec: format.videoCodec } : {})
+        };
         track.id = stream.streamSerial;
         if (track.duration && track.duration > 0 && (stream.closed || endOfStream) && stream.sizeKnown) {
           track.bitrate = (stream.payloadBytes * 8) / track.duration;

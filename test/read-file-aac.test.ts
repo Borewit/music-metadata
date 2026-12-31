@@ -307,3 +307,29 @@ describe('Parse ADTS/AAC', () => {
     }
   });
 });
+
+describe('ADTS/AAC after junk which holds an MPEG frame header', () => {
+  it('does not take the version of MPEG for the profile of AAC', async () => {
+    const aac = await readFile(path.join(samplePath, 'aac', 'adts-mpeg4.aac'));
+    // MPEG-1 Layer III, 128 kb/s, 44.1 kHz: a frame of 417 bytes
+    const falseFrame = Buffer.alloc(417);
+    falseFrame.set([0xff, 0xfb, 0x90, 0x00]);
+    const { format } = await mm.parseBuffer(Buffer.concat([falseFrame, aac]), 'audio/aac');
+    expect(format.audioCodec).toEqual({ name: 'aac', profile: 'LC' });
+    expect(mm.getCodecDisplayName(format.audioCodec)).toBe('AAC LC');
+  });
+});
+
+describe('ADTS/AAC after a false frame and a sync which is rejected', () => {
+  it('has the profile of the frames which follow', async () => {
+    const aac = await readFile(path.join(samplePath, 'aac', 'adts-mpeg4.aac'));
+    // The first frame of the file, with the profile changed from LC to Main
+    const frameLength = ((aac[3] & 3) << 11) | (aac[4] << 3) | (aac[5] >> 5);
+    const falseFrame = Buffer.from(aac.subarray(0, frameLength));
+    falseFrame[2] &= 0x3f;
+    const junk = Buffer.from([0xff, 0xe0, 0, 0, 0xff, 0xe0, 0, 0]);
+    const { format } = await mm.parseBuffer(Buffer.concat([falseFrame, junk, aac]), 'audio/aac');
+    expect(format.codecProfile).toBe('AAC LC');
+    expect(format.audioCodec).toEqual({ name: 'aac', profile: 'LC' });
+  });
+});

@@ -12,7 +12,15 @@ import { createAudioTrackInfo, finalizeContainerInfo } from './common/TrackInfo.
 import { id3v2TagLoader } from './id3v2/ID3v2Loader.js';
 import type { ID3v2Parser } from './id3v2/ID3v2Parser.js';
 import { CouldNotDetermineFileTypeError, UnsupportedFileTypeError } from './ParseError.js';
-import { type IAudioMetadata, type IOptions, type IPrivateOptions, type ParserType, TrackType } from './type.js';
+import {
+  type IAudioMetadata,
+  type ICodec,
+  type IOptions,
+  type IPrivateOptions,
+  type ParserType,
+  TrackType,
+  type VideoCodec
+} from './type.js';
 
 export interface IParserLoader {
   /**
@@ -186,6 +194,12 @@ export class ParserFactory {
       }
       if (metadata.format.hasVideo === undefined) {
         metadata.setFormat('hasVideo', !!metadata.format.trackInfo.find(track => track.type === TrackType.video));
+      }
+    }
+    if (metadata.format.hasVideo && metadata.format.videoCodec === undefined) {
+      const video = metadata.format.trackInfo.find(track => track.type === TrackType.video);
+      if (video?.codec) {
+        metadata.setFormat('videoCodec', { ...video.codec } as ICodec<VideoCodec>);
       }
     }
     finalizeContainerInfo(metadata, tokenizer.fileInfo.size);

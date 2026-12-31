@@ -657,7 +657,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
   });
 
   describe('Unrecognised format ID', () => {
-    function fileWithFormatId(formatId: string): Uint8Array {
+    function fileWithFormatId(formatId: string, formatFlags = 0): Uint8Array {
       const fileHeader = Buffer.concat([Buffer.from('caff', 'latin1'), Buffer.from([0, 1, 0, 0])]);
       const chunkHeader = (type: string, size: number): Buffer => {
         const header = Buffer.alloc(12);
@@ -668,6 +668,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       const desc = Buffer.alloc(32);
       desc.writeDoubleBE(48000, 0);
       desc.write(formatId, 8, 4, 'latin1');
+      desc.writeUInt32BE(formatFlags, 12);
       desc.writeUInt32BE(4, 16); // mBytesPerPacket
       desc.writeUInt32BE(1024, 20); // mFramesPerPacket
       desc.writeUInt32BE(2, 24); // mChannelsPerFrame
@@ -696,6 +697,22 @@ describe('Parse CAF (Core Audio File Format)', () => {
       expect(format.bitsPerSample, 'format.bitsPerSample').toBe(24);
       // 1024 frames per packet over 4096 bytes of 4 byte packets
       expect(format.numberOfSamples, 'format.numberOfSamples').toBe(1024 * 1024);
+    });
+
+    // The format flags of `aac ` are the MPEG-4 Audio Object Type
+    it.each([
+      [0, undefined],
+      [2, 'LC'],
+      [5, 'HE-AAC'],
+      [29, 'HE-AACv2']
+    ])('reads the profile of AAC from format flags %s: %s', async (formatFlags, profile) => {
+      const { format } = await mm.parseBuffer(fileWithFormatId('aac ', formatFlags), { mimeType: cafMimeType });
+      expect(format.audioCodec).toEqual({ name: 'aac', id: 'aac ', ...(profile ? { profile } : {}) });
+    });
+
+    it('takes the format flags of other audio for no profile', async () => {
+      const { format } = await mm.parseBuffer(fileWithFormatId('alac', 2), { mimeType: cafMimeType });
+      expect(format.audioCodec).toEqual({ name: 'alac', id: 'alac' });
     });
   });
 

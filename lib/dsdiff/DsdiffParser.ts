@@ -191,7 +191,8 @@ export class DsdiffParser extends BasicParser {
         case 'CMPR': {
           this.requireChunkSize(sndPropHeader, FourCcToken.len + Token.UINT8.len);
           // 3.2.3 Compression Type Chunk
-          const compressionIdCode = (await this.readToken<string>(FourCcToken)).trim();
+          const compressionId = await this.readToken<string>(FourCcToken);
+          const compressionIdCode = compressionId.trim();
           const count = await this.readToken<number>(Token.UINT8);
           this.requireChunkSize(sndPropHeader, FourCcToken.len + Token.UINT8.len + count);
           // Some writers count a terminating zero in the length of the name, or pad it with spaces
@@ -204,6 +205,11 @@ export class DsdiffParser extends BasicParser {
             this.metadata.setFormat('bitsPerSample', 1);
           }
           this.metadata.setFormat('codec', `${compressionIdCode} (${compressionName})`);
+          this.metadata.setAudioCodec({
+            name: compressionIdCode === 'DSD' ? 'dsd_msbf' : compressionIdCode === 'DST' ? 'dst' : undefined,
+            id: compressionId,
+            description: compressionName || undefined
+          });
           break;
         }
 

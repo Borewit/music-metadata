@@ -11,6 +11,7 @@ import { Id3v2ContentError, Id3v2LimitError } from '../id3v2/FrameParser.js';
 import { ID3v2Header } from '../id3v2/ID3v2Token.js';
 import { FieldDecodingError } from '../ParseError.js';
 import * as riff from '../riff/RiffChunk.js';
+import type { AudioCodec, ICodec } from '../type.js';
 import { BroadcastAudioExtensionChunk, type IBroadcastAudioExtensionChunk } from './BwfChunk.js';
 import * as WaveChunk from './WaveChunk.js';
 import { WaveContentError } from './WaveChunk.js';
@@ -139,6 +140,10 @@ export class WaveParser extends BasicParser {
 
           const formatName = WaveChunk.waveFormats[fmt.wFormatTag]?.name ?? `non-PCM (${fmt.wFormatTag})`;
           this.metadata.setFormat('codec', formatName);
+          this.metadata.setAudioCodec({
+            name: WaveChunk.getWaveCodec(fmt.wFormatTag, fmt.wBitsPerSample),
+            id: WaveChunk.getWaveCodecId(fmt.wFormatTag)
+          });
           this.metadata.setFormat('lossless', WaveChunk.isLosslessWaveFormat(fmt.wFormatTag));
           this.metadata.setFormat('bitsPerSample', WaveChunk.getBitsPerSample(fmt));
           this.metadata.setFormat('sampleRate', fmt.nSamplesPerSec);
@@ -360,6 +365,10 @@ export class WaveParser extends BasicParser {
     const audioTrack = tracks.find(track => track.audio);
     if (audioTrack?.audio) {
       this.metadata.setFormat('codec', audioTrack.codecName);
+      this.metadata.setFormat(
+        'audioCodec',
+        audioTrack.codec ? ({ ...audioTrack.codec } as ICodec<AudioCodec>) : undefined
+      );
       this.metadata.setFormat('lossless', audioTrack.lossless);
       this.metadata.setFormat('sampleRate', audioTrack.audio.samplingFrequency);
       this.metadata.setFormat('numberOfChannels', audioTrack.audio.channels);

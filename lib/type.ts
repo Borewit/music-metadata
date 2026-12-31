@@ -706,8 +706,114 @@ export interface IVideoTrack {
   gammaValue?: number;
 }
 
+/** Uncompressed audio, with the size and the byte order of the samples */
+export type PcmCodec = `pcm_${'s8' | 'u8'}` | `pcm_${'s16' | 's24' | 's32' | 's64' | 'f32' | 'f64'}${'le' | 'be'}`;
+
+export type AudioCodec =
+  | PcmCodec
+  | 'aac'
+  | 'aac_latm'
+  | 'ac3'
+  | 'ac4'
+  | 'adpcm_ima_qt'
+  | 'adpcm_ima_wav'
+  | 'adpcm_ms'
+  | 'alac'
+  | 'amr_nb'
+  | 'amr_wb'
+  | 'ape'
+  | 'dsd_lsbf_planar'
+  | 'dsd_msbf'
+  | 'dsd_msbf_planar'
+  | 'dst'
+  | 'dts'
+  | 'eac3'
+  | 'flac'
+  | 'gsm'
+  | 'gsm_ms'
+  | 'mace3'
+  | 'mace6'
+  | 'mlp'
+  | 'mp1'
+  | 'mp2'
+  | 'mp3'
+  | 'mp4als'
+  | 'musepack7'
+  | 'musepack8'
+  | 'opus'
+  | 'pcm_alaw'
+  | 'pcm_mulaw'
+  | 'qcelp'
+  | 'speex'
+  | 'truehd'
+  | 'tta'
+  | 'vorbis'
+  | 'wavpack'
+  | 'wmalossless'
+  | 'wmapro'
+  | 'wmav1'
+  | 'wmav2'
+  | 'wmavoice';
+
+export type VideoCodec =
+  | 'av1'
+  | 'ffv1'
+  | 'h263'
+  | 'h264'
+  | 'hevc'
+  | 'jpeg2000'
+  | 'mjpeg'
+  | 'mpeg1video'
+  | 'mpeg2video'
+  | 'mpeg4'
+  | 'msmpeg4v2'
+  | 'msmpeg4v3'
+  | 'png'
+  | 'prores'
+  | 'theora'
+  | 'vc1'
+  | 'vp8'
+  | 'vp9'
+  | 'vvc'
+  | 'wmv1'
+  | 'wmv2'
+  | 'wmv3';
+
+export type SubtitleCodec =
+  | 'arib_caption'
+  | 'ass'
+  | 'dvb_subtitle'
+  | 'dvd_subtitle'
+  | 'eia_608'
+  | 'hdmv_pgs_subtitle'
+  | 'hdmv_text_subtitle'
+  | 'mov_text'
+  | 'subrip'
+  | 'text'
+  | 'webvtt';
+
+/** Name of a codec, as FFmpeg names it. A minor release may add names. */
+export type Codec = AudioCodec | VideoCodec | SubtitleCodec;
+
+/** Codec of the audio or video of the file, or of a track */
+export interface ICodec<C extends Codec = Codec> {
+  /** Name of the codec, the same for every container, such as 'aac' or 'hevc'; omitted when unknown. */
+  name?: C;
+  /** Code of the codec in the container, such as 'mp4a', 'A_AAC' or WAVE format tag '0x0055'; omitted when it has none. */
+  id?: string;
+  /** Profile of the codec, such as 'LC' or 'HE-AAC'. */
+  profile?: string;
+  /** Constant or variable bitrate. */
+  bitrateMode?: 'CBR' | 'VBR';
+  /** Quality of variable bitrate, from 0 (best) to 10: 2 is known as 'V2'. */
+  vbrQuality?: number;
+  /** Text the file gives on the codec, such as 'Windows Media Audio 9.2'. */
+  description?: string;
+}
+
 /** Encoding properties with the same name and meaning in the summary of the file and in each track */
 export interface IStreamFormat {
+  /** @deprecated Use `profile`, `bitrateMode` and `vbrQuality` of the codec: `format.audioCodec` or `track.codec`. */
   codecProfile?: string;
   /** Duration in seconds. */
   duration?: number;
@@ -729,8 +835,14 @@ export interface ITrackInfo extends IStreamFormat {
   /** Container track ID/number, or Ogg logical stream serial number. */
   id?: number;
   type?: TrackType;
-  /** Container-specific codec identifier, e.g. 'mp4a' or 'A_AAC'. */
+  /** Codec of the track; use `getCodecDisplayName` for a readable name. */
+  codec?: ICodec;
+  /**
+   * Container-specific codec identifier, e.g. 'mp4a' or 'A_AAC'.
+   * @deprecated Use `codec.id`.
+   */
   codecId?: string;
+  /** @deprecated Use `codec.name`, or `getCodecDisplayName(codec)` for a readable name. */
   codecName?: string;
   /** Positive, finite encoded track bitrate in bits per second; omitted when unknown. */
   bitrate?: number;
@@ -821,8 +933,18 @@ export interface IFormat extends Readonly<IStreamFormat> {
 
   /**
    * Encoder name / compressionType, e.g.: 'PCM', 'ITU-T G.711 mu-law'
+   * @deprecated Use `audioCodec`, and `getCodecDisplayName(audioCodec)` for a readable name.
    */
   readonly codec?: string;
+
+  /**
+   * Codec of the audio: that of the first audio track; in Matroska of the first enabled audio track, a default one first.
+   * Use `getCodecDisplayName` for a readable name.
+   */
+  readonly audioCodec?: ICodec<AudioCodec>;
+
+  /** Codec of the video: that of the first video track. */
+  readonly videoCodec?: ICodec<VideoCodec>;
 
   /**
    * Number of audio channels

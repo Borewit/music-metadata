@@ -32,6 +32,10 @@ export class SpeexStream extends VorbisStream {
     }
     const speexHeader = Speex.Header.get(pageData, 0);
     this.metadata.setFormat('codec', `Speex ${speexHeader.version}`);
+    this.metadata.setAudioCodec({ name: 'speex' });
+    if (speexHeader.version) {
+      this.metadata.setFormat('tool', `Speex ${speexHeader.version}`);
+    }
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('numberOfChannels', speexHeader.nb_channels);
     this.metadata.setFormat('sampleRate', speexHeader.rate);

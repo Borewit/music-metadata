@@ -49,6 +49,9 @@ export class MpegFrameHeader {
 
   public readonly container = 'MPEG';
   public readonly codec: string;
+  public readonly name: 'mp1' | 'mp2' | 'mp3';
+  /** Version of MPEG: 'MPEG-1', 'MPEG-2' or 'MPEG-2.5' */
+  public readonly profile: string;
   public readonly layer: number;
   public readonly isProtectedByCRC: boolean;
   public readonly bitrate: number;
@@ -70,6 +73,8 @@ export class MpegFrameHeader {
     const padding = common.isBitSet(buf, 2, 6);
     this.numberOfChannels = common.getBitAllignedNumber(buf, 3, 0, 2) === 3 ? 1 : 2;
     this.codec = `MPEG ${version} Layer ${this.layer}`;
+    this.name = `mp${this.layer as 1 | 2 | 3}`;
+    this.profile = `MPEG-${version}`;
 
     const bitrate = MpegFrameHeader.bitrates[bitrateIndex]?.[10 * Math.floor(version) + this.layer];
     if (!bitrate) {

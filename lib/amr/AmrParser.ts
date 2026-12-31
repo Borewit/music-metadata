@@ -69,6 +69,7 @@ export class AmrParser extends BasicParser {
 
     this.metadata.setFormat('container', variant.codec);
     this.metadata.setFormat('codec', variant.codec);
+    this.metadata.setAudioCodec({ name: variant.codec === 'AMR' ? 'amr_nb' : 'amr_wb' });
     this.metadata.setFormat('lossless', false);
     this.metadata.setFormat('sampleRate', variant.sampleRate);
     this.metadata.setFormat('numberOfChannels', channels);

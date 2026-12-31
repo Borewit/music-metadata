@@ -28,6 +28,7 @@ export class OpusStream extends VorbisStream {
    */
   protected parseFirstPage(_header: IPageHeader, pageData: Uint8Array) {
     this.metadata.setFormat('codec', 'Opus');
+    this.metadata.setAudioCodec({ name: 'opus' });
     this.metadata.setFormat('lossless', false);
     // Parse Opus ID Header
     this.idHeader = new Opus.IdHeader(pageData.length).get(pageData, 0);

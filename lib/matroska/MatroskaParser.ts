@@ -1,11 +1,21 @@
 import { getMaxMetadataEntries, getMaxTotalEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
+import { getPcmCodec } from '../common/Codec.js';
 import { projectionTypes, readProjectionBounds, type SphericalVideo } from '../common/SphericalVideo.js';
 import { applyTrackTags, normalizeBitrate, type TrackTagProperty } from '../common/TrackInfo.js';
 import { findLast, uint8ArrayToHex } from '../common/Util.js';
 import { EbmlContentError, EbmlIterator, ParseAction } from '../ebml/EbmlIterator.js';
 import type { IElementContext } from '../ebml/types.js';
-import type { AnyTagValue, ITag, ITrackInfo, IVideoTrack } from '../type.js';
+import type {
+  AnyTagValue,
+  AudioCodec,
+  ICodec,
+  ITag,
+  ITrackInfo,
+  IVideoTrack,
+  SubtitleCodec,
+  VideoCodec
+} from '../type.js';
 import { matroskaDtd } from './MatroskaDtd.js';
 import {
   type IAttachedFile,
@@ -171,6 +181,103 @@ function videoInfo(video: ITrackVideo): IVideoTrack {
     result.flagInterlaced = flagInterlaced === 1;
   }
   return result;
+}
+
+/** Ref: https://www.matroska.org/technical/codec_specs.html */
+const videoCodecs: ReadonlyMap<string, VideoCodec> = new Map([
+  ['V_AV1', 'av1'],
+  ['V_FFV1', 'ffv1'],
+  ['V_JPEG2000', 'jpeg2000'],
+  ['V_MJPEG', 'mjpeg'],
+  ['V_MPEG1', 'mpeg1video'],
+  ['V_MPEG2', 'mpeg2video'],
+  ['V_MPEG4/ISO/SP', 'mpeg4'],
+  ['V_MPEG4/ISO/ASP', 'mpeg4'],
+  ['V_MPEG4/ISO/AP', 'mpeg4'],
+  ['V_MPEG4/ISO/AVC', 'h264'],
+  ['V_MPEG4/MS/V3', 'msmpeg4v3'],
+  ['V_MPEGH/ISO/HEVC', 'hevc'],
+  ['V_MPEGI/ISO/VVC', 'vvc'],
+  ['V_PRORES', 'prores'],
+  ['V_THEORA', 'theora'],
+  ['V_VP8', 'vp8'],
+  ['V_VP9', 'vp9']
+]);
+
+/** Audio codecs, by codec ID without the variant which may follow it, as in `A_AAC/MPEG4/LC` */
+const audioCodecs: ReadonlyMap<string, AudioCodec> = new Map([
+  ['A_AAC', 'aac'],
+  ['A_AC3', 'ac3'],
+  ['A_ALAC', 'alac'],
+  ['A_DTS', 'dts'],
+  ['A_EAC3', 'eac3'],
+  ['A_FLAC', 'flac'],
+  ['A_MLP', 'mlp'],
+  ['A_MPC', 'musepack8'],
+  ['A_MPEG/L1', 'mp1'],
+  ['A_MPEG/L2', 'mp2'],
+  ['A_MPEG/L3', 'mp3'],
+  ['A_OPUS', 'opus'],
+  ['A_TRUEHD', 'truehd'],
+  ['A_TTA1', 'tta'],
+  ['A_VORBIS', 'vorbis'],
+  ['A_WAVPACK4', 'wavpack']
+]);
+
+function getAudioCodec(codecID: string, bitDepth: number | undefined): AudioCodec | undefined {
+  switch (codecID) {
+    case 'A_PCM/INT/LIT':
+      return getPcmCodec(bitDepth, { unsigned: true });
+    case 'A_PCM/INT/BIG':
+      return getPcmCodec(bitDepth, { unsigned: true, bigEndian: true });
+    case 'A_PCM/FLOAT/IEEE':
+      return getPcmCodec(bitDepth, { float: true });
+    default:
+      return audioCodecs.get(codecID) ?? audioCodecs.get(codecID.split('/', 1)[0]);
+  }
+}
+
+/** Ref: https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/matroska.c */
+const subtitleCodecs: ReadonlyMap<string, SubtitleCodec> = new Map([
+  ['S_TEXT/UTF8', 'subrip'],
+  ['S_TEXT/ASCII', 'text'],
+  ['S_TEXT/ASS', 'ass'],
+  ['S_TEXT/SSA', 'ass'],
+  ['S_ASS', 'ass'],
+  ['S_SSA', 'ass'],
+  ['S_TEXT/WEBVTT', 'webvtt'],
+  ['S_VOBSUB', 'dvd_subtitle'],
+  ['S_DVBSUB', 'dvb_subtitle'],
+  ['S_HDMV/PGS', 'hdmv_pgs_subtitle'],
+  ['S_HDMV/TEXTST', 'hdmv_text_subtitle'],
+  ['S_ARIBSUB', 'arib_caption']
+]);
+
+/** Profile of DTS and AAC, by the variant in the codec ID */
+const profiles: ReadonlyMap<string, string> = new Map([
+  ['A_DTS/EXPRESS', 'DTS Express'],
+  ['A_DTS/LOSSLESS', 'DTS-HD MA'],
+  ['A_AAC/MPEG2/MAIN', 'Main'],
+  ['A_AAC/MPEG2/LC', 'LC'],
+  ['A_AAC/MPEG2/LC/SBR', 'HE-AAC'],
+  ['A_AAC/MPEG2/SSR', 'SSR'],
+  ['A_AAC/MPEG4/MAIN', 'Main'],
+  ['A_AAC/MPEG4/LC', 'LC'],
+  ['A_AAC/MPEG4/LC/SBR', 'HE-AAC'],
+  ['A_AAC/MPEG4/SSR', 'SSR'],
+  ['A_AAC/MPEG4/LTP', 'LTP']
+]);
+
+/** Codec of a track: its name by codec ID, and the name the file gives it */
+function getCodec(codecID: string, description: string | undefined, bitDepth: number | undefined): ICodec {
+  const name = videoCodecs.get(codecID) ?? subtitleCodecs.get(codecID) ?? getAudioCodec(codecID, bitDepth);
+  const profile = profiles.get(codecID);
+  return {
+    ...(name ? { name } : {}),
+    id: codecID,
+    ...(profile ? { profile } : {}),
+    ...(description ? { description } : {})
+  };
 }
 
 /**
@@ -404,6 +511,7 @@ export class MatroskaParser extends BasicParser {
                     id: entry.trackNumber,
                     codecId: entry.codecID,
                     codecName: entry.codecName ?? entry.codecID.replace(/^[AV]_/, ''),
+                    codec: getCodec(entry.codecID, entry.codecName, audio?.bitDepth),
                     codecSettings: entry.codecSettings,
                     lossless: entry.trackType === TrackType.audio ? isLosslessCodec(entry.codecID) : undefined,
                     flagDefault: entry.flagDefault ?? true,
@@ -474,6 +582,10 @@ export class MatroskaParser extends BasicParser {
                     this.selectedAudioTrackUid = this.uidKey(audioTrack.uid);
                   }
                   this.metadata.setFormat('codec', audioTrack.codecID.replace(/^A_/, ''));
+                  this.metadata.setFormat(
+                    'audioCodec',
+                    getCodec(audioTrack.codecID, audioTrack.codecName, audioTrack.audio?.bitDepth) as ICodec<AudioCodec>
+                  );
                   this.metadata.setFormat('lossless', isLosslessCodec(audioTrack.codecID));
                   this.metadata.setFormat('hasAudio', true);
                   this.metadata.setFormat(

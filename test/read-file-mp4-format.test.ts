@@ -562,6 +562,16 @@ describe('MPEG-4 format', () => {
           expect(format.sampleRate).toBeUndefined();
           expect(format.numberOfChannels).toBeUndefined();
         });
+
+        it.each([
+          // The format flags are those of `lpcm` only: without them `twos` is big-endian
+          ['twos', 16, 'pcm_s16be'],
+          ['in24', 24, 'pcm_s24be'],
+          ['lpcm', 16, 'pcm_s16le']
+        ])('names the codec of %s without format flags', async (dataFormat, bits, codec) => {
+          const { format } = await mm.parseBuffer(file(dataFormat, 48000, 2, bits), 'video/quicktime');
+          expect(format.audioCodec).toEqual({ name: codec, id: dataFormat });
+        });
       });
 
       describe('uncompressed audio', () => {
@@ -1979,6 +1989,47 @@ describe('MPEG-4 format', () => {
             expect(format.trackInfo[0]).toMatchObject({ codecName: 'MPEG-4/AAC', lossless: false });
           });
         }
+
+        it.each([
+          { objectType: 0, codec: undefined },
+          { objectType: 2, codec: 'aac', profile: 'LC' },
+          { objectType: 5, codec: 'aac', profile: 'HE-AAC' },
+          { objectType: 8, codec: undefined }, // CELP
+          { objectType: 29, codec: 'aac', profile: 'HE-AACv2' },
+          { objectType: 32, codec: 'mp1' },
+          { objectType: 33, codec: 'mp2' },
+          { objectType: 34, codec: 'mp3' },
+          { objectType: 35, codec: 'dst' },
+          { objectType: 36, codec: 'mp4als' },
+          { objectType: 42, codec: 'aac', profile: 'xHE-AAC' },
+          { objectType: 63, codec: undefined }
+        ])('names the codec $codec for Audio Object Type $objectType', async ({ objectType, codec, profile }) => {
+          const specific =
+            objectType < 31
+              ? Uint8Array.of(objectType << 3, 0)
+              : Uint8Array.of(0xf8 | ((objectType - 32) >> 3), ((objectType - 32) & 7) << 5);
+          const { format } = await parse(box('esds', config(specific)));
+          const expected = { ...(codec ? { name: codec } : {}), id: 'mp4a', ...(profile ? { profile } : {}) };
+          expect(format.audioCodec).toEqual(expected);
+          expect(format.trackInfo[0].codec).toEqual(expected);
+        });
+
+        it.each([
+          ['dtsc', false, undefined],
+          ['dtse', false, 'DTS Express'],
+          // DTS-HD, lossy or lossless: the sample entry does not tell which
+          ['dtsh', undefined, undefined],
+          ['dtsl', true, 'DTS-HD MA']
+        ])('reads DTS from a %s sample entry', async (dataFormat, lossless, profile) => {
+          const { format } = await mm.parseBuffer(
+            mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
+            'audio/mp4'
+          );
+          expect(format.audioCodec).toEqual({ name: 'dts', id: dataFormat, ...(profile ? { profile } : {}) });
+          expect(format.trackInfo[0].codec).toEqual(format.audioCodec);
+          expect(format.lossless).toBe(lossless);
+          expect(format.trackInfo[0].lossless).toBe(lossless);
+        });
 
         // AAC-LC with channelConfiguration 0. The sample entry says stereo, the PCE describes the speakers.
         it.each([

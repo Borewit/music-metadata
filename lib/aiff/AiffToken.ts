@@ -1,8 +1,10 @@
 import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
+import { getPcmCodec } from '../common/Codec.js';
 import { FourCcToken } from '../common/FourCC.js';
 import type * as iff from '../iff/index.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
+import type { AudioCodec } from '../type.js';
 
 export const compressionTypes = {
   ima4: 'IMA4 ADPCM',
@@ -32,6 +34,31 @@ export const uncompressedTypes: ReadonlySet<string> = new Set([
   'fl64', // 64-bit floating point
   'FL64'
 ]);
+
+const compressedCodecs: ReadonlyMap<string, AudioCodec> = new Map([
+  ['alaw', 'pcm_alaw'],
+  ['ALAW', 'pcm_alaw'],
+  ['ulaw', 'pcm_mulaw'],
+  ['ULAW', 'pcm_mulaw'],
+  ['ima4', 'adpcm_ima_qt'],
+  ['MAC3', 'mace3'],
+  ['MAC6', 'mace6'],
+  ['agsm', 'gsm'],
+  ['Qclp', 'qcelp']
+]);
+
+/** Codec by compression type: the compression name is free text */
+export function getCodec({ compressionType = 'NONE', sampleSize }: ICommon): AudioCodec | undefined {
+  if (!uncompressedTypes.has(compressionType)) {
+    return compressedCodecs.get(compressionType);
+  }
+  const float = /^fl(32|64)$/i.exec(compressionType);
+  return getPcmCodec(float ? Number(float[1]) : sampleSize, {
+    float: !!float,
+    bigEndian: (compressionType as string) !== 'sowt',
+    unsigned: (compressionType as string) === 'raw '
+  });
+}
 
 export class AiffContentError extends makeUnexpectedFileContentError('AIFF') {}
 

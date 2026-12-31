@@ -29,6 +29,9 @@ export class AdtsFrameHeader {
   public readonly container: string;
   public readonly codec = 'AAC';
   public readonly codecProfile: string;
+  public readonly name = 'aac';
+  /** Profile as FFmpeg names it: 'LC' */
+  public readonly profile: string;
   public readonly samplingRate: number | null;
   public readonly numberOfChannels: number | undefined;
   public readonly frameLength: number;
@@ -56,6 +59,7 @@ export class AdtsFrameHeader {
     this.headerLength = AdtsFrameHeader.headerLengthAt(buf, 0);
     this.container = `ADTS/MPEG-${common.isBitSet(buf, 1, 4) ? 2 : 4}`;
     this.codecProfile = AdtsFrameHeader.profiles[common.getBitAllignedNumber(buf, 2, 0, 2)];
+    this.profile = this.codecProfile.replace('AAC ', '');
     this.samplingRate = AdtsFrameHeader.samplingRateAt(buf, 0);
     this.numberOfChannels = AdtsFrameHeader.channelCounts[common.getBitAllignedNumber(buf, 2, 7, 3)];
     this.frameLength = common.getBitAllignedNumber(buf, 3, 6, 2) << 11;

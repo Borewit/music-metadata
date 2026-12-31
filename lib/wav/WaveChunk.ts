@@ -1,12 +1,17 @@
 import type { IGetToken } from 'strtok3';
 import * as Token from 'token-types';
+import { getPcmCodec } from '../common/Codec.js';
 import type { IChunkHeader } from '../iff/index.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
+import type { AudioCodec } from '../type.js';
 
 export class WaveContentError extends makeUnexpectedFileContentError('Wave') {}
 
 export interface IWaveFormatInfo {
+  /** Text of the deprecated `format.codec` */
   name: string;
+  /** Not set for uncompressed audio, of which the codec depends on the number of bits */
+  codec?: AudioCodec;
   /** Uncompressed or lossless */
   lossless: boolean;
 }
@@ -17,29 +22,29 @@ export interface IWaveFormatInfo {
  */
 export const waveFormats: Readonly<Record<number, IWaveFormatInfo | undefined>> = {
   0x0001: { name: 'PCM', lossless: true },
-  0x0002: { name: 'ADPCM', lossless: false },
+  0x0002: { name: 'ADPCM', codec: 'adpcm_ms', lossless: false },
   0x0003: { name: 'IEEE_FLOAT', lossless: true },
-  0x0006: { name: 'ALAW', lossless: false },
-  0x0007: { name: 'MULAW', lossless: false },
+  0x0006: { name: 'ALAW', codec: 'pcm_alaw', lossless: false },
+  0x0007: { name: 'MULAW', codec: 'pcm_mulaw', lossless: false },
   0x0009: { name: 'DRM', lossless: false },
-  0x000a: { name: 'WMA_VOICE', lossless: false },
-  0x0011: { name: 'DVI_ADPCM', lossless: false },
-  0x0031: { name: 'GSM610', lossless: false },
-  0x0050: { name: 'MPEG', lossless: false },
-  0x0055: { name: 'MPEGLAYER3', lossless: false },
-  0x0092: { name: 'DOLBY_AC3_SPDIF', lossless: false },
-  0x00ff: { name: 'RAW_AAC1', lossless: false },
-  0x0160: { name: 'WMA_V1', lossless: false },
-  0x0161: { name: 'WMA_V2', lossless: false }, // Windows Media Audio 2, 7, 8 and 9
-  0x0162: { name: 'WMA_PRO', lossless: false },
-  0x0163: { name: 'WMA_LOSSLESS', lossless: true },
+  0x000a: { name: 'WMA_VOICE', codec: 'wmavoice', lossless: false },
+  0x0011: { name: 'DVI_ADPCM', codec: 'adpcm_ima_wav', lossless: false },
+  0x0031: { name: 'GSM610', codec: 'gsm_ms', lossless: false },
+  0x0050: { name: 'MPEG', codec: 'mp2', lossless: false },
+  0x0055: { name: 'MPEGLAYER3', codec: 'mp3', lossless: false },
+  0x0092: { name: 'DOLBY_AC3_SPDIF', codec: 'ac3', lossless: false },
+  0x00ff: { name: 'RAW_AAC1', codec: 'aac', lossless: false },
+  0x0160: { name: 'WMA_V1', codec: 'wmav1', lossless: false },
+  0x0161: { name: 'WMA_V2', codec: 'wmav2', lossless: false }, // Windows Media Audio 2, 7, 8 and 9
+  0x0162: { name: 'WMA_PRO', codec: 'wmapro', lossless: false },
+  0x0163: { name: 'WMA_LOSSLESS', codec: 'wmalossless', lossless: true },
   0x0240: { name: 'RAW_SPORT', lossless: false },
   0x0241: { name: 'ESST_AC3', lossless: false },
-  0x1600: { name: 'MPEG_ADTS_AAC', lossless: false },
-  0x1602: { name: 'MPEG_LOAS', lossless: false },
-  0x2000: { name: 'DVM', lossless: false },
-  0x2001: { name: 'DTS2', lossless: false },
-  0xf1ac: { name: 'FLAC', lossless: true }
+  0x1600: { name: 'MPEG_ADTS_AAC', codec: 'aac', lossless: false },
+  0x1602: { name: 'MPEG_LOAS', codec: 'aac_latm', lossless: false },
+  0x2000: { name: 'DVM', codec: 'ac3', lossless: false },
+  0x2001: { name: 'DTS2', codec: 'dts', lossless: false },
+  0xf1ac: { name: 'FLAC', codec: 'flac', lossless: true }
 };
 
 const formatTagPcm = 0x0001;
@@ -93,6 +98,21 @@ function hasStandardSubFormatGuid(buf: Uint8Array, off: number): boolean {
 /**
  * Uncompressed or lossless WAVE formats.
  */
+const formatTagFloat = 0x0003;
+
+/** WAVE format tag as codec identifier, such as '0x0055' */
+export function getWaveCodecId(wFormatTag: number): string {
+  return `0x${wFormatTag.toString(16).padStart(4, '0')}`;
+}
+
+/** Codec by WAVE format tag, undefined if the tag is not known */
+export function getWaveCodec(wFormatTag: number, bitsPerSample: number | undefined): AudioCodec | undefined {
+  if (wFormatTag === formatTagPcm || wFormatTag === formatTagFloat) {
+    return getPcmCodec(bitsPerSample, { float: wFormatTag === formatTagFloat, unsigned: true });
+  }
+  return waveFormats[wFormatTag]?.codec;
+}
+
 export function isLosslessWaveFormat(wFormatTag: number): boolean {
   return waveFormats[wFormatTag]?.lossless ?? false;
 }

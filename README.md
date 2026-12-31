@@ -492,6 +492,25 @@ import { parseFile, getCover } from 'music-metadata';
 })();
 ```
 
+##### `getCodecDisplayName` function
+
+Name of a codec to show to a user, with its profile and bitrate mode: `H.265/HEVC`, `AAC LC`, `MP3 MPEG-1 V2`.
+
+```ts
+export function getCodecDisplayName(codec: ICodec | undefined): string | undefined
+```
+
+```js
+import { parseFile, getCodecDisplayName } from 'music-metadata';
+
+const { format, tracks } = await parseFile('video.mp4');
+console.log(getCodecDisplayName(format.audioCodec)); // 'AAC LC'
+for (const { codec } of tracks) {
+  console.log(getCodecDisplayName(codec)); // 'H.265/HEVC' for the codec named 'hevc'
+}
+console.log(getCodecDisplayName({ name: format.audioCodec?.name })); // 'AAC': the name of the codec only
+```
+
 ##### `selectCover` function
 
 Deprecated, use [`getCover`](#getcover-function). Selects a cover from `common.picture` only.
@@ -680,8 +699,10 @@ mocks must also provide the required `nativeTyped` and `tracks` properties.
 
 Audio properties from `IFormat`; `?` marks optional fields:
 - `format.container?: string` Audio encoding format. e.g.: 'flac'
-- `format.codec?` Codec name
-- `format.codecProfile?: string` Codec profile / settings
+- `format.audioCodec?: ICodec` [Codec](#codec) of the audio: that of the first audio track; in Matroska of the first enabled audio track, a default one first
+- `format.videoCodec?: ICodec` [Codec](#codec) of the video: that of the first video track
+- `format.codec?: string` Deprecated, use `format.audioCodec`. Codec name, a text which differs per container
+- `format.codecProfile?: string` Deprecated, use `profile`, `bitrateMode` and `vbrQuality` of `format.audioCodec`. Codec profile / settings
 - `format.tagTypes?: TagType[]`  List of tagging formats found in parsed audio file
 - `format.duration?: number` Duration in seconds (existing audio/container summary; complete presentation duration for video-only files)
 - `format.bitrate?: number` Existing audio/container summary bitrate in bits per second
@@ -738,9 +759,10 @@ Per-track properties from `ITrack`:
 - `track.native: INativeTags` Native tags of the track itself, by format, such as `{ iTunes: [{ id: '©cmt', value: 'Chapter 1' }] }`
 - `track.id?: number` Container track ID/number, or Ogg stream serial number; only meaningful within the file
 - `track.type?: TrackType` Track type (`audio`, `video`, `subtitle`, `metadata`, or other known types)
-- `track.codecId?: string` Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
-- `track.codecName?: string` Codec name
-- `track.codecProfile?: string` Codec profile
+- `track.codec?: ICodec` [Codec](#codec) of the track
+- `track.codecId?: string` Deprecated, use `track.codec.id`. Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
+- `track.codecName?: string` Deprecated, use `track.codec.name`. Codec name
+- `track.codecProfile?: string` Deprecated, use `profile`, `bitrateMode` and `vbrQuality` of `track.codec`. Codec profile
 - `track.duration?: number` Track duration in seconds
 - `track.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this
   includes the Ogg page framing of the stream (page headers and lacing tables)
@@ -783,6 +805,20 @@ Per-track properties from `ITrack`:
 - `track.video.aspectRatioType?: number`
 - `track.video.colourSpace?: Uint8Array`
 - `track.video.gammaValue?: number`
+
+###### codec
+
+Codec properties from `ICodec`, of `format.audioCodec`, `format.videoCodec` and `track.codec`:
+- `codec.name?: Codec` Name of the codec, the same for every container and named as FFmpeg does, such as `aac`, `mp3`, `pcm_s16le`, `hevc` or `subrip`.
+  Omitted when the codec is unknown. A minor release may add names
+- `codec.id?: string` Code of the codec in the container, such as `mp4a`, `A_AAC` or WAVE format tag `0x0055`
+- `codec.profile?: string` Profile of the codec, such as `LC`, `HE-AAC` or `DTS-HD MA`; the version of MPEG for MP3: `MPEG-1`, `MPEG-2` or `MPEG-2.5`
+- `codec.bitrateMode?: 'CBR' | 'VBR'` Constant or variable bitrate; MP3 only
+- `codec.vbrQuality?: number` Quality of variable bitrate, from 0 (best) to 10: 2 is known as `V2`; MP3 only
+- `codec.description?: string` Text the file gives on the codec, such as `Windows Media Audio 9.2`
+
+Use [`getCodecDisplayName`](#getcodecdisplayname-function) for a name to show.
+All uncompressed audio has a name which starts with `pcm_s`, `pcm_u` or `pcm_f`; `pcm_alaw` and `pcm_mulaw` are lossy: test `lossless` to tell.
 
 ##### `metadata.common`
 

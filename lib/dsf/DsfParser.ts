@@ -92,6 +92,9 @@ export class DsfParser extends AbstractID3v1Parser {
 
           if (formatChunk.formatID === FormatId.dsdRaw) {
             this.metadata.setFormat('codec', 'DSD');
+            this.metadata.setAudioCodec({
+              name: formatChunk.bitsPerSample === 8 ? 'dsd_msbf_planar' : 'dsd_lsbf_planar'
+            });
           }
           this.metadata.setFormat('numberOfChannels', formatChunk.channelNum);
           this.metadata.setFormat('sampleRate', formatChunk.samplingFrequency);
