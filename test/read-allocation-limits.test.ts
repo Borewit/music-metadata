@@ -329,6 +329,30 @@ describe('Shared metadata allocation limits', () => {
       );
     });
 
+    it('limits the tags of repeated ASF Metadata Library Objects while reading them', async () => {
+      const library = (records: number): Buffer => {
+        const count = Buffer.alloc(2);
+        count.writeUInt16LE(records);
+        // Each record has an empty Unicode value, for a field which holds a list
+        const name = Buffer.from('WM/ISRC\0', 'utf16le');
+        const record = Buffer.concat([Buffer.alloc(12), name]);
+        record.writeUInt16LE(name.length, 4);
+        const object = Buffer.concat([
+          Buffer.from('941c23449894d149a1411d134e457054', 'hex'),
+          uint64LE(24 + 2 + records * record.length),
+          count,
+          Buffer.alloc(records * record.length, record)
+        ]);
+        const extension = Buffer.concat([Buffer.alloc(18), uint32LE(object.length), object]);
+        return asf('b503bf5f2ea9cf118ee300c00c205365', extension, 2);
+      };
+      const { native } = await mm.parseBuffer(library(50_000), 'audio/x-ms-wma');
+      expect(native.asf).toHaveLength(100_000);
+      await expect(mm.parseBuffer(library(50_001), 'audio/x-ms-wma')).rejects.toThrow(
+        'Metadata Library entry count exceeds limit 100000'
+      );
+    });
+
     it('limits native tags which are not mapped', () => {
       const collector = new MetadataCollector();
       const value = new Array(100_000).fill('');

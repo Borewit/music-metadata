@@ -49,19 +49,11 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
     // https://picard-docs.musicbrainz.org/en/v2.13/appendices/tag_mapping.html#artists
     expect(common.artist, `${inputTagType} => common.artist`).toBe('Beth Hart & Joe Bonamassa');
 
-    if (inputTagType === 'asf') {
-      expect(common.artists, `${inputTagType} => common.artists`).toStrictEqual(['Joe Bonamassa', 'Beth Hart']);
-      expect(common.mbArtistId, `${inputTagType} => common.musicbrainz_artistid`).toStrictEqual([
-        '984f8239-8fe1-4683-9c54-10ffb14439e9',
-        '3fe817fc-966e-4ece-b00a-76be43e7e73c'
-      ]);
-    } else {
-      expect(common.artists, `${inputTagType} => common.artists`).toStrictEqual(['Beth Hart', 'Joe Bonamassa']);
-      expect(common.mbArtistId, `${inputTagType} => common.musicbrainz_artistid`).toStrictEqual([
-        '3fe817fc-966e-4ece-b00a-76be43e7e73c',
-        '984f8239-8fe1-4683-9c54-10ffb14439e9'
-      ]);
-    }
+    expect(common.artists, `${inputTagType} => common.artists`).toStrictEqual(['Beth Hart', 'Joe Bonamassa']);
+    expect(common.mbArtistId, `${inputTagType} => common.musicbrainz_artistid`).toStrictEqual([
+      '3fe817fc-966e-4ece-b00a-76be43e7e73c',
+      '984f8239-8fe1-4683-9c54-10ffb14439e9'
+    ]);
 
     expect(common.albumArtist, 'common.albumArtist').toBe('Beth Hart & Joe Bonamassa');
     // Sort names contain punctuation that must not be interpreted as list separators.
@@ -103,17 +95,10 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       'f151cb94-c909-46a8-ad99-fb77391abfb8'
     );
 
-    if (inputTagType === 'asf') {
-      expect(common.mbAlbumArtistId, `${inputTagType} => common.musicbrainz_albumArtistid`).toStrictEqual([
-        '984f8239-8fe1-4683-9c54-10ffb14439e9',
-        '3fe817fc-966e-4ece-b00a-76be43e7e73c'
-      ]);
-    } else {
-      expect(common.mbAlbumArtistId, `${inputTagType} => common.musicbrainz_albumArtistid`).toStrictEqual([
-        '3fe817fc-966e-4ece-b00a-76be43e7e73c',
-        '984f8239-8fe1-4683-9c54-10ffb14439e9'
-      ]);
-    }
+    expect(common.mbAlbumArtistId, `${inputTagType} => common.musicbrainz_albumArtistid`).toStrictEqual([
+      '3fe817fc-966e-4ece-b00a-76be43e7e73c',
+      '984f8239-8fe1-4683-9c54-10ffb14439e9'
+    ]);
 
     expect(common.mbReleaseGroupId, `${inputTagType} => common.musicbrainz_releasegroupid`).toBe(
       'e00305af-1c72-469b-9a7c-6dc665ca9adc'
@@ -139,9 +124,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
     }
 
     // ISRC
-    expect(common.isrcs, `${inputTagType} => common.isrc`).toStrictEqual(
-      inputTagType === 'asf' ? ['USMH51100098', 'NLB931100460'] : ['NLB931100460', 'USMH51100098']
-    );
+    expect(common.isrcs, `${inputTagType} => common.isrc`).toStrictEqual(['NLB931100460', 'USMH51100098']);
 
     // Rating
     switch (inputTagType) {
@@ -176,31 +159,23 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       expect(common.originalDate, 'common.originaldate').toBe('2004-10-12');
       expect(common.originalYear, 'common.originalyear').toBe(2004);
       expect(common.conductors, 'common.conductor').toStrictEqual(['David Campbell']);
-      expect(common.producers, 'common.producer').toStrictEqual(
-        isAsf
-          ? ['Brian Grazer', 'Brian Reitzell', 'Justin Stanley', 'Peter Berg']
-          : ['Peter Berg', 'Brian Grazer', 'Brian Reitzell', 'Justin Stanley']
-      );
-      // ASF stores repeated values across separate header objects, affecting their read order.
-      expect(common.engineers, 'common.engineer').toStrictEqual(
-        isAsf ? ['Justin Stanley', 'Richard Jory'] : ['Richard Jory', 'Justin Stanley']
-      );
+      expect(common.producers, 'common.producer').toStrictEqual([
+        'Peter Berg',
+        'Brian Grazer',
+        'Brian Reitzell',
+        'Justin Stanley'
+      ]);
+      expect(common.engineers, 'common.engineer').toStrictEqual(['Richard Jory', 'Justin Stanley']);
       expect(common.arrangers, 'common.arranger').toStrictEqual(isAsf ? undefined : ['David Campbell']);
-      expect(common.mixers, 'common.mixer').toStrictEqual(
-        isAsf ? ['Justin Stanley', 'Andy Brohard'] : ['Andy Brohard', 'Justin Stanley']
-      );
+      expect(common.mixers, 'common.mixer').toStrictEqual(['Andy Brohard', 'Justin Stanley']);
       expect(common.releaseStatus, 'common.releasestatus').toBe('official');
-      expect(common.releaseType, 'common.releasetype').toStrictEqual(
-        isAsf ? ['soundtrack', 'album'] : ['album', 'soundtrack']
-      );
+      expect(common.releaseType, 'common.releasetype').toStrictEqual(['album', 'soundtrack']);
       expect(common.script, 'common.script').toBe('Latn');
       expect(common.asin, 'common.asin').toBe('B000649YAM');
 
       expect(common.barcode, 'common.barcode').toStrictEqual('602498644102');
       expect(common.isrcs, 'common.isrc').toStrictEqual(['USUG10400421']);
-      expect(common.labels, 'common.label').toStrictEqual(
-        isAsf ? ['UMG Soundtracks', 'Hip‐O Records'] : ['Hip‐O Records', 'UMG Soundtracks']
-      );
+      expect(common.labels, 'common.label').toStrictEqual(['Hip‐O Records', 'UMG Soundtracks']);
       expect(common.catalogNumber, 'common.catalognumber').toStrictEqual(['B0003663-02']);
       expect(common.releaseCountry, 'common.releasecountry').toStrictEqual('US');
       expect(common.media, 'common.media').toStrictEqual('CD');
