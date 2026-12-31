@@ -2149,11 +2149,33 @@ export class MP4Parser extends BasicParser {
 
   /** Read codec configuration only inside the bounded AudioSampleEntry child boxes. */
   private readAudioConfig(data: Uint8Array, offset: number): IAudioConfig | undefined {
+    let wave: Uint8Array | undefined;
     for (const { name, payload } of sampleEntryChildren(data, offset)) {
       this.reserveAtom();
       if (name === 'esds') {
         return this.readEsdsAudioConfig(payload);
       }
+      if (name === 'wave') {
+        wave = payload;
+      }
+    }
+    return wave && this.readWaveAudioConfig(wave);
+  }
+
+  /**
+   * QuickTime can have the `esds` of an `mp4a` sample entry in a `wave` box, the siDecompressionParam atom.
+   * Ref: https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-75770
+   */
+  private readWaveAudioConfig(data: Uint8Array): IAudioConfig | undefined {
+    try {
+      for (const { name, payload } of sampleEntryChildren(data, 0)) {
+        this.reserveAtom();
+        if (name === 'esds') {
+          return this.readEsdsAudioConfig(payload);
+        }
+      }
+    } catch {
+      // Without a readable codec configuration, the values of the sample entry are kept
     }
   }
 
