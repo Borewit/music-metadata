@@ -261,6 +261,9 @@ export class FlacParser extends AbstractID3v1Parser {
     this.streamInfo = streamInfo;
     this.metadata.setFormat('container', 'FLAC');
     this.processsStreamInfo(streamInfo);
+    if (streamInfo.totalSamples > 0) {
+      this.metadata.setFormat('numberOfSamples', streamInfo.totalSamples);
+    }
   }
 
   /**
