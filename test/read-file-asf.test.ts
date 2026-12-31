@@ -527,10 +527,10 @@ describe('Parse ASF', () => {
     it('reports the elephant video codec from Stream Properties', async () => {
       const data = await readFile(path.join(asfFilePath, 'elephant.asf'));
       for (const streamInput of [false, true]) {
-        const { format } = streamInput
+        const { tracks } = streamInput
           ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
           : await mm.parseBuffer(data, asfMimeType);
-        const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
+        const video = tracks.find(track => track.type === mm.TrackType.video);
         expect(video).toBeDefined();
         expect(video.codecId).toBe('MP43');
         expect(video.video).toStrictEqual({ pixelWidth: 160, pixelHeight: 120 });
@@ -538,16 +538,16 @@ describe('Parse ASF', () => {
     });
 
     it('reports audio properties without a codec list', async () => {
-      const { format } = await mm.parseBuffer(asf(audioStream(7)), asfMimeType);
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0]).toMatchObject({
+      const { format, tracks } = await mm.parseBuffer(asf(audioStream(7)), asfMimeType);
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0]).toMatchObject({
         id: 7,
         type: mm.TrackType.audio,
         codecId: '0x0161',
         bitrate: 128000
       });
-      expect(format.trackInfo[0].audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, bitDepth: 16 });
-      expect(format.trackInfo[0].codecName).toBeUndefined();
+      expect(tracks[0].audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, bitDepth: 16 });
+      expect(tracks[0].codecName).toBeUndefined();
       expect(format.hasAudio).toBe(true);
       expect(format.hasVideo).toBe(false);
     });
@@ -556,10 +556,10 @@ describe('Parse ASF', () => {
       it(`reports actual streams rather than codecs (codec list first=${codecFirst})`, async () => {
         const streams = [audioStream(1), audioStream(2)];
         const objects = codecFirst ? [codecList(), ...streams] : [...streams, codecList()];
-        const { format } = await mm.parseBuffer(asf(...objects), asfMimeType);
-        expect(format.trackInfo).toHaveLength(2);
-        expect(format.trackInfo.map(track => track.id)).toStrictEqual([1, 2]);
-        for (const track of format.trackInfo) {
+        const { format, tracks } = await mm.parseBuffer(asf(...objects), asfMimeType);
+        expect(tracks).toHaveLength(2);
+        expect(tracks.map(track => track.id)).toStrictEqual([1, 2]);
+        for (const track of tracks) {
           expect(track).toMatchObject({ type: mm.TrackType.audio, codecName: 'WMA' });
         }
         expect(format.hasVideo, 'Unused codec does not imply a video track').toBe(false);
@@ -571,12 +571,12 @@ describe('Parse ASF', () => {
       const view = new DataView(payload.buffer);
       view.setUint16(0, 1, true);
       view.setUint16(2, 1, true);
-      const { format } = await mm.parseBuffer(
+      const { tracks } = await mm.parseBuffer(
         asf(audioStream(1), object(AsfGuid.StreamBitratePropertiesObject, payload)),
         asfMimeType
       );
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0]).not.toHaveProperty('bitrate');
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0]).not.toHaveProperty('bitrate');
     });
 
     it('uses stream bitrate records without copying the aggregate bitrate', async () => {
@@ -587,11 +587,11 @@ describe('Parse ASF', () => {
       view.setUint32(4, 64000, true);
       view.setUint16(8, 2, true);
       view.setUint32(10, 96000, true);
-      const { format } = await mm.parseBuffer(
+      const { tracks } = await mm.parseBuffer(
         asf(object(AsfGuid.StreamBitratePropertiesObject, payload), audioStream(1), audioStream(2)),
         asfMimeType
       );
-      expect(format.trackInfo.map(track => track.bitrate)).toStrictEqual([64000, 96000]);
+      expect(tracks.map(track => track.bitrate)).toStrictEqual([64000, 96000]);
     });
 
     for (const withCodecs of [false, true]) {
@@ -606,12 +606,12 @@ describe('Parse ASF', () => {
           }
           const data = asf(...objects);
           for (const streamInput of [false, true]) {
-            const { format } = streamInput
+            const { format, tracks } = streamInput
               ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
               : await mm.parseBuffer(data, asfMimeType);
-            expect(format.trackInfo).toHaveLength(2);
-            expect(format.trackInfo.map(track => track.id)).to.have.members([1, 2]);
-            for (const track of format.trackInfo) {
+            expect(tracks).toHaveLength(2);
+            expect(tracks.map(track => track.id)).to.have.members([1, 2]);
+            for (const track of tracks) {
               expect(track).toMatchObject({ type: mm.TrackType.audio, codecId: '0x0161', bitrate: 128000 });
               expect(track.audio).toStrictEqual({ channels: 2, samplingFrequency: 44100, bitDepth: 16 });
             }
@@ -643,28 +643,28 @@ describe('Parse ASF', () => {
         codecList()
       );
       for (const streamInput of [false, true]) {
-        const { format } = streamInput
+        const { format, tracks } = streamInput
           ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType)
           : await mm.parseBuffer(data, asfMimeType);
-        expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({ id: 2, codecName: 'WMA', bitrate: 96000 });
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({ id: 2, codecName: 'WMA', bitrate: 96000 });
         expect(format.hasAudio).toBe(true);
         expect(format.hasVideo).toBe(false);
       }
     });
 
     it('reports nested streams without relying on the codec list', async () => {
-      const { format } = await mm.parseBuffer(asf(nestedStream(audioStream(2))), asfMimeType);
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0]).toMatchObject({ id: 2, type: mm.TrackType.audio, codecId: '0x0161' });
+      const { format, tracks } = await mm.parseBuffer(asf(nestedStream(audioStream(2))), asfMimeType);
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0]).toMatchObject({ id: 2, type: mm.TrackType.audio, codecId: '0x0161' });
       expect(format.hasAudio).toBe(true);
     });
 
     it('does not duplicate a stream present in standalone and extended properties', async () => {
       const stream = audioStream(2);
-      const { format } = await mm.parseBuffer(asf(stream, nestedStream(stream)), asfMimeType);
-      expect(format.trackInfo).toHaveLength(1);
-      expect(format.trackInfo[0].id).toBe(2);
+      const { tracks } = await mm.parseBuffer(asf(stream, nestedStream(stream)), asfMimeType);
+      expect(tracks).toHaveLength(1);
+      expect(tracks[0].id).toBe(2);
     });
 
     it('rejects truncated extended stream metadata', async () => {
@@ -693,16 +693,16 @@ describe('Parse ASF', () => {
       it(`reads video timing and bitrate from extended properties (embedded=${embedded})`, async () => {
         const stream = videoStream(7);
         const data = asf(extension(extendedStream(7, embedded ? stream : undefined)), ...(embedded ? [] : [stream]));
-        const { format } = await mm.parseBuffer(data, asfMimeType);
-        expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({
+        const { format, tracks } = await mm.parseBuffer(data, asfMimeType);
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({
           id: 7,
           type: mm.TrackType.video,
           duration: 2,
           bitrate: 2000000,
           name: 'Main video'
         });
-        expect(format.trackInfo[0].video).toStrictEqual({ pixelWidth: 1920, pixelHeight: 1080, frameRate: 25 });
+        expect(tracks[0].video).toStrictEqual({ pixelWidth: 1920, pixelHeight: 1080, frameRate: 25 });
         expect(format.containerDuration).toBe(2);
         expect(format.overallBitrate).toBe((data.length * 8) / 2);
       });
@@ -728,19 +728,19 @@ describe('Parse ASF', () => {
         const list = languageList('en-us', 'nl');
         const streams = [withLanguage(extendedStream(1), 1), withLanguage(extendedStream(2), 0)];
         const children = Buffer.concat(listFirst ? [list, ...streams] : [...streams, list]);
-        const { format, common } = await mm.parseBuffer(
+        const { common, tracks } = await mm.parseBuffer(
           asf(extension(children), audioStream(1), audioStream(2), audioStream(3)),
           asfMimeType
         );
-        expect(format.trackInfo.map(track => track.language)).toStrictEqual(['nl', 'en-us', undefined]);
+        expect(tracks.map(track => track.language)).toStrictEqual(['nl', 'en-us', undefined]);
         expect(common.language).toBeUndefined();
       });
     }
 
     it('leaves the language unset when the stream refers to no entry of the language list', async () => {
       const children = Buffer.concat([languageList('en-us'), withLanguage(extendedStream(1), 4)]);
-      const { format } = await mm.parseBuffer(asf(extension(children), audioStream(1)), asfMimeType);
-      expect(format.trackInfo[0].language).toBeUndefined();
+      const { tracks } = await mm.parseBuffer(asf(extension(children), audioStream(1)), asfMimeType);
+      expect(tracks[0].language).toBeUndefined();
     });
 
     for (const [problem, offset, value, message] of [
@@ -760,23 +760,23 @@ describe('Parse ASF', () => {
       view.setUint16(0, 1, true);
       view.setUint16(2, 7, true);
       view.setUint32(4, 1800000, true);
-      const { format } = await mm.parseBuffer(
+      const { tracks } = await mm.parseBuffer(
         asf(videoStream(7), extension(extendedStream(7)), object(AsfGuid.StreamBitratePropertiesObject, payload)),
         asfMimeType
       );
-      expect(format.trackInfo[0].bitrate).toBe(1800000);
+      expect(tracks[0].bitrate).toBe(1800000);
     });
 
     it('does not duplicate an embedded stream also present in the header', async () => {
       const stream = videoStream(7);
-      const { format } = await mm.parseBuffer(asf(stream, extension(extendedStream(7, stream))), asfMimeType);
-      expect(format.trackInfo).toHaveLength(1);
+      const { tracks } = await mm.parseBuffer(asf(stream, extension(extendedStream(7, stream))), asfMimeType);
+      expect(tracks).toHaveLength(1);
     });
 
     it('leaves video timing unset without extended metadata', async () => {
-      const { format } = await mm.parseBuffer(asf(videoStream(7)), asfMimeType);
-      expect(format.trackInfo[0].duration).toBeUndefined();
-      expect(format.trackInfo[0].bitrate).toBeUndefined();
+      const { format, tracks } = await mm.parseBuffer(asf(videoStream(7)), asfMimeType);
+      expect(tracks[0].duration).toBeUndefined();
+      expect(tracks[0].bitrate).toBeUndefined();
       expect(format.overallBitrate).toBeUndefined();
     });
 
@@ -1022,7 +1022,7 @@ describe('Parse ASF', () => {
     it('parses a truncated .wma file', async () => {
       const filePath = path.join(asfFilePath, '13 Thirty Dirty Birds.wma');
 
-      const { format } = await mm.parseFile(filePath);
+      const { format, tracks } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('ASF/audio');
       expect(format.codec, 'format.codec').toBe('Windows Media Audio 9');
@@ -1030,7 +1030,7 @@ describe('Parse ASF', () => {
       expect(format.bitrate!, 'format.bitrate').closeTo(128639, 1);
       expect(format.hasAudio, 'format.hasAudio').toBe(true);
       expect(format.hasVideo, 'format.hasVideo').toBe(false);
-      expect(format.trackInfo[0].language, 'language of the audio stream').toBe('en-us');
+      expect(tracks[0].language, 'language of the audio stream').toBe('en-us');
     });
 
     /**
@@ -1246,11 +1246,11 @@ describe('Parse ASF', () => {
       describe(filename, () => {
         for (const parser of Parsers) {
           it(parser.description, async () => {
-            const { format } = await parser.parse(path.join(asfFilePath, filename), 'audio/x-ms-asf');
+            const { format, tracks } = await parser.parse(path.join(asfFilePath, filename), 'audio/x-ms-asf');
             expect(format.hasAudio, 'format.hasAudio').toBe(hasAudio);
             expect(format.hasVideo, 'format.hasVideo').toBe(hasVideo);
-            expect(format.trackInfo, 'Tracks from Stream Properties').toHaveLength(Number(hasAudio) + Number(hasVideo));
-            for (const track of format.trackInfo) {
+            expect(tracks, 'Tracks from Stream Properties').toHaveLength(Number(hasAudio) + Number(hasVideo));
+            for (const track of tracks) {
               expect(track.codecName, 'No Codec List entry supplies a codec name').toBeUndefined();
             }
             expect(format.duration, 'The fixture contains media').toBeGreaterThan(0);
@@ -1368,11 +1368,11 @@ describe('Parse ASF', () => {
               }
             }
           };
-          const { format } = streamInput
+          const { format, tracks } = streamInput
             ? await mm.parseStream(createUnknownSizeStream(data), asfMimeType, options)
             : await mm.parseBuffer(data, asfMimeType, options);
           expect(
-            format.trackInfo.map(track => track.type),
+            tracks.map(track => track.type),
             'Stream types'
           ).toStrictEqual(trackTypes);
           expect(format.hasAudio).toBe(hasAudio);
@@ -1684,10 +1684,10 @@ describe('Parse ASF', () => {
     const streamProperties = buffer.indexOf(AsfGuid.StreamPropertiesObject.toBin());
     buffer.writeUInt16LE(formatTag, streamProperties + 24 + 54);
 
-    const { format } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
+    const { format, tracks } = await mm.parseBuffer(buffer, 'audio/x-ms-wma');
 
     expect(format.lossless).toBe(lossless);
-    expect(format.trackInfo[0].lossless).toBe(lossless);
+    expect(tracks[0].lossless).toBe(lossless);
   });
 
   describe('Pictures', () => {

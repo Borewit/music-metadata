@@ -22,7 +22,7 @@ describe('Ogg duration', () => {
     it('with no last page', async () => {
       const filePath = path.join(oggSamplePath, 'no-last-page.oga');
 
-      const { format, quality } = await mm.parseFile(filePath, { duration: true });
+      const { format, quality, tracks } = await mm.parseFile(filePath, { duration: true });
 
       expect(format.container, 'format.container').toBe('Ogg');
       expect(format.codec, 'format.codec').toBe('Opus');
@@ -31,7 +31,7 @@ describe('Ogg duration', () => {
       expect(format.duration!, 'format.duration').closeTo(5.64, 1 / 200);
       // The two header pages (47 and 52 bytes) count only towards the track bitrate.
       expect(format.bitrate).toBe(((13484 - 47 - 52) * 8) / 5.64);
-      expect(format.trackInfo[0].bitrate).toBe((13484 * 8) / 5.64);
+      expect(tracks[0].bitrate).toBe((13484 * 8) / 5.64);
 
       expect(quality.warnings).toEqual(
         expect.arrayContaining([{ message: 'End-of-stream reached before reaching last page in Ogg stream serial=0' }])
@@ -74,11 +74,11 @@ describe('Bitrate of Ogg Vorbis', () => {
     const data = await sample('nirvana-2sec.vorbis.ogg');
     const nominal = await parse(data);
     expect(nominal.format.bitrate).toBe(64000);
-    const { format } = await parse(data, { duration: true });
+    const { format, tracks } = await parse(data, { duration: true });
     // ffprobe: 14499 bytes of audio packets. The pages add up to 2% of framing.
     const packets = (14499 * 8) / format.duration!;
     expect(format.bitrate!).toBeGreaterThan(packets);
     expect(format.bitrate!).toBeLessThan(packets * 1.02);
-    expect(format.trackInfo[0].bitrate).toBe(format.bitrate);
+    expect(tracks[0].bitrate).toBe(format.bitrate);
   });
 });

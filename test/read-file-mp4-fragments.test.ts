@@ -22,10 +22,10 @@ describe('Fragmented MPEG-4', () => {
 
   describe('fragment random access index (mfra)', () => {
     const fragmentedDuration = path.join(mp4Samples, 'fragmented-duration.mp4');
-    const durations = ({ format }: mm.IAudioMetadata) => ({
+    const durations = ({ format, tracks }: mm.IAudioMetadata) => ({
       duration: format.duration,
       containerDuration: format.containerDuration,
-      tracks: format.trackInfo.map(track => track.duration)
+      tracks: tracks.map(track => track.duration)
     });
 
     describe.each([
@@ -50,8 +50,8 @@ describe('Fragmented MPEG-4', () => {
 
     for (const parser of Parsers) {
       it(`skips fragments only when the input can be read at any position: ${parser.description}`, async () => {
-        const { format } = await parser.parse(fragmentedDuration, 'video/mp4');
-        const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
+        const { format, tracks } = await parser.parse(fragmentedDuration, 'video/mp4');
+        const video = tracks.find(track => track.type === mm.TrackType.video);
         if (parser.randomRead) {
           // The sizes and the number of samples of the skipped fragments are not known
           expect(format.bitrate, 'format.bitrate').toBeUndefined();
@@ -182,10 +182,10 @@ describe('Fragmented MPEG-4', () => {
   describe('returns video metadata and overall bitrate for fragmented-duration.mp4 (#2701)', () => {
     for (const parser of Parsers) {
       it(parser.description, async () => {
-        const { format } = await parser.parse(path.join(mp4Samples, 'fragmented-duration.mp4'), 'video/mp4', {
+        const { format, tracks } = await parser.parse(path.join(mp4Samples, 'fragmented-duration.mp4'), 'video/mp4', {
           duration: true
         });
-        const video = format.trackInfo.find(track => track.type === mm.TrackType.video);
+        const video = tracks.find(track => track.type === mm.TrackType.video);
         expect(video.duration).closeTo(96.88, 1e-6);
         expect(video.bitrate).closeTo(1323242, 1);
         expect(video.video).toStrictEqual({

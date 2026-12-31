@@ -208,16 +208,14 @@ export class ParserFactory {
     await addId3v2Tags();
     // Audio-only parsers describe their single stream through the format fields.
     // Container parsers supply their own tracks; never copy aggregate fields to them.
-    if (metadata.format.trackInfo.length === 0 && metadata.format.hasAudio === true) {
+    if (metadata.trackInfo.length === 0 && metadata.format.hasAudio === true) {
       metadata.addStreamInfo(createAudioTrackInfo(metadata.format));
     }
-    if (metadata.format.trackInfo) {
-      if (metadata.format.hasAudio === undefined) {
-        metadata.setFormat('hasAudio', !!metadata.format.trackInfo.find(track => track.type === TrackType.audio));
-      }
-      if (metadata.format.hasVideo === undefined) {
-        metadata.setFormat('hasVideo', !!metadata.format.trackInfo.find(track => track.type === TrackType.video));
-      }
+    if (metadata.format.hasAudio === undefined) {
+      metadata.setFormat('hasAudio', !!metadata.trackInfo.find(track => track.type === TrackType.audio));
+    }
+    if (metadata.format.hasVideo === undefined) {
+      metadata.setFormat('hasVideo', !!metadata.trackInfo.find(track => track.type === TrackType.video));
     }
     finalizeContainerInfo(metadata, tokenizer.fileInfo.size);
     return metadata.toCommonMetadata();

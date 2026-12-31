@@ -12,7 +12,7 @@ export function checkFormatAssignments(
   stream.setFormat('hasAudio', true);
   collector.setFormat('creationTime', new Date());
   implementation.setFormat('chapters', [{ title: 'Intro', start: 0 }]);
-  stream.setFormat('trackInfo', []);
+  stream.setFormat('tagTypes', []);
   collector.setFormat('duration', undefined);
 
   // @ts-expect-error Numeric format fields cannot contain strings.

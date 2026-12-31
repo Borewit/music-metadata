@@ -20,21 +20,24 @@ describe('MPEG-4 format', () => {
     // ALS reference sample from samples.ffmpeg.org/A-codecs/lossless/.
     for (const parser of Parsers) {
       it(`identifies the playable ALS sample with ${parser.description}`, async () => {
-        const { format, quality } = await parser.parse(path.join(mp4Samples, 'luckynight-als.mp4'), 'audio/mp4');
+        const { format, quality, tracks } = await parser.parse(
+          path.join(mp4Samples, 'luckynight-als.mp4'),
+          'audio/mp4'
+        );
         expect(format.codec).toBe('MPEG-4/ALS');
         expect(format.lossless).toBe(true);
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfChannels).toBe(2);
         expect(format.bitsPerSample).toBe(16);
         expect(format.duration).closeTo(60.48, 1e-6);
-        expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({
           codecId: 'mp4a',
           codecName: 'MPEG-4/ALS',
           lossless: true,
           type: mm.TrackType.audio
         });
-        expect(format.trackInfo[0].audio).toStrictEqual({ samplingFrequency: 44100, channels: 2, bitDepth: 16 });
+        expect(tracks[0].audio).toStrictEqual({ samplingFrequency: 44100, channels: 2, bitDepth: 16 });
         expect(quality.warnings).toHaveLength(0);
       });
     }
@@ -523,10 +526,10 @@ describe('MPEG-4 format', () => {
 
         it('keeps the version 2 sample rate even when AAC-LC signals a higher rate', async () => {
           const esds = box('esds', config(Uint8Array.of(0x10, 0x08))); // 96 kHz, mono
-          const { format } = await mm.parseBuffer(file('mp4a', 48000, 2, 0, esds), 'video/quicktime');
+          const { format, tracks } = await mm.parseBuffer(file('mp4a', 48000, 2, 0, esds), 'video/quicktime');
           expect(format.sampleRate).toBe(48000);
           // The channel count confirms that the decoder configuration was read.
-          expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: 48000, channels: 1 });
+          expect(tracks[0].audio).toMatchObject({ samplingFrequency: 48000, channels: 1 });
         });
 
         it('reads the sample rate of Dolby TrueHD without an MLP specific box', async () => {
@@ -542,15 +545,15 @@ describe('MPEG-4 format', () => {
         ])(
           'reads $sampleRate Hz, $channels channels and $bitsPerChannel bits of $dataFormat',
           async ({ dataFormat, sampleRate, channels, bitsPerChannel }) => {
-            const { format } = await mm.parseBuffer(
+            const { format, tracks } = await mm.parseBuffer(
               file(dataFormat, sampleRate, channels, bitsPerChannel),
               'video/quicktime'
             );
             expect(format.sampleRate).toBe(sampleRate);
             expect(format.numberOfChannels).toBe(channels);
             expect(format.bitsPerSample).toBe(bitsPerChannel || undefined);
-            expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
-            expect(format.trackInfo[0].audio?.bitDepth).toBe(bitsPerChannel || undefined);
+            expect(tracks[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
+            expect(tracks[0].audio?.bitDepth).toBe(bitsPerChannel || undefined);
           }
         );
 
@@ -579,11 +582,11 @@ describe('MPEG-4 format', () => {
           { dataFormat: 'fl32', bits: 32 },
           { dataFormat: 'fl64', bits: 64 }
         ])('reads $dataFormat as PCM of $bits bits', async ({ dataFormat, bits }) => {
-          const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
+          const { format, tracks } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
           expect(format.codec).toBe('PCM');
           expect(format.lossless).toBe(true);
           expect(format.bitsPerSample).toBe(bits);
-          expect(format.trackInfo[0]).toMatchObject({
+          expect(tracks[0]).toMatchObject({
             codecId: dataFormat,
             codecName: 'PCM',
             lossless: true,
@@ -613,10 +616,10 @@ describe('MPEG-4 format', () => {
           'reads the sampling rate box $order the PCM configuration, as $writer writes it',
           async ({ file, sampleRate }) => {
             // The sample entry has 48000 Hz and 16 bits
-            const { format } = await mm.parseFile(path.join(mp4Samples, file));
+            const { format, tracks } = await mm.parseFile(path.join(mp4Samples, file));
             expect(format.sampleRate).toBe(sampleRate);
             expect(format.bitsPerSample).toBe(24);
-            expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, bitDepth: 24 });
+            expect(tracks[0].audio).toMatchObject({ samplingFrequency: sampleRate, bitDepth: 24 });
           }
         );
 
@@ -634,9 +637,9 @@ describe('MPEG-4 format', () => {
         });
 
         it('does not take uncompressed video for PCM', async () => {
-          const { format } = await mm.parseBuffer(pcmFile('raw ', undefined, 'vide'), 'video/quicktime');
+          const { format, tracks } = await mm.parseBuffer(pcmFile('raw ', undefined, 'vide'), 'video/quicktime');
           expect(format.codec).toBeUndefined();
-          expect(format.trackInfo[0].codecName).toBe('<raw >');
+          expect(tracks[0].codecName).toBe('<raw >');
         });
 
         it.each([
@@ -646,12 +649,12 @@ describe('MPEG-4 format', () => {
           { dataFormat: 'ms\x00\x02', codec: 'ADPCM', bits: 4 },
           { dataFormat: 'ms\x00\x11', codec: 'DVI_ADPCM', bits: 4 }
         ])('reads $codec of $bits bits', async ({ dataFormat, codec, bits }) => {
-          const { format } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
+          const { format, tracks } = await mm.parseBuffer(pcmFile(dataFormat), 'video/quicktime');
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(false);
           // As WAV and AIFF-C report it: the bits of a stored sample
           expect(format.bitsPerSample).toBe(bits);
-          expect(format.trackInfo[0].audio?.bitDepth).toBe(bits);
+          expect(tracks[0].audio?.bitDepth).toBe(bits);
         });
 
         it('keeps the bits of the sample entry for a codec without a fixed sample size', async () => {
@@ -691,10 +694,10 @@ describe('MPEG-4 format', () => {
 
         it('takes the size of the audio from its packets, not from the number of samples', async () => {
           // As FFmpeg writes one second of Microsoft ADPCM: 22 packets of 2036 samples in 1024 bytes
-          const { format } = await mm.parseBuffer(packetFile(2036, 1024), 'video/quicktime');
+          const { format, tracks } = await mm.parseBuffer(packetFile(2036, 1024), 'video/quicktime');
           expect(format.duration).toBe(1);
           expect(format.bitrate).toBe(22 * 1024 * 8);
-          expect(format.trackInfo[0].bitrate).toBe(22 * 1024 * 8);
+          expect(tracks[0].bitrate).toBe(22 * 1024 * 8);
         });
 
         it.each([
@@ -720,11 +723,11 @@ describe('MPEG-4 format', () => {
           { dataFormat: 'ms\x00\x55', codec: 'MPEG-1 layer 3', lossless: false },
           { dataFormat: 'ms\x00\x01', codec: 'PCM', lossless: true }
         ])('reads $codec', async ({ dataFormat, codec, lossless }) => {
-          const { format } = await mm.parseBuffer(waveCodecFile(dataFormat), 'video/quicktime');
+          const { format, tracks } = await mm.parseBuffer(waveCodecFile(dataFormat), 'video/quicktime');
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(lossless);
           expect(format.hasAudio).toBe(true);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName: codec });
+          expect(tracks[0]).toMatchObject({ codecId: dataFormat, codecName: codec });
         });
 
         it('leaves the codec unknown for an unknown format tag', async () => {
@@ -793,11 +796,11 @@ describe('MPEG-4 format', () => {
             { rate: 9, sampleRate: 88200 },
             { rate: 10, sampleRate: 176400 }
           ])('reads $sampleRate Hz from the MLP specific box', async ({ rate, sampleRate }) => {
-            const { format } = await mm.parseBuffer(trueHdFile(0, mlpSpecificBox(rate)), 'audio/mp4');
+            const { format, tracks } = await mm.parseBuffer(trueHdFile(0, mlpSpecificBox(rate)), 'audio/mp4');
             expect(format.codec).toBe('Dolby TrueHD');
             expect(format.lossless).toBe(true);
             expect(format.sampleRate).toBe(sampleRate);
-            expect(format.trackInfo[0].audio?.samplingFrequency).toBe(sampleRate);
+            expect(tracks[0].audio?.samplingFrequency).toBe(sampleRate);
           });
 
           it.each([
@@ -821,12 +824,12 @@ describe('MPEG-4 format', () => {
           ])(
             'reads $sampleRate Hz from the codec configuration, not $entryRate Hz',
             async ({ entryRate, sampleRate }) => {
-              const { format } = await mm.parseBuffer(
+              const { format, tracks } = await mm.parseBuffer(
                 audioFile(dataFormat, entryRate, specificBox(sampleRate)),
                 'audio/mp4'
               );
               expect(format.sampleRate).toBe(sampleRate);
-              expect(format.trackInfo[0].audio?.samplingFrequency).toBe(sampleRate);
+              expect(tracks[0].audio?.samplingFrequency).toBe(sampleRate);
             }
           );
 
@@ -839,9 +842,9 @@ describe('MPEG-4 format', () => {
               child[8 + 8 + 12] |= (24 - 1) >> 4;
               child[8 + 8 + 13] |= ((24 - 1) & 0xf) << 4;
             }
-            const { format } = await mm.parseBuffer(audioFile(dataFormat, 48000, child), 'audio/mp4');
+            const { format, tracks } = await mm.parseBuffer(audioFile(dataFormat, 48000, child), 'audio/mp4');
             expect(format.bitsPerSample).toBe(24);
-            expect(format.trackInfo[0].audio?.bitDepth).toBe(24);
+            expect(tracks[0].audio?.bitDepth).toBe(24);
 
             // QuickTime has the codec configuration in a 'wave' box
             const wave = box('wave', box('frma', new Uint8Array(4)), child, new Uint8Array([0, 0, 0, 8, 0, 0, 0, 0]));
@@ -894,9 +897,9 @@ describe('MPEG-4 format', () => {
 
         it('reads the number of channels from the ALAC configuration', async () => {
           // Apple writes 2 channels in the sample entry of an MP4 file, whatever their number is
-          const { format } = await mm.parseFile(path.join(mp4Samples, 'alac-mono.m4a'));
+          const { format, tracks } = await mm.parseFile(path.join(mp4Samples, 'alac-mono.m4a'));
           expect(format.numberOfChannels).toBe(1);
-          expect(format.trackInfo[0].audio?.channels).toBe(1);
+          expect(tracks[0].audio?.channels).toBe(1);
         });
 
         it('keeps the channels of the sample entry when the ALAC configuration has none', async () => {
@@ -919,13 +922,13 @@ describe('MPEG-4 format', () => {
         { dataFormat: 'ac-4', codec: 'AC-4', lossless: false }
       ])('identifies $codec audio from the $dataFormat sample entry', async ({ dataFormat, codec, lossless }) => {
         const input = mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true });
-        const { format } = await mm.parseBuffer(input, 'audio/mp4');
+        const { format, tracks } = await mm.parseBuffer(input, 'audio/mp4');
 
         expect(format.codec).toBe(codec);
         expect(format.lossless).toBe(lossless);
         expect(format.hasAudio).toBe(true);
-        expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({
           type: mm.TrackType.audio,
           codecId: dataFormat,
           codecName: codec,
@@ -964,7 +967,7 @@ describe('MPEG-4 format', () => {
                   const expected = await parse(original);
                   const stray = nested ? box('moov', box('stbl', orphan)) : orphan;
                   const metadata = await parse(concat(original, stray, box('date', textEncoder.encode('2026'))));
-                  expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+                  expect(metadata.tracks).toStrictEqual(expected.tracks);
                   expect(metadata.format.codec).toBe(expected.format.codec);
                   expect(metadata.format.bitrate).toBe(expected.format.bitrate);
                   expect(metadata.native.iTunes).toStrictEqual([{ id: 'date', value: '2026' }]);
@@ -979,7 +982,7 @@ describe('MPEG-4 format', () => {
             it(`ignores ${name} before any track and preserves the following track (${source})`, async () => {
               const expected = await parse(mp4(audioTrack));
               const metadata = await parse(concat(orphan, mp4(audioTrack)));
-              expect(metadata.format.trackInfo).toStrictEqual(expected.format.trackInfo);
+              expect(metadata.tracks).toStrictEqual(expected.tracks);
               expect(metadata.format.codec).toBe(expected.format.codec);
               expect(metadata.quality.warnings).toContainEqual({
                 message: `Ignoring track-specific atom ${name} outside a track`
@@ -1021,7 +1024,7 @@ describe('MPEG-4 format', () => {
             // Simulate the missing-handler edge case by replacing its box with equal-sized
             // padding. Preserve all sample data, box lengths and chunk offsets.
             data.write('free', handlerOffset, 'ascii');
-            const { format } = streamInput
+            const { format, tracks } = streamInput
               ? await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mp4')
               : await mm.parseBuffer(data, 'audio/mp4');
             expect(format.hasAudio).toBe(true);
@@ -1029,7 +1032,7 @@ describe('MPEG-4 format', () => {
             expect(format.sampleRate).toBe(expected.format.sampleRate);
             expect(format.numberOfChannels).toBe(expected.format.numberOfChannels);
             expect(format.duration).toBe(expected.format.duration);
-            expect(format.trackInfo).toStrictEqual(expected.format.trackInfo);
+            expect(tracks).toStrictEqual(expected.tracks);
           });
         }
 
@@ -1121,12 +1124,12 @@ describe('MPEG-4 format', () => {
             };
             let directory: string | undefined;
             let filePath: string;
-            let expected: mm.IFormat;
+            let expected: mm.ITrack[];
             beforeAll(async () => {
               directory = await fs.promises.mkdtemp(path.join(tmpdir(), 'music-metadata-mp4-handler-'));
               filePath = path.join(directory, 'track-metadata.mp4');
               await fs.promises.writeFile(filePath, mp4({ ...spec, metadataHandler, metadataBeforeMedia }));
-              ({ format: expected } = await mm.parseBuffer(mp4(spec), { mimeType: 'video/mp4' }));
+              ({ tracks: expected } = await mm.parseBuffer(mp4(spec), { mimeType: 'video/mp4' }));
             });
             afterAll(async () => {
               if (directory) {
@@ -1135,12 +1138,12 @@ describe('MPEG-4 format', () => {
             });
             for (const parser of Parsers) {
               it(parser.description, async () => {
-                const { format } = await parser.parse(filePath, 'video/mp4');
+                const { format, tracks } = await parser.parse(filePath, 'video/mp4');
                 expect(format.hasVideo).toBe(true);
                 expect(format.hasAudio).toBe(false);
-                expect(format.trackInfo).toStrictEqual(expected.trackInfo);
-                expect(format.trackInfo[0].type).toBe(mm.TrackType.video);
-                expect(format.trackInfo[0].video).toStrictEqual({ pixelWidth: 720, pixelHeight: 576, frameRate: 25 });
+                expect(tracks).toStrictEqual(expected);
+                expect(tracks[0].type).toBe(mm.TrackType.video);
+                expect(tracks[0].video).toStrictEqual({ pixelWidth: 720, pixelHeight: 576, frameRate: 25 });
               });
             }
           });
@@ -1160,13 +1163,13 @@ describe('MPEG-4 format', () => {
           sampleCount: 50,
           sampleDurations: [{ count: 50, duration: 40 }]
         });
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
         expect(format.hasAudio).toBe(false);
         expect(format.duration).toBe(2);
         expect(format.containerDuration).toBe(2);
         expect(format.overallBitrate).toBe((buffer.length * 8) / 2);
-        expect(format.trackInfo[0]).toMatchObject({ type: mm.TrackType.video, duration: 2, bitrate: 20000 });
-        expect(format.trackInfo[0].video).toStrictEqual({
+        expect(tracks[0]).toMatchObject({ type: mm.TrackType.video, duration: 2, bitrate: 20000 });
+        expect(tracks[0].video).toStrictEqual({
           pixelWidth: 720,
           pixelHeight: 576,
           displayWidth: 1024,
@@ -1189,20 +1192,20 @@ describe('MPEG-4 format', () => {
               audioSampleRate: 44100
             }
           );
-          const { format } = stream
+          const { tracks } = stream
             ? await mm.parseStream(Readable.from([buffer], { objectMode: false }), 'video/mp4')
             : await mm.parseBuffer(buffer, 'video/mp4');
-          expect(format.trackInfo[0].timeBase).toStrictEqual({ numerator: 1, denominator: 90000 });
-          expect(format.trackInfo[1].timeBase).toStrictEqual({ numerator: 1, denominator: 48000 });
-          expect(format.trackInfo[1].audio?.samplingFrequency).toBe(44100);
-          expect(format.trackInfo[0].duration).toBe(2);
-          expect(format.trackInfo[1].duration).toBe(1);
+          expect(tracks[0].timeBase).toStrictEqual({ numerator: 1, denominator: 90000 });
+          expect(tracks[1].timeBase).toStrictEqual({ numerator: 1, denominator: 48000 });
+          expect(tracks[1].audio?.samplingFrequency).toBe(44100);
+          expect(tracks[0].duration).toBe(2);
+          expect(tracks[1].duration).toBe(1);
         });
       }
 
       it('omits an invalid media time base without substituting the movie clock', async () => {
-        const { format } = await mm.parseBuffer(mp4({ ...videoTrack, timeScale: 0, movieDuration: 3000 }), 'video/mp4');
-        expect(format.trackInfo[0].timeBase).toBeUndefined();
+        const { tracks } = await mm.parseBuffer(mp4({ ...videoTrack, timeScale: 0, movieDuration: 3000 }), 'video/mp4');
+        expect(tracks[0].timeBase).toBeUndefined();
       });
 
       it('uses the movie duration for overall bitrate while retaining the audio summary', async () => {
@@ -1210,9 +1213,9 @@ describe('MPEG-4 format', () => {
           { ...videoTrack, duration: timeScale * 2, movieDuration: 3000 },
           { handler: 'soun', dataFormat: 'mp4a', entrySize: 36, audioLike: true }
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
         expect(format.duration).toBe(1);
-        expect(format.trackInfo[0].duration).toBe(2);
+        expect(tracks[0].duration).toBe(2);
         expect(format.containerDuration).toBe(3);
         expect(format.overallBitrate).toBe((buffer.length * 8) / 3);
       });
@@ -1238,7 +1241,7 @@ describe('MPEG-4 format', () => {
       });
 
       it('derives duration and variable frame rate from sample timing when mdhd duration is unknown', async () => {
-        const { format } = await mm.parseBuffer(
+        const { tracks } = await mm.parseBuffer(
           mp4({
             ...videoTrack,
             timeScale: 1000,
@@ -1252,22 +1255,22 @@ describe('MPEG-4 format', () => {
           }),
           { mimeType: 'video/mp4' }
         );
-        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 20000 });
-        expect(format.trackInfo[0].video.frameRate).toBe(25);
+        expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 20000 });
+        expect(tracks[0].video.frameRate).toBe(25);
       });
 
       it('uses tkhd presentation duration when media timing is absent', async () => {
-        const { format } = await mm.parseBuffer(
+        const { format, tracks } = await mm.parseBuffer(
           mp4({ ...videoTrack, timeScale: 0, movieDuration: 3000, trackDuration: 2500 }),
           { mimeType: 'video/mp4' }
         );
-        expect(format.trackInfo[0].duration).toBe(2.5);
+        expect(tracks[0].duration).toBe(2.5);
         expect(format.containerDuration).toBe(3);
       });
 
       for (const audioSampleRate of [0, timeScale]) {
         it(`handles audio sample timing with zero mdhd timescale (sample rate=${audioSampleRate})`, async () => {
-          const { format } = await mm.parseBuffer(
+          const { format, tracks } = await mm.parseBuffer(
             mp4({
               handler: 'soun',
               dataFormat: 'mp4a',
@@ -1282,11 +1285,11 @@ describe('MPEG-4 format', () => {
           if (audioSampleRate > 0) {
             expect(format.duration).toBe(2);
             expect(format.containerDuration).toBe(2);
-            expect(format.trackInfo[0].duration).toBe(2);
+            expect(tracks[0].duration).toBe(2);
           } else {
             expect(format.duration).toBeUndefined();
             expect(format.containerDuration).toBeUndefined();
-            expect(format.trackInfo[0].duration).toBeUndefined();
+            expect(tracks[0].duration).toBeUndefined();
           }
         });
       }
@@ -1305,9 +1308,9 @@ describe('MPEG-4 format', () => {
             }),
             fragment({ decodeTime: 5100n, samples: [{ duration: 100, size: 250 }] })
           );
-          const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          expect(format.trackInfo[0]).toMatchObject({ duration: 0.2, bitrate: 20000 });
-          expect(format.trackInfo[0].video.frameRate).toBe(15);
+          const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+          expect(tracks[0]).toMatchObject({ duration: 0.2, bitrate: 20000 });
+          expect(tracks[0].video.frameRate).toBe(15);
           expect(format.containerDuration).toBe(5.2);
         });
       }
@@ -1325,9 +1328,9 @@ describe('MPEG-4 format', () => {
               }),
               fragment({ omitDecodeTime, decodeTime: 1000n, samples: [{ duration: 1000, size: 200 }] })
             );
-            const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-            expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 1200 });
-            expect(format.trackInfo[0].video.frameRate).toBe(1);
+            const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+            expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 1200 });
+            expect(tracks[0].video.frameRate).toBe(1);
             expect(format.containerDuration).toBe(2);
             expect(format.overallBitrate).toBe((buffer.length * 8) / 2);
           });
@@ -1345,9 +1348,9 @@ describe('MPEG-4 format', () => {
           }),
           fragment({ decodeTime: 3000n, samples: [{ duration: 1000, size: 200 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 1200 });
-        expect(format.trackInfo[0].video.frameRate).toBe(1.5);
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 1200 });
+        expect(tracks[0].video.frameRate).toBe(1.5);
         expect(format.containerDuration).toBe(4);
       });
 
@@ -1362,9 +1365,9 @@ describe('MPEG-4 format', () => {
           }),
           fragment({ omitDecodeTime: true, count: 2, duration: 500, size: 100 })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 1200 });
-        expect(format.trackInfo[0].video.frameRate).toBe(1.5);
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 1200 });
+        expect(tracks[0].video.frameRate).toBe(1.5);
         expect(format.containerDuration).toBe(2);
       });
 
@@ -1379,9 +1382,9 @@ describe('MPEG-4 format', () => {
           }),
           fragment({ decodeTime: 1000n, samples: [{ duration: 1000 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0].duration).toBe(2);
-        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0].duration).toBe(2);
+        expect(tracks[0].bitrate).toBeUndefined();
         expect(format.containerDuration).toBe(2);
       });
 
@@ -1392,9 +1395,9 @@ describe('MPEG-4 format', () => {
             mp4({ ...videoTrack, timeScale: 1000, duration: 0, ...(useTrex ? { fragmentDefaults: defaults } : {}) }),
             fragment({ count: 50, ...(useTrex ? {} : defaults) })
           );
-          const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          expect(format.trackInfo[0]).toMatchObject({ duration: 2, bitrate: 20000 });
-          expect(format.trackInfo[0].video.frameRate).toBe(25);
+          const { tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+          expect(tracks[0]).toMatchObject({ duration: 2, bitrate: 20000 });
+          expect(tracks[0].video.frameRate).toBe(25);
         });
       }
 
@@ -1411,8 +1414,8 @@ describe('MPEG-4 format', () => {
             tfdtAfterRun: true
           })
         );
-        const { format } = await mm.parseBuffer(data, 'video/mp4');
-        expect(format.trackInfo[0]).toMatchObject({ duration: 400, bitrate: 20000 });
+        const { format, tracks } = await mm.parseBuffer(data, 'video/mp4');
+        expect(tracks[0]).toMatchObject({ duration: 400, bitrate: 20000 });
         expect(format.containerDuration).toBe(405);
       });
 
@@ -1459,8 +1462,8 @@ describe('MPEG-4 format', () => {
           mp4({ ...videoTrack, timeScale: 1000, duration: 0 }),
           fragment({ count: 0xffffffff, duration: 1, size: 1 })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 0xffffffff / 1000, bitrate: 8000 });
+        const { tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 0xffffffff / 1000, bitrate: 8000 });
       });
 
       it('rejects GHSA-6fmh-662p-w6f5 without exhausting the heap', async () => {
@@ -1532,10 +1535,10 @@ describe('MPEG-4 format', () => {
             sampleDurations: Array.from({ length: count }, (_, i) => ({ count: 1, duration: 40 + (i % 2) }))
           });
           for (const options of [{}, { maxMetadataEntries: 1 }]) {
-            const { format } = stream
+            const { tracks } = stream
               ? await mm.parseStream(Readable.from([buffer], { objectMode: false }), 'video/mp4', options)
               : await mm.parseBuffer(buffer, 'video/mp4', options);
-            expect(format.trackInfo[0].duration).closeTo((count * 40 + 100_000) / 1000, 1e-9);
+            expect(tracks[0].duration).closeTo((count * 40 + 100_000) / 1000, 1e-9);
           }
         });
       }
@@ -1613,9 +1616,9 @@ describe('MPEG-4 format', () => {
             fragment({ omitDecodeTime: true, count: 1, duration: 40, size: 100 })
           );
           const buffer = concat(mp4({ ...videoTrack, timeScale: 1000, duration: 0 }), ...fragments);
-          const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' }, { maxMetadataEntries: 64 });
-          expect(format.trackInfo[0]).toMatchObject({ duration: 8, bitrate: 20000 });
-          expect(format.trackInfo[0].video.frameRate).toBe(25);
+          const { tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' }, { maxMetadataEntries: 64 });
+          expect(tracks[0]).toMatchObject({ duration: 8, bitrate: 20000 });
+          expect(tracks[0].video.frameRate).toBe(25);
         } finally {
           Array.prototype.push = originalPush;
         }
@@ -1673,9 +1676,9 @@ describe('MPEG-4 format', () => {
 
       it('leaves timing unknown when fragment defaults are missing', async () => {
         const buffer = concat(mp4({ ...videoTrack, timeScale: 1000, duration: 0 }), fragment({ count: 50 }));
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0].duration).toBeUndefined();
-        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0].duration).toBeUndefined();
+        expect(tracks[0].bitrate).toBeUndefined();
         expect(format.overallBitrate).toBeUndefined();
       });
 
@@ -1693,9 +1696,9 @@ describe('MPEG-4 format', () => {
           fragment({ decodeTimeVersion: 0, decodeTime: 5000n, samples: [{ duration: 100, size: 100 }] }),
           fragment({ omitDecodeTime: true, samples: [{ duration: 100, size: 150 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 0.2, bitrate: 10000 });
-        expect(format.trackInfo[0].video.frameRate).toBe(10);
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 0.2, bitrate: 10000 });
+        expect(tracks[0].video.frameRate).toBe(10);
         expect(format.containerDuration).toBe(5.2);
       });
 
@@ -1705,9 +1708,9 @@ describe('MPEG-4 format', () => {
           fragment({ omitDecodeTime: true, count: 0 }),
           fragment({ omitDecodeTime: true, samples: [{ duration: 100, size: 250 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 0.1, bitrate: 20000 });
-        expect(format.trackInfo[0].video.frameRate).toBe(10);
+        const { tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 0.1, bitrate: 20000 });
+        expect(tracks[0].video.frameRate).toBe(10);
       });
 
       it('does not calculate a frame rate from an unsafe aggregate sample count', () => {
@@ -1740,9 +1743,9 @@ describe('MPEG-4 format', () => {
             mp4({ ...videoTrack, timeScale: 1000, duration: 0, ...(useTrex ? { fragmentDefaults: defaults } : {}) }),
             fragment({ samples: [{ flags: 0 }, { flags: 0 }], ...(useTrex ? {} : defaults) })
           );
-          const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          expect(format.trackInfo[0]).toMatchObject({ duration: 0.08, bitrate: 20000 });
-          expect(format.trackInfo[0].video.frameRate).toBe(25);
+          const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+          expect(tracks[0]).toMatchObject({ duration: 0.08, bitrate: 20000 });
+          expect(tracks[0].video.frameRate).toBe(25);
           expect(format.containerDuration).toBe(0.08);
         });
       }
@@ -1753,9 +1756,9 @@ describe('MPEG-4 format', () => {
           fragment({ duration: 40, size: 100, samples: [{ duration: 100, size: 200 }] }),
           fragment({ omitDecodeTime: true, duration: 50, size: 150, samples: [{ flags: 0 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 0.15, bitrate: (350 * 8) / 0.15 });
-        expect(format.trackInfo[0].video.frameRate).toBe(2 / 0.15);
+        const { tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 0.15, bitrate: (350 * 8) / 0.15 });
+        expect(tracks[0].video.frameRate).toBe(2 / 0.15);
       });
 
       it('keeps known media duration when fragment timing is shorter', async () => {
@@ -1763,8 +1766,8 @@ describe('MPEG-4 format', () => {
           mp4({ ...videoTrack, timeScale: 1000, duration: 5000 }),
           fragment({ samples: [{ duration: 100, size: 100 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 5, bitrate: 160 });
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 5, bitrate: 160 });
         expect(format.containerDuration).toBe(5);
       });
 
@@ -1774,10 +1777,10 @@ describe('MPEG-4 format', () => {
             mp4({ ...videoTrack, timeScale: 1000, duration: 0 }),
             fragment({ samples: [{ duration, size: 100 }] })
           );
-          const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-          expect(format.trackInfo[0].duration).toBeUndefined();
-          expect(format.trackInfo[0].video.frameRate).toBeUndefined();
-          expect(format.trackInfo[0].bitrate).toBeUndefined();
+          const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+          expect(tracks[0].duration).toBeUndefined();
+          expect(tracks[0].video.frameRate).toBeUndefined();
+          expect(tracks[0].bitrate).toBeUndefined();
           expect(format.containerDuration).toBeUndefined();
         });
       }
@@ -1787,10 +1790,10 @@ describe('MPEG-4 format', () => {
           mp4({ ...videoTrack, timeScale: 1000, duration: 0 }),
           fragment({ samples: [{ duration: 100 }] })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0].duration).toBe(0.1);
-        expect(format.trackInfo[0].video.frameRate).toBe(10);
-        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0].duration).toBe(0.1);
+        expect(tracks[0].video.frameRate).toBe(10);
+        expect(tracks[0].bitrate).toBeUndefined();
         expect(format.containerDuration).toBe(0.1);
       });
 
@@ -1799,10 +1802,10 @@ describe('MPEG-4 format', () => {
           mp4({ ...videoTrack, timeScale: 1000, duration: 0 }),
           fragment({ count: 0xffffffff, duration: 0xffffffff, size: 0xffffffff })
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0].duration).toBeUndefined();
-        expect(format.trackInfo[0].video.frameRate).toBeUndefined();
-        expect(format.trackInfo[0].bitrate).toBeUndefined();
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0].duration).toBeUndefined();
+        expect(tracks[0].video.frameRate).toBeUndefined();
+        expect(tracks[0].bitrate).toBeUndefined();
         expect(format.containerDuration).toBeUndefined();
       });
 
@@ -1847,8 +1850,8 @@ describe('MPEG-4 format', () => {
           mp4({ ...videoTrack, timeScale: 1000, duration: 0 }),
           box('moof', box('traf', box('tfhd', tfhd), box('free', new Uint8Array(3)), box('trun', trun)))
         );
-        const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0]).toMatchObject({ duration: 0.1, bitrate: 8000 });
+        const { format, tracks } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
+        expect(tracks[0]).toMatchObject({ duration: 0.1, bitrate: 8000 });
         expect(format.containerDuration).toBe(0.1);
       });
 
@@ -1873,7 +1876,7 @@ describe('MPEG-4 format', () => {
           { entryRate: 44100, specific: [0x10, 0x90], sampleRate: 88200, channels: 2 },
           { entryRate: 48000, specific: [0x17, 0x80, 0xbb, 0x80, 0x10], sampleRate: 96000, channels: 2 }
         ])('reads AAC-LC at $sampleRate Hz from $specific', async ({ entryRate, specific, sampleRate, channels }) => {
-          const { format } = await mm.parseBuffer(
+          const { format, tracks } = await mm.parseBuffer(
             mp4({
               handler: 'soun',
               dataFormat: 'mp4a',
@@ -1885,16 +1888,16 @@ describe('MPEG-4 format', () => {
             'audio/mp4'
           );
           expect(format.sampleRate).toBe(sampleRate);
-          expect(format.trackInfo[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
+          expect(tracks[0].audio).toMatchObject({ samplingFrequency: sampleRate, channels });
         });
 
         // SBR doubles the sample rate of the core, PS turns its single channel into stereo.
         it.each(['he-aac.m4a', 'he-aac-v2.m4a'])(
           'reads the rate and the channels which %s is played with',
           async file => {
-            const { format } = await mm.parseFile(path.join(mp4Samples, file));
+            const { format, tracks } = await mm.parseFile(path.join(mp4Samples, file));
             expect(format).toMatchObject({ sampleRate: 44100, numberOfChannels: 2 });
-            expect(format.trackInfo[0].audio).toMatchObject({
+            expect(tracks[0].audio).toMatchObject({
               samplingFrequency: 22050,
               outputSamplingFrequency: 44100,
               channels: 2
@@ -1963,20 +1966,20 @@ describe('MPEG-4 format', () => {
           ],
           ['another object type', [0x28, 0x10]]
         ] as const)('keeps the sample entry rate for %s', async (_, specific) => {
-          const { format } = await parse(box('esds', config(Uint8Array.from(specific))));
+          const { format, tracks } = await parse(box('esds', config(Uint8Array.from(specific))));
           expect(format.sampleRate).toBe(timeScale);
-          expect(format.trackInfo[0].audio?.samplingFrequency).toBe(timeScale);
+          expect(tracks[0].audio?.samplingFrequency).toBe(timeScale);
         });
 
         for (const type of [0, 2, 5, 29, 35, 63]) {
           it(`preserves the AAC fallback for Audio Object Type ${type}`, async () => {
             const specific =
               type < 32 ? Uint8Array.of(type << 3) : Uint8Array.of(0xf8 | ((type - 32) >> 3), (type - 32) << 5);
-            const { format } = await parse(box('esds', config(specific)));
+            const { format, tracks } = await parse(box('esds', config(specific)));
             expect(format.codec).toBe('MPEG-4/AAC');
             expect(format.codecProfile).toBeUndefined();
             expect(format.lossless).toBe(false);
-            expect(format.trackInfo[0]).toMatchObject({ codecName: 'MPEG-4/AAC', lossless: false });
+            expect(tracks[0]).toMatchObject({ codecName: 'MPEG-4/AAC', lossless: false });
           });
         }
 
@@ -1989,9 +1992,9 @@ describe('MPEG-4 format', () => {
           ['an explicit frequency', [0x17, 0x80, 0x5d, 0xc0, 0, 0x04, 0xc8, 0x05, 0, 0x01, 0x08, 0x80, 0], 6],
           ['a core coder delay and mixdowns', [0x11, 0x82, 0, 0x60, 0x13, 0x20, 0x14, 0x04, 0x21, 0, 0x84, 0x40, 0], 6]
         ] as const)('counts the AAC channels in a program config element with %s', async (_, specific, channels) => {
-          const { format } = await parse(box('esds', config(Uint8Array.from(specific))));
+          const { format, tracks } = await parse(box('esds', config(Uint8Array.from(specific))));
           expect(format.numberOfChannels).toBe(channels);
-          expect(format.trackInfo[0].audio?.channels).toBe(channels);
+          expect(tracks[0].audio?.channels).toBe(channels);
         });
 
         it.each([
@@ -2006,9 +2009,9 @@ describe('MPEG-4 format', () => {
         it('keeps the sample entry channel count for an incomplete AAC program config element', async () => {
           const specific = Uint8Array.of(0x11, 0x80, 0x04, 0xc4, 0x04, 0, 0x21, 0x10, 1, 0x41);
           for (let length = 2; length < specific.length; ++length) {
-            const { format } = await parse(box('esds', config(specific.subarray(0, length))));
+            const { format, tracks } = await parse(box('esds', config(specific.subarray(0, length))));
             expect(format.numberOfChannels).toBe(2);
-            expect(format.trackInfo[0].audio?.channels).toBe(2);
+            expect(tracks[0].audio?.channels).toBe(2);
           }
         });
 
@@ -2021,10 +2024,10 @@ describe('MPEG-4 format', () => {
           const data = es(
             concat(new Uint8Array(3), descriptor(4, concat(Uint8Array.of(indication, 0x15), new Uint8Array(11))))
           );
-          const { format } = await parse(box('esds', data));
+          const { format, tracks } = await parse(box('esds', data));
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(false);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: 'mp4a', codecName: codec, lossless: false });
+          expect(tracks[0]).toMatchObject({ codecId: 'mp4a', codecName: codec, lossless: false });
         });
 
         it.each([
@@ -2033,13 +2036,13 @@ describe('MPEG-4 format', () => {
           ['sawb', 'AMR-WB'],
           ['agsm', 'GSM 06.10']
         ])('names the codec of a %s sample entry', async (dataFormat, codec) => {
-          const { format } = await mm.parseBuffer(
+          const { format, tracks } = await mm.parseBuffer(
             mp4({ handler: 'soun', dataFormat, entrySize: 36, audioLike: true }),
             'audio/mp4'
           );
           expect(format.codec).toBe(codec);
           expect(format.lossless).toBe(false);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName: codec, lossless: false });
+          expect(tracks[0]).toMatchObject({ codecId: dataFormat, codecName: codec, lossless: false });
         });
 
         it('reads an MP4 file with MP3 audio', async () => {
@@ -2108,8 +2111,8 @@ describe('MPEG-4 format', () => {
 
         it('reads the version 2 sound description of a later audio track', async () => {
           // An xHE-AAC track of 44.1 kHz, and a track of 64-bit PCM at 96 kHz which FFmpeg describes with version 2
-          const { format } = await mm.parseFile(path.join(mp4Samples, 'usac-pcm-v2.mov'));
-          expect(format.trackInfo.map(track => track.audio)).toStrictEqual([
+          const { format, tracks } = await mm.parseFile(path.join(mp4Samples, 'usac-pcm-v2.mov'));
+          expect(tracks.map(track => track.audio)).toStrictEqual([
             { samplingFrequency: 44100, channels: 1, bitDepth: 16 },
             { samplingFrequency: 96000, channels: 1, bitDepth: 64 }
           ]);
@@ -2124,26 +2127,26 @@ describe('MPEG-4 format', () => {
           const entry = data.indexOf('lpcm');
           data.writeUInt16BE(3, entry + 12);
           data.write('xxxx', entry, 'latin1');
-          const { format } = await mm.parseBuffer(data, 'video/quicktime');
-          expect(format.trackInfo).toHaveLength(2);
+          const { format, tracks } = await mm.parseBuffer(data, 'video/quicktime');
+          expect(tracks).toHaveLength(2);
           expect(format.codecProfile).toBeUndefined();
           expect(format.sampleRate).toBeUndefined();
           expect(format.bitsPerSample).toBeUndefined();
           expect(format.numberOfChannels).toBeUndefined();
           expect(format.lossless).toBeUndefined();
-          expect(format.trackInfo[0].audio?.samplingFrequency).toBe(44100);
-          expect(format.trackInfo[0].lossless).toBe(false);
-          expect(format.trackInfo[1].audio?.samplingFrequency).toBeUndefined();
+          expect(tracks[0].audio?.samplingFrequency).toBe(44100);
+          expect(tracks[0].lossless).toBe(false);
+          expect(tracks[1].audio?.samplingFrequency).toBeUndefined();
         });
 
         it('preserves ALAC identification', async () => {
-          const { format } = await mm.parseBuffer(
+          const { format, tracks } = await mm.parseBuffer(
             mp4({ handler: 'soun', dataFormat: 'alac', entrySize: 36, audioLike: true }),
             'audio/mp4'
           );
           expect(format.codec).toBe('ALAC');
           expect(format.lossless).toBe(true);
-          expect(format.trackInfo[0]).toMatchObject({ codecName: 'ALAC', lossless: true });
+          expect(tracks[0]).toMatchObject({ codecName: 'ALAC', lossless: true });
         });
 
         it('skips unrelated child boxes and handles QuickTime sound entry version 1', async () => {
@@ -2288,7 +2291,7 @@ describe('MPEG-4 format', () => {
       });
 
       it('reports one track for multiple sample descriptions', async () => {
-        const { format } = await mm.parseBuffer(
+        const { tracks } = await mm.parseBuffer(
           mp4({
             handler: 'soun',
             dataFormat: 'mp4a',
@@ -2298,15 +2301,17 @@ describe('MPEG-4 format', () => {
           }),
           { mimeType: 'audio/mp4' }
         );
-        expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({ id: 1, type: mm.TrackType.audio, codecId: 'mp4a' });
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({ id: 1, type: mm.TrackType.audio, codecId: 'mp4a' });
       });
 
       it('reports tracks without sample descriptions', async () => {
-        const { format } = await mm.parseBuffer(mp4({ ...videoTrack, noDescription: true }), { mimeType: 'video/mp4' });
-        expect(format.trackInfo).toHaveLength(1);
-        expect(format.trackInfo[0]).toMatchObject({ id: 1, type: mm.TrackType.video, duration: 1 });
-        expect(format.trackInfo[0].codecName).toBeUndefined();
+        const { format, tracks } = await mm.parseBuffer(mp4({ ...videoTrack, noDescription: true }), {
+          mimeType: 'video/mp4'
+        });
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({ id: 1, type: mm.TrackType.video, duration: 1 });
+        expect(tracks[0].codecName).toBeUndefined();
         expect(format.hasAudio).toBe(false);
         expect(format.hasVideo).toBe(true);
       });
@@ -2323,28 +2328,28 @@ describe('MPEG-4 format', () => {
         ['mdta', mm.TrackType.metadata]
       ] as const) {
         it(`classifies ${handler} tracks independently of sample rate`, async () => {
-          const { format } = await mm.parseBuffer(mp4({ handler, dataFormat: 'test', entrySize: 16 }), {
+          const { tracks } = await mm.parseBuffer(mp4({ handler, dataFormat: 'test', entrySize: 16 }), {
             mimeType: 'video/mp4'
           });
-          expect(format.trackInfo[0].type).toBe(type);
-          expect(format.trackInfo[0].audio).toBeUndefined();
+          expect(tracks[0].type).toBe(type);
+          expect(tracks[0].audio).toBeUndefined();
         });
       }
 
       it('keeps an unknown handler unclassified', async () => {
-        const { format } = await mm.parseBuffer(
+        const { format, tracks } = await mm.parseBuffer(
           mp4({ handler: 'zzzz', dataFormat: 'test', entrySize: 36, audioLike: true }),
           { mimeType: 'video/mp4' }
         );
-        expect(format.trackInfo[0].type).toBeUndefined();
-        expect(format.trackInfo[0].audio).toBeUndefined();
+        expect(tracks[0].type).toBeUndefined();
+        expect(tracks[0].audio).toBeUndefined();
         expect(format.hasAudio).toBe(false);
       });
 
       it('decodes packed ISO language codes', async () => {
         const language = (5 << 10) | (14 << 5) | 7; // eng
-        const { format } = await mm.parseBuffer(mp4({ ...videoTrack, language }), { mimeType: 'video/mp4' });
-        expect(format.trackInfo[0].language).toBe('eng');
+        const { tracks } = await mm.parseBuffer(mp4({ ...videoTrack, language }), { mimeType: 'video/mp4' });
+        expect(tracks[0].language).toBe('eng');
       });
 
       for (const spec of [
@@ -2352,17 +2357,17 @@ describe('MPEG-4 format', () => {
         { ...videoTrack, duration: 0xffffffff }
       ]) {
         it(`omits unknown duration (scale=${spec.timeScale ?? timeScale}, duration=${spec.duration ?? timeScale})`, async () => {
-          const { format } = await mm.parseBuffer(mp4(spec), { mimeType: 'video/mp4' });
-          expect(format.trackInfo[0].duration).toBeUndefined();
-          expect(format.trackInfo[0].bitrate).toBeUndefined();
+          const { tracks } = await mm.parseBuffer(mp4(spec), { mimeType: 'video/mp4' });
+          expect(tracks[0].duration).toBeUndefined();
+          expect(tracks[0].bitrate).toBeUndefined();
         });
       }
 
       for (const sizes of [{ fixedSampleSize: 100, sampleCount: 3 }, { sampleSizes: [50, 150, 100] }]) {
         it(`calculates a track bitrate from ${sizes.sampleSizes ? 'variable' : 'fixed'} sample sizes`, async () => {
-          const { format } = await mm.parseBuffer(mp4({ ...videoTrack, ...sizes }), { mimeType: 'video/mp4' });
-          expect(format.trackInfo[0].duration).toBe(1);
-          expect(format.trackInfo[0].bitrate).toBe(2400);
+          const { tracks } = await mm.parseBuffer(mp4({ ...videoTrack, ...sizes }), { mimeType: 'video/mp4' });
+          expect(tracks[0].duration).toBe(1);
+          expect(tracks[0].bitrate).toBe(2400);
         });
       }
 
@@ -2381,12 +2386,12 @@ describe('MPEG-4 format', () => {
       it('does not derive audio properties from a metadata track', async () => {
         const buf = mp4(videoTrack, { handler: 'meta', dataFormat: 'djmd', entrySize: 36, audioLike: true });
 
-        const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
+        const { format, tracks } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
         expect(format.numberOfChannels, 'format.numberOfChannels').toBeUndefined();
         expect(format.sampleRate, 'format.sampleRate').toBeUndefined();
         expect(format.bitsPerSample, 'format.bitsPerSample').toBeUndefined();
-        expect(format.trackInfo[1].audio, 'metadata track is not described as audio').toBeUndefined();
+        expect(tracks[1].audio, 'metadata track is not described as audio').toBeUndefined();
       });
 
       it('derives audio properties from a sound track', async () => {
@@ -2402,10 +2407,10 @@ describe('MPEG-4 format', () => {
       it('reports the data format of a non-audio track', async () => {
         const buf = mp4(videoTrack, { handler: 'meta', dataFormat: 'djmd', entrySize: 20 });
 
-        const { format } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
+        const { tracks } = await mm.parseBuffer(buf, { mimeType: 'video/mp4' });
 
-        expect(format.trackInfo[0].codecName, 'video track codec name').toBe('<avc1>');
-        expect(format.trackInfo[1].codecName, 'metadata track codec name').toBe('<djmd>');
+        expect(tracks[0].codecName, 'video track codec name').toBe('<avc1>');
+        expect(tracks[1].codecName, 'metadata track codec name').toBe('<djmd>');
       });
 
       describe('codec name of a video track', () => {
@@ -2449,8 +2454,8 @@ describe('MPEG-4 format', () => {
           ['MPEG-2 Video', 'mp4v', esds(0xff, visual, decoderConfig(0x61, visual))],
           ['<mp4v>', 'mp4v', box('esds', new Uint8Array(3))]
         ])('is %s for sample entry %s', async (codecName, dataFormat, children) => {
-          const { format, quality } = await parse(dataFormat, children);
-          expect(format.trackInfo[0]).toMatchObject({ codecId: dataFormat, codecName });
+          const { format, quality, tracks } = await parse(dataFormat, children);
+          expect(tracks[0]).toMatchObject({ codecId: dataFormat, codecName });
           expect(format.codec, 'the codec of the audio').toBe('MPEG-4/AAC');
           expect(quality.warnings).toEqual([]);
         });
@@ -2459,8 +2464,8 @@ describe('MPEG-4 format', () => {
           ['issue-744.mp4', 'JPEG'],
           ['mp4-video.mp4', 'MPEG-4 Visual']
         ])('is read from %s', async (file, codecName) => {
-          const { format } = await mm.parseFile(path.join(mp4Samples, file));
-          expect(format.trackInfo.find(track => track.codecId === 'mp4v')?.codecName).toBe(codecName);
+          const { tracks } = await mm.parseFile(path.join(mp4Samples, file));
+          expect(tracks.find(track => track.codecId === 'mp4v')?.codecName).toBe(codecName);
         });
       });
 
@@ -2523,13 +2528,13 @@ describe('OpenClaw integration: Matrix MP4 AAC duration', () => {
     'reports track and presentation durations for $name',
     async ({ mediaTicks, edits, durationMs, containerDurationMs }) => {
       const buffer = makeAacTimingFixture(mediaTicks, edits);
-      const { format } = await parseBuffer(
+      const { format, tracks } = await parseBuffer(
         buffer,
         { mimeType: 'audio/mp4', size: buffer.byteLength, path: 'clip.m4a' },
         { duration: true, skipCovers: true }
       );
       expect(format.codec).toBe('MPEG-4/AAC');
-      expect(format.trackInfo).toHaveLength(edits.length);
+      expect(tracks).toHaveLength(edits.length);
       expect(Math.round((format.containerDuration ?? Number.NaN) * 1000)).toBe(containerDurationMs);
       expect(Math.round((format.duration ?? Number.NaN) * 1000)).toBe(durationMs);
     }
@@ -2606,7 +2611,7 @@ describe('picture of an MP4 video track', () => {
   const fromStream = (data: Buffer, options?: mm.IOptions) =>
     mm.parseStream(Readable.from([data], { objectMode: false }), { mimeType: 'video/mp4', size: data.length }, options);
   const fromData = (data: Buffer, options?: mm.IOptions) => mm.parseBuffer(data, 'video/mp4', options);
-  const pictures = ({ format }: mm.IAudioMetadata) => format.trackInfo.map(track => track.video?.picture);
+  const pictures = ({ tracks }: mm.IAudioMetadata) => tracks.map(track => track.video?.picture);
 
   describe.each([
     ['a buffer', fromData],
@@ -2708,7 +2713,7 @@ describe('picture of an MP4 video track', () => {
 
   it('is the first frame of a Motion JPEG video', async () => {
     const file = path.join(samplePath, 'video', 'motion-jpeg-v3-a2.mov');
-    const [video, audio] = (await mm.parseFile(file)).format.trackInfo;
+    const [video, audio] = (await mm.parseFile(file)).tracks;
     expect(video.video?.picture?.format).toBe('image/jpeg');
     expect(audio.video).toBeUndefined();
   });

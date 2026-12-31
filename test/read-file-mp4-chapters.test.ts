@@ -60,14 +60,14 @@ describe('MPEG-4 chapters', () => {
 
   describe('edit list', () => {
     const durations = async (sample: string) => {
-      const { format } = await mm.parseFile(path.join(mp4Samples, sample));
-      return format.trackInfo.map(track => track.duration);
+      const { tracks } = await mm.parseFile(path.join(mp4Samples, sample));
+      return tracks.map(track => track.duration);
     };
 
     it('applies a trimmed start to the track durations', async () => {
       // 3 seconds of video and 2 seconds of audio, of which the first second is cut off without re-encoding
-      const { format } = await mm.parseFile(path.join(mp4Samples, 'trimmed-start.mp4'));
-      const [video, audio] = format.trackInfo;
+      const { format, tracks } = await mm.parseFile(path.join(mp4Samples, 'trimmed-start.mp4'));
+      const [video, audio] = tracks;
 
       expect(video.duration, 'duration of the video track').toBe(2);
       expect(audio.duration, 'duration of the audio track').toBe(1);
@@ -1739,8 +1739,8 @@ describe('QuickTime chapter edit parsing', () => {
       const data = alter(await fixture(), (box, payload) =>
         box.type === 'trak' && ++track === tagged ? Buffer.concat([payload, metadataBox]) : payload
       );
-      const { common, native, format } = await parse(data, false);
-      expect(format.trackInfo.map(track => track.tags?.map(tag => tag.value))).toEqual(
+      const { common, native, tracks } = await parse(data, false);
+      expect(tracks.map(track => track.native.iTunes?.map(tag => tag.value))).toEqual(
         tagged === 1 ? [['Track title', 'Track comment'], undefined] : [undefined, ['Track title', 'Track comment']]
       );
       // Track 1 is the audio track, track 2 holds the chapters
@@ -1778,20 +1778,17 @@ describe('QuickTime chapter edit parsing', () => {
     const data = alter(await fixture(), (box, payload) =>
       box.type === 'trak' && ++track === 2 ? Buffer.concat([payload, metadataBox]) : payload
     );
-    const { format } = await parse(data, false);
-    expect(format.trackInfo[1]).toMatchObject({
+    const { tracks } = await parse(data, false);
+    expect(tracks[1]).toMatchObject({
       name: 'Track title',
-      comment: 'First comment',
-      description: 'Track description',
-      language: 'nld'
+      language: 'nld',
+      common: {
+        comments: [{ text: 'First comment' }, { text: 'Second comment' }],
+        description: ['Track description']
+      }
     });
-    const { name, comment, description, language } = format.trackInfo[0];
-    expect({ name, comment, description, language }, 'track without tags').toStrictEqual({
-      name: undefined,
-      comment: undefined,
-      description: undefined,
-      language: 'und'
-    });
+    const { name, language, common } = tracks[0];
+    expect({ name, language, common }, 'track without tags').toEqual({ name: undefined, language: 'und', common: {} });
   });
 
   it.each(

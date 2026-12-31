@@ -17,19 +17,21 @@ function findChunk(file: Uint8Array, id: string): number {
 
 describe('Parse RIFF/AVI format', () => {
   it('reads the video and audio stream of an AVI file', async () => {
-    const { format, common } = await mm.parseFile(path.join(aviSamples, 'video-audio.avi'));
+    const { format, common, tracks } = await mm.parseFile(path.join(aviSamples, 'video-audio.avi'));
 
     expect(format.container).toBe('AVI');
     expect(format.hasVideo).toBe(true);
     expect(format.hasAudio).toBe(true);
-    expect(format.trackInfo).toStrictEqual([
+    expect(tracks).toEqual([
       {
         id: 0,
         type: TrackType.video,
         codecId: 'FMP4',
         codecName: 'FMP4',
         duration: 2.1,
-        video: { frameRate: 10, pixelWidth: 32, pixelHeight: 24 }
+        video: { frameRate: 10, pixelWidth: 32, pixelHeight: 24 },
+        common: {},
+        native: {}
       },
       {
         id: 1,
@@ -39,7 +41,9 @@ describe('Parse RIFF/AVI format', () => {
         lossless: false,
         bitrate: 32000,
         duration: (79 * 32) / 1225,
-        audio: { samplingFrequency: 22050, channels: 1 }
+        audio: { samplingFrequency: 22050, channels: 1 },
+        common: {},
+        native: {}
       }
     ]);
     expect(format.containerDuration).toBe(2.1);
@@ -56,13 +60,13 @@ describe('Parse RIFF/AVI format', () => {
   });
 
   it('reads a video-only AVI file', async () => {
-    const { format } = await mm.parseFile(path.join(aviSamples, 'video-only.avi'));
+    const { format, tracks } = await mm.parseFile(path.join(aviSamples, 'video-only.avi'));
 
     expect(format.hasVideo).toBe(true);
     expect(format.hasAudio).toBe(false);
-    expect(format.trackInfo.length).toBe(1);
-    expect(format.trackInfo[0].codecId).toBe('MJPG');
-    expect(format.trackInfo[0].video?.frameRate).toBe(25);
+    expect(tracks.length).toBe(1);
+    expect(tracks[0].codecId).toBe('MJPG');
+    expect(tracks[0].video?.frameRate).toBe(25);
     expect(format.duration).toBe(1.2);
     expect(format.containerDuration).toBe(1.2);
   });
@@ -107,8 +111,8 @@ describe('Parse RIFF/AVI format', () => {
     file.write('strn', padding, 'latin1');
     file.write('Main video\0', padding + 8, 'latin1');
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo[0].name).toBe('Main video');
+    const { tracks } = await mm.parseBuffer(file);
+    expect(tracks[0].name).toBe('Main video');
   });
 
   it('ignores a stream with a truncated stream header', async () => {
@@ -119,8 +123,8 @@ describe('Parse RIFF/AVI format', () => {
     file.write('JUNK', streamHeader + 24, 'latin1');
     file.writeUInt32LE(24, streamHeader + 28);
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo.map(track => [track.id, track.type])).toStrictEqual([[1, TrackType.audio]]);
+    const { tracks } = await mm.parseBuffer(file);
+    expect(tracks.map(track => [track.id, track.type])).toStrictEqual([[1, TrackType.audio]]);
   });
 
   it('omits a video codec which is not a FourCC', async () => {
@@ -128,9 +132,9 @@ describe('Parse RIFF/AVI format', () => {
     // BI_RGB: uncompressed video
     file.writeUInt32LE(0, findChunk(file, 'strf') + 16);
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo[0]).not.toHaveProperty('codecId');
-    expect(format.trackInfo[0].video?.pixelWidth).toBe(32);
+    const { tracks } = await mm.parseBuffer(file);
+    expect(tracks[0]).not.toHaveProperty('codecId');
+    expect(tracks[0].video?.pixelWidth).toBe(32);
   });
 
   it('rejects a truncated CSET chunk', async () => {
@@ -160,8 +164,8 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(file.readUInt32LE(4) + extended.length, 4);
     const openDml = Buffer.concat([file.subarray(0, headerEnd), extended, file.subarray(headerEnd)]);
 
-    const { format } = await mm.parseBuffer(openDml);
-    expect(format.trackInfo[0].duration).toBe(0.4);
+    const { format, tracks } = await mm.parseBuffer(openDml);
+    expect(tracks[0].duration).toBe(0.4);
     expect(format.containerDuration).toBe(2);
     expect(format.duration).toBe(2);
   });
@@ -171,9 +175,9 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(0, findChunk(file, 'avih') + 16);
     file.writeUInt32LE(0, findChunk(file, 'strh') + 32);
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo.length).toBe(1);
-    expect(format.trackInfo[0]).not.toHaveProperty('duration');
+    const { format, tracks } = await mm.parseBuffer(file);
+    expect(tracks.length).toBe(1);
+    expect(tracks[0]).not.toHaveProperty('duration');
     expect(format.duration).toBeUndefined();
     expect(format.containerDuration).toBeUndefined();
   });
@@ -182,8 +186,8 @@ describe('Parse RIFF/AVI format', () => {
     const file = await readFile(path.join(aviSamples, 'video-only.avi'));
     file.writeUInt32LE(0xffffffff, findChunk(file, 'strh') - 4);
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo).toStrictEqual([]);
+    const { format, tracks } = await mm.parseBuffer(file);
+    expect(tracks).toStrictEqual([]);
     expect(format.containerDuration).toBe(1.2);
   });
 
@@ -192,8 +196,8 @@ describe('Parse RIFF/AVI format', () => {
     // dwStart: 50 frames at 25 frames per second
     file.writeUInt32LE(50, findChunk(file, 'strh') + 28);
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo[0].duration).toBe(1.2);
+    const { format, tracks } = await mm.parseBuffer(file);
+    expect(tracks[0].duration).toBe(1.2);
     expect(format.containerDuration).toBe(3.2);
   });
 
@@ -201,8 +205,8 @@ describe('Parse RIFF/AVI format', () => {
     const file = await readFile(path.join(aviSamples, 'video-audio.avi'));
     file.write('txts', findChunk(file, 'strh'), 'latin1');
 
-    const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo.map(track => [track.id, track.type])).toStrictEqual([[1, TrackType.audio]]);
+    const { tracks } = await mm.parseBuffer(file);
+    expect(tracks.map(track => [track.id, track.type])).toStrictEqual([[1, TrackType.audio]]);
   });
 
   it('decodes the INFO tags with the code page declared by CSET', async () => {

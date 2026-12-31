@@ -23,8 +23,6 @@ const targetTypes: Readonly<Record<number, string | undefined>> = TargetType;
 /** Tags of a track which provide a format-neutral property of that track, by upper case tag name */
 const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>> = {
   TITLE: 'name',
-  COMMENT: 'comment',
-  DESCRIPTION: 'description',
   LANGUAGE: 'language'
 };
 
@@ -492,7 +490,7 @@ export class MatroskaParser extends BasicParser {
                 ] as const) {
                   this.metadata.setFormat(
                     flag,
-                    this.metadata.format.trackInfo.some(track => track.type === type)
+                    this.metadata.trackInfo.some(track => track.type === type)
                   );
                 }
                 await this.releaseFileTags();
@@ -790,7 +788,7 @@ export class MatroskaParser extends BasicParser {
     }
     const duration = stream.duration ?? this.metadata.format.duration;
     let bitrate = normalizeBitrate(stream.bitrate);
-    if (bitrate === undefined && this.metadata.format.trackInfo.length === 1 && this.clusterBytes && duration) {
+    if (bitrate === undefined && this.metadata.trackInfo.length === 1 && this.clusterBytes && duration) {
       bitrate = normalizeBitrate((this.clusterBytes * 8) / duration);
     }
     if (bitrate !== undefined) {
@@ -861,7 +859,6 @@ export class MatroskaParser extends BasicParser {
     for (const [uid, tags] of this.trackTags) {
       const track = this.tracksByUid.get(uid);
       if (track) {
-        track.tags = tags;
         this.metadata.addTrackTags(track, 'matroska', tags, trackTagMapping(tags));
         // FFmpeg and mkvmerge write the tags of a track at the album level: the name of the tag decides
         applyTrackTags(track, tags, id => trackTagProperties[id.slice(id.indexOf(':') + 1).toUpperCase()]);

@@ -131,7 +131,7 @@ describe('Parse MPEG-4', () => {
         const metadata = await parse(input);
         expect(metadata.common.title).toBe('Title');
         expect(metadata.common.artist, 'the tag of the track is not a tag of the file').toBeUndefined();
-        expect(metadata.format.trackInfo[0].tags, 'tags of the track, with the key of its own table').toStrictEqual([
+        expect(metadata.tracks[0].native.iTunes, 'tags of the track, with the key of its own table').toStrictEqual([
           { id: 'mdta:artist', value: 'Artist' },
           { id: 'edts', value: 'Edit' }
         ]);
@@ -264,9 +264,9 @@ describe('Parse MPEG-4', () => {
 
       it(`keeps the raw XML on its video track when the UUID precedes the handler (stream=${streamed})`, async () => {
         const input = box('moov', track(1, 'vide', spherical), track(2, 'vide'), track(3, 'soun', spherical));
-        const { format, native } = await parse(input);
-        expect(format.trackInfo.map(t => t.video?.sphericalXml)).toStrictEqual([xml, undefined, undefined]);
-        expect(format.trackInfo[0].tags).toBeUndefined();
+        const { tracks, native } = await parse(input);
+        expect(tracks.map(t => t.video?.sphericalXml)).toStrictEqual([xml, undefined, undefined]);
+        expect(tracks[0].native).toStrictEqual({});
         expect(native.iTunes).toBeUndefined();
       });
 
@@ -280,8 +280,8 @@ describe('Parse MPEG-4', () => {
           box('uuid', uuid),
           box('udta', spherical)
         );
-        const { format, native } = await parse(box('moov', spherical, video), { maxMemoryAllocation: 128 });
-        expect(format.trackInfo[0].video?.sphericalXml).toBeUndefined();
+        const { tracks, native } = await parse(box('moov', spherical, video), { maxMemoryAllocation: 128 });
+        expect(tracks[0].video?.sphericalXml).toBeUndefined();
         expect(native.iTunes).toBeUndefined();
       });
 
@@ -1087,34 +1087,23 @@ describe('Parse MPEG-4', () => {
   it('keeps the tags of a track with that track', async () => {
     // The chapter track holds two comments of its own: 'Chapter 1' and 'Chapter 10'
     const filePath = path.join(mp4Samples, 'chapter-track-comments.m4b');
-    const { common, native, format, tracks } = await mm.parseFile(filePath, { includeChapters: true });
+    const { common, native, tracks } = await mm.parseFile(filePath, { includeChapters: true });
 
     expect(
-      format.trackInfo.map(track => track.tags),
-      'tags of the audio track and of the chapter track'
-    ).toStrictEqual([
-      undefined,
-      [
-        { id: '©cmt', value: 'Chapter 1' },
-        { id: '©cmt', value: 'Chapter 10' }
-      ]
-    ]);
-    expect(
-      format.trackInfo.map(track => track.comment),
-      'comment of each track: the first one of the chapter track'
-    ).toStrictEqual([undefined, 'Chapter 1']);
-    expect(
-      tracks.map(track => [track.id, track.common, track.native]),
-      'mapped and native tags of each track'
+      tracks.map(track => [track.common, track.native]),
+      'mapped and native tags of the audio track and of the chapter track'
     ).toEqual([
-      [format.trackInfo[0].id, {}, {}],
+      [{}, {}],
       [
-        format.trackInfo[1].id,
         { comments: [{ text: 'Chapter 1' }, { text: 'Chapter 10' }] },
-        { iTunes: format.trackInfo[1].tags }
+        {
+          iTunes: [
+            { id: '©cmt', value: 'Chapter 1' },
+            { id: '©cmt', value: 'Chapter 10' }
+          ]
+        }
       ]
     ]);
-    expect(tracks[1], 'replaced by common and native').not.toHaveProperty('tags');
 
     expect(common.comments, 'common.comments').toStrictEqual([{ text: 'Blurb' }]);
     expect(

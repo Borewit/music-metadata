@@ -473,10 +473,10 @@ describe('Parse MP3 files', () => {
     'does not take the profile of a false ADTS sync for that of the MPEG audio: %s',
     async sample => {
       for (const options of [{}, { duration: true }]) {
-        const { format } = await mm.parseFile(path.join(mp3SamplePath, sample), options);
+        const { format, tracks } = await mm.parseFile(path.join(mp3SamplePath, sample), options);
         expect(format.codec).toBe('MPEG 1 Layer 3');
         expect(format.codecProfile ?? '').not.toContain('AAC');
-        expect(format.trackInfo[0].codecProfile ?? '').not.toContain('AAC');
+        expect(tracks[0].codecProfile ?? '').not.toContain('AAC');
       }
     }
   );

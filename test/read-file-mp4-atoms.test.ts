@@ -231,12 +231,12 @@ describe('MPEG-4 atoms and limits', () => {
 
       it('in the video track of a file', async () => {
         const data = fs.readFileSync(path.join(mp4Samples, 'mp4-video.mp4'));
-        const plain = (await mm.parseBuffer(data)).format.trackInfo.find(track => track.video);
+        const plain = (await mm.parseBuffer(data)).tracks.find(track => track.video);
         expect(plain?.video?.rotation, 'rotation of the sample as it is').toBeUndefined();
         const tkhd = data.indexOf('tkhd') + 4;
         expect(data[tkhd], 'version of the track header').toBe(0);
         writeMatrix(new DataView(data.buffer, data.byteOffset), tkhd + 40, abcd, uvw);
-        const video = (await mm.parseBuffer(data)).format.trackInfo.find(track => track.video)?.video;
+        const video = (await mm.parseBuffer(data)).tracks.find(track => track.video)?.video;
         // No rotation is not reported
         expect(video?.rotation).toBe(rotation || undefined);
         // The sizes are those of the picture as stored
@@ -738,27 +738,27 @@ describe('Stream with JPEG image tracks and many empty media-data boxes', () => 
     // isImageTrack is only called while the sorted image-track list is built.
     const classify = vi.spyOn(MP4Parser.prototype as unknown as { isImageTrack(): boolean }, 'isImageTrack');
     try {
-      const { format } = await mm.parseStream(Readable.from([data], { objectMode: false }), {
+      const { tracks } = await mm.parseStream(Readable.from([data], { objectMode: false }), {
         mimeType: 'video/mp4',
         size: data.length
       });
-      return { format, classified: classify.mock.calls.length };
+      return { tracks, classified: classify.mock.calls.length };
     } finally {
       classify.mockRestore();
     }
   };
 
   it('scans 3 JPEG tracks once, not on each of the 500 empty mdat boxes after them', async () => {
-    const { format, classified } = await parseCounted(craftedMp4(3, 500));
+    const { tracks, classified } = await parseCounted(craftedMp4(3, 500));
     // The pictures are still read for a legitimate file.
-    expect(format.trackInfo.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
+    expect(tracks.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
     // The work no longer grows with the number of media-data boxes.
     expect(classified).toBeLessThanOrEqual(3);
   });
 
   it('reads the pictures of 3 JPEG tracks when an empty mdat precedes the moov', async () => {
-    const { format } = await parseCounted(craftedMp4(3, 500, true));
-    expect(format.trackInfo.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
+    const { tracks } = await parseCounted(craftedMp4(3, 500, true));
+    expect(tracks.map(track => track.video?.picture?.format)).toEqual(threeJpegs);
   });
 });
 

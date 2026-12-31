@@ -717,6 +717,7 @@ export interface IStreamFormat {
   lossless?: boolean;
 }
 
+/** Technical description of a track */
 export interface ITrackInfo extends IStreamFormat {
   /**
    * Seconds per tick of the track's media timestamps, expressed as numerator / denominator.
@@ -747,15 +748,6 @@ export interface ITrackInfo extends IStreamFormat {
    * The language tag of the track when the container gives none (MP4, Matroska).
    */
   language?: string;
-  /** Comment of the track, from the tags of the track (MP4, Matroska). */
-  comment?: string;
-  /** Description of the track, from the tags of the track (MP4, Matroska). */
-  description?: string;
-  /**
-   * Native tags held by the track itself (MP4), or which target the track (Matroska).
-   * @deprecated Use `native` or `common` of the track in `metadata.tracks`.
-   */
-  tags?: ITag[];
   audio?: IAudioTrack;
   video?: IVideoTrack;
 }
@@ -769,15 +761,9 @@ export interface ITagContainer<TCommon extends ISharedTagsResult = ICommonMetada
 }
 
 /** A track: its technical description, together with the tags of the track itself */
-export interface ITrack extends Omit<ITrackInfo, 'tags' | 'comment' | 'description'>, ITagContainer<ITrackCommon> {}
+export interface ITrack extends ITrackInfo, ITagContainer<ITrackCommon> {}
 
 export interface IFormat extends Readonly<IStreamFormat> {
-  /**
-   * Technical description of each track, including single-track audio files.
-   * @deprecated Use `metadata.tracks`, which holds the tags of each track as well.
-   */
-  readonly trackInfo: ITrackInfo[];
-
   /**
    * E.g.: 'flac'
    */

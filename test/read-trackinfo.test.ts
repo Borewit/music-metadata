@@ -31,7 +31,7 @@ describe('metadata.tracks', () => {
     expect(tracks).toEqual([
       { id: 1, type: TrackType.audio, duration: 2, common: { artist: 'Singer' }, native: { iTunes: tags } }
     ]);
-    expect(format.trackInfo, 'without the tags').toStrictEqual([{ id: 1, type: TrackType.audio, duration: 2 }]);
+    expect(format, 'replaced by tracks').not.toHaveProperty('trackInfo');
     expect(quality.warnings, 'one warning for a tag of both').toStrictEqual([{ message: 'Empty picture tag found' }]);
     expect(events, 'only the tags of the file are reported').toStrictEqual(['title']);
   });
@@ -84,9 +84,12 @@ describe('metadata.tracks', () => {
   });
 
   it('holds the single track of an audio file, of which the tags are those of the file', async () => {
-    const { common, format, tracks } = await mm.parseFile(path.join(samplePath, 'flac', '04 Long Drive.flac'));
+    const { common, tracks } = await mm.parseFile(path.join(samplePath, 'flac', '04 Long Drive.flac'));
     expect(common.title).toBeTypeOf('string');
-    expect(tracks).toEqual([{ ...format.trackInfo[0], common: {}, native: {} }]);
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0]).toMatchObject({ type: TrackType.audio, codecName: 'FLAC' });
+    expect(tracks[0].common).toEqual({});
+    expect(tracks[0].native).toEqual({});
     expect(tracks[0].common.getArtist()).toBeUndefined();
   });
 
@@ -100,7 +103,7 @@ describe('metadata.tracks', () => {
   });
 });
 
-describe('format.trackInfo', () => {
+describe('Technical description of a track', () => {
   describe('Bitrate normalization', () => {
     for (const bitrate of [
       undefined,
@@ -120,7 +123,7 @@ describe('format.trackInfo', () => {
         }
         metadata.addStreamInfo({ type: TrackType.audio, bitrate });
         const fallback = createAudioTrackInfo(metadata.format);
-        for (const track of [metadata.format.trackInfo[0], fallback]) {
+        for (const track of [metadata.trackInfo[0], fallback]) {
           if (bitrate !== undefined && Number.isFinite(bitrate) && bitrate > 0) {
             expect(track.bitrate).toBe(bitrate);
           } else {
@@ -160,9 +163,9 @@ describe('format.trackInfo', () => {
     ];
     for (const sample of samples) {
       it(sample, async () => {
-        const { format } = await mm.parseFile(path.join(samplePath, sample), { duration: true });
-        expect(format.trackInfo).toHaveLength(1);
-        const [track] = format.trackInfo;
+        const { format, tracks } = await mm.parseFile(path.join(samplePath, sample), { duration: true });
+        expect(tracks).toHaveLength(1);
+        const [track] = tracks;
         expect(track.type).toBe(TrackType.audio);
         expect(track.video).toBeUndefined();
         expect(track.codecName).toBe(format.codec);
@@ -188,15 +191,15 @@ describe('format.trackInfo', () => {
         { path: file, size: buffer.length },
         options
       );
-      expect(bufferMetadata.format.trackInfo).toStrictEqual(fileMetadata.format.trackInfo);
-      expect(streamMetadata.format.trackInfo).toStrictEqual(fileMetadata.format.trackInfo);
+      expect(bufferMetadata.tracks).toStrictEqual(fileMetadata.tracks);
+      expect(streamMetadata.tracks).toStrictEqual(fileMetadata.tracks);
     });
   });
 
   describe('ASF', () => {
     it('describes audio stream properties', async () => {
-      const { format } = await mm.parseFile(path.join(samplePath, 'asf', 'issue_57.wma'));
-      expect(format.trackInfo).toStrictEqual([
+      const { tracks } = await mm.parseFile(path.join(samplePath, 'asf', 'issue_57.wma'));
+      expect(tracks).toEqual([
         {
           id: 1,
           type: TrackType.audio,
@@ -204,15 +207,17 @@ describe('format.trackInfo', () => {
           codecName: 'Windows Media Audio 9.2',
           bitrate: 128639,
           lossless: false,
-          audio: { bitDepth: 16, channels: 2, samplingFrequency: 44100 }
+          audio: { bitDepth: 16, channels: 2, samplingFrequency: 44100 },
+          common: {},
+          native: {}
         }
       ]);
     });
 
     it('describes audio and video streams', async () => {
-      const { format } = await mm.parseFile(path.join(samplePath, 'asf', 'elephant.asf'));
-      expect(format.trackInfo).toHaveLength(2);
-      const [audio, video] = format.trackInfo;
+      const { tracks } = await mm.parseFile(path.join(samplePath, 'asf', 'elephant.asf'));
+      expect(tracks).toHaveLength(2);
+      const [audio, video] = tracks;
       expect(audio).toMatchObject({ id: 1, type: TrackType.audio, codecName: 'Windows Media Audio V2' });
       expect(audio.audio).toStrictEqual({ bitDepth: 16, channels: 1, samplingFrequency: 8000 });
       expect(video).toMatchObject({
@@ -228,9 +233,9 @@ describe('format.trackInfo', () => {
 
   describe('Matroska', () => {
     it('describes WebM tracks and applies container defaults', async () => {
-      const { format } = await mm.parseFile(path.join(samplePath, 'matroska', 'big-buck-bunny_trailer-short.vp8.webm'));
-      expect(format.trackInfo).toHaveLength(2);
-      const [video, audio] = format.trackInfo;
+      const { tracks } = await mm.parseFile(path.join(samplePath, 'matroska', 'big-buck-bunny_trailer-short.vp8.webm'));
+      expect(tracks).toHaveLength(2);
+      const [video, audio] = tracks;
       expect(video).toMatchObject({ id: 1, type: TrackType.video, codecId: 'V_VP8', codecName: 'VP8' });
       expect(video.video).toStrictEqual({
         displayHeight: 360,
@@ -241,7 +246,7 @@ describe('format.trackInfo', () => {
       });
       expect(audio).toMatchObject({ id: 2, type: TrackType.audio, codecId: 'A_VORBIS', codecName: 'Vorbis' });
       expect(audio.audio).toStrictEqual({ channels: 1, samplingFrequency: 44100 });
-      for (const track of format.trackInfo) {
+      for (const track of tracks) {
         expect(track).toMatchObject({
           flagDefault: true,
           flagEnabled: true,
@@ -253,9 +258,9 @@ describe('format.trackInfo', () => {
     });
 
     it('keeps commentary, subtitles and their languages separate', async () => {
-      const { format } = await mm.parseFile(path.join(samplePath, 'matroska', 'matroska-test-w1-test5-short.mkv'));
-      expect(format.trackInfo).toHaveLength(11);
-      const [video, audio, ...others] = format.trackInfo;
+      const { tracks } = await mm.parseFile(path.join(samplePath, 'matroska', 'matroska-test-w1-test5-short.mkv'));
+      expect(tracks).toHaveLength(11);
+      const [video, audio, ...others] = tracks;
       expect(video).toMatchObject({
         id: 1,
         type: TrackType.video,
@@ -287,9 +292,9 @@ describe('format.trackInfo', () => {
 
   describe('MPEG-4', () => {
     it('describes audio, video and caption tracks independently', async () => {
-      const { format } = await mm.parseFile(path.join(samplePath, 'mp4', 'Mr. Pickles S02E07 My Dear Boy.mp4'));
-      expect(format.trackInfo).toHaveLength(4);
-      const [audio, video, alternateAudio, captions] = format.trackInfo;
+      const { tracks } = await mm.parseFile(path.join(samplePath, 'mp4', 'Mr. Pickles S02E07 My Dear Boy.mp4'));
+      expect(tracks).toHaveLength(4);
+      const [audio, video, alternateAudio, captions] = tracks;
       expect(audio).toMatchObject({
         id: 1,
         type: TrackType.audio,

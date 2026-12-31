@@ -40,12 +40,6 @@ const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>>
   '©nam': 'name',
   'mdta:title': 'name',
   'mdta:com.apple.quicktime.title': 'name',
-  '©cmt': 'comment',
-  'mdta:comment': 'comment',
-  'mdta:com.apple.quicktime.comment': 'comment',
-  desc: 'description',
-  'mdta:description': 'description',
-  'mdta:com.apple.quicktime.description': 'description',
   '----:com.apple.itunes:language': 'language',
   'mdta:language': 'language'
 };
@@ -1617,7 +1611,6 @@ export class MP4Parser extends BasicParser {
       }
     }
     if (track.tags.length > 0) {
-      info.tags = track.tags;
       this.metadata.addTrackTags(info, tagFormat, track.tags);
       applyTrackTags(info, track.tags, id => trackTagProperties[id.toLowerCase()]);
     }

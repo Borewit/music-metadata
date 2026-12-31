@@ -44,6 +44,9 @@ export interface INativeMetadataCollector extends IWarningCollector {
 
   readonly quality: IQualityInformation;
 
+  /** Technical description of each track, which parsers may complete after adding it */
+  readonly trackInfo: ITrackInfo[];
+
   /**
    * @returns {boolean} true if one or more tags have been found
    */
@@ -82,9 +85,10 @@ export interface INativeMetadataCollector extends IWarningCollector {
  */
 export class MetadataCollector implements INativeMetadataCollector {
   public readonly format: IFormat = {
-    tagTypes: [],
-    trackInfo: []
+    tagTypes: []
   };
+
+  public readonly trackInfo: ITrackInfo[] = [];
 
   public readonly native: INativeTags = {};
 
@@ -140,10 +144,10 @@ export class MetadataCollector implements INativeMetadataCollector {
       delete streamInfo.bitrate;
     }
     const limit = this.maxTotalEntries;
-    if (this.format.trackInfo.length >= limit) {
+    if (this.trackInfo.length >= limit) {
       throw new UnexpectedFileContentError('metadata', `Track count exceeds limit ${limit}`);
     }
-    this.format.trackInfo.push(streamInfo);
+    this.trackInfo.push(streamInfo);
   }
 
   public addTrackTags(
@@ -178,10 +182,10 @@ export class MetadataCollector implements INativeMetadataCollector {
 
   /** Tracks as found so far, composed on each access: parsers complete the technical description afterwards */
   public get tracks(): ITrack[] {
-    return this.format.trackInfo.map(track => {
-      const { tags: _tags, comment: _comment, description: _description, ...info } = track;
-      return { ...info, ...(this.trackTags.get(track) ?? { common: createCommonMetadata(), native: {} }) };
-    });
+    return this.trackInfo.map(track => ({
+      ...track,
+      ...(this.trackTags.get(track) ?? { common: createCommonMetadata(), native: {} })
+    }));
   }
 
   public setFormat<K extends keyof IFormat>(key: K, value: IFormat[K]): void {

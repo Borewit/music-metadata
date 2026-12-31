@@ -198,9 +198,9 @@ export class OggParser extends BasicParser {
       this.metadata.addWarning('Chained Ogg file: without the duration option, only the first part is read');
       return;
     }
-    const [track] = this.metadata.format.trackInfo;
+    const [track] = this.metadata.trackInfo;
     const first = this.getLinkAudio();
-    if (this.metadata.format.trackInfo.length !== 1 || !first) {
+    if (this.metadata.trackInfo.length !== 1 || !first) {
       this.metadata.addWarning('Chained Ogg file: only the first part is read');
       return;
     }
@@ -434,7 +434,7 @@ export class OggParser extends BasicParser {
         }
         this.metadata.addStreamInfo(track);
       } else if (format.hasVideo) {
-        const track = format.trackInfo[0] ?? { type: TrackType.video, codecName: format.codec };
+        const track = stream.metadata.trackInfo[0] ?? { type: TrackType.video, codecName: format.codec };
         track.id = stream.streamSerial;
         if (track.duration && track.duration > 0 && (stream.closed || endOfStream) && stream.sizeKnown) {
           track.bitrate = (stream.payloadBytes * 8) / track.duration;
