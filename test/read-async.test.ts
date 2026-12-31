@@ -354,6 +354,11 @@ describe('Observer updates during asynchronous parsing', () => {
         value: 271.7733333333333
       },
       {
+        id: 'numberOfSamples',
+        type: 'format',
+        value: 11985204
+      },
+      {
         id: 'tool',
         type: 'format',
         value: 'reference libFLAC 1.2.1 20070917'

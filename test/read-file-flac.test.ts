@@ -322,6 +322,7 @@ describe('Parse FLAC Vorbis comment', () => {
     const { format } = await mm.parseFile(filePath);
 
     expect(format.duration, 'format.duration').toBeUndefined();
+    expect(format.numberOfSamples).toBeUndefined();
   });
 
   it('recovers the duration via a frame scan when totalSamples is zero (duration: true)', async () => {
@@ -879,6 +880,15 @@ describe('Parse FLAC Vorbis comment', () => {
         'Whoa (oh, yeah), whoa (oh, yeah)\r\n' +
         'We gotta make it out alive'
     );
+  });
+
+  it('reports the STREAMINFO sample count for the file and audio track', async () => {
+    const filePath = path.join(flacFilePath, 'flac-multiple-album-artists-tags.flac');
+    const { format, tracks } = await mm.parseFile(filePath);
+
+    expect(format.numberOfSamples).toBe(44100);
+    expect(format.duration).toBe(1);
+    expect(tracks[0].audio?.numberOfSamples).toBe(44100);
   });
 
   it('maps ENCODER to common.tool', async () => {
