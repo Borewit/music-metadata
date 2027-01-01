@@ -769,7 +769,8 @@ it('rejects a final comment count above the parser limit before replacing a file
     await writeFile(target, input);
     for (const options of [{ dryRun: true }, { atomic: true }, { atomic: false }]) {
       await expect(updateFile(target, { title: 'Added' }, { ...options, backup: true })).rejects.toThrow(message);
-      expect(await readFile(target)).toEqual(input);
+      // Not toEqual: that compares these 6 MB item by item, which is slow with Bun
+      expect((await readFile(target)).equals(input)).toBe(true);
       expect(await readdir(directory)).toEqual(['input.opus']);
     }
   } finally {
