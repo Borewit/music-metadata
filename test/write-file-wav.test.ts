@@ -69,7 +69,7 @@ describe('WAV ID3v2.4 writing', () => {
       text: '第一行',
       contentType: 1,
       timeStampFormat: 2,
-      syncText: [{ text: '第一行', timestamp: 1250 }]
+      lines: [{ text: '第一行', timestamp: 1250 }]
     } as const;
     // Text which holds the synchronized lines is one LRC text
     const lrc = await parseBuffer(await updateBuffer(wav(), { lyrics: synchronized }), { mimeType: 'audio/wav' });

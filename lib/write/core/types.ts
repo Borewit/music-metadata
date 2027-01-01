@@ -1,4 +1,4 @@
-import type { IChapter, IComment, ICommonTagsResult, ICustomTag, ILyricsText, IPicture, IUrlTag } from '../../type.js';
+import type { IChapter, IComment, ICommonTagsResult, ICustomTag, ILyricsLine, IPicture, IUrlTag } from '../../type.js';
 
 /**
  * A tag value that may be set, replaced, or removed.
@@ -46,13 +46,6 @@ export interface Picture extends IPicture {
 export type Comment = IComment;
 
 /**
- * One line of synchronized lyrics.
- *
- * Identical to `music-metadata`'s `ILyricsText`.
- */
-export type SynchronizedLyricsText = ILyricsText;
-
-/**
  * One lyrics entry accepted by `TagPatch.lyrics`.
  *
  * This is structurally compatible with `music-metadata`'s `IComment` and
@@ -62,22 +55,21 @@ export type SynchronizedLyricsText = ILyricsText;
  * Which properties survive depends on the container:
  *
  * - MP3/ADTS AAC/WAV preserve `language`, `descriptor`, `contentType`, `timeStampFormat`
- *   and `syncText` by writing `USLT` and/or `SYLT` frames.
- *   An entry as it is read from LRC text, with a `text` which holds the lines of `syncText`,
- *   is written as LRC text in one `USLT` frame.
- * - FLAC stores `text` in `LYRICS`, or an LRC string when `syncText` is present.
+ *   and `lines` by writing `USLT` and/or `SYLT` frames.
+ *   An entry with `lines` is written as `SYLT`, or as LRC text in `USLT` when it has a `text` as well,
+ *   as an entry which is read from LRC text has.
+ * - FLAC stores `text` in `LYRICS`, or an LRC string when `lines` is present.
  *   Language, descriptor, content type and timestamp format are not stored.
- * - LRC text is written with a time of the form `[mm:ss.xxx]` for each line; lines of `text` without a time are kept,
- *   LRC ID tags such as `[ar:Artist]` are not.
+ * - LRC text is written with a time of the form `[mm:ss.xxx]` for each line, and `<mm:ss.xxx>` for each word;
+ *   LRC ID tags such as `[ar:Artist]` are not kept.
  * - WMA/ASF stores plain text in `WM/Lyrics`; synchronized lines are joined with newlines.
  *   Timing, language, descriptor and other ID3 attributes are not stored.
  * - APEv2 stores plain text in `Lyrics`; synchronized lines are joined with newlines.
  *   Timing and ID3 attributes are not stored.
- * - MP4 stores `text` in `©lyr`; when only `syncText` is supplied, the line
- *   texts are joined with newlines. Timing and ID3 attributes are not stored.
+ * - MP4 stores plain text in `©lyr`; synchronized lines are joined with newlines. Timing and ID3 attributes are not stored.
  */
 export interface LyricsEntry {
-  /** Un-synchronized lyrics text. */
+  /** Un-synchronized lyrics text. Of an entry with `lines`, the text of the lines is written instead. */
   text?: string;
   /** Three-letter ID3 language code, for example `eng` or `zho`. */
   language?: string;
@@ -87,15 +79,15 @@ export interface LyricsEntry {
   contentType?: number;
   /**
    * ID3 `SYLT` timestamp format. Defaults to milliseconds (`2`) for ID3 output.
-   * A value of `1` or `2` preserves an empty ID3 synchronized entry even when `syncText` is empty or omitted.
+   * A value of `1` or `2` preserves an empty ID3 synchronized entry even when `lines` is empty or omitted.
    * FLAC LRC output requires milliseconds (`2`); MP4 ignores it.
    */
   timeStampFormat?: number;
   /**
-   * Synchronized lines. FLAC rejects CR/LF in line text, writes these as LRC and requires millisecond
-   * timestamps on every line.
+   * Synchronized lines, with optional words: the `text` of a line must match its `words`.
+   * FLAC writes these as LRC, which requires timestamps in milliseconds and no CR/LF in the text of a line.
    */
-  syncText?: readonly SynchronizedLyricsText[];
+  lines?: readonly ILyricsLine[];
 }
 
 /**
@@ -107,10 +99,9 @@ export interface LyricsEntry {
  *
  * A lyrics patch replaces the complete lyrics value for the edited format.
  * On MP3/ADTS AAC/WAV, text-only input removes existing `SYLT` frames and synchronized
- * input removes existing `USLT` frames. Use an entry containing both `text` and
- * `syncText` to keep both representations.
+ * input removes existing `USLT` frames. Use an entry with `text` and another one with `lines`
+ * to write both representations.
  * ID3 writing preserves the order of reader-produced lyrics entries, including empty synchronized entries.
- * A combined entry is written as `USLT` followed by `SYLT` and reads back as two common entries.
  *
  * Writing parsed LRC lyrics back normalizes the timestamps (for example `[00:01.25]` becomes `[00:01.250]`).
  * `MediaFile.save()` keeps the stored LRC text of lyrics which were not changed.

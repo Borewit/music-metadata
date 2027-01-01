@@ -188,7 +188,7 @@ describe('MP4 metadata', () => {
       lyrics: {
         contentType: 1,
         timeStampFormat: 2,
-        syncText: [
+        lines: [
           { text: 'First', timestamp: 1250 },
           { text: 'Second', timestamp: 2000 }
         ]
@@ -196,12 +196,12 @@ describe('MP4 metadata', () => {
     });
     const synchronizedTags = await readTags(synchronized);
     expect(synchronizedTags.common.lyrics?.map(lyrics => lyrics.text)).toEqual(['First\nSecond']);
-    expect(synchronizedTags.common.lyrics?.[0]?.syncText).toEqual([]);
+    expect(synchronizedTags.common.lyrics?.[0]?.lines).toEqual([]);
 
     const combined = await updateBuffer(input, {
-      lyrics: { text: 'Text wins', contentType: 1, timeStampFormat: 2, syncText: [{ text: 'Ignored', timestamp: 0 }] }
+      lyrics: { text: 'Old line', contentType: 1, timeStampFormat: 2, lines: [{ text: 'New line', timestamp: 0 }] }
     });
-    expect((await readTags(combined)).common.lyrics?.map(lyrics => lyrics.text)).toEqual(['Text wins']);
+    expect((await readTags(combined)).common.lyrics?.map(lyrics => lyrics.text)).toEqual(['New line']);
 
     for (const value of ['', [], null] as const) {
       const cleared = await updateBuffer(synchronized, { lyrics: value });

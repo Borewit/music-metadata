@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import * as strtok from 'strtok3';
 import { MetadataCollector } from '../lib/common/MetadataCollector.js';
-import { type ILyricsTag, LyricsContentType, TimestampFormat } from '../lib/core.js';
+import { type ISynchronizedLyricsFrame, LyricsContentType, TimestampFormat } from '../lib/core.js';
 import type { IGeneralEncapsulatedObject } from '../lib/id3v2/FrameParser.js';
 import { ID3v2Parser } from '../lib/id3v2/ID3v2Parser.js';
 import type { IPicture } from '../lib/index.js';
@@ -634,7 +634,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const id3v23 = mm.orderTags(native['ID3v2.3']);
       expect(id3v23.USLT, 'Should contain ID3v2.3 USLT tag').toBeDefined();
       expect(id3v23.USLT.length, 'id3v23.USLT.length').toBe(1);
-      const uslt = id3v23.USLT[0] as ILyricsTag;
+      const uslt = id3v23.USLT[0] as ISynchronizedLyricsFrame;
       expect(uslt.descriptor, 'id3v23.USLT.description').toBe("Sinner's Prayer");
       expect(uslt.language, 'id3v23.USLT.language').toBe('eng');
       expect(uslt.text, 'id3v23.USLT.text').toBeDefined();
@@ -659,7 +659,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       expect(format.codec).toBe('MPEG 1 Layer 3');
       expect(native['ID3v2.3'], 'Presence of ID3v2.3 tag header').toBeDefined();
       const id3v23 = mm.orderTags(native['ID3v2.3']);
-      const syltTags = id3v23.SYLT as ILyricsTag[];
+      const syltTags = id3v23.SYLT as ISynchronizedLyricsFrame[];
       expect(syltTags.length, 'Number of SYLT tags').toBe(3);
 
       [syltTags[0], syltTags[1]].forEach(sylt => {

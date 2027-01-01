@@ -19,7 +19,6 @@ export type {
   NumberPairPatch,
   Picture,
   PlanOptions,
-  SynchronizedLyricsText,
   TagPatch,
   TextPatch,
   UpdateBytes,

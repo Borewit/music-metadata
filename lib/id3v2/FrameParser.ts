@@ -5,7 +5,7 @@ import * as util from '../common/Util.js';
 import { decodeUintBE } from '../common/Util.js';
 import { Genres } from '../id3v1/ID3v1Parser.js';
 import { makeUnexpectedFileContentError } from '../ParseError.js';
-import type { IComment, ILyricsTag } from '../type.js';
+import type { IComment, ISynchronizedLyricsFrame } from '../type.js';
 import { getFrameHeaderLength, readFrameHeader, stripFrameInfo } from './FrameHeader.js';
 import { ChapterInfo, type IChapterInfo } from './ID3v2ChapterToken.js';
 import {
@@ -386,7 +386,7 @@ export class FrameParser {
         const syltHeader = SyncTextHeader.get(uint8Array, 0);
         uint8Array = uint8Array.subarray(SyncTextHeader.len);
 
-        const result: ILyricsTag = {
+        const result: ISynchronizedLyricsFrame = {
           descriptor: '',
           ...(syltHeader.language === undefined ? {} : { language: syltHeader.language }),
           contentType: syltHeader.contentType,

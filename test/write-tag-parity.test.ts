@@ -5,7 +5,6 @@ import path from 'node:path';
 import {
   type ICommonTagsResult,
   type ILyricsTag,
-  type ILyricsText,
   InvalidPatchError,
   lrcToLyrics,
   parseBuffer,
@@ -391,7 +390,7 @@ describe('lyrics patch semantics', () => {
         descriptor: '原文',
         contentType: 1,
         timeStampFormat: 2,
-        syncText: [{ text: '第一行', timestamp: 1250 }]
+        lines: [{ text: '第一行', timestamp: 1250 }]
       }
     });
     expect(nativeTags(await parseBuffer(synchronized, { mimeType: 'audio/mpeg' }), 'SYLT')).toHaveLength(1);
@@ -423,7 +422,7 @@ describe('lyrics patch semantics', () => {
       text: '第一行',
       contentType: 1,
       timeStampFormat: 2,
-      syncText: [{ text: '第一行', timestamp: 1250 }]
+      lines: [{ text: '第一行', timestamp: 1250 }]
     } as const;
     const { text, ...timed } = combined;
     const both = await updateBuffer(mp3(), { lyrics: [{ language: 'zho', descriptor: '原文', text }, timed] });
@@ -441,7 +440,7 @@ describe('lyrics patch semantics', () => {
         language: 'eng',
         contentType: 1,
         timeStampFormat: 2,
-        syncText: [{ text: 'Synchronized only', timestamp: 500 }]
+        lines: [{ text: 'Synchronized only', timestamp: 500 }]
       }
     });
     const syncMetadata = await parseBuffer(syncOnly, { mimeType: 'audio/mpeg' });
@@ -451,7 +450,7 @@ describe('lyrics patch semantics', () => {
 
   it('defaults optional ID3 synchronized lyrics headers', async () => {
     const output = await updateBuffer(mp3(), {
-      lyrics: { syncText: [{ text: 'Words', timestamp: 1000 }] }
+      lyrics: { lines: [{ text: 'Words', timestamp: 1000 }] }
     });
     const metadata = await parseBuffer(output, { mimeType: 'audio/mpeg' });
     expect(nativeTags(metadata, 'SYLT')[0]?.value).toMatchObject({ contentType: 1, timeStampFormat: 2 });
@@ -464,7 +463,7 @@ describe('lyrics patch semantics', () => {
         text: 'Words',
         contentType: 1,
         timeStampFormat: 2,
-        syncText: [{ text: 'Words', timestamp: 0 }]
+        lines: [{ text: 'Words', timestamp: 0 }]
       }))
     });
     for (const value of ['', [], null] as const) {
@@ -496,7 +495,7 @@ describe('lyrics patch semantics', () => {
     const input = makeFlac({ comments: [{ key: 'LYRICS', value: '[00:01.25]First' }] });
     const before = await parseBuffer(input, { mimeType: 'audio/flac' });
     expect(before.native.vorbis).toContainEqual({ id: 'LYRICS', value: '[00:01.25]First' });
-    expect(before.common.lyrics?.[0]?.syncText).toEqual([{ text: 'First', timestamp: 1250 }]);
+    expect(before.common.lyrics?.[0]?.lines).toEqual([{ text: 'First', timestamp: 1250 }]);
 
     const commonRoundTrip = await updateBuffer(input, { lyrics: before.common.lyrics ?? null });
     expect((await parseBuffer(commonRoundTrip, { mimeType: 'audio/flac' })).native.vorbis).toContainEqual({
@@ -506,7 +505,7 @@ describe('lyrics patch semantics', () => {
 
     const [entry] = before.common.lyrics!;
     const edited = await updateBuffer(input, {
-      lyrics: [{ ...entry, text: undefined, syncText: [{ text: 'First', timestamp: 1300 }] }]
+      lyrics: [{ ...entry, text: undefined, lines: [{ text: 'First', timestamp: 1300 }] }]
     });
     expect((await parseBuffer(edited, { mimeType: 'audio/flac' })).native.vorbis).toContainEqual({
       id: 'LYRICS',
@@ -548,7 +547,7 @@ describe('structured common values', () => {
         descriptor: 'Timing',
         contentType: 1,
         timeStampFormat: 2,
-        syncText: [
+        lines: [
           { text: 'First', timestamp: 1250 },
           { text: 'Second', timestamp: 62345 }
         ]
@@ -567,7 +566,7 @@ describe('structured common values', () => {
       {
         contentType: 1,
         timeStampFormat: 2,
-        syncText: [
+        lines: [
           { text: 'First', timestamp: 1250 },
           { text: 'Second', timestamp: 62345 }
         ]
@@ -591,27 +590,36 @@ describe('structured common values', () => {
   ] as const)('rejects embedded %j in LRC entry %i without changing the buffer', async (newline, index) => {
     const source = makeFlac();
     const original = Uint8Array.from(source);
-    const syncText = [
+    const lines = [
       { text: 'First', timestamp: 0 },
       { text: 'Later', timestamp: 1000 }
     ];
-    syncText[index]!.text += `${newline}[00:02.000]Injected`;
-    const result = updateBuffer(source, { lyrics: { timeStampFormat: 2, syncText } });
+    lines[index]!.text += `${newline}[00:02.000]Injected`;
+    const result = updateBuffer(source, { lyrics: { timeStampFormat: 2, lines } });
     await expect(result).rejects.toBeInstanceOf(InvalidPatchError);
     await expect(result).rejects.toThrow('Vorbis synchronized lyrics line text must not contain CR or LF');
     expect(source).toEqual(original);
   });
   describe('lyrics with a time for each word, as read from ID3v2 SYLT', () => {
-    const lrc = '[00:01.000]<00:01.000>One <00:01.500>two\n[00:04.000]<00:04.000>Three <00:04.500>four';
+    const lrc = '[00:01.000]<00:01.000>One <00:01.500>two\n[00:04.000]<00:04.200>Three <00:04.500>four';
 
     async function readWordLyrics(): Promise<ILyricsTag> {
       const mp3 = await updateBuffer(await readFile(path.join(samplePath, 'mp3', 'id3v2.4.mp3')), {
-        lyrics: [lrcToLyrics(lrc, { wordTimes: true })!]
+        lyrics: [{ ...lrcToLyrics(lrc)!, text: undefined }]
       });
-      const { common } = await parseBuffer(mp3, { mimeType: 'audio/mpeg' });
-      const lyrics = common.lyrics?.find(entry => entry.syncText.length > 0);
-      const words: ILyricsText[] | undefined = lyrics?.syncText;
-      expect(words?.map(word => word.text)).toStrictEqual(['One ', 'two', '\nThree ', 'four']);
+      const { common, native } = await parseBuffer(mp3, { mimeType: 'audio/mpeg' });
+      const lyrics = common.lyrics?.find(entry => entry.lines.length > 0);
+      // ID3 SYLT holds the words, and the line which starts before its first word
+      expect(native['ID3v2.4'].find(tag => tag.id === 'SYLT')?.value).toMatchObject({
+        syncText: [
+          { text: 'One ', timestamp: 1000 },
+          { text: 'two', timestamp: 1500 },
+          { text: '\n', timestamp: 4000 },
+          { text: 'Three ', timestamp: 4200 },
+          { text: 'four', timestamp: 4500 }
+        ]
+      });
+      expect(lyrics?.lines).toStrictEqual(lrcToLyrics(lrc)?.lines);
       return lyrics!;
     }
 
@@ -619,8 +627,9 @@ describe('structured common values', () => {
       const output = await updateBuffer(await readFile(path.join(samplePath, sample)), {
         lyrics: [await readWordLyrics()]
       });
-      const { native } = await parseBuffer(output);
+      const { common, native } = await parseBuffer(output);
       expect(native.vorbis).toContainEqual({ id: 'LYRICS', value: lrc });
+      expect(common.lyrics?.[0].lines).toStrictEqual(lrcToLyrics(lrc)?.lines);
     });
 
     it.each(['mp4/alac.m4a', 'ape/monkeysaudio.ape', 'asf/issue_57.wma'])(

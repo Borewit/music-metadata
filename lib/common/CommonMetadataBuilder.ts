@@ -1,5 +1,14 @@
 import { isLrc, normalizeLyricsTag, parseLrc, parseLyrics } from '../lrc/LyricsParser.js';
-import type { AnyTagValue, IComment, ICommonMetadata, ILyricsTag, IOptions, IPicture, IRating } from '../type.js';
+import type {
+  AnyTagValue,
+  IComment,
+  ICommonMetadata,
+  ILyricsTag,
+  IOptions,
+  IPicture,
+  IRating,
+  ISynchronizedLyricsFrame
+} from '../type.js';
 import { parseOriginationDate } from '../wav/OriginationDate.js';
 import { getMaxMemoryAllocation, getMaxMetadataEntries } from './Allocation.js';
 import { getArtist, getArtists } from './Artists.js';
@@ -100,9 +109,10 @@ export class CommonMetadataBuilder {
     private readonly opts: IOptions
   ) {}
 
-  /** Count the lines of parsed lyrics, of which the text is already counted as one entry */
-  private reserveLyricLines({ syncText }: ILyricsTag): void {
-    this.context.reserveEntries(Math.max(0, syncText.length - 1));
+  /** Count the lines and words of parsed lyrics, of which the text is already counted as one entry */
+  private reserveLyricLines({ lines }: ILyricsTag): void {
+    const entries = lines.reduce((count, line) => count + 1 + (line.words?.length ?? 0), 0);
+    this.context.reserveEntries(Math.max(0, entries - 1));
   }
 
   /**
@@ -349,7 +359,7 @@ export class CommonMetadataBuilder {
           tag.value = parseLyrics(tag.value, getMaxMetadataEntries(this.opts), getMaxMemoryAllocation(this.opts));
           this.reserveLyricLines(tag.value as ILyricsTag);
         } else if (tag.value && typeof tag.value === 'object' && !Array.isArray(tag.value)) {
-          const lyrics = tag.value as IComment & Partial<ILyricsTag>;
+          const lyrics = tag.value as IComment & Partial<ISynchronizedLyricsFrame>;
           if (lyrics.syncText === undefined && typeof lyrics.text === 'string' && isLrc(lyrics.text)) {
             // LRC text embedded in an un-synchronized lyrics frame (ID3 USLT/ULT)
             tag.value = {

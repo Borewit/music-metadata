@@ -454,17 +454,27 @@ A translation is a separate entry of `common.lyrics`, with its own `descriptor` 
 
 ```ts
 lyricsToLrc(lyrics: ILyricsTag, options?: { wordTimes?: boolean }): string | undefined
-lrcToLyrics(lrc: string, options?: { wordTimes?: boolean }): ILyricsTag | undefined
+lrcToLyrics(lrc: string): ILyricsTag | undefined
 ```
 
-`lyricsToLrc` joins words or syllables with their own time, as ID3 `SYLT` may hold, to lines with the time of their first word,
-when line breaks mark the lines.
-It returns `undefined` for lyrics without timestamps in milliseconds, or which LRC cannot hold;
+`lyricsToLrc` returns `undefined` for lyrics without timestamps in milliseconds, or which LRC cannot hold;
 `lrcToLyrics` returns `undefined` for text without LRC time tags. LRC ID tags, such as `[ar:Artist]`, are not kept.
 
-With `wordTimes: true` the time of each word is kept, as enhanced LRC has it: `[00:01.000]<00:01.000>Strang<00:01.300>ers`.
-`lrcToLyrics` then gives an entry per word.
-Not every player reads these word time tags.
+The synchronized lines are in `lines`, the same for LRC and ID3 `SYLT`. A line has `words` when these have their own time:
+
+```js
+{
+  text: 'Strangers',
+  timestamp: 1000,
+  words: [
+    { text: 'Strang', timestamp: 1000 },
+    { text: 'ers', timestamp: 1300 }
+  ]
+}
+```
+
+`lyricsToLrc` writes the words as enhanced LRC: `[00:01.000]<00:01.000>Strang<00:01.300>ers`.
+Not every player reads these word time tags: use `wordTimes: false` to leave them out.
 
 ```js
 import { parseFile, lyricsToLrc } from 'music-metadata';
@@ -1302,7 +1312,7 @@ import { parseFile, updateFile } from 'music-metadata';
 
 const { common } = await parseFile('audiobook.m4b', { includeChapters: true });
 common.title = 'My audiobook';
-common.lyrics = [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, syncText: [] }];
+common.lyrics = [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, lines: [] }];
 common.chapters = [
   { title: 'Opening', start: 0 },
   { title: 'Chapter 1', start: 30 }

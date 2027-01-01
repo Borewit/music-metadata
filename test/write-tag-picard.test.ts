@@ -263,7 +263,7 @@ describe('Additional Picard metadata through common', () => {
       native: { 'WM/Lyrics_Synchronised': '[00:01.25]First line\n[00:02.00]Second line' }
     });
     const { common } = await parseBuffer(output);
-    expect(common.lyrics[0].syncText).toStrictEqual([
+    expect(common.lyrics[0].lines).toStrictEqual([
       { timestamp: 1250, text: 'First line' },
       { timestamp: 2000, text: 'Second line' }
     ]);

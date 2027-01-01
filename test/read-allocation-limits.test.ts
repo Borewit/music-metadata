@@ -218,7 +218,7 @@ describe('Shared metadata allocation limits', () => {
     it('accepts a nested list at the limit', async () => {
       const lyrics = new MetadataCollector();
       await lyrics.addTag('vorbis', 'LYRICS', repeat(Buffer.from('[00:01]a\n'), 100_000).toString().trimEnd());
-      expect(lyrics.common.lyrics?.[0].syncText ?? []).toHaveLength(100_000);
+      expect(lyrics.common.lyrics?.[0].lines ?? []).toHaveLength(100_000);
       const syncText = new Array(100_000).fill({ text: 'a', timestamp: 0 });
       const collector = new MetadataCollector();
       await collector.addTag('ID3v2.3', 'SYLT', { syncText });
@@ -432,7 +432,7 @@ describe('Shared metadata allocation limits', () => {
   it('parses lyrics with default limits when collector options are omitted', async () => {
     const collector = new MetadataCollector();
     await collector.addTag('vorbis', 'LYRICS', '[00:00.00]First');
-    expect(collector.common.lyrics?.[0].syncText).toStrictEqual([{ timestamp: 0, text: 'First' }]);
+    expect(collector.common.lyrics?.[0].lines).toStrictEqual([{ timestamp: 0, text: 'First' }]);
   });
 
   it('limits decoded lyric lines per tag rather than across the collector', async () => {

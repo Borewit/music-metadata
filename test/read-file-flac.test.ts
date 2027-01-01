@@ -142,7 +142,7 @@ describe('Parse FLAC Vorbis comment', () => {
             contentType: LyricsContentType.lyrics,
             timeStampFormat: TimestampFormat.notSynchronized,
             text,
-            syncText: []
+            lines: []
           }
         ]);
       });
@@ -807,18 +807,18 @@ describe('Parse FLAC Vorbis comment', () => {
     const lrcLyrics = common.lyrics![0];
     expect(lrcLyrics.contentType, 'lrcLyrics.contentType').toBe(LyricsContentType.lyrics);
     expect(lrcLyrics.timeStampFormat, 'lrcLyrics.timeStampFormat').toBe(TimestampFormat.milliseconds);
-    expect(Array.isArray(lrcLyrics.syncText), 'lrcLyrics.syncText').toBe(true);
-    expect(lrcLyrics.syncText.length, 'lrcLyrics.syncText.length').toBe(39);
-    expect(lrcLyrics.syncText[0].timestamp, 'syncText[0].timestamp, decode [00:00.00]').toBe(0);
-    expect(lrcLyrics.syncText[0].text, 'lrcLyrics.syncText[0].text').toBe('作词 : ZAQ');
-    expect(lrcLyrics.syncText[1].timestamp, 'syncText[1].timestamp, decode [00:00.30]').toBe(300);
-    expect(lrcLyrics.syncText[1].text, 'lrcLyrics.syncText[1].text').toBe('作曲 : ZAQ');
-    expect(lrcLyrics.syncText[3].timestamp, 'syncText[3].timestamp, decode [00:00.920]').toBe(920);
-    expect(lrcLyrics.syncText[3].text, 'lrcLyrics.syncText[3].text').toBe('歪んだ憂いが飛び交う中で失い失い');
-    expect(lrcLyrics.syncText[4].timestamp, 'syncText[4].timestamp, decode [00:06.240]').toBe(6240);
-    expect(lrcLyrics.syncText[4].text, 'syncText[4].text').toBe('膝をつく道化');
-    expect(lrcLyrics.syncText[7].timestamp, 'syncText[7].timestamp, decode [00:24.395]').toBe(24395);
-    expect(lrcLyrics.syncText[7].text, 'syncText[7].text').toBe('昨日の自分に興味なんかない');
+    expect(Array.isArray(lrcLyrics.lines), 'lrcLyrics.lines').toBe(true);
+    expect(lrcLyrics.lines.length, 'lrcLyrics.lines.length').toBe(39);
+    expect(lrcLyrics.lines[0].timestamp, 'lines[0].timestamp, decode [00:00.00]').toBe(0);
+    expect(lrcLyrics.lines[0].text, 'lrcLyrics.lines[0].text').toBe('作词 : ZAQ');
+    expect(lrcLyrics.lines[1].timestamp, 'lines[1].timestamp, decode [00:00.30]').toBe(300);
+    expect(lrcLyrics.lines[1].text, 'lrcLyrics.lines[1].text').toBe('作曲 : ZAQ');
+    expect(lrcLyrics.lines[3].timestamp, 'lines[3].timestamp, decode [00:00.920]').toBe(920);
+    expect(lrcLyrics.lines[3].text, 'lrcLyrics.lines[3].text').toBe('歪んだ憂いが飛び交う中で失い失い');
+    expect(lrcLyrics.lines[4].timestamp, 'lines[4].timestamp, decode [00:06.240]').toBe(6240);
+    expect(lrcLyrics.lines[4].text, 'lines[4].text').toBe('膝をつく道化');
+    expect(lrcLyrics.lines[7].timestamp, 'lines[7].timestamp, decode [00:24.395]').toBe(24395);
+    expect(lrcLyrics.lines[7].text, 'lines[7].text').toBe('昨日の自分に興味なんかない');
 
     expect(Array.isArray(common.lyrics), 'common.lyrics').toBe(true);
   });

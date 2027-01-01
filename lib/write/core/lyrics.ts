@@ -1,8 +1,9 @@
-import { combinedLrc, entriesArePartsOfLines, lrcLine, lyricsToLrc, trimLineBreaks } from '../../lrc/LrcText.js';
+import { combinedLrc, linesToLrc } from '../../lrc/LrcText.js';
+import { lineOfWords, sameLines, trimWords } from '../../lrc/LyricsLines.js';
 import { parseLrc } from '../../lrc/LyricsParser.js';
-import { type ILyricsText, LyricsContentType, TimestampFormat } from '../../type.js';
+import type { ILyricsLine, ILyricsWord } from '../../type.js';
 import { InvalidPatchError } from './errors.js';
-import type { LyricsEntry, LyricsPatch, SynchronizedLyricsText } from './types.js';
+import type { LyricsEntry, LyricsPatch } from './types.js';
 
 export { combinedLrc };
 
@@ -13,7 +14,7 @@ export interface NormalizedLyricsEntry {
   descriptor?: string | undefined;
   contentType?: number | undefined;
   timeStampFormat?: number | undefined;
-  syncText: readonly SynchronizedLyricsText[];
+  lines: readonly ILyricsLine[];
 }
 
 /**
@@ -31,7 +32,7 @@ export function normalizeLyrics(value: LyricsPatch | undefined): NormalizedLyric
     return null;
   }
   if (typeof value === 'string') {
-    return value.length === 0 ? null : [{ text: value, syncText: [] }];
+    return value.length === 0 ? null : [{ text: value, lines: [] }];
   }
   if (Array.isArray(value)) {
     return value.length === 0 ? null : value.map((entry, index) => normalizeEntry(entry, index));
@@ -44,48 +45,18 @@ export function normalizeLyrics(value: LyricsPatch | undefined): NormalizedLyric
 
 /** Text representation for formats that store only un-synchronized lyrics. */
 export function lyricsText(entry: NormalizedLyricsEntry): string {
-  if (entry.text !== undefined) {
-    return entry.text;
-  }
-  const { syncText } = entry;
-  // ID3 SYLT can hold words, in which line breaks mark the lines
-  return entriesArePartsOfLines(entry)
-    ? trimLineBreaks(syncText.map(word => word.text).join(''))
-    : syncText.map(line => trimLineBreaks(line.text)).join('\n');
+  return entry.text ?? entry.lines.map(line => line.text).join('\n');
 }
 
-/**
- * Serialize synchronized lyrics as LRC with millisecond timestamps, for Vorbis comments.
- * Words, in which line breaks mark the lines, are written as enhanced LRC.
- */
+/** Serialize synchronized lyrics as LRC with millisecond timestamps, for Vorbis comments; words as enhanced LRC. */
 export function vorbisLrc(entry: NormalizedLyricsEntry): string {
   if (entry.timeStampFormat !== 2) {
     throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
   }
-  for (const line of entry.syncText) {
-    if (line.timestamp === undefined) {
-      throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
-    }
-    if (/[\r\n]/.test(trimLineBreaks(line.text))) {
-      throw new InvalidPatchError('Vorbis synchronized lyrics line text must not contain CR or LF');
-    }
+  if (entry.lines.some(line => /[\r\n]/.test(line.text))) {
+    throw new InvalidPatchError('Vorbis synchronized lyrics line text must not contain CR or LF');
   }
-  const combined = combinedLrc(entry);
-  if (combined !== undefined) {
-    return combined;
-  }
-  if (!entry.syncText.some(line => /[\r\n]/.test(line.text))) {
-    return entry.syncText.map(line => lrcLine(line.timestamp as number, line.text)).join('\n');
-  }
-  const lrc = lyricsToLrc(
-    {
-      contentType: LyricsContentType.lyrics,
-      timeStampFormat: TimestampFormat.milliseconds,
-      syncText: entry.syncText as ILyricsText[],
-      ...(entry.text === undefined ? {} : { text: entry.text })
-    },
-    { wordTimes: true }
-  );
+  const lrc = linesToLrc(entry.lines);
   if (lrc === undefined) {
     throw new InvalidPatchError('Vorbis synchronized lyrics cannot be written as LRC');
   }
@@ -103,11 +74,11 @@ export function storedLrc(entry: unknown, sources: readonly string[]): string | 
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
     return;
   }
-  const { text, syncText, timeStampFormat, contentType } = entry as LyricsEntry;
+  const { text, lines, timeStampFormat, contentType } = entry as LyricsEntry;
   if (
     typeof text !== 'string' ||
-    !Array.isArray(syncText) ||
-    syncText.length === 0 ||
+    !Array.isArray(lines) ||
+    lines.length === 0 ||
     (timeStampFormat ?? 2) !== 2 ||
     (contentType ?? 1) !== 1
   ) {
@@ -120,11 +91,7 @@ export function storedLrc(entry: unknown, sources: readonly string[]): string | 
     } catch {
       return false;
     }
-    return (
-      parsed.text === text &&
-      parsed.syncText.length === syncText.length &&
-      parsed.syncText.every((line, i) => line.text === syncText[i]?.text && line.timestamp === syncText[i]?.timestamp)
-    );
+    return parsed.text === text && sameLines(parsed.lines, lines);
   });
 }
 
@@ -172,7 +139,7 @@ export function matchSources(entries: readonly unknown[], lrcSources: readonly L
   });
   // A stored text which an entry holds as it is, is not taken for another entry
   for (const entry of lyricsEntries) {
-    const index = entry?.syncText?.length ? -1 : sources.findIndex(source => source.text === entry?.text);
+    const index = entry?.lines?.length ? -1 : sources.findIndex(source => source.text === entry?.text);
     if (index >= 0) {
       sources.splice(index, 1);
     }
@@ -188,7 +155,7 @@ export function matchSources(entries: readonly unknown[], lrcSources: readonly L
 
 function normalizeEntry(entry: string | LyricsEntry, index: number): NormalizedLyricsEntry {
   if (typeof entry === 'string') {
-    return { text: entry, syncText: [] };
+    return { text: entry, lines: [] };
   }
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
     throw new InvalidPatchError(`lyrics[${index}] must be a string or a lyrics entry`);
@@ -202,35 +169,73 @@ function normalizeEntry(entry: string | LyricsEntry, index: number): NormalizedL
   if (entry.timeStampFormat !== undefined && !Number.isInteger(entry.timeStampFormat)) {
     throw new InvalidPatchError(`lyrics[${index}].timeStampFormat must be an integer`);
   }
+  if ((entry as { syncText?: unknown }).syncText !== undefined) {
+    throw new InvalidPatchError(`lyrics[${index}].syncText is replaced by lines`);
+  }
+  let lines = normalizeLines(entry.lines, index);
+  const timed = lines.some(line => line.timestamp !== undefined);
+  if (timed && lines.some(line => line.timestamp === undefined)) {
+    // Only LRC holds these, without spaces around a line or empty lines without a time
+    lines = lines
+      .map(line => ({ ...line, text: line.text.trim() }))
+      .filter(line => line.timestamp !== undefined || line.text !== '');
+  }
   return {
-    text,
+    // The lines go first: `text` follows a change of these. Lines of which none has a time are un-synchronized lyrics
+    text: lines.length === 0 || (timed && text === undefined) ? text : lines.map(line => line.text).join('\n'),
     language,
     descriptor,
     contentType: entry.contentType,
-    timeStampFormat: entry.timeStampFormat,
-    syncText: normalizeSyncText(entry.syncText, index)
+    timeStampFormat: timed || lines.length === 0 ? entry.timeStampFormat : undefined,
+    lines: timed ? lines : []
   };
 }
 
-function normalizeSyncText(
-  value: readonly SynchronizedLyricsText[] | undefined,
-  index: number
-): readonly SynchronizedLyricsText[] {
+function normalizeLines(value: LyricsEntry['lines'], index: number): ILyricsLine[] {
   if (value === undefined) {
     return [];
   }
+  const label = `lyrics[${index}].lines`;
+  const isObject = (item: unknown) => typeof item === 'object' && item !== null && !Array.isArray(item);
   if (!Array.isArray(value)) {
-    throw new InvalidPatchError(`lyrics[${index}].syncText must be an array`);
+    throw new InvalidPatchError(`${label} must be an array`);
   }
-  return value.map((line, lineIndex) => {
-    if (typeof line !== 'object' || line === null || Array.isArray(line) || typeof line.text !== 'string') {
-      throw new InvalidPatchError(`lyrics[${index}].syncText[${lineIndex}] must have a text property`);
+  return (value as readonly ILyricsLine[]).map((line, lineIndex) => {
+    const lineLabel = `${label}[${lineIndex}]`;
+    if (!isObject(line) || typeof line.text !== 'string') {
+      throw new InvalidPatchError(`${lineLabel} must have a text property`);
     }
-    if (line.timestamp !== undefined && (!Number.isInteger(line.timestamp) || line.timestamp < 0)) {
-      throw new InvalidPatchError(`lyrics[${index}].syncText[${lineIndex}].timestamp must be a non-negative integer`);
+    if (line.words !== undefined && !Array.isArray(line.words)) {
+      throw new InvalidPatchError(`${lineLabel}.words must be an array`);
     }
-    return { text: line.text, timestamp: line.timestamp ?? undefined };
+    const words = (line.words ?? []).map((word, wordIndex): ILyricsWord => {
+      if (!isObject(word) || typeof word.text !== 'string') {
+        throw new InvalidPatchError(`${lineLabel}.words[${wordIndex}] must have a text property`);
+      }
+      return { text: word.text, timestamp: validTime(word.timestamp, `${lineLabel}.words[${wordIndex}]`) };
+    });
+    const timestamp = line.timestamp === undefined ? words[0]?.timestamp : validTime(line.timestamp, lineLabel);
+    if (words.length === 0) {
+      return { text: line.text, ...(timestamp !== undefined && { timestamp }) };
+    }
+    if (
+      words
+        .map(word => word.text)
+        .join('')
+        .trim() !== line.text.trim()
+    ) {
+      // Either of the two was changed without the other
+      throw new InvalidPatchError(`${lineLabel}.text does not match its words`);
+    }
+    return lineOfWords(timestamp, trimWords(words));
   });
+}
+
+function validTime(timestamp: unknown, label: string): number {
+  if (!Number.isInteger(timestamp) || (timestamp as number) < 0) {
+    throw new InvalidPatchError(`${label}.timestamp must be a non-negative integer`);
+  }
+  return timestamp as number;
 }
 
 function optionalString(value: unknown, label: string): string | undefined {

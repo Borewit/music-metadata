@@ -191,8 +191,7 @@ export function applyVorbisPatch(
         comments,
         'LYRICS',
         lyrics.map(
-          (entry, index) =>
-            stored.get(index)?.text ?? (entry.syncText.length > 0 ? vorbisLrc(entry) : (entry.text ?? ''))
+          (entry, index) => stored.get(index)?.text ?? (entry.lines.length > 0 ? vorbisLrc(entry) : (entry.text ?? ''))
         )
       );
     }

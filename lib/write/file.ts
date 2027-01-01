@@ -138,7 +138,7 @@ export class FileTagSnapshot {
       patch.lyrics = patch.lyrics.map((entry, index) => {
         const source = matched.get(index);
         return source && typeof entry === 'object'
-          ? { ...entry, text: source.text, syncText: [], timeStampFormat: undefined }
+          ? { ...entry, text: source.text, lines: [], timeStampFormat: undefined }
           : entry;
       });
     }
@@ -315,9 +315,9 @@ export class FileTagSnapshot {
     // The LRC texts which are now stored as they are
     this.lrcSources = [];
     for (const entry of [written ?? []].flat()) {
-      const { text, language, descriptor, syncText } =
+      const { text, language, descriptor, lines } =
         typeof entry === 'string' ? { text: entry } : (entry as LyricsEntry);
-      if (typeof text === 'string' && isLrc(text) && !syncText?.length) {
+      if (typeof text === 'string' && isLrc(text) && !lines?.length) {
         this.lrcSources.push({ text, language, descriptor });
       }
     }

@@ -118,7 +118,7 @@ describe('MP4 Nero chapter writing', () => {
       const input = await chapterFixture('chapters-nero');
       const common: ICommonTagsResult = {
         title: 'Common metadata',
-        lyrics: [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, syncText: [] }],
+        lyrics: [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, lines: [] }],
         chapters: [
           { title: 'Opening', start: 0 },
           { title: 'Next', start: 3 }
@@ -150,7 +150,7 @@ describe('MP4 Nero chapter writing', () => {
           const mediaFile = await MediaFile.open(file, { includeChapters: true });
           const before = structuredClone(mediaFile.metadata.common.chapters);
           expect(before).toHaveLength(3);
-          mediaFile.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, syncText: [] }];
+          mediaFile.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, lines: [] }];
           for (const atomic of [true, false]) {
             mediaFile.metadata.common.title = `Title (${atomic})`;
             await mediaFile.save({ atomic });

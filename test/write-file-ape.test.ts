@@ -85,7 +85,7 @@ describe('APEv2 writing', () => {
         genres: ['Rock', 'Jazz'],
         composers: ['Composer'],
         lyrics: {
-          syncText: [
+          lines: [
             { text: 'line one', timestamp: 0 },
             { text: 'line two', timestamp: 2000 }
           ]

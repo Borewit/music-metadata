@@ -53,7 +53,7 @@ describe('Successive ID3v2 tags', () => {
         tag(2, slt('eng', 'A', 'Hello'))
       )
     );
-    expect(common.lyrics?.map(lyrics => lyrics.syncText[0].text)).toEqual(['Bonjour', 'Hi', 'Hello']);
+    expect(common.lyrics?.map(lyrics => lyrics.lines[0].text)).toEqual(['Bonjour', 'Hi', 'Hello']);
   });
 
   for (const major of [3, 4]) {
