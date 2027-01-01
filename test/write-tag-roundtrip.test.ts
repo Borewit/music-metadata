@@ -612,7 +612,7 @@ it('preserves loaded ID3v2.4 common chapters during unrelated MediaFile saves', 
         .flat()
         .filter(tag => tag.id === 'CHAP' || tag.id === 'CTOC');
     const frames = nativeChapters(media.metadata);
-    media.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, syncText: [] }];
+    media.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, lines: [] }];
     for (const atomic of [true, false]) {
       media.metadata.common.title = `Title (${atomic})`;
       await media.save({ atomic });

@@ -43,7 +43,7 @@ export const fullCommon = {
       text: 'Words',
       contentType: 1,
       timeStampFormat: 0,
-      syncText: []
+      lines: []
     }
   ],
   albumSort: 'albumSort value',

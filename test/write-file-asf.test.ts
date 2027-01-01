@@ -595,7 +595,7 @@ describe('WMA / ASF metadata writing', () => {
         language: 'eng',
         descriptor: 'Original',
         timeStampFormat: 2,
-        syncText: [
+        lines: [
           { text: 'First', timestamp: 1000 },
           { text: 'Second', timestamp: 2000 }
         ]
@@ -605,7 +605,7 @@ describe('WMA / ASF metadata writing', () => {
     expect(lyrics[0].text).toBe('First\nSecond');
     expect(lyrics[0].language).toBeUndefined();
     expect(lyrics[0].descriptor).toBeUndefined();
-    expect(lyrics[0].syncText).toEqual([]);
+    expect(lyrics[0].lines).toEqual([]);
     for (const value of ['', [], null] as const) {
       expect((await tags(await updateBuffer(output, { lyrics: value }))).lyrics).toBeUndefined();
     }

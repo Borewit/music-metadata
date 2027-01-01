@@ -2,6 +2,7 @@ import { textDecode, textEncode } from '@borewit/text-codec';
 import { CommonTagMapper } from '../../common/GenericTagMapper.js';
 import { getListSeparator } from '../../id3v2/FrameParser.js';
 import { id3v24TagMap, isCustomTextFrame } from '../../id3v2/ID3v24TagMapper.js';
+import { linesToSyncText } from '../../lrc/LyricsLines.js';
 import { isLrc } from '../../lrc/LyricsParser.js';
 import type { ICommonTagsResult, IUrlTag, UrlType } from '../../type.js';
 import { InvalidFileError, InvalidPatchError, UnsupportedFeatureError } from '../core/errors.js';
@@ -541,7 +542,7 @@ export function applyId3Patch(
         continue;
       }
       // An empty SYLT still carries its timestamp format in common.lyrics.
-      const synchronized = entry.syncText.length > 0 || entry.timeStampFormat === 1 || entry.timeStampFormat === 2;
+      const synchronized = entry.lines.length > 0 || entry.timeStampFormat === 1 || entry.timeStampFormat === 2;
       if (entry.text !== undefined || !synchronized) {
         replacementFrames.push(
           ...make('USLT', {
@@ -558,13 +559,13 @@ export function applyId3Patch(
             descriptor: entry.descriptor,
             contentType: entry.contentType ?? 1,
             timeStampFormat: entry.timeStampFormat ?? 2,
-            syncText: entry.syncText
+            syncText: linesToSyncText(entry.lines)
           })
         );
       }
     }
     // Replace both forms together so interleaved common entries keep their order.
-    // An entry which is no LRC text emits USLT followed by SYLT, while unrelated frames stay intact.
+    // Unrelated frames stay intact.
     const index = frames.findIndex(frame => frame.id === 'USLT' || frame.id === 'SYLT');
     replace('USLT', null);
     replace('SYLT', null);

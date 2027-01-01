@@ -17,7 +17,7 @@ describe('write/core/lyrics', () => {
 
     it('returns entry for non-empty string', () => {
       const result = normalizeLyrics('Hello world');
-      expect(result).toStrictEqual([{ text: 'Hello world', syncText: [] }]);
+      expect(result).toStrictEqual([{ text: 'Hello world', lines: [] }]);
     });
 
     it('returns null for empty array', () => {
@@ -27,8 +27,8 @@ describe('write/core/lyrics', () => {
     it('normalizes array of strings', () => {
       const result = normalizeLyrics(['line1', 'line2']);
       expect(result).toStrictEqual([
-        { text: 'line1', syncText: [] },
-        { text: 'line2', syncText: [] }
+        { text: 'line1', lines: [] },
+        { text: 'line2', lines: [] }
       ]);
     });
 
@@ -41,7 +41,7 @@ describe('write/core/lyrics', () => {
           descriptor: undefined,
           contentType: undefined,
           timeStampFormat: undefined,
-          syncText: []
+          lines: []
         }
       ]);
     });
@@ -58,7 +58,7 @@ describe('write/core/lyrics', () => {
           descriptor: undefined,
           contentType: undefined,
           timeStampFormat: undefined,
-          syncText: []
+          lines: []
         },
         {
           text: 'line2',
@@ -66,27 +66,27 @@ describe('write/core/lyrics', () => {
           descriptor: undefined,
           contentType: undefined,
           timeStampFormat: undefined,
-          syncText: []
+          lines: []
         }
       ]);
     });
 
-    it('handles entry with syncText', () => {
+    it('takes the text of an entry with lines from the lines', () => {
       const result = normalizeLyrics({
         text: 'full text',
-        syncText: [
+        lines: [
           { text: 'line1', timestamp: 1000 },
           { text: 'line2', timestamp: 2000 }
         ]
       });
       expect(result).toStrictEqual([
         {
-          text: 'full text',
+          text: 'line1\nline2',
           language: undefined,
           descriptor: undefined,
           contentType: undefined,
           timeStampFormat: undefined,
-          syncText: [
+          lines: [
             { text: 'line1', timestamp: 1000 },
             { text: 'line2', timestamp: 2000 }
           ]
@@ -111,7 +111,7 @@ describe('write/core/lyrics', () => {
           descriptor: undefined,
           contentType: undefined,
           timeStampFormat: undefined,
-          syncText: []
+          lines: []
         }
       ]);
     });
@@ -124,44 +124,68 @@ describe('write/core/lyrics', () => {
       expect(() => normalizeLyrics([{ timeStampFormat: 1.5 }])).toThrow(InvalidPatchError);
     });
 
-    it('throws for invalid syncText', () => {
-      expect(() => normalizeLyrics([{ syncText: 'not an array' } as never])).toThrow(InvalidPatchError);
+    it('throws for invalid lines', () => {
+      expect(() => normalizeLyrics([{ lines: 'not an array' } as never])).toThrow(InvalidPatchError);
     });
 
-    it('throws for syncText line without text', () => {
-      expect(() => normalizeLyrics([{ syncText: [{ timestamp: 1000 }] } as never])).toThrow(InvalidPatchError);
+    it('throws for lines line without text', () => {
+      expect(() => normalizeLyrics([{ lines: [{ timestamp: 1000 }] } as never])).toThrow(InvalidPatchError);
+    });
+
+    it('takes lines without any time as plain text', () => {
+      expect(normalizeLyrics([{ lines: [{ text: 'One' }, { text: 'Two' }] }])).toMatchObject([
+        { text: 'One\nTwo', lines: [] }
+      ]);
+    });
+
+    it('starts a line without a time at its first word', () => {
+      const words = [
+        { text: 'One ', timestamp: 1000 },
+        { text: 'two', timestamp: 1500 }
+      ];
+      expect(normalizeLyrics([{ lines: [{ text: 'One two', words }] }])).toMatchObject([
+        { lines: [{ text: 'One two', timestamp: 1000, words }] }
+      ]);
+    });
+
+    it.each([
+      [
+        'a text which differs from its words',
+        [{ text: 'One', timestamp: 1000, words: [{ text: 'Two', timestamp: 1000 }] }]
+      ],
+      ['words which are no list', [{ text: 'One', timestamp: 1000, words: 'One' }]],
+      ['a word without text', [{ text: 'One', timestamp: 1000, words: [{ timestamp: 1000 }] }]],
+      ['a word without a time', [{ text: 'One', timestamp: 1000, words: [{ text: 'One' }] }]]
+    ])('throws for a line with %s', (_, lines) => {
+      expect(() => normalizeLyrics([{ lines } as never])).toThrow(InvalidPatchError);
+    });
+
+    it('throws for syncText, which lines replaced', () => {
+      expect(() => normalizeLyrics([{ syncText: [{ text: 'One', timestamp: 1000 }] } as never])).toThrow(
+        'lyrics[0].syncText is replaced by lines'
+      );
     });
 
     it('throws for negative timestamp', () => {
-      expect(() => normalizeLyrics([{ syncText: [{ text: 'line', timestamp: -1 }] }])).toThrow(InvalidPatchError);
+      expect(() => normalizeLyrics([{ lines: [{ text: 'line', timestamp: -1 }] }])).toThrow(InvalidPatchError);
     });
 
     it('throws for non-integer timestamp', () => {
-      expect(() => normalizeLyrics([{ syncText: [{ text: 'line', timestamp: 1.5 }] }])).toThrow(InvalidPatchError);
+      expect(() => normalizeLyrics([{ lines: [{ text: 'line', timestamp: 1.5 }] }])).toThrow(InvalidPatchError);
     });
   });
 
   describe('lyricsText', () => {
     it('returns text when present', () => {
-      expect(lyricsText({ text: 'Hello', syncText: [] })).toBe('Hello');
+      expect(lyricsText({ text: 'Hello', lines: [] })).toBe('Hello');
     });
 
-    it('joins syncText when text is absent', () => {
-      expect(lyricsText({ syncText: [{ text: 'line1' }, { text: 'line2' }] })).toBe('line1\nline2');
+    it('joins lines when text is absent', () => {
+      expect(lyricsText({ lines: [{ text: 'line1' }, { text: 'line2' }] })).toBe('line1\nline2');
     });
 
-    it('returns empty string for empty syncText', () => {
-      expect(lyricsText({ syncText: [] })).toBe('');
-    });
-
-    it('joins words to lines, as line breaks mark them', () => {
-      const syncText = [{ text: 'One ' }, { text: 'two' }, { text: '\nThree ' }, { text: 'four\n' }];
-      expect(lyricsText({ syncText })).toBe('One two\nThree four');
-    });
-
-    it('gives no empty lines for lines which end with a line break', () => {
-      const syncText = [{ text: 'First whole line\n' }, { text: 'Second whole line\n' }];
-      expect(lyricsText({ syncText })).toBe('First whole line\nSecond whole line');
+    it('returns empty string for empty lines', () => {
+      expect(lyricsText({ lines: [] })).toBe('');
     });
   });
 
@@ -169,11 +193,14 @@ describe('write/core/lyrics', () => {
     const entry = {
       text: 'Intro\nFirst\nAside\nSecond',
       timeStampFormat: 2,
-      syncText: [
+      lines: [
+        { text: 'Intro' },
         { text: 'First', timestamp: 1000 },
+        { text: 'Aside' },
         { text: 'Second', timestamp: 61500 }
       ]
     };
+    const timed = entry.lines.filter(line => line.timestamp !== undefined);
 
     it('places each line without a time where the text has it', () => {
       expect(combinedLrc(entry)).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
@@ -181,16 +208,26 @@ describe('write/core/lyrics', () => {
     });
 
     it.each([
-      ['no text', { ...entry, text: undefined }],
-      ['no synchronized lines', { ...entry, syncText: [] }],
+      ['no text, when each line has a time', { ...entry, text: undefined, lines: timed }],
+      ['no synchronized lines', { ...entry, lines: [] }],
       ['a text without the synchronized lines', { ...entry, text: 'Other' }],
       ['timestamps which are no milliseconds', { ...entry, timeStampFormat: 1 }],
       ['a content type other than lyrics', { ...entry, contentType: 3 }],
-      ['a line without a time', { ...entry, syncText: [{ text: 'First' }, { text: 'Second', timestamp: 2 }] }],
-      ['a line which reads as an LRC tag', { ...entry, text: '[ar:Artist]\nFirst\nSecond' }],
-      ['a time beyond what LRC holds', { ...entry, syncText: [entry.syncText[0], { text: 'Second', timestamp: 6e7 }] }]
+      ['no line with a time', { ...entry, text: 'First', lines: [{ text: 'First' }] }],
+      [
+        'a line which reads as an LRC tag',
+        { ...entry, text: '[ar:Artist]\nFirst', lines: [{ text: '[ar:Artist]' }, { text: 'First', timestamp: 1000 }] }
+      ],
+      [
+        'a time beyond what LRC holds',
+        { ...entry, text: 'First\nSecond', lines: [timed[0], { text: 'Second', timestamp: 6e7 }] }
+      ]
     ])('gives no LRC text for %s', (_, value) => {
       expect(combinedLrc(value)).toBeUndefined();
+    });
+
+    it('gives LRC text without a text when only some lines have a time, as only LRC can hold these', () => {
+      expect(combinedLrc({ ...entry, text: undefined })).toBe('Intro\n[00:01.000]First\nAside\n[01:01.500]Second');
     });
 
     it('takes timestamps in milliseconds when the entry gives no format', () => {
@@ -201,12 +238,13 @@ describe('write/core/lyrics', () => {
 
     it('gives no LRC text which the parser rejects', () => {
       // More lines than the parser reads
-      const text = `${'\n'.repeat(100_000)}First`;
-      expect(combinedLrc({ text, timeStampFormat: 2, syncText: [{ text: 'First', timestamp: 1000 }] })).toBeUndefined();
+      const lines = [...Array.from({ length: 100_000 }, () => ({ text: 'x' })), { text: 'First', timestamp: 1000 }];
+      const text = lines.map(line => line.text).join('\n');
+      expect(combinedLrc({ text, timeStampFormat: 2, lines })).toBeUndefined();
     });
 
     it('leaves the synchronized lines alone when the text does not hold them', () => {
-      expect(vorbisLrc({ ...entry, text: 'Other' })).toBe('[00:01.000]First\n[01:01.500]Second');
+      expect(vorbisLrc({ ...entry, text: 'Other', lines: timed })).toBe('[00:01.000]First\n[01:01.500]Second');
     });
   });
 
@@ -214,7 +252,7 @@ describe('write/core/lyrics', () => {
     it('formats LRC with millisecond timestamps', () => {
       const entry = {
         timeStampFormat: 2,
-        syncText: [
+        lines: [
           { text: 'First line', timestamp: 61234 },
           { text: 'Second line', timestamp: 123456 }
         ]
@@ -223,40 +261,37 @@ describe('write/core/lyrics', () => {
       expect(result).toBe('[01:01.234]First line\n[02:03.456]Second line');
     });
 
-    it('writes lines which end with a line break', () => {
-      const syncText = [
-        { text: 'First whole line\n', timestamp: 1000 },
-        { text: 'Second whole line\n', timestamp: 2000 }
+    it('writes the words of a line as enhanced LRC', () => {
+      const words = [
+        { text: 'One ', timestamp: 1200 },
+        { text: 'two', timestamp: 1500 }
       ];
-      expect(vorbisLrc({ timeStampFormat: 2, syncText })).toBe(
-        '[00:01.000]First whole line\n[00:02.000]Second whole line'
+      expect(vorbisLrc({ timeStampFormat: 2, lines: [{ text: 'One two', timestamp: 1000, words }] })).toBe(
+        '[00:01.000]<00:01.200>One <00:01.500>two'
       );
     });
 
-    it('throws for words with a time which LRC cannot hold', () => {
-      const syncText = [
-        { text: 'One ', timestamp: 1000 },
-        { text: 'two\n', timestamp: 60_000_000 }
-      ];
-      expect(() => vorbisLrc({ timeStampFormat: 2, syncText })).toThrow(InvalidPatchError);
+    it('throws for lines which LRC cannot hold', () => {
+      const lines = [{ text: 'line', timestamp: 60_000_000 }];
+      expect(() => vorbisLrc({ timeStampFormat: 2, lines })).toThrow(InvalidPatchError);
     });
 
     it('throws for non-millisecond format', () => {
-      expect(() => vorbisLrc({ timeStampFormat: 1, syncText: [] })).toThrow(InvalidPatchError);
+      expect(() => vorbisLrc({ timeStampFormat: 1, lines: [] })).toThrow(InvalidPatchError);
     });
 
     it('throws for missing timestamp', () => {
-      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line' }] })).toThrow(InvalidPatchError);
+      expect(() => vorbisLrc({ timeStampFormat: 2, lines: [{ text: 'line' }] })).toThrow(InvalidPatchError);
     });
 
     it('throws for CR in line text', () => {
-      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\rtext', timestamp: 1000 }] })).toThrow(
+      expect(() => vorbisLrc({ timeStampFormat: 2, lines: [{ text: 'line\rtext', timestamp: 1000 }] })).toThrow(
         InvalidPatchError
       );
     });
 
     it('throws for LF in line text', () => {
-      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\ntext', timestamp: 1000 }] })).toThrow(
+      expect(() => vorbisLrc({ timeStampFormat: 2, lines: [{ text: 'line\ntext', timestamp: 1000 }] })).toThrow(
         InvalidPatchError
       );
     });
@@ -268,7 +303,7 @@ describe('write/core/lyrics', () => {
       text: 'First\nSecond',
       timeStampFormat: 2,
       contentType: 1,
-      syncText: [
+      lines: [
         { timestamp: 1000, text: 'First' },
         { timestamp: 2500, text: 'Second' }
       ]
@@ -279,7 +314,7 @@ describe('write/core/lyrics', () => {
     });
 
     it('finds none for lines with another time', () => {
-      const moved = { ...entry, syncText: [entry.syncText[0], { timestamp: 2600, text: 'Second' }] };
+      const moved = { ...entry, lines: [entry.lines[0], { timestamp: 2600, text: 'Second' }] };
       expect(storedLrc(moved, [source])).toBe(undefined);
     });
 
@@ -287,7 +322,7 @@ describe('write/core/lyrics', () => {
       ['a string', 'First'],
       ['null', null],
       ['an array', [entry]],
-      ['an entry without lines', { ...entry, syncText: [] }],
+      ['an entry without lines', { ...entry, lines: [] }],
       ['an entry without text', { ...entry, text: undefined }],
       ['an entry with seconds as time', { ...entry, timeStampFormat: 1 }],
       ['an entry of other content', { ...entry, contentType: 2 }]

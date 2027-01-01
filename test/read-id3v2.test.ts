@@ -22,22 +22,22 @@ describe('ID3v2', () => {
   describe('truncated SYLT frame', () => {
     const header = [0, ...Buffer.from('eng'), 2, 1];
     const line = [...Buffer.from('First line\0'), 0, 0, 4, 226];
-    const syncText = [{ text: 'First line', timestamp: 1250 }];
+    const lines = [{ text: 'First line', timestamp: 1250 }];
     const frame = (id: string, body: number[]) => [...Buffer.from(id), 0, 0, 0, body.length, 0, 0, ...body];
 
     for (const [name, body, warning, expected] of [
       ['an empty frame', [], undefined, undefined],
       ['a truncated header', header.slice(0, 5), 'header', undefined],
-      ['a trailing zero byte', [...header, 0, ...line, 0], 'timestamp', syncText],
-      ['a truncated timestamp', [...header, 0, ...line, 65, 0, 0, 0, 1], 'timestamp', syncText]
-    ] as [string, number[], string | undefined, typeof syncText | undefined][]) {
+      ['a trailing zero byte', [...header, 0, ...line, 0], 'timestamp', lines],
+      ['a truncated timestamp', [...header, 0, ...line, 65, 0, 0, 0, 1], 'timestamp', lines]
+    ] as [string, number[], string | undefined, typeof lines | undefined][]) {
       for (const major of [3, 4]) {
         it(`reads the other ID3v2.${major} frames with ${name}`, async () => {
           const frames = [...frame('SYLT', body), ...frame('TIT2', [0, ...Buffer.from('Title')])];
           const tag = [...Buffer.from('ID3'), major, 0, 0, 0, 0, 0, frames.length, ...frames];
           const { common, quality } = await mm.parseBuffer(Uint8Array.from(tag), 'audio/mpeg');
           expect(common.title).toBe('Title');
-          expect(common.lyrics?.[0].syncText).toStrictEqual(expected);
+          expect(common.lyrics?.[0].lines).toStrictEqual(expected);
           if (warning) {
             expect(quality.warnings.map(({ message }) => message)).toContain(
               `id3v2.${major} type=SYLT frame has a truncated ${warning}`
@@ -1003,14 +1003,14 @@ describe('ID3v2', () => {
         language: 'zho',
         descriptor: '原文',
         contentType: LyricsContentType.lyrics,
-        timeStampFormat: TimestampFormat.milliseconds,
-        syncText: [
-          { text: '春', timestamp: 25 },
-          { text: '风', timestamp: 150 }
-        ]
+        timeStampFormat: TimestampFormat.milliseconds
       };
-      expect(native['ID3v2.2']).toStrictEqual([{ id: 'SLT', value: lyrics }]);
-      expect(common.lyrics).toStrictEqual([lyrics]);
+      const entries = [
+        { text: '春', timestamp: 25 },
+        { text: '风', timestamp: 150 }
+      ];
+      expect(native['ID3v2.2']).toStrictEqual([{ id: 'SLT', value: { ...lyrics, syncText: entries } }]);
+      expect(common.lyrics).toStrictEqual([{ ...lyrics, lines: entries }]);
     });
 
     describe('ID3v2.2 ULT lyrics mapping', () => {
@@ -1023,7 +1023,7 @@ describe('ID3v2', () => {
             ...(lyrics[0] as Record<string, unknown>),
             contentType: LyricsContentType.lyrics,
             timeStampFormat: TimestampFormat.notSynchronized,
-            syncText: []
+            lines: []
           }
         ]);
       });
@@ -1040,7 +1040,7 @@ describe('ID3v2', () => {
             ...value,
             contentType: LyricsContentType.lyrics,
             timeStampFormat: TimestampFormat.notSynchronized,
-            syncText: []
+            lines: []
           };
           expect(legacy.common.lyrics).toStrictEqual([normalized]);
           expect(current.common.lyrics).toStrictEqual([normalized]);
@@ -1320,7 +1320,7 @@ describe('ID3v2', () => {
       expect(lyrics.descriptor, 'metadata.common.lyrics[0].descriptor').toBe('');
       expect(lyrics.contentType, 'metadata.common.lyrics[0].contentType').toBe(LyricsContentType.lyrics);
       expect(lyrics.language, 'metadata.common.lyrics[0].language').toBe('eng');
-      expect(lyrics.syncText, 'metadata.common.lyrics[0].synchronized').toStrictEqual(expectedSyncText);
+      expect(lyrics.lines, 'metadata.common.lyrics[0].synchronized').toStrictEqual(expectedSyncText);
     });
   });
 

@@ -61,7 +61,7 @@ describe('MP4 chapter writing', () => {
         const input = await fixture('chapters-nero');
         const common: ICommonTagsResult = {
           title: 'Common metadata',
-          lyrics: [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, syncText: [] }],
+          lyrics: [{ text: 'First line\nSecond line', contentType: 1, timeStampFormat: 2, lines: [] }],
           chapters: [
             { title: 'Opening', start: 0 },
             { title: 'Next', start: 3 }
@@ -300,7 +300,7 @@ describe('MP4 chapter writing', () => {
         await fs.writeFile(file, await fixture('chapters-leading'));
         const mediaFile = await MediaFile.open(file, { includeChapters: true });
         const before = structuredClone(mediaFile.metadata.common.chapters);
-        mediaFile.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, syncText: [] }];
+        mediaFile.metadata.common.lyrics = [{ text: 'Words', contentType: 1, timeStampFormat: 2, lines: [] }];
         await mediaFile.save();
         const out = await fs.readFile(file);
         expect(find(out, 'chap')).toHaveLength(1);

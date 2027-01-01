@@ -25,7 +25,7 @@ describe('an unknown ID3v2 language', () => {
   it('is written as XXX, and read as no language', async () => {
     const data = await updateBuffer(await mp3(), {
       comments: [{ text: 'Comment' }],
-      lyrics: [{ text: 'Plain' }, { contentType: 1, timeStampFormat: 2, syncText: [{ text: 'Line', timestamp: 0 }] }]
+      lyrics: [{ text: 'Plain' }, { contentType: 1, timeStampFormat: 2, lines: [{ text: 'Line', timestamp: 0 }] }]
     });
     expect(languages(data, 'COMM')).toEqual(['XXX']);
     expect(languages(data, 'USLT')).toEqual(['XXX']);

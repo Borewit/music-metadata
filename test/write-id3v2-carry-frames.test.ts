@@ -242,7 +242,7 @@ describe('frames without a common field are carried over by replaceId3', () => {
     const { common } = await parseBuffer(source);
     const output = await updateBuffer(source, { lyrics: common.lyrics }, { replaceId3: true, padding: 0 });
     expect(framesOf(output).map(([id]) => id)).toEqual(['SYLT']);
-    expect((await parseBuffer(output)).common.lyrics?.[0].syncText).toEqual([{ text: 'Line', timestamp: 1000 }]);
+    expect((await parseBuffer(output)).common.lyrics?.[0].lines).toEqual([{ text: 'Line', timestamp: 1000 }]);
   });
 
   it('does not carry the URL frames, which the common links hold', async () => {

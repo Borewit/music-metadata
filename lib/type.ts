@@ -1057,7 +1057,7 @@ export interface IID3v22NativeTagMap {
   TYE: string;
   GP1: string;
   COM: IComment;
-  SLT: ILyricsTag;
+  SLT: ISynchronizedLyricsFrame;
   ULT: IComment;
   PIC: IPicture;
   CNT: number;
@@ -1149,7 +1149,7 @@ interface IID3v2CommonNativeTagMap {
   PCNT: number;
   POPM: IPopularimeter;
   PRIV: ICustomDataTag;
-  SYLT: ILyricsTag;
+  SYLT: ISynchronizedLyricsFrame;
   UFID: IIdentifierTag;
   USLT: IComment;
   WCOM: string;
@@ -2104,9 +2104,26 @@ export interface IMetadataEvent {
 
 export type Observer = (update: IMetadataEvent) => void;
 
+/** Entry of an ID3v2 synchronized lyrics frame: a line, or a part of a line, such as a word or a syllable */
 export interface ILyricsText {
   text: string;
   timestamp?: number;
+}
+
+/** Word, syllable or other part of a line of lyrics, including the spaces around it */
+export interface ILyricsWord {
+  text: string;
+  timestamp: number;
+}
+
+/** Line of lyrics */
+export interface ILyricsLine {
+  /** Text of the whole line */
+  text: string;
+  /** Start of the line; not set for a line without a time */
+  timestamp?: number;
+  /** The words of the line, if these have a time; the first one can start after the line */
+  words?: ILyricsWord[];
 }
 
 /**
@@ -2147,13 +2164,21 @@ export interface IComment {
 
 export interface ILyricsTag extends IComment {
   contentType: LyricsContentType;
+  /** Unit of the timestamps of `lines` */
   timeStampFormat: TimestampFormat;
   /**
-   * Un-synchronized lyrics
+   * Un-synchronized lyrics, or the text of `lines` when the lyrics are stored as LRC
    */
   text?: string;
   /**
-   * Synchronized lyrics
+   * Lines of synchronized lyrics; empty for un-synchronized lyrics
    */
+  lines: ILyricsLine[];
+}
+
+/** ID3v2 synchronized lyrics frame (`SYLT`, `SLT`), with the entries as these are stored */
+export interface ISynchronizedLyricsFrame extends IComment {
+  contentType: LyricsContentType;
+  timeStampFormat: TimestampFormat;
   syncText: ILyricsText[];
 }
