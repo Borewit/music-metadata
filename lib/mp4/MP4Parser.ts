@@ -744,6 +744,12 @@ function readAudioSpecificConfig(objectType: number, config: Uint8Array): IAudio
   };
 }
 
+/** Whether the name of a metadata item is a 32-bit index in the keys box, instead of four characters */
+const isKeyIndex = (name: string): boolean => name.length === 4 && name.charCodeAt(0) === 0;
+
+const getKeyIndex = (name: string): number =>
+  [...name].reduce((value, character) => value * 256 + character.charCodeAt(0), 0);
+
 /**
  * HE-AAC can announce its extensions behind the AAC-LC configuration (ISO/IEC 14496-3:2019, 1.6.2.1, Table 1.19).
  * SBR gives the sample rate of the output, PS turns the single channel of the core into stereo.
@@ -1089,8 +1095,8 @@ export class MP4Parser extends BasicParser {
       // A keys box can follow its ilst. Keep wire order and resolve only within the owning meta box.
       const tags = this.pendingTags.map(tag => {
         let id = tag.id;
-        if (tag.scope && id.length === 4 && id.charCodeAt(0) === 0) {
-          const index = [...id].reduce((value, character) => value * 256 + character.charCodeAt(0), 0);
+        if (tag.scope && isKeyIndex(id)) {
+          const index = getKeyIndex(id);
           const key = this.metadataKeys.get(tag.scope)?.[index - 1];
           if (key !== undefined) {
             id = key;
@@ -1419,6 +1425,15 @@ export class MP4Parser extends BasicParser {
     }
   }
 
+  /** Readable key of a metadata item: an index is replaced by its key, unless the keys box is not read yet */
+  private describeKey(tagKey: string, scope?: Atom | null): string {
+    if (!scope || !isKeyIndex(tagKey)) {
+      return tagKey;
+    }
+    const index = getKeyIndex(tagKey);
+    return this.metadataKeys.get(scope)?.[index - 1] ?? `index ${index}`;
+  }
+
   private addWarning(message: string) {
     this.metadata.addWarning(message);
   }
@@ -1449,7 +1464,7 @@ export class MP4Parser extends BasicParser {
     while (scope && scope.header.name !== 'meta') {
       scope = scope.parent;
     }
-    const indexed = scope !== null && tagKey.charCodeAt(0) === 0;
+    const indexed = scope !== null && isKeyIndex(tagKey);
 
     return metaAtom.readAtoms(
       this.tokenizer,
@@ -1472,7 +1487,7 @@ export class MP4Parser extends BasicParser {
           default: {
             const uint8Array = await this.readToken<Uint8Array>(new Token.Uint8ArrayType(payLoadLength));
             this.addWarning(
-              `Unsupported meta-item: ${tagKey}[${child.header.name}] => value=${uint8ArrayToHex(uint8Array)} ascii=${textDecode(uint8Array, 'ascii')}`
+              `Unsupported meta-item: ${this.describeKey(tagKey, scope)}[${child.header.name}] => value=${uint8ArrayToHex(uint8Array)} ascii=${textDecode(uint8Array, 'ascii')}`
             );
           }
         }
@@ -1595,6 +1610,18 @@ export class MP4Parser extends BasicParser {
         await this.addTag(tagKey, MP4Parser.read_BE_Integer(dataAtom.value, false), scope);
         break;
 
+      case 23: // BE Float32
+      case 24: {
+        // BE Float64
+        const token = dataAtom.type.type === 23 ? Token.Float32_BE : Token.Float64_BE;
+        if (bodyLength < token.len) {
+          this.addWarning(`atom key=${this.describeKey(tagKey, scope)}, has a truncated floating point value`);
+        } else {
+          await this.addTag(tagKey, token.get(dataAtom.value, 0), scope);
+        }
+        break;
+      }
+
       case 65: // An 8-bit signed integer
         await this.addTag(tagKey, Token.INT8.get(dataAtom.value, 0), scope);
         break;
@@ -1608,7 +1635,9 @@ export class MP4Parser extends BasicParser {
         break;
 
       default:
-        this.addWarning(`atom key=${tagKey}, has unknown well-known-type (data-type): ${dataAtom.type.type}`);
+        this.addWarning(
+          `atom key=${this.describeKey(tagKey, scope)}, has unknown well-known-type (data-type): ${dataAtom.type.type}`
+        );
     }
   }
 
