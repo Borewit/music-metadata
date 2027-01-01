@@ -200,7 +200,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
 
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4', 'ID3v1']);
       expect(quality.warnings, 'quality.warnings').toStrictEqual([]);
-      expect(format.duration, 'format.duration').toStrictEqual(0.7836734693877551);
+      expect(format.duration, 'format.duration').toStrictEqual(0.7317913832199546);
 
       checkHomeCommonMapping(common);
       // The current Picard save does not contain the extra tags from the old fixture.
@@ -342,7 +342,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
         expect(format.container, 'format.container').toStrictEqual('MPEG');
         expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
-        expect(format.duration, 'format.duration').toBe(2.1681632653061222);
+        expect(format.duration, 'format.duration').toBe(2.1229931972789116);
         expect(format.sampleRate, 'format.sampleRate').toBe(44100);
         expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
         expect(format.codecProfile, 'format.codecProfile').toBe('V2');
@@ -394,7 +394,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
         expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
         expect(format.codecProfile, 'format.codecProfile = V2').toBe('V2');
         expect(format.tool, 'format.tool').toBe('LAME 3.99r');
-        expect(format.duration, 'format.duration').toBe(2.1681632653061222);
+        expect(format.duration, 'format.duration').toBe(2.1229931972789116);
         expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
         expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
       }

@@ -45,6 +45,11 @@ export interface IXingInfoTag {
     version: string;
     extended?: IExtendedLameHeader;
   };
+
+  /**
+   * Number of samples the encoder added before and after the audio, which a player leaves out
+   */
+  addedSamples?: number;
 }
 
 /**
@@ -63,6 +68,10 @@ export const XingHeaderFlags: IGetToken<IXingHeaderFlags> = {
     };
   }
 };
+
+function getAddedSamples({ encoder_delay, encoder_padding }: IExtendedLameHeader): number {
+  return encoder_delay + encoder_padding;
+}
 
 // /**
 //  * XING Header Tag
@@ -98,8 +107,13 @@ export async function readXingHeader(
       const version = majorMinorVersion.split('.').map(n => Number.parseInt(n, 10));
       if (version[0] >= 3 && version[1] >= 90) {
         xingInfoTag.lame.extended = await tokenizer.readToken(ExtendedLameHeader);
+        xingInfoTag.addedSamples = getAddedSamples(xingInfoTag.lame.extended);
       }
     }
+  } else if (lameTag === 'Lavc' || lameTag === 'Lavf') {
+    // FFmpeg writes the same header after its own version, which takes 9 bytes as well
+    await tokenizer.ignore(9);
+    xingInfoTag.addedSamples = getAddedSamples(await tokenizer.readToken(ExtendedLameHeader));
   }
   return xingInfoTag;
 }

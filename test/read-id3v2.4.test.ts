@@ -10,7 +10,7 @@ describe('Decode MP3/ID3v2.4', () => {
 
     const metadata = await mm.parseFile(filePath, { duration: true });
     expect(metadata.format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4', 'ID3v1']);
-    expect(metadata.format.duration, 'format.format.duration').toBe(0.7836734693877551);
+    expect(metadata.format.duration, 'format.format.duration').toBe(0.7317913832199546);
     expect(metadata.format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
     expect(metadata.format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
     expect(metadata.format.codecProfile, 'format.codecProfile = CBR').toBe('CBR');

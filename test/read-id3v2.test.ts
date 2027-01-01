@@ -301,7 +301,7 @@ describe('ID3v2', () => {
             major === 3 ? ['USABC2400001', 'USABC2400002'] : ['USABC2400001/USABC2400002']
           );
           expect(format.codec).toBe('MPEG 1 Layer 3');
-          expect(format.duration ?? 0).toBeGreaterThan(1);
+          expect(format.duration).toBe(1);
           expect(quality.warnings).toHaveLength(0);
         });
       }

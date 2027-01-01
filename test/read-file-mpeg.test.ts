@@ -520,7 +520,7 @@ describe('Parse MP3 files', () => {
 
     expect(common.title, 'common.title').toBe('Jan Pillemann Otze');
     expect(common.artist, 'common.artist').toBe('Mickie Krause');
-    expect(format.duration!, 'format.duration').closeTo(217.86, 0.005);
+    expect(format.duration!, 'format.duration').closeTo(217.813, 0.005);
   });
 
   it('handles a corrupt LAME header', async () => {
@@ -530,7 +530,7 @@ describe('Parse MP3 files', () => {
 
     expect(format.container, 'format.container').toBe('MPEG');
     expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
-    expect(format.duration!, 'format.duration').closeTo(817.92, 1 / 200);
+    expect(format.duration!, 'format.duration').closeTo(817.853, 1 / 200);
     expect(format.sampleRate, 'format.sampleRate').toBe(22050);
 
     expect(quality.warnings, "quality.warnings includes: 'Corrupt LAME header'").toEqual(

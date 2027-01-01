@@ -57,7 +57,7 @@ describe('Parsing MPEG / ID3v1', () => {
 
     function checkFormat(format: mm.IFormat) {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
-      expect(format.duration, 'format.duration').toBe(2.088);
+      expect(format.duration, 'format.duration').toBe(2);
       expect(format.container, 'format.container').toBe('MPEG');
       expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
       expect(format.lossless, 'format.lossless').toBe(false);
@@ -81,7 +81,7 @@ describe('Parsing MPEG / ID3v1', () => {
     const filePath = path.join(samplePath, 'mp3/Luomo - Tessio (Spektre Remix) ID3v10.mp3');
 
     function checkFormat(format: mm.IFormat) {
-      expect(format.duration, 'format.duration (checked with foobar)').toBe(33.38448979591837);
+      expect(format.duration, 'format.duration').toBe(33.34385487528345);
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v1']);
       expect(format.container, 'format.container').toStrictEqual('MPEG');
       expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
