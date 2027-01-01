@@ -348,7 +348,8 @@ describe('MPEG-4 format', () => {
         view.setUint32(12, spec.timeScale ?? timeScale);
         view.setUint32(16, spec.duration ?? timeScale); // duration: one second by default
         view.setUint16(20, spec.language ?? 0);
-        return box('mdhd', payload);
+        const header = box('mdhd', payload);
+        return spec.extendedLanguage ? concat(header, box('elng', spec.extendedLanguage)) : header;
       }
 
       function sampleSizeBox(spec: ITrackSpec): Uint8Array {
@@ -418,6 +419,7 @@ describe('MPEG-4 format', () => {
         descriptionCount?: number;
         noDescription?: boolean;
         language?: number;
+        extendedLanguage?: Uint8Array;
         timeScale?: number;
         duration?: number;
         fixedSampleSize?: number;
@@ -2473,6 +2475,81 @@ describe('MPEG-4 format', () => {
         expect(format.trackInfo[0].type).toBeUndefined();
         expect(format.trackInfo[0].audio).toBeUndefined();
         expect(format.hasAudio).toBe(false);
+      });
+
+      // ffmpeg -bitexact -f lavfi -i anullsrc=r=8000:cl=mono -t 0.001 -map 0:a -map 0:a -map 0:a
+      //   -c:a pcm_s16le -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -fflags +bitexact quicktime-languages.mov
+      for (const parser of Parsers) {
+        it(`reads QuickTime track languages with ${parser.description}`, async () => {
+          const { tracks } = await parser.parse(path.join(mp4Samples, 'quicktime-languages.mov'), 'video/quicktime');
+          expect(tracks.map(track => track.language)).toEqual(['eng', 'spa', undefined]);
+        });
+      }
+
+      it('interprets Macintosh codes only for the QuickTime major brand', async () => {
+        const file = mp4(
+          videoTrack,
+          { ...videoTrack, language: 6 },
+          { ...videoTrack, language: 127 },
+          { ...videoTrack, language: 132 }
+        );
+        file.set(textEncoder.encode('qt  '), 16); // compatible brand only
+        const iso = await mm.parseBuffer(file, { mimeType: 'video/quicktime' });
+        expect(iso.tracks.map(track => track.language)).toEqual([undefined, undefined, undefined, undefined]);
+        file.set(textEncoder.encode('qt  '), 8);
+        const mov = await mm.parseBuffer(file, { mimeType: 'video/mp4' });
+        expect(mov.tracks.map(track => track.language)).toEqual(['eng', 'spa', undefined, 'que']);
+      });
+
+      it('keeps the script of Macintosh languages with more than one writing system', async () => {
+        const file = mp4(...[49, 50, 57, 58].map(language => ({ ...videoTrack, language })));
+        file.set(textEncoder.encode('qt  '), 8);
+        const { tracks } = await mm.parseBuffer(file, { mimeType: 'video/quicktime' });
+        expect(tracks.map(track => track.language)).toEqual(['az-Cyrl', 'az-Arab', 'mn-Mong', 'mn-Cyrl']);
+      });
+
+      it('preserves private-use, grandfathered and extended language tags in QuickTime', async () => {
+        const tags = ['x-Studio-1', 'i-klingon', 'sgn-BE-FR', 'zh-cmn-Hans', 'x', 'x-commentary', 'i-unknown'];
+        const file = mp4(
+          ...tags.map(tag => ({
+            ...videoTrack,
+            language: 6,
+            extendedLanguage: textEncoder.encode(`\0\0\0\0${tag}\0`)
+          }))
+        );
+        file.set(textEncoder.encode('qt  '), 8);
+        const { tracks } = await mm.parseBuffer(file, { mimeType: 'video/quicktime' });
+        expect(tracks.map(track => track.language)).toEqual([...tags.slice(0, 4), 'spa', 'spa', 'spa']);
+      });
+
+      it('prefers a valid extended language tag on its own track', async () => {
+        const eng = (5 << 10) | (14 << 5) | 7;
+        const file = mp4(
+          { ...videoTrack, language: 6, extendedLanguage: textEncoder.encode('\0\0\0\0es-419\0') },
+          { ...videoTrack, language: eng, extendedLanguage: textEncoder.encode('\0\0\0\0fr-CA\0') },
+          { ...videoTrack, language: eng, extendedLanguage: textEncoder.encode('\0\0\0\0not a tag\0') },
+          { ...videoTrack, language: eng }
+        );
+        const iso = await mm.parseBuffer(file, { mimeType: 'video/mp4' });
+        expect(iso.tracks.map(track => track.language)).toEqual([undefined, 'eng', 'eng', 'eng']);
+        file.set(textEncoder.encode('qt  '), 8);
+        const { tracks } = await mm.parseBuffer(file, { mimeType: 'video/quicktime' });
+        expect(tracks.map(track => track.language)).toEqual(['es-419', 'fr-CA', 'eng', 'eng']);
+      });
+
+      it('ignores malformed and oversized extended language tags without losing the next track', async () => {
+        const specs = [
+          new Uint8Array(0),
+          new Uint8Array(5),
+          textEncoder.encode('\0\0\0\0fr-CA'),
+          textEncoder.encode('\x01\0\0\0fr-CA\0'),
+          textEncoder.encode('\0\0\0\0fr\0CA\0'),
+          new Uint8Array(4096)
+        ].map(extendedLanguage => ({ ...videoTrack, language: 6, extendedLanguage }));
+        const file = mp4(...specs, { ...videoTrack, language: 0x8000 | 0x15c7 }, { ...videoTrack, language: 11 });
+        file.set(textEncoder.encode('qt  '), 8);
+        const { tracks } = await mm.parseBuffer(file, { mimeType: 'video/quicktime' }, { maxMemoryAllocation: 1024 });
+        expect(tracks.map(track => track.language)).toEqual([...specs.map(() => 'spa'), undefined, 'jpn']);
       });
 
       it('decodes packed ISO language codes', async () => {
