@@ -110,7 +110,6 @@
     "lint:fix": "biome check --write",
     "test": "yarn build:test && yarn test:compiled",
     "test:compiled": "vitest run",
-    "test:watch": "nodemon --watch lib --watch test --watch tsconfig.json --ext ts,tsx,json --ignore '**/*.d.ts' --exec 'yarn test'",
     "build:test": "yarn clean:test && yarn compile-test && yarn compile-src:dev",
     "build:dev": "yarn run clean && yarn compile:dev",
     "build:prod": "yarn run clean && yarn compile:prod",
@@ -141,7 +140,6 @@
     "del-cli": "^8.0.1",
     "make-asynchronous": "^2.1.0",
     "mime": "^4.1.2",
-    "nodemon": "^3.1.14",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "5.1.2"
