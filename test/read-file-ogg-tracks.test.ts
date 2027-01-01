@@ -218,7 +218,8 @@ describe('format.trackInfo of Ogg', () => {
         duration: 1,
         bitrate: (3 * pageFraming + 19 + 16 + 80) * 8
       });
-      expect(format.duration).toBe(1);
+      // The file plays as long as its longest stream; the bitrate is that of the audio stream the format describes
+      expect(format.duration).toBe(2);
       expect(format.bitrate).toBe((pageFraming + 80) * 8);
     });
 
@@ -277,7 +278,8 @@ describe('format.trackInfo of Ogg', () => {
         bitrate: ((3 * pageFraming + 19 + 16 + 40) * 8) / 2
       });
       expect(format.trackInfo[1]).toMatchObject({ id: 2, duration: 1, bitrate: (3 * pageFraming + 19 + 16 + 80) * 8 });
-      expect(format.duration).toBe(1);
+      // The file plays as long as its longest stream; the bitrate is that of the audio stream the format describes
+      expect(format.duration).toBe(2);
       expect(format.bitrate).toBe((pageFraming + 80) * 8);
     });
 
@@ -297,7 +299,7 @@ describe('format.trackInfo of Ogg', () => {
     }
 
     for (const videoFirst of [false, true]) {
-      it(`preserves audio duration with longer Theora video (video first=${videoFirst})`, async () => {
+      it(`reports the duration of the longer Theora video (video first=${videoFirst})`, async () => {
         const video = page(2, 2, 0, theora());
         const audio = page(1, 2, 0, opusIdentification());
         const data = Buffer.concat([
@@ -307,7 +309,7 @@ describe('format.trackInfo of Ogg', () => {
           page(1, 4, 96000 + 312)
         ]);
         const { format } = await mm.parseBuffer(data, { mimeType: 'video/ogg' }, { duration: true });
-        expect(format.duration).toBe(2);
+        expect(format.duration).toBe(3);
         expect(format.trackInfo.find(track => track.type === TrackType.audio).duration).toBe(2);
         expect(format.trackInfo.find(track => track.type === TrackType.video).duration).toBe(3);
         expect(format.containerDuration).toBe(3);

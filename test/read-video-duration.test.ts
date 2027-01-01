@@ -17,7 +17,7 @@ interface IVideoSample {
    * - `large files`: as `always`, but a file as small as these fixtures is read to the end anyway
    */
   scan?: 'always' | 'large files';
-  /** `format.duration` */
+  /** `format.duration`: how long the file plays, which is the longest track */
   duration: number;
   /** `format.containerDuration` */
   containerDuration: number;
@@ -39,9 +39,8 @@ interface IVideoSample {
   rotation?: number;
 }
 
-/** 3 seconds of video and 2 seconds of AAC audio, as MP4 reports it: `format.duration` is the audio track */
-// The audio track leaves out the samples the encoder adds at the start, `format.duration` does not
-const mp4V3A2 = { duration: aac(2), containerDuration: 3, video: 3, audio: 2, tracks: 2 };
+/** 3 seconds of video and 2 seconds of AAC audio: the audio track leaves out the samples the encoder adds at the start */
+const mp4V3A2 = { duration: 3, containerDuration: 3, video: 3, audio: 2, tracks: 2 };
 /** 3 seconds of video and 2 seconds of Opus audio in WebM: `format.duration` is the duration of the segment */
 const webmV3A2 = { duration: 3, containerDuration: 3, video: 3, audio: 2.008, tracks: 2 };
 
@@ -56,7 +55,7 @@ const samples: IVideoSample[] = [
   {
     file: 'moov-at-start-v2-a3.mp4',
     mimeType: 'video/mp4',
-    duration: aac(3),
+    duration: 3,
     containerDuration: 3,
     video: 2,
     audio: 3,
@@ -66,10 +65,20 @@ const samples: IVideoSample[] = [
     // The video starts 1 second after the audio
     file: 'video-starts-at-1-v2-a3.mp4',
     mimeType: 'video/mp4',
-    duration: aac(3),
+    duration: 3,
     containerDuration: 3,
     video: 2,
     audio: 3,
+    tracks: 2
+  },
+  {
+    // The audio starts 1.5 seconds after the video, and ends after it: the file plays until the audio ends
+    file: 'audio-starts-at-1.5-v2-a1.mp4',
+    mimeType: 'video/mp4',
+    duration: 2.5,
+    containerDuration: 2.5,
+    video: 2,
+    audio: aac(1),
     tracks: 2
   },
   {
@@ -87,7 +96,6 @@ const samples: IVideoSample[] = [
   { file: 'b-frames-v3-a2.mp4', mimeType: 'video/mp4', ...mp4V3A2 },
   { file: 'h264-v3-a2.mp4', mimeType: 'video/mp4', ...mp4V3A2 },
   { file: 'av1-v3-a2.mp4', mimeType: 'video/mp4', ...mp4V3A2, size: [64, 64] },
-  // `format.duration` is the first audio track
   { file: 'two-audio-tracks-v3-a2-a3.mp4', mimeType: 'video/mp4', ...mp4V3A2, secondAudio: 3, tracks: 3 },
   { file: 'quicktime-v3-a2.mov', mimeType: 'video/quicktime', ...mp4V3A2 },
   { file: 'motion-jpeg-v3-a2.mov', mimeType: 'video/quicktime', ...mp4V3A2 },
@@ -98,6 +106,7 @@ const samples: IVideoSample[] = [
     file,
     mimeType: 'video/mp4',
     ...mp4V3A2,
+    duration: 3.046484,
     containerDuration: 3.046484,
     video: 3.046484,
     audio: aac(2)
@@ -105,7 +114,7 @@ const samples: IVideoSample[] = [
   {
     file: 'chrome-vp9-opus.mp4',
     mimeType: 'video/mp4',
-    duration: 2.885667,
+    duration: 2.933,
     containerDuration: 2.933,
     video: 2.932833,
     audio: 2.885667,
@@ -158,12 +167,12 @@ const samples: IVideoSample[] = [
     containerDuration: 2.80018,
     tracks: 1
   },
-  // WebM without a duration in the header, as Firefox records it: `format.duration` is the audio track
+  // WebM without a duration in the header, as Firefox records it
   {
     file: 'webm-live-v3-a2.webm',
     mimeType: 'video/webm',
     scan: 'always',
-    duration: 1.9945,
+    duration: 3,
     containerDuration: 3,
     video: 3,
     audio: 1.9945,
@@ -206,7 +215,7 @@ const samples: IVideoSample[] = [
     file: 'theora-vorbis-v3-a2.ogv',
     mimeType: 'video/ogg',
     scan: 'large files',
-    duration: 2,
+    duration: 3,
     containerDuration: 3,
     video: 3,
     audio: 2,

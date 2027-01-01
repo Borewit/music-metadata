@@ -65,9 +65,8 @@ export function finalizeContainerInfo(metadata: INativeMetadataCollector, fileSi
   }
   if (duration !== undefined && Number.isFinite(duration) && duration > 0) {
     metadata.setFormat('containerDuration', duration);
-    if (format.duration === undefined) {
-      metadata.setFormat('duration', duration);
-    }
+    // The duration is how long the file plays, not the length of the audio as it is stored
+    metadata.setFormat('duration', metadata.playbackDuration ?? duration);
     if (fileSize !== undefined && Number.isSafeInteger(fileSize) && fileSize > 0) {
       const bitrate = (8 * fileSize) / duration;
       if (Number.isFinite(bitrate)) {

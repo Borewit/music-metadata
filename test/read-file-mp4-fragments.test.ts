@@ -95,7 +95,7 @@ describe('Fragmented MPEG-4', () => {
       // The audio track of this file is in the first fragment only
       const { format } = await mm.parseFile(path.join(mp4Samples, 'fragmented-moov-samples.mp4'));
       expect(format.bitrate as number, 'format.bitrate').closeTo(33730, 1);
-      expect(format.duration as number, 'format.duration').closeTo(1.04644, 1e-5);
+      expect(format.duration as number, 'format.duration').closeTo(2.046484, 1e-5);
       expect(format.containerDuration as number, 'format.containerDuration').closeTo(2.046484, 1e-5);
     });
 
@@ -202,16 +202,28 @@ describe('Fragmented MPEG-4', () => {
     }
   });
 
-  describe('container duration of a fragmented file includes the fragments', () => {
+  describe('duration of a fragmented file includes the fragments', () => {
     // 2 s of video and 1 s of audio; the movie header covers only the samples in the movie box
     for (const fileName of ['fragmented-moov-samples.mp4', 'fragmented-empty-moov.mp4']) {
       for (const parser of Parsers) {
         it(`${fileName}: ${parser.description}`, async () => {
           const { format } = await parser.parse(path.join(mp4Samples, fileName), 'video/mp4');
-          expect(format.duration, 'format.duration').closeTo(1.04644, 1e-5);
+          expect(format.duration, 'format.duration').closeTo(2.046484, 1e-5);
           expect(format.containerDuration, 'format.containerDuration').closeTo(2.046484, 1e-5);
         });
       }
+    }
+  });
+
+  describe('duration of a stream which is joined after its start', () => {
+    // The last second of a DASH stream of 2 s: the first fragment starts at 1.02 s
+    for (const parser of Parsers) {
+      it(parser.description, async () => {
+        const { format } = await parser.parse(path.join(mp4Samples, 'fragmented-starts-at-1.mp4'), 'audio/mp4');
+        expect(format.duration, 'format.duration').closeTo(1.024762, 1e-5);
+        expect(format.containerDuration, 'format.containerDuration').closeTo(2.04644, 1e-5);
+        expect(format.trackInfo[0].duration, 'the duration of the track').closeTo(1.024762, 1e-5);
+      });
     }
   });
 });

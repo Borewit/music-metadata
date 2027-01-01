@@ -23,3 +23,11 @@ ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=2 -f lavfi -i si
 
 In `fragmented-moov-samples.mp4` the first fragment is in the movie box, so its movie header gives 0.557 seconds, the duration of those samples only.
 In `fragmented-empty-moov.mp4` the movie box holds no samples and its movie header gives no duration.
+
+`fragmented-starts-at-1.mp4` is a DASH stream of 2 seconds of audio which is joined after its start: the initialization segment and the last three media segments.
+Its first fragment starts at 1.02 seconds:
+
+```sh
+ffmpeg -v error -bitexact -f lavfi -t 2 -i sine=frequency=440:sample_rate=22050 -c:a aac -b:a 16k -f dash -seg_duration 0.5 stream.mpd
+cat init-stream0.m4s chunk-stream0-00003.m4s chunk-stream0-00004.m4s chunk-stream0-00005.m4s > test/samples/mp4/fragmented-starts-at-1.mp4
+```

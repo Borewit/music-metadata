@@ -1255,14 +1255,15 @@ describe('MPEG-4 format', () => {
         expect(format.trackInfo[0].timeBase).toBeUndefined();
       });
 
-      it('uses the movie duration for overall bitrate while retaining the audio summary', async () => {
+      it('uses the movie duration for overall bitrate, and the longest track for the duration', async () => {
         const buffer = mp4(
           { ...videoTrack, duration: timeScale * 2, movieDuration: 3000 },
           { handler: 'soun', dataFormat: 'mp4a', entrySize: 36, audioLike: true }
         );
         const { format } = await mm.parseBuffer(buffer, { mimeType: 'video/mp4' });
-        expect(format.duration).toBe(1);
+        expect(format.duration).toBe(2);
         expect(format.trackInfo[0].duration).toBe(2);
+        expect(format.trackInfo[1].duration).toBe(1);
         expect(format.containerDuration).toBe(3);
         expect(format.overallBitrate).toBe((buffer.length * 8) / 3);
       });
@@ -2618,7 +2619,10 @@ describe('MPEG-4 format', () => {
 
 // Timing fixture from OpenClaw's Matrix send integration test:
 // https://github.com/openclaw/openclaw/blob/2e4b2fe92921559886f22afbbe6da34abadf2d50/extensions/matrix/src/matrix/send.test.ts
-function makeAacTimingFixture(mediaTicks: number, edits: readonly (number | undefined)[]): Buffer {
+// A track has no edit list, one edit of the given duration, or edits given as [duration, media time]
+type TimingEdits = number | undefined | readonly (readonly number[])[];
+
+function makeAacTimingFixture(mediaTicks: number, edits: readonly TimingEdits[]): Buffer {
   const timescale = 48_000;
   function words(...values: number[]): Buffer {
     const buffer = Buffer.alloc(values.length * 4);
@@ -2628,11 +2632,17 @@ function makeAacTimingFixture(mediaTicks: number, edits: readonly (number | unde
     return buffer;
   }
 
-  const movieTicks = Math.max(...edits.map(ticks => ticks ?? mediaTicks));
-  const mvhd = box('mvhd', words(0, 0, 0, timescale, movieTicks), Buffer.alloc(80));
-  const tracks = edits.map((ticks, index) => {
-    const tkhd = box('tkhd', words(3, 0, 0, index + 1, 0, ticks ?? mediaTicks), Buffer.alloc(60));
-    const edts = ticks === undefined ? Buffer.alloc(0) : box('edts', box('elst', words(0, 1, ticks, 448, 0x00010000)));
+  const entries = edits.map(edit => (typeof edit === 'number' ? [[edit, 448]] : edit));
+  const trackTicks = entries.map(list => list?.reduce((sum, [duration]) => sum + duration, 0) ?? mediaTicks);
+  const mvhd = box('mvhd', words(0, 0, 0, timescale, Math.max(...trackTicks)), Buffer.alloc(80));
+  const tracks = entries.map((list, index) => {
+    const tkhd = box('tkhd', words(3, 0, 0, index + 1, 0, trackTicks[index]), Buffer.alloc(60));
+    const edts = list
+      ? box(
+          'edts',
+          box('elst', words(0, list.length, ...list.flatMap(([duration, time]) => [duration, time, 0x00010000])))
+        )
+      : Buffer.alloc(0);
     const mdhd = box('mdhd', words(0, 0, 0, timescale, mediaTicks, 0));
     const hdlr = box('hdlr', words(0, 0), Buffer.from('soun'), Buffer.alloc(13));
     const mp4a = box('mp4a', words(0, 1, 0, 0, 0x00010010, 0, timescale * 65536));
@@ -2644,30 +2654,63 @@ function makeAacTimingFixture(mediaTicks: number, edits: readonly (number | unde
 
 describe('OpenClaw integration: Matrix MP4 AAC duration', () => {
   it.each([
-    { name: 'edited AAC', mediaTicks: 26_624, edits: [24_000], durationMs: 555, containerDurationMs: 500 },
+    { name: 'edited AAC', mediaTicks: 26_624, edits: [24_000], durationMs: 500, containerDurationMs: 500 },
     {
       name: 'two edited AAC tracks',
       mediaTicks: 26_624,
       edits: [24_000, 25_200],
-      durationMs: 555,
+      durationMs: 525,
       containerDurationMs: 525
     },
-    { name: 'unedited AAC', mediaTicks: 14_336, edits: [undefined], durationMs: 299, containerDurationMs: 299 }
-  ])(
-    'reports track and presentation durations for $name',
-    async ({ mediaTicks, edits, durationMs, containerDurationMs }) => {
-      const buffer = makeAacTimingFixture(mediaTicks, edits);
-      const { format } = await parseBuffer(
-        buffer,
-        { mimeType: 'audio/mp4', size: buffer.byteLength, path: 'clip.m4a' },
-        { duration: true, skipCovers: true }
-      );
-      expect(format.codec).toBe('MPEG-4/AAC');
-      expect(format.trackInfo).toHaveLength(edits.length);
-      expect(Math.round((format.containerDuration ?? Number.NaN) * 1000)).toBe(containerDurationMs);
-      expect(Math.round((format.duration ?? Number.NaN) * 1000)).toBe(durationMs);
+    { name: 'unedited AAC', mediaTicks: 14_336, edits: [undefined], durationMs: 299, containerDurationMs: 299 },
+    // An edit list which is not understood leaves the duration of the movie header in place
+    {
+      name: 'AAC with an edit which is longer than its media',
+      mediaTicks: 14_336,
+      edits: [48_000],
+      durationMs: 1000,
+      containerDurationMs: 1000
+    },
+    {
+      name: 'AAC with a gap of half a second between two edits',
+      mediaTicks: 26_624,
+      edits: [
+        [
+          [12_000, 448],
+          [24_000, 0xffffffff],
+          [12_000, 12_448]
+        ]
+      ],
+      durationMs: 1000,
+      containerDurationMs: 1000
     }
-  );
+  ])('reports the presentation duration for $name', async ({ mediaTicks, edits, durationMs, containerDurationMs }) => {
+    const buffer = makeAacTimingFixture(mediaTicks, edits);
+    const { format } = await parseBuffer(
+      buffer,
+      { mimeType: 'audio/mp4', size: buffer.byteLength, path: 'clip.m4a' },
+      { duration: true, skipCovers: true }
+    );
+    expect(format.codec).toBe('MPEG-4/AAC');
+    expect(format.trackInfo).toHaveLength(edits.length);
+    expect(Math.round((format.containerDuration ?? Number.NaN) * 1000)).toBe(containerDurationMs);
+    expect(Math.round((format.duration ?? Number.NaN) * 1000)).toBe(durationMs);
+  });
+});
+
+describe('duration of an MP4 audio file', () => {
+  // The durations are those of `ffprobe`
+  it.each([
+    // Written by FFmpeg: the edit list leaves out the 1024 samples the AAC encoder adds at the start
+    { file: 'aac-faststart.m4a', duration: 0.1, containerDuration: 0.1 },
+    // Written by Apple: the movie header is shorter than the track
+    { file: 'Apple  voice memo.m4a', duration: 1.024, containerDuration: 1 }
+  ])('is how long $file plays', async ({ file, duration, containerDuration }) => {
+    const { format } = await mm.parseFile(path.join(mp4Samples, file));
+    expect(format.duration, 'format.duration').closeTo(duration, 1e-6);
+    expect(format.trackInfo[0].duration, 'duration of the audio track').closeTo(duration, 1e-6);
+    expect(format.containerDuration, 'format.containerDuration').closeTo(containerDuration, 1e-6);
+  });
 });
 
 describe('picture of an MP4 video track', () => {

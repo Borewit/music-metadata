@@ -717,9 +717,9 @@ Audio properties from `IFormat`; `?` marks optional fields:
 - `format.codec?: string` Deprecated, use `format.audioCodec`. Codec name, a text which differs per container
 - `format.codecProfile?: string` Deprecated, use `profile`, `bitrateMode` and `vbrQuality` of `format.audioCodec`. Codec profile / settings
 - `format.tagTypes?: TagType[]` List of tagging formats found in parsed audio file
-- `format.duration?: number` Duration in seconds (existing audio/container summary; complete presentation duration for video-only files)
+- `format.duration?: number` How long the file plays, in seconds
 - `format.bitrate?: number` Existing audio/container summary bitrate in bits per second
-- `format.containerDuration?: number` Complete media presentation duration in seconds, including video
+- `format.containerDuration?: number` Duration in seconds as the container states it for the file, or else as its tracks give it; it can differ from `format.duration`
 - `format.overallBitrate?: number` Average bitrate of the entire file in bits per second, including container overhead; requires a known file size and presentation duration
 - `format.sampleRate?: number` Sampling rate in Samples per second (S/s)
 - `format.bitsPerSample?: number` Audio bit depth
@@ -756,13 +756,13 @@ for (const track of videoTracks) {
   console.log(track.duration, track.bitrate, track.video?.pixelWidth, track.video?.pixelHeight);
   console.log(track.video?.frameRate, track.common.title);
 }
-console.log(format.containerDuration, format.overallBitrate);
+console.log(format.duration, format.overallBitrate);
 ```
 
 Track fields may be absent. Select by type, language and flags, not array order.
 Set [`duration: true`](#ioptions-interface) to allow extra scanning for timing
 information. For whole-file duration and average bitrate, use
-`format.containerDuration` and `format.overallBitrate`.
+`format.duration` and `format.overallBitrate`.
 
 ###### track
 
