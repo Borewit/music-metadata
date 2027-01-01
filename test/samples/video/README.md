@@ -21,6 +21,7 @@ $FF $V3 $A2 $MPEG4 $AAC moov-at-end-v3-a2.mp4
 $FF $V2 $A3 $MPEG4 $AAC -movflags +faststart moov-at-start-v2-a3.mp4
 $FF $V3 $A2 $MPEG4 $AAC -movflags +frag_keyframe+empty_moov+default_base_moof fragmented-v3-a2.mp4
 $FF -itsoffset 1 $V2 $A3 $MPEG4 $AAC -movflags +faststart video-starts-at-1-v2-a3.mp4
+$FF $V2 -itsoffset 1.5 -f lavfi -t 1 -i sine=frequency=440:sample_rate=22050 $MPEG4 $AAC -movflags +faststart audio-starts-at-1.5-v2-a1.mp4
 $FF $V3 $MPEG4 -movflags +faststart video-only-v3.mp4
 $FF $V3 $A2 $MPEG4 $AAC quicktime-v3-a2.mov
 $FF $V3 $A2 $MPEG4 $AAC 3gpp-v3-a2.3gp

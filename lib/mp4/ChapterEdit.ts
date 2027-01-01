@@ -71,6 +71,19 @@ export function chapterEditBounds(
  * @returns undefined when the edit list is not supported, or when an edit lasts until the end of the media
  */
 export function editedDuration(data: Uint8Array, movieScale: number): number | undefined {
+  return sumEdits(data, movieScale, false);
+}
+
+/**
+ * The time before a track starts, in seconds: the sum of the leading empty edits of a unit-rate edit list.
+ * @returns undefined when the edit list is not supported, when an edit lasts until the end of the media,
+ * or when an empty edit follows the media: a gap in the track, or time after it
+ */
+export function editedDelay(data: Uint8Array, movieScale: number): number | undefined {
+  return sumEdits(data, movieScale, true);
+}
+
+function sumEdits(data: Uint8Array, movieScale: number, empty: boolean): number | undefined {
   const wide = data[0] === 1;
   const width = wide ? 8 : 4;
   const entrySize = 2 * width + 4;
@@ -83,6 +96,7 @@ export function editedDuration(data: Uint8Array, movieScale: number): number | u
     return undefined;
   }
   let ticks = 0;
+  let media = false;
   for (let offset = 8; offset < data.length; offset += entrySize) {
     const duration = wide ? Number(Token.UINT64_BE.get(data, offset)) : Token.UINT32_BE.get(data, offset);
     const mediaTime = wide
@@ -91,9 +105,13 @@ export function editedDuration(data: Uint8Array, movieScale: number): number | u
     if (duration === 0 || Token.UINT32_BE.get(data, offset + 2 * width) !== 0x10000) {
       return undefined;
     }
-    if (mediaTime !== -1) {
+    if (empty && mediaTime === -1 && media) {
+      return undefined;
+    }
+    media ||= mediaTime !== -1;
+    if ((mediaTime === -1) === empty) {
       ticks += duration;
     }
   }
-  return ticks > 0 && movieScale > 0 ? ticks / movieScale : undefined;
+  return (ticks > 0 || empty) && movieScale > 0 ? ticks / movieScale : undefined;
 }

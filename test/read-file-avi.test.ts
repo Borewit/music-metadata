@@ -51,7 +51,8 @@ describe('Parse RIFF/AVI format', () => {
     expect(format.sampleRate).toBe(22050);
     expect(format.numberOfChannels).toBe(1);
     expect(format.bitrate).toBe(32000);
-    expect(format.duration as number).closeTo(2.0637, 0.0001);
+    // The file plays as long as its longest track, the video
+    expect(format.duration).toBe(2.1);
 
     expect(format.tagTypes).toStrictEqual(['exif']);
     expect(common.title).toBe('AVI title');

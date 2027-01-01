@@ -901,11 +901,11 @@ export interface IFormat extends Readonly<IStreamFormat> {
   readonly tagTypes: TagType[];
 
   /**
-   * Duration in seconds
+   * How long the file plays, in seconds.
    */
   readonly duration?: number;
 
-  /** Duration of the complete media presentation in seconds, including video. */
+  /** Duration in seconds as the container states it for the file, or else as its tracks give it; it can differ from `duration`. */
   readonly containerDuration?: number;
 
   /** Average bitrate of the entire file in bits per second, including container overhead. */

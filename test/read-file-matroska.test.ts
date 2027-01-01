@@ -1718,8 +1718,9 @@ describe('Matroska formats', () => {
           cluster(0, simple(0, 1), simple(1000, 1), simple(0, 2), simple(20, 2), simple(0, 3), simple(2000, 3))
         )
       );
-      expect(format.duration).toBe(0.04);
+      expect(format.trackInfo[1].duration).toBe(0.04);
       expect(format.trackInfo[0].duration).toBe(2);
+      expect(format.duration).toBe(4);
       expect(format.containerDuration).toBe(4);
     });
 
@@ -2231,7 +2232,7 @@ describe('OpenClaw integration: Matrix EBML duration', () => {
   it.each([
     { docType: 'matroska', mimeType: 'video/x-matroska', fileName: 'clip.mkv' },
     { docType: 'webm', mimeType: 'video/webm', fileName: 'clip.webm' }
-  ])('reports separate audio and presentation durations for $docType', async ({ docType, mimeType, fileName }) => {
+  ])('reports the presentation duration for $docType', async ({ docType, mimeType, fileName }) => {
     const buffer = makeEbmlTimingFixture(docType);
     const { format } = await parseBuffer(
       buffer,
@@ -2239,7 +2240,7 @@ describe('OpenClaw integration: Matrix EBML duration', () => {
       { duration: true, skipCovers: true }
     );
     expect(format.container).toBe(`EBML/${docType}`);
-    expect(format.duration).toBe(0.04);
+    expect(format.duration).toBe(0.1);
     expect(format.containerDuration).toBe(0.1);
   });
 });

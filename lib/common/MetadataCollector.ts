@@ -47,6 +47,12 @@ export interface INativeMetadataCollector extends IWarningCollector {
   readonly quality: IQualityInformation;
 
   /**
+   * How long the file plays, in seconds, when the tracks tell this better than the duration of the container.
+   * Becomes `format.duration`.
+   */
+  playbackDuration?: number;
+
+  /**
    * @returns {boolean} true if one or more tags have been found
    */
   hasAny(): boolean;
@@ -102,6 +108,8 @@ export class MetadataCollector implements INativeMetadataCollector {
   };
 
   public readonly common: ICommonMetadata;
+
+  public playbackDuration?: number;
 
   private readonly builder: CommonMetadataBuilder;
 

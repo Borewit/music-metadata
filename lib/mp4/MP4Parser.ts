@@ -33,7 +33,7 @@ import { getWaveCodec, isLosslessWaveFormat, waveFormats } from '../wav/WaveChun
 import { Atom } from './Atom.js';
 import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
-import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
+import { chapterEditBounds, editedDelay, editedDuration } from './ChapterEdit.js';
 import { MediaDataTracks } from './MediaDataTracks.js';
 import { readUserDataText } from './UserDataText.js';
 
@@ -1018,6 +1018,41 @@ export class MP4Parser extends BasicParser {
       this.metadata.setFormat('containerDuration', movieDuration);
     }
 
+    // A file plays from the start of its first track to the end of its last, after the edit lists:
+    // the movie header can be shorter or longer.
+    // The tracks of a fragmented file do not apply their edit list: it plays from its first fragment to its last.
+    const presented = [...this.tracks.values()].map(track => ({
+      presentation: this.presentation(track),
+      audioOrVideo: isAudioTrack(track) || track.handler?.handlerType === 'vide'
+    }));
+    // A track without timing does not count, unless it is audio or video: then the container duration stands,
+    // as it does when the edit list of any track is not understood
+    const timed = presented.map(track => track.presentation).filter(presentation => !!presentation);
+    if (
+      !fragmented &&
+      presented.some(track => track.audioOrVideo) &&
+      presented.every(track => track.presentation !== null && (track.presentation || !track.audioOrVideo))
+    ) {
+      const start = Math.min(...timed.map(track => track.delay));
+      this.metadata.playbackDuration = Math.max(...timed.map(track => track.delay + track.duration)) - start;
+    } else if (fragmented && endTimes.length > 0) {
+      // The fragments of a stream which is recorded or cut do not start at zero.
+      // A track with samples in the movie box starts there, and so does a track whose timing is not known.
+      const starts = [...this.tracks.values()].map(track => {
+        const timeScale = track.media.header?.timeScale;
+        const fragments = track.fragmentStatistics;
+        return track.timeToSampleTable.length > 0 || !fragments?.timingComplete || !timeScale
+          ? 0
+          : (fragments.start ?? 0) / timeScale;
+      });
+      const start = Math.min(...starts);
+      // The end of the last track: the movie header of a cut file can state more
+      const end = Math.max(...endTimes.map(endTime => endTime ?? Number.NaN));
+      if (start > 0 && end > start) {
+        this.metadata.playbackDuration = end - start;
+      }
+    }
+
     // Assigned while parsing the chapter track: the reset at the start of this method does not narrow it
     const quickTimeChapters = this.quickTimeChapters as ITrackChapter[] | undefined;
     if (
@@ -1718,6 +1753,32 @@ export class MP4Parser extends BasicParser {
         track.presentedDuration = presented;
       }
     }
+  }
+
+  /**
+   * When a track starts and how long it is presented, in seconds, after its edit list.
+   * @returns undefined for a track without timing, and null when its edit list is not understood:
+   * too long to be evaluated, not at the normal rate, with an empty edit after the media,
+   * or presenting more than the media holds
+   */
+  private presentation(track: ITrackDescription): { delay: number; duration: number } | null | undefined {
+    if (track.duration === undefined) {
+      return track.chapterEdits === undefined ? undefined : null;
+    }
+    if (track.chapterEdits === undefined) {
+      return { delay: 0, duration: track.duration };
+    }
+    const movieScale = this.movieHeader?.timeScale;
+    if (!track.chapterEdits || !movieScale) {
+      return null;
+    }
+    const delay = editedDelay(track.chapterEdits, movieScale);
+    const edited = editedDuration(track.chapterEdits, movieScale);
+    // The edits are in the time scale of the movie: allow for a tick of rounding
+    if (delay === undefined || edited === undefined || edited > track.duration + 1 / movieScale) {
+      return null;
+    }
+    return { delay, duration: Math.min(edited, track.duration) };
   }
 
   private aggregateFragment(
