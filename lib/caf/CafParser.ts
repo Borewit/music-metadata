@@ -3,6 +3,7 @@ import * as Token from 'token-types';
 import { getMaxMetadataEntries } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { getAacProfile, getPcmCodec } from '../common/Codec.js';
+import { FlacContentError, parseFlacFrameHeader, validateFlacFrameCrc8 } from '../flac/FlacToken.js';
 import type { AudioCodec } from '../type.js';
 import * as CafToken from './CafToken.js';
 import { CafContentError, type IAudioDescription, type IPacketTableHeader } from './CafToken.js';
@@ -56,6 +57,7 @@ export class CafParser extends BasicParser {
   private desc: IAudioDescription | undefined;
   private packetTable: IPacketTableHeader | undefined;
   private dataBytes: number | undefined;
+  private flacFrameBitDepth: number | undefined;
   private expectedFirstChunk = true;
   private reachedEndOfFile = false;
 
@@ -89,6 +91,10 @@ export class CafParser extends BasicParser {
 
     if (!this.desc) {
       throw new CafContentError('Missing Audio Description chunk');
+    }
+    // A Magic Cookie may follow the Audio Data chunk.
+    if (this.metadata.format.bitsPerSample === undefined && this.flacFrameBitDepth !== undefined) {
+      this.metadata.setFormat('bitsPerSample', this.flacFrameBitDepth);
     }
     this.applyDerivedFormat();
   }
@@ -202,9 +208,16 @@ export class CafParser extends BasicParser {
       throw new strtok3.EndOfStreamError();
     }
 
+    const { size } = this.tokenizer.fileInfo;
+    // With neither size known, the parser may return before any audio arrives.
+    const available =
+      chunkSize === -1 ? (size ?? this.tokenizer.position) - this.tokenizer.position : chunkSize - editCountLen;
+    if (available > 0 && this.desc?.formatId === 'flac' && this.metadata.format.bitsPerSample === undefined) {
+      this.flacFrameBitDepth = await this.peekFlacFrameBitDepth(Math.min(16, available));
+    }
+
     if (chunkSize === -1) {
       this.reachedEndOfFile = true; // Runs to the end of the file, nothing can follow
-      const { size } = this.tokenizer.fileInfo;
       if (size !== undefined) {
         this.dataBytes = size - this.tokenizer.position;
         await this.tokenizer.ignore(this.dataBytes);
@@ -233,6 +246,23 @@ export class CafParser extends BasicParser {
       throw new strtok3.EndOfStreamError();
     }
     this.dataBytes = dataBytes;
+  }
+
+  private async peekFlacFrameBitDepth(length: number): Promise<number | undefined> {
+    try {
+      const buffer = new Uint8Array(length);
+      const bytesRead = await this.tokenizer.peekBuffer(buffer, { mayBeLess: true });
+      const bytes = buffer.subarray(0, bytesRead);
+      const header = parseFlacFrameHeader(bytes, 0);
+      if (validateFlacFrameCrc8(bytes, header.crc8Position, header.storedCrc8)) {
+        return header.bitsPerSample;
+      }
+    } catch (error) {
+      if (!(error instanceof FlacContentError || error instanceof strtok3.EndOfStreamError)) {
+        throw error;
+      }
+    }
+    return undefined;
   }
 
   /**

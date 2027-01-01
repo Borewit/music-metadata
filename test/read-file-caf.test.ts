@@ -5,7 +5,7 @@ import { EndOfStreamError } from 'strtok3';
 import * as CafToken from '../lib/caf/CafToken.js';
 import * as mm from '../lib/index.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { sampleFile, samplePath } from './helpers/util.js';
 
 const cafSamplePath = path.join(samplePath, 'caf');
 const cafMimeType = 'audio/caf';
@@ -230,6 +230,85 @@ describe('Parse CAF (Core Audio File Format)', () => {
         duration: 0.1,
         bitrate: 375360
       });
+    });
+  });
+
+  describe('FLAC frame bit depth', () => {
+    const desc = Buffer.from(audioDescription);
+    desc.writeDoubleBE(48000, 0);
+    desc.write('flac', 8, 4, 'latin1');
+    desc.fill(0, 16, 24);
+    desc.writeUInt32BE(0, 28);
+
+    // The first frame of flac-24bit-ffmpeg.caf, including its header CRC-8 (0x99).
+    const frame = Buffer.from('fff87a0c0001df9900000000b1d4', 'hex');
+    const description = Buffer.concat([chunkHeader('desc', desc.length), desc]);
+
+    function dataChunk(payload: Buffer, size = payload.length + 4): Buffer {
+      return Buffer.concat([chunkHeader('data', size), Buffer.alloc(4), payload]);
+    }
+
+    it('reads the bits per sample in a CAF FLAC file written by FFmpeg', async () => {
+      const { format } = await mm.parseFile(sampleFile('caf/flac-24bit-ffmpeg.caf'));
+      expect(format.bitsPerSample, 'format.bitsPerSample').toBe(24);
+      expect(format.numberOfSamples, 'format.numberOfSamples').toBe(480);
+      expect(format.duration, 'format.duration').toBe(0.01);
+      expect(format.bitrate, 'format.bitrate').toBe(11200);
+    });
+
+    it.each([
+      ['a wrong CRC-8', Buffer.from('fff87a0c0001df98', 'hex')],
+      ['a sample size code of zero with valid CRC-8', Buffer.from('fff87a000001df71', 'hex')],
+      ['a reserved sample size code with valid CRC-8', Buffer.from('fff87a060001df05', 'hex')],
+      ['a short header', frame.subarray(0, 7)],
+      ['an empty audio payload', Buffer.alloc(0)]
+    ])('leaves the bit depth out for %s and continues reading chunks', async (_name, payload) => {
+      const info = infoBody([['title', 'After audio data']]);
+      const { format, common } = await parseSyntheticCaf(
+        description,
+        dataChunk(payload),
+        // The next chunk starts with the CRC-8 missing from the short header.
+        chunkHeader('\x99pad', 0),
+        chunkHeader('info', info.length),
+        info
+      );
+      expect(format.bitsPerSample, 'format.bitsPerSample').toBeUndefined();
+      expect(common.title, 'common.title').toBe('After audio data');
+    });
+
+    it('reads the bit depth from data of unknown size when the input size is known', async () => {
+      // Describe a constant packet size so both input types can derive duration.
+      const fixedPacketDesc = Buffer.from(desc);
+      fixedPacketDesc.writeUInt32BE(frame.length, 16);
+      fixedPacketDesc.writeUInt32BE(480, 20);
+      const file = Buffer.concat([fileHeader, chunkHeader('desc', desc.length), fixedPacketDesc, dataChunk(frame, -1)]);
+      const buffer = await mm.parseBuffer(file, { mimeType: cafMimeType });
+      const stream = await mm.parseStream(
+        Readable.from([file], { objectMode: false }),
+        { mimeType: cafMimeType },
+        { duration: true }
+      );
+      expect(stream.format.bitsPerSample, 'stream bitsPerSample').toBeUndefined();
+      for (const { format } of [buffer, stream]) {
+        expect(format.duration, 'format.duration').toBe(0.01);
+        expect(format.bitrate, 'format.bitrate').toBe(11200);
+      }
+      expect(buffer.format.bitsPerSample, 'buffer bitsPerSample').toBe(24);
+    });
+
+    it('prefers the bit depth from a Magic Cookie after the Audio Data chunk', async () => {
+      // dfLa box containing a 16-bit, 48000 Hz, mono STREAMINFO block.
+      const cookie = Buffer.from(
+        `0000003264664c61000000008000002201e001e00000000000000bb800f0${'00'.repeat(20)}`,
+        'hex'
+      );
+      const { format } = await parseSyntheticCaf(
+        description,
+        dataChunk(frame),
+        chunkHeader('kuki', cookie.length),
+        cookie
+      );
+      expect(format.bitsPerSample, 'format.bitsPerSample').toBe(16);
     });
   });
 
@@ -526,41 +605,50 @@ describe('Parse CAF (Core Audio File Format)', () => {
       expect(format.duration, 'format.duration').toBeUndefined();
     });
 
-    for (const [file, packetTable, duration] of [
-      ['aac.caf', true, true],
-      ['ima4.caf', true, true],
-      ['aac.caf', false, true],
-      ['data-unknown-size.caf', false, false]
+    for (const [file, packetTable, duration, sampleRate] of [
+      ['aac.caf', true, true, 44100],
+      ['ima4.caf', true, true, 44100],
+      ['aac.caf', false, true, 44100],
+      ['data-unknown-size.caf', false, false, 8000],
+      ['flac-24bit-ffmpeg.caf', false, false, 48000],
+      ['flac-24bit-ffmpeg.caf', true, true, 48000]
     ] as const) {
       it(`returns metadata before EOF (${file}, packet table=${packetTable}, duration=${duration})`, async () => {
-        // Keep playable audio and its metadata, but leave the data chunk and stream open.
+        // Leave the data chunk and stream open, with no audio bytes in the FLAC case.
+        const flac = file === 'flac-24bit-ffmpeg.caf';
         const source = await readFile(path.join(cafSamplePath, file));
         const chunks: Buffer[] = [source.subarray(0, 8)];
+        const flacData: Buffer[] = [];
         for (let offset = 8; offset < source.length; ) {
           const type = source.toString('latin1', offset, offset + 4);
           const size = Number(source.readBigInt64BE(offset + 4));
           const end = size < 0 ? source.length : offset + 12 + size;
           if (type === 'data') {
-            chunks.push(chunkHeader('data', -1), source.subarray(offset + 12, end));
+            const body = offset + 12;
+            // Put the FLAC packet table before the open-ended data chunk.
+            (flac ? flacData : chunks).push(chunkHeader('data', -1), source.subarray(body, flac ? body + 4 : end));
           } else if (packetTable || type !== 'pakt') {
             chunks.push(source.subarray(offset, end));
           }
           offset = end;
         }
         const stream = new PassThrough();
-        stream.write(Buffer.concat(chunks));
+        stream.write(Buffer.concat([...chunks, ...flacData]));
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           const metadata = await Promise.race([
-            mm.parseStream(stream, cafMimeType, { duration }),
+            mm.parseStream(stream, cafMimeType, duration ? { duration } : undefined),
             new Promise<never>((_, reject) => {
               timer = setTimeout(() => reject(new Error('Parser waited for live audio EOF')), 1000);
             })
           ]);
           expect(metadata.format.container).toBe('CAF');
-          expect(metadata.format.sampleRate).toBe(file === 'data-unknown-size.caf' ? 8000 : 44100);
-          expect(metadata.format.duration).toBe(packetTable ? 0.1 : undefined);
+          expect(metadata.format.sampleRate).toBe(sampleRate);
+          expect(metadata.format.duration).toBe(packetTable ? (flac ? 0.01 : 0.1) : undefined);
           expect(metadata.format.bitrate, 'no payload size is available').toBeUndefined();
+          if (flac) {
+            expect(metadata.format.bitsPerSample).toBeUndefined();
+          }
           expect(stream.readableEnded, 'the source has not ended').toBe(false);
         } finally {
           clearTimeout(timer);
