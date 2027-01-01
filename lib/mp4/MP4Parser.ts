@@ -2,6 +2,7 @@ import { textDecode } from '@borewit/text-codec';
 import type { IGetToken } from '@tokenizer/token';
 import { createTokenizerView, EndOfStreamError, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
 import * as Token from 'token-types';
+import { readProgramConfigChannels } from '../common/AacProgramConfig.js';
 import { getMaxChapterCount, getMaxMetadataEntries, readToken, validateAllocation } from '../common/Allocation.js';
 import { BasicParser } from '../common/BasicParser.js';
 import { getAacProfile, getPcmCodec } from '../common/Codec.js';
@@ -775,46 +776,12 @@ function readAacLcChannels(config: Uint8Array, channelConfigByte: number): { cha
   if (channelConfig >= 1 && channelConfig <= 7) {
     return { channels: channelConfig === 7 ? 8 : channelConfig, end };
   }
-  return channelConfig === 0 ? readProgramConfigChannels(config, channelConfigByte) : { end };
-}
-
-// ISO/IEC 14496-3, Tables 4.1 and 4.2: GASpecificConfig and program_config_element.
-function readProgramConfigChannels(config: Uint8Array, channelConfigByte: number): { channels?: number; end: number } {
+  if (channelConfig !== 0) {
+    return { end };
+  }
   // Three flags follow channelConfiguration. dependsOnCoreCoder adds a 14-bit delay.
-  let bit = (channelConfigByte + 1) * 8 + (config[channelConfigByte] & 2 ? 14 : 0);
-  const read = (width: number) => {
-    const start = bit;
-    bit += width;
-    return bit <= config.length * 8 ? getBitAllignedNumber(config, 0, start, width) : 0;
-  };
-
-  bit += 4; // element_instance_tag
-  if (read(2) !== 1 || read(4) > 12) {
-    return { end: config.length }; // Expected AAC-LC and a valid sampling frequency index
-  }
-  const elements = read(4) + read(4) + read(4); // front, side and back
-  const lfe = read(2);
-  const associatedData = read(3);
-  const coupling = read(4);
-  for (const width of [4, 4, 3]) {
-    if (read(1)) {
-      bit += width; // mono, stereo and matrix mixdown fields
-    }
-  }
-
-  // Check the whole PCE, including the byte-aligned comment, before trusting the counts.
-  const comment = Math.ceil((bit + 5 * elements + 4 * (lfe + associatedData) + 5 * coupling) / 8);
-  const end = comment + 1 + config[comment];
-  if (comment >= config.length || end > config.length) {
-    return { end: config.length };
-  }
-
-  let channels = lfe;
-  for (let i = 0; i < elements; i++) {
-    channels += 1 + read(1); // single channel or channel pair
-    bit += 4; // element tag
-  }
-  return { channels: channels || undefined, end };
+  const programConfigBit = end * 8 + (config[channelConfigByte] & 2 ? 14 : 0);
+  return readProgramConfigChannels(config, programConfigBit, 1); // AAC-LC
 }
 
 /*

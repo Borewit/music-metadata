@@ -8,7 +8,7 @@ import * as mm from '../lib/index.js';
 import { AdtsFrameHeader } from '../lib/mpeg/AdtsFrameHeader.js';
 import { MpegParser } from '../lib/mpeg/MpegParser.js';
 import { Parsers } from './helpers/metadata-parsers.js';
-import { samplePath } from './helpers/util.js';
+import { readSample, sampleFile, samplePath } from './helpers/util.js';
 
 const aacSamplePath = path.join(samplePath, 'aac');
 
@@ -33,6 +33,52 @@ describe('Parse ADTS/AAC', () => {
       clearTimeout(timer);
       stream.destroy();
     }
+  });
+
+  describe('program configuration element', () => {
+    // Two frames written by FFmpeg, of which only the first one has the element
+    const fixture = 'aac/adts-2.1-pce.aac';
+    const readFrames = async () => {
+      const data = await readSample(fixture);
+      return { withPce: data.subarray(0, 28), withoutPce: data.subarray(28) };
+    };
+
+    for (const parser of Parsers) {
+      it(`reads the channel count from a 2.1 AAC stream (${parser.description})`, async () => {
+        const { format, tracks } = await parser.parse(sampleFile(fixture), 'audio/aac', { duration: true });
+        expect(format.numberOfChannels).toBe(3);
+        expect(tracks[0].audio?.channels).toBe(3);
+        expect(format.numberOfSamples).toBe(2 * 1024);
+      });
+    }
+
+    it.each([1, 4])('finds the first element after %i frames without one', async frames => {
+      const { withPce, withoutPce } = await readFrames();
+      const data = Buffer.concat([...new Array<Uint8Array>(frames).fill(withoutPce), withPce, withoutPce]);
+      const { format } = await mm.parseBuffer(data, 'audio/aac', { duration: true });
+      expect(format.numberOfChannels).toBe(3);
+      expect(format.numberOfSamples).toBe((frames + 2) * 1024);
+    });
+
+    it('leaves the channel count unknown when the comment of the element runs past the frame', async () => {
+      const { withPce, withoutPce } = await readFrames();
+      const truncated = Uint8Array.from(withPce.subarray(0, 14));
+      truncated[4] = 14 >> 3; // aac_frame_length
+      truncated[5] = ((14 & 7) << 5) | (truncated[5] & 31);
+      const data = Buffer.concat([truncated, withoutPce]);
+      const { format, tracks } = await mm.parseBuffer(data, 'audio/aac', { duration: true });
+      expect(format.numberOfChannels).toBeUndefined();
+      expect(tracks[0].audio?.channels).toBeUndefined();
+      expect(format.numberOfSamples).toBe(2 * 1024);
+    });
+
+    it('does not use the element of an incomplete last frame', async () => {
+      const { withPce, withoutPce } = await readFrames();
+      const data = Buffer.concat([withoutPce, withPce.subarray(0, -1)]);
+      const { format } = await mm.parseBuffer(data, 'audio/aac', { duration: true });
+      expect(format.numberOfChannels).toBeUndefined();
+      expect(format.numberOfSamples).toBe(1024);
+    });
   });
 
   describe('complete final frames', () => {

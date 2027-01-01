@@ -50,6 +50,10 @@ export class AdtsFrameHeader {
     return AdtsFrameHeader.samplingRates[common.getBitAllignedNumber(buf, offset + 2, 2, 4)];
   }
 
+  public static channelConfigurationAt(buf: Uint8Array, offset: number): number {
+    return common.getBitAllignedNumber(buf, offset + 2, 7, 3);
+  }
+
   /** All 13 bits of aac_frame_length are available when counting frames in a lookahead. */
   public static frameLengthAt(buf: Uint8Array, offset: number): number {
     return ((buf[offset + 3] & 3) << 11) | (buf[offset + 4] << 3) | (buf[offset + 5] >> 5);
@@ -61,7 +65,7 @@ export class AdtsFrameHeader {
     this.codecProfile = AdtsFrameHeader.profiles[common.getBitAllignedNumber(buf, 2, 0, 2)];
     this.profile = this.codecProfile.replace('AAC ', '');
     this.samplingRate = AdtsFrameHeader.samplingRateAt(buf, 0);
-    this.numberOfChannels = AdtsFrameHeader.channelCounts[common.getBitAllignedNumber(buf, 2, 7, 3)];
+    this.numberOfChannels = AdtsFrameHeader.channelCounts[AdtsFrameHeader.channelConfigurationAt(buf, 0)];
     this.frameLength = common.getBitAllignedNumber(buf, 3, 6, 2) << 11;
   }
 }
