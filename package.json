@@ -141,7 +141,7 @@
     "del-cli": "^8.0.1",
     "make-asynchronous": "^2.1.0",
     "mime": "^4.1.2",
-    "nodemon": "^3.1.14",
+    "nodemon": "^3.1.15",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "5.1.2"
