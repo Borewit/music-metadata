@@ -176,7 +176,7 @@ describe('Discogs mappings', () => {
 
       // t.deepEqual(format.numberOfSamples, 93624, "format.numberOfSamples");
       expect(format.sampleRate, 'format.sampleRate').toStrictEqual(44100);
-      expect(format.duration, 'format.duration').toStrictEqual(2.1681632653061222);
+      expect(format.duration, 'format.duration').toStrictEqual(2.1229931972789116);
       expect(format.bitrate as number, 'format.bitrate').closeTo(156000, 1000);
       expect(format.numberOfChannels, 'format.numberOfChannels').toStrictEqual(2);
 

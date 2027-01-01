@@ -278,7 +278,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
     function checkFormat(format) {
       expect(format.tagTypes, 'format.type').toStrictEqual(['ID3v2.3', 'ID3v1']);
-      expect(format.duration, 'format.duration').toBe(0.7836734693877551); // FooBar says 0.732 seconds (32.727 samples)
+      expect(format.duration, 'format.duration').toBe(0.7317913832199546); // As FooBar says: 0.732 seconds
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
       expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
       expect(format.numberOfChannels, 'format.numberOfChannels 2 (stereo)').toBe(2);
@@ -347,7 +347,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
       const filePath = path.join(samplePath, 'mp3/04-Strawberry.mp3');
 
       function checkFormat(format: mm.IFormat) {
-        expect(format.duration, 'format.duration').toBe(247.84979591836733);
+        expect(format.duration, 'format.duration').toBe(247.8);
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
         expect(format.container, 'format.container').toBe('MPEG');
         expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
@@ -813,7 +813,7 @@ describe('Extract metadata from ID3v2.3 header', () => {
 
         expect(format.container, 'format.container').toBe('MPEG');
         expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
-        expect(format.duration, 'format.duration').closeTo(309.629387755102, 1 / 200);
+        expect(format.duration, 'format.duration').closeTo(309.616, 1 / 200);
         expect(format.sampleRate, 'format.sampleRate').toBe(44100);
         expect(format.bitrate, 'format.bitrate').toBe(128000);
 

@@ -67,8 +67,7 @@ describe('ID3v2 chapter boundaries', () => {
           const metadata = stream
             ? await parseStream(Readable.from([buffer], { objectMode: false }), 'audio/mpeg', { includeChapters: true })
             : await parseBuffer(buffer, 'audio/mpeg', { includeChapters: true });
-          expect(metadata.format.duration).toBeGreaterThan(1);
-          expect(metadata.format.duration).toBeLessThan(3);
+          expect(metadata.format.duration).toBe(1);
           expect(metadata.format.chapters.map(({ start, end }) => ({ start, end }))).toStrictEqual([
             { start: 0, end: 0.2 },
             { start: 0.25, end: 0.7 },
@@ -101,7 +100,7 @@ describe('ID3v2 chapter boundaries', () => {
               expect(common.chapters).toBe(format.chapters);
               expect(common.title).toBe('Untitled chapter sample');
               expect(format.codec).toBe('MPEG 1 Layer 3');
-              expect(format.duration ?? 0).toBeGreaterThan(1);
+              expect(format.duration).toBe(1);
               const chapters = native[`ID3v2.${major}`]
                 .filter(tag => tag.id === 'CHAP')
                 .map(tag => tag.value as Chapter);

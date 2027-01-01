@@ -272,7 +272,7 @@ describe('MPEG audio duration', () => {
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfChannels).toBe(1);
         expect(format.bitrate).toBe(128000);
-        expect(format.duration).toBe((40 * 1152) / 44100);
+        expect(format.duration, 'the tone, without the samples the encoder added').toBe(1);
         expect(quality.warnings, 'encoder-tag bytes must not be parsed as audio headers').toStrictEqual([]);
       }
 
@@ -300,7 +300,7 @@ describe('MPEG audio duration', () => {
                 : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true });
             expect(format.codec).toBe('MPEG 1 Layer 3');
             expect(format.sampleRate).toBe(44100);
-            expect(format.duration).toBe((40 * 1152) / 44100);
+            expect(format.duration).toBe(1);
             expect(quality.warnings).toStrictEqual([{ message: 'Frame 1 corrupt: negative frameDataLeft' }]);
           });
         }
@@ -501,7 +501,7 @@ describe('MP3 duration', () => {
               expect(format.numberOfChannels).toBe(2);
               expect(format.tool).toBe('LAME 3.100');
               expect(format.numberOfSamples).toBe(5 * 1152);
-              expect(format.duration).toBe((5 * 1152) / 44100);
+              expect(format.duration).toBe(0.1);
               expect(quality.warnings).toHaveLength(0);
             });
           }
@@ -568,6 +568,52 @@ describe('MP3 duration', () => {
       });
     });
 
+    describe('Samples the encoder added', () => {
+      // A tone of one second: 40 frames of 1152 samples, of which 576 before the tone and 1404 after it
+      const readTone = () => fs.readFileSync(path.join(mp3SamplePath, 'ffmpeg-info-false-sync.mp3'));
+      const allFrames = (40 * 1152) / 44100;
+
+      it('reads the encoder delay and padding', () => {
+        const file = readTone();
+        const { encoder_delay, encoder_padding } = ExtendedLameHeader.get(file, file.indexOf('Lavc') + 9);
+        expect(encoder_delay).toBe(576);
+        expect(encoder_padding).toBe(1404);
+      });
+
+      for (const encoder of ['LAME3.100', 'Lavc62.28', 'Lavf58.45']) {
+        it(`leaves them out of the duration (${encoder})`, async () => {
+          const file = readTone();
+          file.write(encoder, file.indexOf('Lavc'), 'latin1');
+          const { format } = await mm.parseBuffer(file, 'audio/mpeg');
+          expect(format.duration).toBe(1);
+          expect(format.trackInfo[0].duration).toBe(1);
+          expect(format.numberOfSamples, 'all samples of the frames').toBe(40 * 1152);
+        });
+      }
+
+      it('counts all samples without the header of a known encoder', async () => {
+        const file = readTone();
+        file.fill(0, file.indexOf('Lavc'), file.indexOf('Lavc') + 4);
+        const { format } = await mm.parseBuffer(file, 'audio/mpeg');
+        expect(format.duration).toBe(allFrames);
+      });
+
+      it('ignores a delay and padding which exceed the audio', async () => {
+        const file = readTone();
+        file.writeUInt32BE(2, file.indexOf('Info') + 8); // number of frames
+        file.fill(0xff, file.indexOf('Lavc') + 21, file.indexOf('Lavc') + 24);
+        const { format } = await mm.parseBuffer(file, 'audio/mpeg');
+        expect(format.duration).toBe((2 * 1152) / 44100);
+      });
+
+      it('calculates a variable bitrate from the duration of all frames', async () => {
+        const file = readTone();
+        file.write('Xing', file.indexOf('Info'));
+        const { format } = await mm.parseBuffer(file, 'audio/mpeg');
+        expect(format.bitrate).toBe((file.readUInt32BE(file.indexOf('Xing') + 12) * 8) / allFrames);
+      });
+    });
+
     it('handles an invalid LAME version', async () => {
       const filePath = path.join(mp3SamplePath, 'issue-828.mp3');
 
@@ -589,7 +635,8 @@ describe('MP3 duration', () => {
         expect(format.codec, '(format.codec').toBe('MPEG 1 Layer 3');
         // The Info header counts 4 frames, which leaves out the frame of that header itself
         expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4 * 1152);
-        expect(format.duration, 'format.duration').toBe((4 * 1152) / 44100);
+        // The LAME tag counts 576 samples before the audio and 1315 after it
+        expect(format.duration, 'format.duration').toBe((4 * 1152 - 576 - 1315) / 44100);
       });
     }
   });

@@ -20,6 +20,10 @@ export interface IExtendedLameHeader {
   track_peak?: number | null;
   track_gain?: IReplayGain;
   album_gain?: IReplayGain;
+  /** Number of samples the encoder added before the audio */
+  encoder_delay: number;
+  /** Number of samples the encoder added after the audio, to complete the last frame */
+  encoder_padding: number;
   /** Size in bytes of the audio, including the frame of this header */
   music_length: number;
   music_crc: number;
@@ -36,6 +40,7 @@ export const ExtendedLameHeader: IGetToken<IExtendedLameHeader> = {
 
   get: (buf, off) => {
     const track_peak = Token.UINT32_BE.get(buf, off + 2);
+    const delays = Token.UINT24_BE.get(buf, off + 12);
     return {
       revision: common.getBitAllignedNumber(buf, off, 0, 4),
       vbr_method: common.getBitAllignedNumber(buf, off, 4, 4),
@@ -43,6 +48,8 @@ export const ExtendedLameHeader: IGetToken<IExtendedLameHeader> = {
       track_peak: track_peak === 0 ? null : track_peak / 2 ** 23,
       track_gain: ReplayGain.get(buf, 6),
       album_gain: ReplayGain.get(buf, 8),
+      encoder_delay: delays >>> 12,
+      encoder_padding: delays & 0xfff,
       music_length: Token.UINT32_BE.get(buf, off + 19),
       music_crc: Token.UINT16_BE.get(buf, off + 23),
       header_crc: Token.UINT16_BE.get(buf, off + 25)

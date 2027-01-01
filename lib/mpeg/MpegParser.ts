@@ -77,6 +77,8 @@ export class MpegParser extends AbstractID3v1Parser {
   private sampledSize?: number;
   /** Size of the audio of which a Xing header gives the duration; a partial file holds less */
   private xingSize?: number;
+  /** Duration of all frames a Xing header counts, with the samples the encoder added */
+  private xingDuration?: number;
   private countRetry = 0;
   /** A variable bitrate is to be answered with an estimate; it is tried once */
   private estimateVbr = false;
@@ -187,8 +189,8 @@ export class MpegParser extends AbstractID3v1Parser {
     if (this.durationOfFrames && format.duration && !this.adts && !this.constantBitrate) {
       // All frames are counted: the bitrate which is set is that of the last one
       this.metadata.setFormat('bitrate', (this.frameBytes * 8) / format.duration);
-    } else if (this.xingSize && format.duration && format.audioCodec?.bitrateMode === 'VBR') {
-      this.metadata.setFormat('bitrate', (this.xingSize * 8) / format.duration);
+    } else if (this.xingSize && this.xingDuration && format.audioCodec?.bitrateMode === 'VBR') {
+      this.metadata.setFormat('bitrate', (this.xingSize * 8) / this.xingDuration);
     } else if (this.mpegOffset !== null && this.tokenizer.fileInfo.size) {
       const fileEnd = this.tokenizer.fileInfo.size - (hasID3v1 ? id3v1TagLength : 0);
       const mpegEnd = this.leaveOutApeTag(this.mpegOffset, fileEnd);
@@ -892,8 +894,13 @@ export class MpegParser extends AbstractID3v1Parser {
     if (infoTag.streamSize && this.audioFrameHeader && infoTag.numFrames !== null) {
       const numberOfSamples = infoTag.numFrames * this.audioFrameHeader.samplesPerFrame;
       this.metadata.setFormat('numberOfSamples', numberOfSamples);
-      this.metadata.setFormat('duration', numberOfSamples / this.audioFrameHeader.samplingRate);
+      const playedSamples = numberOfSamples - (infoTag.addedSamples ?? 0);
+      this.metadata.setFormat(
+        'duration',
+        (playedSamples > 0 ? playedSamples : numberOfSamples) / this.audioFrameHeader.samplingRate
+      );
       this.xingSize = infoTag.streamSize;
+      this.xingDuration = numberOfSamples / this.audioFrameHeader.samplingRate;
     }
 
     // Always finish the Info/Xing frame, even when its duration is known.

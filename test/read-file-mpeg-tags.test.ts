@@ -28,7 +28,7 @@ describe('Tags of MPEG audio', () => {
 
     it('parses multiple tag headers: ID3v2.3, ID3v2.4 & ID3v1', async () => {
       const metadata = await mm.parseFile(path.join(issueDir, 'mp3/id3-multi-02.mp3'));
-      checkFormat(metadata.format, 230.29551020408164);
+      checkFormat(metadata.format, 230.2490702947846);
     });
 
     /**
