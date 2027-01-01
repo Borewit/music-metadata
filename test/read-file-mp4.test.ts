@@ -209,6 +209,39 @@ describe('Parse MPEG-4', () => {
         ]);
       });
 
+      describe(`values by data type (stream=${streamed})`, () => {
+        /** Metadata with one item, of which the value has the given data type */
+        function typed(type: number, hex: string, lateKeys = false): Buffer {
+          const header = Buffer.alloc(8);
+          header.writeUInt32BE(type);
+          const items = box('ilst', box('\0\0\0\x01', box('data', Buffer.concat([header, Buffer.from(hex, 'hex')]))));
+          const names = keys(['com.android.capture.fps']);
+          return box('moov', lateKeys ? meta(items, names) : meta(names, items));
+        }
+
+        const keyWarnings = ({ quality }: mm.IAudioMetadata) =>
+          quality.warnings.map(({ message }) => message).filter(message => message.includes('key='));
+
+        it.each([
+          { name: '32-bit floating point, as Samsung phones write it', type: 23, hex: '41f00000', value: 30 },
+          { name: '64-bit floating point', type: 24, hex: '403df851eb851eb8', value: 29.97 }
+        ])('reads $name', async ({ type, hex, value }) => {
+          const metadata = await parse(typed(type, hex));
+          expect(metadata.native.iTunes).toStrictEqual([{ id: 'mdta:com.android.capture.fps', value }]);
+          expect(keyWarnings(metadata)).toStrictEqual([]);
+        });
+
+        it.each([
+          { name: 'an unknown data type', type: 79, hex: '00', lateKeys: false, key: 'mdta:com.android.capture.fps' },
+          { name: 'an unknown data type before the keys', type: 79, hex: '00', lateKeys: true, key: 'index 1' },
+          { name: 'a truncated number', type: 23, hex: '41f0', lateKeys: false, key: 'mdta:com.android.capture.fps' }
+        ])('names the key in the warning about $name', async ({ type, hex, lateKeys, key }) => {
+          const metadata = await parse(typed(type, hex, lateKeys));
+          expect(metadata.native.iTunes).toBeUndefined();
+          expect(keyWarnings(metadata)).toStrictEqual([expect.stringContaining(`key=${key},`)]);
+        });
+      });
+
       for (const [name, payload] of [
         ['short header', Buffer.alloc(4)],
         ['unsupported version', Buffer.from([1, 0, 0, 0, 0, 0, 0, 0])],
