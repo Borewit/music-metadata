@@ -34,6 +34,7 @@ import * as AtomToken from './AtomToken.js';
 import { ChapterTrackReferenceBox, Mp4ContentError } from './AtomToken.js';
 import { chapterEditBounds, editedDuration } from './ChapterEdit.js';
 import { MediaDataTracks } from './MediaDataTracks.js';
+import { mediaLanguage, readExtendedLanguage } from './TrackLanguage.js';
 import { readUserDataText } from './UserDataText.js';
 
 const tagFormat = 'iTunes';
@@ -56,6 +57,8 @@ const trackTagProperties: Readonly<Record<string, TrackTagProperty | undefined>>
 };
 /** A title sample starts with a 16-bit length and the title; modifier atoms such as `encd` follow */
 const maxChapterTitleBytes = 2 + 0xffff;
+// Limit optional language tags to 255 ASCII bytes plus version, flags and terminator. Never truncate a tag.
+const maxExtendedLanguageBytes = 4 + 255 + 1;
 
 interface IMediaDataRange {
   offset: number;
@@ -126,6 +129,7 @@ interface ITrackDescription {
   picture?: IPicture;
   media: {
     header?: AtomToken.IAtomMdhd;
+    extendedLanguage?: string;
   };
   chapterList?: number[];
   /** The edit list of the track, when it holds at most two edits; null when it is not retained */
@@ -858,6 +862,7 @@ export class MP4Parser extends BasicParser {
     return readToken(this.tokenizer, token, this.options, position, message => new Mp4ContentError(message));
   }
 
+  private majorBrand?: string;
   private movieHeader?: AtomToken.IAtomMvhd;
   private trackDefaults = new Map<number, { duration: number; size: number }>();
   private tracks = new Map<number, ITrackDescription>();
@@ -910,6 +915,7 @@ export class MP4Parser extends BasicParser {
     this.mediaDataTracks.reset();
     this.nextStreamedChapterOffset = undefined;
     this.trackDefaults.clear();
+    this.majorBrand = undefined;
     this.movieHeader = undefined;
     this.pendingTags = [];
     this.metadataKeys = new WeakMap();
@@ -1799,10 +1805,9 @@ export class MP4Parser extends BasicParser {
       if (mediaHeader.timeScale > 0) {
         info.timeBase = { numerator: 1, denominator: mediaHeader.timeScale };
       }
-      // ISO BMFF stores three lowercase letters in three 5-bit fields.
-      const letters = [10, 5, 0].map(shift => (mediaHeader.language >> shift) & 0x1f);
-      if (letters.every(letter => letter >= 1 && letter <= 26)) {
-        info.language = String.fromCharCode(...letters.map(letter => letter + 0x60));
+      const language = track.media.extendedLanguage ?? mediaLanguage(mediaHeader.language, this.majorBrand === 'qt  ');
+      if (language) {
+        info.language = language;
       }
     }
     if (track.tags.length > 0) {
@@ -1912,6 +1917,16 @@ export class MP4Parser extends BasicParser {
       this.tokenizer,
       async child => {
         const payLoadLength = child.getPayloadLength();
+        if (this.majorBrand === 'qt  ' && child.atomPath === 'moov.trak.mdia.elng') {
+          if (payLoadLength > maxExtendedLanguageBytes) {
+            await this.tokenizer.ignore(payLoadLength);
+          } else {
+            track.media.extendedLanguage = readExtendedLanguage(
+              await this.readToken(new Token.Uint8ArrayType(payLoadLength))
+            );
+          }
+          return;
+        }
         if (child.atomPath === 'moov.trak.uuid' && payLoadLength > 16) {
           const uuid = await this.readToken(new Token.Uint8ArrayType(16));
           const length = payLoadLength - uuid.length;
@@ -2244,6 +2259,7 @@ export class MP4Parser extends BasicParser {
       const types = [];
       while (len > 0) {
         const ftype = await this.readToken<AtomToken.IAtomFtyp>(AtomToken.ftyp);
+        this.majorBrand ??= ftype.type;
         len -= AtomToken.ftyp.len;
         const value = ftype.type.replace(/\W/g, '');
         if (value.length > 0) {
