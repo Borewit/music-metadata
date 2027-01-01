@@ -116,9 +116,4 @@ the downloaded build artifacts on each runtime.
 
 Run `yarn test-coverage` for a clean development build followed by coverage, or `yarn test-coverage:compiled` to collect coverage from an existing development build.
 
-Run `yarn test:watch` to rebuild and rerun tests after changing TypeScript sources or compiler configuration.
-Each run cleans generated library and test files before compilation so deleted or renamed tests do not leave stale
-JavaScript behind.
-Generated JavaScript and declaration files do not trigger a rebuild.
-
 Use the Vitest integration in your editor with `vitest.config.ts` and the project root as the working directory. Reader and writer tests use Vitest assertions and share the same runner.
