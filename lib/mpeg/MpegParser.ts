@@ -1,5 +1,6 @@
 import { EndOfStreamError, isRandomAccessTokenizer } from 'strtok3';
 
+import { readProgramConfigChannels } from '../common/AacProgramConfig.js';
 import * as common from '../common/Util.js';
 import { AbstractID3v1Parser } from '../id3v1/AbstractID3v1Parser.js';
 import { hasID3v1Header, id3v1TagLength, isID3v1Header } from '../id3v1/ID3v1Header.js';
@@ -12,6 +13,17 @@ export { MpegContentError } from './MpegFrameHeader.js';
 
 /** Lookahead of a random-access source while counting frames */
 const countBufferSize = 65536;
+
+/** At most 49 bytes through byte_alignment(), one comment length byte and 255 comment bytes. */
+const maxAdtsPceBytes = 305;
+
+function readAdtsPceChannels(payload: Uint8Array, profileAndRate: number): number | undefined {
+  const firstElement = payload[0] >>> 5;
+  if (firstElement !== 0x5) {
+    return undefined;
+  }
+  return readProgramConfigChannels(payload, 3, profileAndRate >>> 6, (profileAndRate >>> 2) & 0xf).channels;
+}
 
 /** Samples, spread over the audio, to estimate the duration of a variable bitrate stream from */
 const vbrSampleCount = 16;
@@ -380,6 +392,9 @@ export class MpegParser extends AbstractID3v1Parser {
     }
     this.frameCount += batch.frames;
     this.totalDataLength += batch.offset;
+    if (batch.channels !== undefined) {
+      this.metadata.setFormat('numberOfChannels', batch.channels);
+    }
     const sampleRate = this.metadata.format.sampleRate;
     if (batch.frames > 0 && sampleRate !== undefined && this.samplesPerFrame !== null) {
       const bytesPerFrame = this.totalDataLength / this.frameCount;
@@ -397,8 +412,10 @@ export class MpegParser extends AbstractID3v1Parser {
    */
   private walkAdtsFrames(buffer: Uint8Array, length: number) {
     const sampleRate = this.metadata.format.sampleRate;
+    const needsChannels = this.metadata.format.numberOfChannels === undefined;
     let offset = 0;
     let frames = 0;
+    let channels: number | undefined;
     while (
       offset + 7 <= length &&
       buffer[offset] === 0xff &&
@@ -409,13 +426,24 @@ export class MpegParser extends AbstractID3v1Parser {
         break;
       }
       const frameLength = AdtsFrameHeader.frameLengthAt(buffer, offset);
-      if (frameLength <= AdtsFrameHeader.headerLengthAt(buffer, offset) || offset + frameLength > length) {
+      const headerLength = AdtsFrameHeader.headerLengthAt(buffer, offset);
+      if (frameLength <= headerLength || offset + frameLength > length) {
         break;
+      }
+      if (
+        needsChannels &&
+        channels === undefined &&
+        AdtsFrameHeader.channelConfigurationAt(buffer, offset) === 0 &&
+        (buffer[offset + 6] & 3) === 0
+      ) {
+        const start = offset + headerLength;
+        const end = Math.min(offset + frameLength, start + maxAdtsPceBytes);
+        channels = readAdtsPceChannels(buffer.subarray(start, end), buffer[offset + 2]);
       }
       offset += frameLength;
       ++frames;
     }
-    return { offset, frames };
+    return { offset, frames, channels };
   }
 
   /** A lookahead which ends at the end of the source shows whether an ID3v1 tag follows the audio. */
@@ -717,6 +745,19 @@ export class MpegParser extends AbstractID3v1Parser {
       throw new MpegContentError(`Invalid ADTS frame length: ${frameLength}`);
     }
     const remaining = frameLength - 7;
+    let pceChannels: number | undefined;
+    // A PCE need not be in every frame. Only look in frames with a single raw data block:
+    // with a CRC, block positions come before the data of several blocks.
+    if (
+      header.numberOfChannels === undefined &&
+      this.metadata.format.numberOfChannels === undefined &&
+      (this.adtsHeaderBuffer[2] & 3) === 0
+    ) {
+      const crcLength = header.headerLength - 7;
+      const buffer = new Uint8Array(Math.min(remaining, crcLength + maxAdtsPceBytes));
+      const bytes = await this.frameReader.peekBuffer(buffer, { mayBeLess: true });
+      pceChannels = readAdtsPceChannels(buffer.subarray(crcLength, bytes), this.frameHeaderBuffer[2]);
+    }
     if (isRandomAccessTokenizer(this.tokenizer)) {
       // Verify the physical end even when a custom tokenizer advertises an inaccurate size.
       const count = await this.tokenizer.readBuffer(this.adtsHeaderBuffer, {
@@ -756,6 +797,9 @@ export class MpegParser extends AbstractID3v1Parser {
       if (header.numberOfChannels) {
         this.metadata.setFormat('numberOfChannels', header.numberOfChannels);
       }
+    }
+    if (pceChannels !== undefined) {
+      this.metadata.setFormat('numberOfChannels', pceChannels);
     }
     return this.frameCount === 3 && !this.options.duration;
   }
