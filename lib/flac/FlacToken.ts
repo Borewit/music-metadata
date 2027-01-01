@@ -9,7 +9,7 @@ export {
   type IBlockHeader
 } from '../tokens/flac.js';
 
-class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
+export class FlacContentError extends makeUnexpectedFileContentError('FLAC') {}
 
 /**
  * METADATA_BLOCK_DATA
@@ -117,8 +117,10 @@ export interface IFlacFrameHeader {
   readonly sampleRate: number | undefined;
   /** Channel assignment (0-10). */
   readonly channelAssignment: number;
-  /** Sample size bits (0 = from STREAMINFO, 1=8, 2=12, 4=16, etc.). */
+  /** Sample size code from the frame header. */
   readonly sampleSizeBits: number;
+  /** Bits per sample, or undefined when the header defers to STREAMINFO. */
+  readonly bitsPerSample: number | undefined;
   /** Frame number (fixed-blocksize) or coded sample number (variable-blocksize). */
   readonly number: number;
   /** Total bytes of the frame header, including CRC-8 (before subframes). */
@@ -128,6 +130,9 @@ export interface IFlacFrameHeader {
   /** Stored CRC-8 value. */
   readonly storedCrc8: number;
 }
+
+// Sample size codes from RFC 9639, Section 9.1. Code 3 is reserved.
+const frameSampleSizes = [undefined, 8, 12, undefined, 16, 20, 24, 32];
 
 /**
  * Parse a FLAC frame header from `buf` starting at `offset`.
@@ -237,6 +242,7 @@ export function parseFlacFrameHeader(buf: Uint8Array, offset: number): IFlacFram
     sampleRate,
     channelAssignment,
     sampleSizeBits,
+    bitsPerSample: frameSampleSizes[sampleSizeBits],
     number,
     headerBytes: pos - offset,
     crc8Position,
