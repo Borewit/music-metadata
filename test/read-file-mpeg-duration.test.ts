@@ -517,6 +517,27 @@ describe('MP3 duration', () => {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
     });
 
+    it('calculates the bitrate of a partial file from the Xing header', async () => {
+      // 71 kB of a file of 9.5 MB; FFprobe gives the same bitrate
+      const { format } = await mm.parseFile(path.join(mp3SamplePath, 'Solace.mp3'));
+      expect(format.duration).toBeCloseTo(280.08, 2);
+      expect(format.bitrate).toBeCloseTo(270775, 0);
+    });
+
+    it('calculates the bitrate of a file with a Xing header without the quality', async () => {
+      const data = await fs.promises.readFile(path.join(mp3SamplePath, 'crc-xing.mp3'));
+      const withQuality = await mm.parseBuffer(data, 'audio/mpeg');
+      // The quality is the last field: without its flag the header ends before it
+      const flags = data.indexOf('Xing') + 7;
+      expect(data[flags] & 8).toBe(8);
+      data[flags] &= ~8;
+
+      const { format } = await mm.parseBuffer(data, 'audio/mpeg');
+      // Not the 32 kbit/s of the frame which holds the Xing header
+      expect(format.bitrate).toBeCloseTo(108596.25, 2);
+      expect(format.bitrate).toBe(withQuality.format.bitrate);
+    });
+
     describe('Lame extension', () => {
       it('track peak', async () => {
         const filePath = path.join(mp3SamplePath, 'lame-peak.mp3');
