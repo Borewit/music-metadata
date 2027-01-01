@@ -2012,6 +2012,8 @@ export interface IOptions {
   /**
    * default: `false`. If `true`, skips the ID3v1, Lyrics3 and APEv2 tags at the end of MPEG, FLAC and DSF files
    * when other tags were found, so a stream is not read to its end.
+   * For Monkey's Audio, WavPack and Musepack, APEv2 tags are still read.
+   * Only the trailing ID3v1 tag is skipped, and only if other tags were found.
    * A Matroska or WebM file is read up to its first Cluster, unless `duration` needs the Clusters.
    * Tags and cover art behind the Clusters are read when the source supports random access and the SeekHead of the file
    * lists them, and are skipped otherwise.

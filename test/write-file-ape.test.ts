@@ -463,6 +463,7 @@ describe('APEv2 writing', () => {
     expect((await parseBuffer(updated)).common.title).toBe('APEv2 title');
     const removed = await updateBuffer(updated, { title: null, date: null });
     expect(removed).toEqual(new Uint8Array(Buffer.concat([ape.subarray(0, layout(ape).start), id3v1])));
+    expect((await parseBuffer(removed)).common.title).toBe('Legacy title');
   });
 
   for (const [, fixture] of fixtures) {

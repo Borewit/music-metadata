@@ -285,10 +285,10 @@ describe('APEv2 tags', () => {
       };
     }
 
-    function parse(data: Buffer, mimeType: string, source: 'buffer' | 'stream') {
+    function parse(data: Buffer, mimeType: string, source: 'buffer' | 'stream', options?: mm.IOptions) {
       return source === 'buffer'
-        ? mm.parseBuffer(data, { mimeType })
-        : mm.parseStream(Readable.from([data], { objectMode: false }), { mimeType, size: data.length });
+        ? mm.parseBuffer(data, { mimeType }, options)
+        : mm.parseStream(Readable.from([data], { objectMode: false }), { mimeType, size: data.length }, options);
     }
 
     for (const [name, mimeType, container] of [
@@ -303,6 +303,21 @@ describe('APEv2 tags', () => {
           const { format, native } = await parse(Buffer.concat([audio, id3v1]), mimeType, source);
           expect(format.container).toBe(container);
           expect(native.APEv2).toBeUndefined();
+          expect(native.ID3v1).toContainEqual({ id: 'title', value: 'ID3v1 title' });
+        });
+
+        it(`skipPostHeaders skips ID3v1 after APEv2 in ${name} (${source})`, async () => {
+          const input = await readSample(name);
+          const { native } = await parse(Buffer.concat([input, id3v1]), mimeType, source, { skipPostHeaders: true });
+          expect(native.APEv2.length).toBeGreaterThan(0);
+          expect(native.ID3v1).toBeUndefined();
+        });
+
+        it(`skipPostHeaders keeps ID3v1 as the only tag in ${name} (${source})`, async () => {
+          const { audio } = await splitSample(name);
+          const { native } = await parse(Buffer.concat([audio, id3v1]), mimeType, source, { skipPostHeaders: true });
+          expect(native.APEv2).toBeUndefined();
+          expect(native.ID3v1).toContainEqual({ id: 'title', value: 'ID3v1 title' });
         });
 
         it(`reads an APEv2 tag without header in ${name} (${source})`, async () => {
@@ -311,6 +326,7 @@ describe('APEv2 tags', () => {
           const { format, native } = await parse(data, mimeType, source);
           expect(format.container).toBe(container);
           expect(native.APEv2).toStrictEqual((await mm.parseFile(path.join(samplePath, name))).native.APEv2);
+          expect(native.ID3v1).toContainEqual({ id: 'title', value: 'ID3v1 title' });
         });
 
         it(`reads an APEv2 tag which doesn't start right after the audio of ${name} (${source})`, async () => {
@@ -323,6 +339,15 @@ describe('APEv2 tags', () => {
         });
       }
     }
+
+    it('keeps the APEv2 title when an ID3v1 title follows it', async () => {
+      const input = await readSample('wavpack/unknown-count-zero.wv');
+      for (const source of ['buffer', 'stream'] as const) {
+        const { native, common } = await parse(Buffer.concat([input, id3v1]), 'audio/wavpack', source);
+        expect(native.ID3v1).toContainEqual({ id: 'title', value: 'ID3v1 title' });
+        expect(common.title).toBe('Duration assessment');
+      }
+    });
 
     it('reads the ID3v1 tag of a Musepack file', async () => {
       const { audio } = await splitSample('mpc/apev2.sv7.mpc');
