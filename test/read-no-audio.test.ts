@@ -10,7 +10,7 @@ describe('Content which is not audio', () => {
   ])('reports no audio for "%s" as %s', async (text, mimeType, message) => {
     const { format, quality } = await mm.parseBuffer(new TextEncoder().encode(text), mimeType);
     expect(format.hasAudio).toBe(false);
-    expect(format.codec).toBeUndefined();
+    expect(format.audioCodec?.name).toBeUndefined();
     expect(format.trackInfo).toStrictEqual([]);
     expect(quality.warnings).toStrictEqual([{ message }]);
   });

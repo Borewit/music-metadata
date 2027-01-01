@@ -53,7 +53,7 @@ describe('Chained Ogg files', () => {
       const { common, format, quality } = await parse(chained, { duration: true });
       expect(format.duration!).closeTo(single.duration! * 3, 1e-9);
       expect(format.numberOfSamples).toBe(single.numberOfSamples! * 3);
-      expect(format.codec).toBe(single.codec);
+      expect(format.audioCodec?.name).toBe(single.audioCodec?.name);
       expect(quality.warnings).toStrictEqual([]);
       expect(format.trackInfo).toHaveLength(1);
       expect(format.trackInfo[0].duration).toBe(format.duration);

@@ -543,8 +543,6 @@ export class MatroskaParser extends BasicParser {
                       : undefined;
                   const stream: ITrackInfo = {
                     id: entry.trackNumber,
-                    codecId: entry.codecID,
-                    codecName: entry.codecName ?? entry.codecID.replace(/^[AV]_/, ''),
                     codec: getCodec(entry),
                     codecSettings: entry.codecSettings,
                     lossless: entry.trackType === TrackType.audio ? isLosslessCodec(entry.codecID) : undefined,
@@ -615,7 +613,6 @@ export class MatroskaParser extends BasicParser {
                   if (audioTrack.uid) {
                     this.selectedAudioTrackUid = this.uidKey(audioTrack.uid);
                   }
-                  this.metadata.setFormat('codec', audioTrack.codecID.replace(/^A_/, ''));
                   this.metadata.setFormat('audioCodec', getCodec(audioTrack) as ICodec<AudioCodec>);
                   this.metadata.setFormat('lossless', isLosslessCodec(audioTrack.codecID));
                   this.metadata.setFormat('hasAudio', true);

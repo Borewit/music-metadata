@@ -64,9 +64,9 @@ describe('Parse Philips DSDIFF', () => {
     const frames = Array.from({ length: 6 }, (_, index) => chunk('DSTF', Buffer.alloc(1001 + index, 0x55)));
 
     it.each([
-      ['a terminating zero', 'DSD ', 'not compressed\0', 'DSD (not compressed)'],
-      ['padding spaces', 'DST ', 'DST Encoded   ', 'DST (DST Encoded)']
-    ])('reads a compression name with %s counted in its length', async (_name, id, name, codec) => {
+      ['a terminating zero', 'DSD ', 'not compressed\0', 'dsd_msbf', 'not compressed'],
+      ['padding spaces', 'DST ', 'DST Encoded   ', 'dst', 'DST Encoded']
+    ])('reads a compression name with %s counted in its length', async (_name, id, name, codec, description) => {
       const file = dff(
         Buffer.concat([
           chunk('FVER', uint32(0x01050000)),
@@ -80,13 +80,13 @@ describe('Parse Philips DSDIFF', () => {
         ])
       );
       const { format } = await mm.parseBuffer(file, 'audio/dsd');
-      expect(format.codec).toBe(codec);
+      expect(format.audioCodec).toEqual({ name: codec, id, description });
     });
 
     it('reads the duration from the frame information', async () => {
       const { format } = await mm.parseBuffer(dstFile(chunk('FRTE', uint32(6), uint16(75)), ...frames), 'audio/dsd');
       expect(format.container).toBe('DSDIFF/DSD');
-      expect(format.codec).toBe('DST (DST Encoded)');
+      expect(format.audioCodec).toEqual({ name: 'dst', id: 'DST ', description: 'DST Encoded' });
       expect(format.lossless).toBe(true);
       expect(format.duration).toBe(6 / 75);
       expect(format.numberOfSamples).toBe((6 * 2822400) / 75);
@@ -245,7 +245,7 @@ describe('Parse Philips DSDIFF', () => {
       expect(metadata.format.sampleRate).toBe(2822400);
       expect(metadata.format.numberOfChannels).toBe(1);
       expect(metadata.format.bitsPerSample).toBe(1);
-      expect(metadata.format.codec).toBe('DSD (raw)');
+      expect(metadata.format.audioCodec).toEqual({ name: 'dsd_msbf', id: 'DSD ', description: 'raw' });
       expect(metadata.format.numberOfSamples).toBe(128);
       expect(metadata.format.duration).toBe(128 / 2822400);
       expect(metadata.format.bitrate).toBe(2822400);

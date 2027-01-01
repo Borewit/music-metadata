@@ -11,7 +11,7 @@ import { sampleFile, samplePath } from './helpers/util.js';
 describe('Parse AIFF (Audio Interchange File Format)', () => {
   const aiffSamplePath = path.join(samplePath, 'aiff');
 
-  const ULAW = 'ITU-T G.711 mu-law';
+  const ULAW = 'pcm_mulaw';
 
   for (const chunkId of ['ID3 ', 'NAME']) {
     it(`rejects a forged ${chunkId} chunk size before allocating`, async () => {
@@ -51,7 +51,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     bitsPerSample: number,
     samples: number
   ) {
-    const lossless = compressionType === 'PCM';
+    const lossless = compressionType === 'pcm_s8';
     const dataFormat = lossless ? 'AIFF' : 'AIFF-C';
     expect(format.sampleRate, 'format.sampleRate should be defined').toBeDefined();
     const duration = samples / format.sampleRate;
@@ -62,7 +62,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     expect(format.numberOfChannels, `format.numberOfChannels = ${channels} channels`).toBe(channels);
     expect(format.numberOfSamples, `format.numberOfSamples = ${samples} samples`).toBe(samples);
     expect(format.duration, `format.duration = ${duration} sec.`).toBe(duration);
-    expect(format.codec, `format.codec = ${compressionType}`).toBe(compressionType);
+    expect(format.audioCodec?.name, `format.codec = ${compressionType}`).toBe(compressionType);
     expect(format.hasAudio, 'format.hasAudio').toBe(true);
     expect(format.hasVideo, 'format.hasVideo').toBe(false);
   }
@@ -73,7 +73,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
         // AIFF file, AIFF file, stereo 8-bit data
         // Source: http://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Samples.html
         const { format } = await parser.parse(path.join(aiffSamplePath, 'M1F1-int8-AFsp.aif'), 'audio/aiff');
-        checkFormat(format, 'PCM', 8000, 2, 8, 23493);
+        checkFormat(format, 'pcm_s8', 8000, 2, 8, 23493);
         expect(format.bitrate!).closeTo(128000, 1e-6);
       });
     }
@@ -85,7 +85,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
         // AIFF-C file, stereo A-law data (compression type: alaw)
         // Source: http://www-mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Samples.html
         const { format } = await parser.parse(path.join(aiffSamplePath, 'M1F1-AlawC-AFsp.aif'), 'audio/aiff');
-        checkFormat(format, 'Alaw 2:1', 8000, 2, 16, 23493);
+        checkFormat(format, 'pcm_alaw', 8000, 2, 16, 23493);
         expect(format.bitrate!).closeTo(128000, 1e-6);
       });
     }
@@ -97,7 +97,9 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container, 'format.container').toBe('AIFF-C');
-      expect(format.codec, 'format.codec').toBe('32-bit floating point IEEE 32-bit float');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('pcm_f32be');
+      // The file names no compression
+      expect(format.audioCodec?.description, 'format.audioCodec.description').toBeUndefined();
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
       expect(format.lossless, 'format.lossless').toBe(true);
     });
@@ -184,7 +186,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('AIFF');
-    expect(format.codec, 'format.codec').toBe('PCM');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('pcm_s16be');
 
     expect(common.album, 'common.album').toBe('Hdtracks 2020 Hi-Res Sampler');
     expect(common.artist, 'common.artists').toBe('Chris Jones');
@@ -199,7 +201,7 @@ describe('Parse AIFF (Audio Interchange File Format)', () => {
     const { format, common } = await mm.parseFile(filePath);
 
     expect(format.container, 'format.container').toBe('AIFF-C');
-    expect(format.codec, 'format.codec').toBe('Alaw 2:1');
+    expect(format.audioCodec, 'format.audioCodec').toEqual({ name: 'pcm_alaw', id: 'alaw', description: 'Alaw 2:1' });
 
     expect(common.comments, 'common.comment').toStrictEqual([
       { text: 'AFspdate: 2003-01-30 03:28:34 UTC' },
@@ -467,14 +469,14 @@ describe('AIFC duration', () => {
       frames: 441,
       channels: 1,
       bytes: 441,
-      codec: 'ALaw 2:1\t8-bit ITU-T G.711 A-law'
+      codec: 'pcm_alaw'
     },
     {
       name: 'openclaw-ulaw.aifc',
       frames: 441,
       channels: 1,
       bytes: 441,
-      codec: 'µLaw 2:1\t8-bit ITU-T G.711 µ-law\tApple Computer'
+      codec: 'pcm_mulaw'
     },
     { name: 'ima4-sound-first-offset.aifc', frames: 28224, channels: 1, bytes: 14994 }
   ];
@@ -485,7 +487,7 @@ describe('AIFC duration', () => {
         const { format } = await parser.parse(path.join(samplePath, 'aiff', sample.name), 'audio/aiff', {
           duration: true
         });
-        expect(format.codec).toBe(sample.codec ?? 'IMA4 ADPCM');
+        expect(format.audioCodec?.name).toBe(sample.codec ?? 'adpcm_ima_qt');
         expect(format.numberOfChannels).toBe(sample.channels);
         expect(format.numberOfSamples).toBe(sample.frames);
         expect(format.duration).toBe(sample.frames / 44100);

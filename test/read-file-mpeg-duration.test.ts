@@ -50,7 +50,7 @@ describe('MPEG audio duration', () => {
           const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration });
           expect(format.numberOfSamples, `format.numberOfSamples (duration: ${duration})`).toBe(2 * 576);
           expect(format.duration!, `format.duration (duration: ${duration})`).closeTo(0.144, 1e-9);
-          expect(format.codec, `format.codec (duration: ${duration})`).toBe('MPEG 2.5 Layer 3');
+          expect(format.audioCodec?.name, `format.codec (duration: ${duration})`).toBe('mp3');
         }
       });
 
@@ -107,7 +107,7 @@ describe('MPEG audio duration', () => {
           expect(common.title).toBe('Late bitrate change');
           expect(format.numberOfSamples).toBe(156 * 1152);
           expect(format.duration).toBe((156 * 1152) / 44100);
-          expect(format.codecProfile).toBe('VBR');
+          expect(format.audioCodec?.bitrateMode).toBe('VBR');
         });
       }
       for (const missing of [1, 20]) {
@@ -120,7 +120,7 @@ describe('MPEG audio duration', () => {
       }
       it('gives no size-based estimate when scanning is not requested', async () => {
         const { format } = await mm.parseFile(filename);
-        expect(format.codecProfile).toBe('VBR');
+        expect(format.audioCodec?.bitrateMode).toBe('VBR');
         expect(format.duration).toBeUndefined();
       });
       for (const tagged of [false, true]) {
@@ -168,11 +168,11 @@ describe('MPEG audio duration', () => {
         }
         const data = Buffer.concat([file.subarray(0, offset), file.subarray(tagEnd + 32600)]);
         const fast = await mm.parseBuffer(data, 'audio/mpeg');
-        expect(fast.format.codecProfile).not.toBe('CBR');
+        expect(fast.format.audioCodec?.bitrateMode).not.toBe('CBR');
         expect(fast.format.duration).toBeUndefined();
         const scanned = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
         expect(scanned.format.numberOfSamples).toBe(81 * 1152);
-        expect(scanned.format.codecProfile).toBe('VBR');
+        expect(scanned.format.audioCodec?.bitrateMode).toBe('VBR');
       });
       it('preserves complete-frame metadata when the fourth frame is truncated', async () => {
         const file = fs.readFileSync(filename);
@@ -244,7 +244,7 @@ describe('MPEG audio duration', () => {
         const data = file.subarray(0, tagEnd + 32600 + 200);
         const { format } = await mm.parseBuffer(data, 'audio/mpeg', { duration: true });
         expect(format.numberOfSamples).toBe(78 * 1152);
-        expect(format.codecProfile).toBe('CBR');
+        expect(format.audioCodec?.bitrateMode).toBe('CBR');
         expect(format.bitrate).toBe(128000);
       });
     });
@@ -267,8 +267,8 @@ describe('MPEG audio duration', () => {
 
       function checkMetadata({ format, quality }: mm.IAudioMetadata) {
         expect(format.container).toBe('MPEG');
-        expect(format.codec).toBe('MPEG 1 Layer 3');
-        expect(format.codecProfile).toBe('CBR');
+        expect(format.audioCodec?.name).toBe('mp3');
+        expect(format.audioCodec?.bitrateMode).toBe('CBR');
         expect(format.sampleRate).toBe(44100);
         expect(format.numberOfChannels).toBe(1);
         expect(format.bitrate).toBe(128000);
@@ -298,7 +298,7 @@ describe('MPEG audio duration', () => {
               source === 'buffer'
                 ? await mm.parseBuffer(data, 'audio/mpeg', { duration: true })
                 : await mm.parseStream(Readable.from([data], { objectMode: false }), 'audio/mpeg', { duration: true });
-            expect(format.codec).toBe('MPEG 1 Layer 3');
+            expect(format.audioCodec?.name).toBe('mp3');
             expect(format.sampleRate).toBe(44100);
             expect(format.duration).toBe((40 * 1152) / 44100);
             expect(quality.warnings).toStrictEqual([{ message: 'Frame 1 corrupt: negative frameDataLeft' }]);
@@ -347,7 +347,7 @@ describe('MPEG CBR duration', () => {
     const { format } = await mm.parseFile(filePath, { duration: false });
     const numberOfSamples = 384 * 1152;
 
-    expect(format.codecProfile).toBe('CBR');
+    expect(format.audioCodec?.bitrateMode).toBe('CBR');
     expect(format.numberOfSamples).toBe(numberOfSamples);
     expect(format.duration).toBe(numberOfSamples / 44100);
   });
@@ -458,7 +458,7 @@ describe('MP3 duration', () => {
           expect(format.sampleRate, 'format.sampleRate').toBe(44100);
           expect(format.duration, 'format.duration (test duration=true)').toBe((57 * 1152) / format.sampleRate);
           expect(format.container, 'format.container').toBe('MPEG');
-          expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+          expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
           expect(format.tool, 'format.tool').toBe('LAME 3.98.4');
         }
 
@@ -485,18 +485,19 @@ describe('MP3 duration', () => {
     describe('CRC-protected first frame', () => {
       // Encoded with libmp3lame 3.100: 0.1 seconds of 440 Hz stereo audio at 44.1 kHz.
       // Xing/Info remains at byte 36, including when the first frame has a two-byte CRC.
-      for (const [tag, profile] of [
-        ['info', 'CBR'],
-        ['xing', 'V4']
-      ]) {
+      for (const [tag, bitrateMode, vbrQuality] of [
+        ['info', 'CBR', undefined],
+        ['xing', 'VBR', 4]
+      ] as const) {
         describe(`${tag} header`, () => {
           for (const parser of Parsers) {
             it(parser.description, async () => {
               const filePath = path.join(mp3SamplePath, `crc-${tag}.mp3`);
               const { format, quality } = await parser.parse(filePath, 'audio/mpeg');
 
-              expect(format.codec).toBe('MPEG 1 Layer 3');
-              expect(format.codecProfile).toBe(profile);
+              expect(format.audioCodec?.name).toBe('mp3');
+              expect(format.audioCodec?.bitrateMode).toBe(bitrateMode);
+              expect(format.audioCodec?.vbrQuality).toBe(vbrQuality);
               expect(format.sampleRate).toBe(44100);
               expect(format.numberOfChannels).toBe(2);
               expect(format.tool).toBe('LAME 3.100');
@@ -513,7 +514,7 @@ describe('MP3 duration', () => {
       const filePath = path.join(mp3SamplePath, 'Solace.mp3');
       const { format } = await mm.parseFile(filePath, { duration: true });
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v1']);
     });
 
@@ -544,8 +545,8 @@ describe('MP3 duration', () => {
         const { format } = await mm.parseFile(filePath, { duration: true });
 
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
-        expect(format.codecProfile, 'format.codecProfile').toBe('CBR');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
+        expect(format.audioCodec?.bitrateMode, 'format.audioCodec').toBe('CBR');
         expect(format.tool, 'format.tool').toBe('LAME 3.99r');
         expect(format.trackPeakLevel!, 'format.trackPeakLevel').closeTo(0.21857, 5 / 1000000);
         expect(format.trackGain, 'format.trackGain').toBe(6.8);
@@ -574,7 +575,7 @@ describe('MP3 duration', () => {
       const { format } = await mm.parseFile(filePath);
 
       expect(format.container).toBe('MPEG');
-      expect(format.codec).toBe('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name).toBe('mp3');
       expect(format.tool).toBe('LAME ZyK! ');
     });
   });
@@ -586,7 +587,7 @@ describe('MP3 duration', () => {
         const { format } = await mm.parseFile(filePath, { duration: durationFlag });
 
         expect(format.container).toBe('MPEG');
-        expect(format.codec, '(format.codec').toBe('MPEG 1 Layer 3');
+        expect(format.audioCodec?.name, '(format.audioCodec.name').toBe('mp3');
         // The Info header counts 4 frames, which leaves out the frame of that header itself
         expect(format.numberOfSamples, 'format.numberOfSamples').toBe(4 * 1152);
         expect(format.duration, 'format.duration').toBe((4 * 1152) / 44100);

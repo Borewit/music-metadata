@@ -75,7 +75,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
 
   function checkFormat(format: mm.IFormat, expected: ICafFormat) {
     expect(format.container, 'format.container').toBe('CAF');
-    expect(format.codec, 'format.codec').toBe(expected.codec);
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe(expected.codec);
     expect(format.lossless, 'format.lossless').toBe(expected.lossless);
     expect(format.sampleRate, 'format.sampleRate').toBe(expected.sampleRate);
     expect(format.numberOfChannels, 'format.numberOfChannels').toBe(expected.numberOfChannels);
@@ -93,7 +93,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'lpcm-le-16bit.caf',
         format: {
-          codec: 'PCM',
+          codec: 'pcm_s16le',
           lossless: true,
           sampleRate: 44100,
           numberOfChannels: 2,
@@ -106,7 +106,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'lpcm-be-16bit.caf',
         format: {
-          codec: 'PCM',
+          codec: 'pcm_s16be',
           lossless: true,
           sampleRate: 44100,
           numberOfChannels: 2,
@@ -119,7 +119,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'lpcm-be-24bit.caf',
         format: {
-          codec: 'PCM',
+          codec: 'pcm_s24be',
           lossless: true,
           sampleRate: 48000,
           numberOfChannels: 1,
@@ -132,7 +132,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'lpcm-float32.caf',
         format: {
-          codec: 'PCM',
+          codec: 'pcm_f32le',
           lossless: true,
           sampleRate: 44100,
           numberOfChannels: 2,
@@ -145,7 +145,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'lpcm-float64.caf',
         format: {
-          codec: 'PCM',
+          codec: 'pcm_f64be',
           lossless: true,
           sampleRate: 44100,
           numberOfChannels: 2,
@@ -158,7 +158,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'ulaw.caf',
         format: {
-          codec: 'ITU-T G.711 mu-law',
+          codec: 'pcm_mulaw',
           lossless: false,
           sampleRate: 8000,
           numberOfChannels: 1,
@@ -171,7 +171,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       {
         file: 'alaw.caf',
         format: {
-          codec: 'ITU-T G.711 A-law',
+          codec: 'pcm_alaw',
           lossless: false,
           sampleRate: 8000,
           numberOfChannels: 1,
@@ -195,7 +195,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it('parses an AAC file', async () => {
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'aac.caf'));
       checkFormat(format, {
-        codec: 'AAC',
+        codec: 'aac',
         lossless: false,
         sampleRate: 44100,
         numberOfChannels: 2,
@@ -208,7 +208,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it('parses an ALAC file', async () => {
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'alac.caf'));
       checkFormat(format, {
-        codec: 'ALAC',
+        codec: 'alac',
         lossless: true,
         sampleRate: 44100,
         numberOfChannels: 2,
@@ -222,7 +222,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
     it('parses an IMA4 file', async () => {
       const { format } = await mm.parseFile(path.join(cafSamplePath, 'ima4.caf'));
       checkFormat(format, {
-        codec: 'IMA4 ADPCM',
+        codec: 'adpcm_ima_qt',
         lossless: false,
         sampleRate: 44100,
         numberOfChannels: 2,
@@ -385,7 +385,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
       expect(format.numberOfSamples, 'format.numberOfSamples').toBeUndefined();
       expect(format.duration, 'format.duration').toBeUndefined();
       expect(format.bitrate, 'format.bitrate').toBeUndefined();
-      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
       expect(format.lossless, 'format.lossless').toBe(true);
     });
 
@@ -687,7 +687,7 @@ describe('Parse CAF (Core Audio File Format)', () => {
 
     it('skips the magic cookie of a FLAC file', async () => {
       const { format, native } = await mm.parseFile(path.join(cafSamplePath, 'flac-negative-valid-frames.caf'));
-      expect(format.codec, 'format.codec').toBe('FLAC');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
       // Everything after the skipped chunks is still read
       expect(native.CAF, 'native.CAF').toBeDefined();
     });
@@ -768,9 +768,11 @@ describe('Parse CAF (Core Audio File Format)', () => {
       );
     }
 
-    it('reports an unknown format ID as the codec', async () => {
+    it('reports an unknown format ID as the codec ID', async () => {
       const { format } = await mm.parseBuffer(fileWithFormatId('zzzz'), { mimeType: cafMimeType });
-      expect(format.codec, 'format.codec').toBe('zzzz');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBeUndefined();
+      expect(format.audioCodec?.id, 'format.audioCodec.id').toBe('zzzz');
+      expect(format.trackInfo[0].codec?.id, 'track.codec.id').toBe('zzzz');
     });
 
     it('does not claim losslessness for an unknown format ID', async () => {

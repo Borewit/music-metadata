@@ -8,8 +8,6 @@ import type { AudioCodec } from '../type.js';
 export class WaveContentError extends makeUnexpectedFileContentError('Wave') {}
 
 export interface IWaveFormatInfo {
-  /** Text of the deprecated `format.codec` */
-  name: string;
   /** Not set for uncompressed audio, of which the codec depends on the number of bits */
   codec?: AudioCodec;
   /** Uncompressed or lossless */
@@ -21,30 +19,30 @@ export interface IWaveFormatInfo {
  * Ref: https://msdn.microsoft.com/en-us/library/windows/desktop/dd317599(v=vs.85).aspx
  */
 export const waveFormats: Readonly<Record<number, IWaveFormatInfo | undefined>> = {
-  0x0001: { name: 'PCM', lossless: true },
-  0x0002: { name: 'ADPCM', codec: 'adpcm_ms', lossless: false },
-  0x0003: { name: 'IEEE_FLOAT', lossless: true },
-  0x0006: { name: 'ALAW', codec: 'pcm_alaw', lossless: false },
-  0x0007: { name: 'MULAW', codec: 'pcm_mulaw', lossless: false },
-  0x0009: { name: 'DRM', lossless: false },
-  0x000a: { name: 'WMA_VOICE', codec: 'wmavoice', lossless: false },
-  0x0011: { name: 'DVI_ADPCM', codec: 'adpcm_ima_wav', lossless: false },
-  0x0031: { name: 'GSM610', codec: 'gsm_ms', lossless: false },
-  0x0050: { name: 'MPEG', codec: 'mp2', lossless: false },
-  0x0055: { name: 'MPEGLAYER3', codec: 'mp3', lossless: false },
-  0x0092: { name: 'DOLBY_AC3_SPDIF', codec: 'ac3', lossless: false },
-  0x00ff: { name: 'RAW_AAC1', codec: 'aac', lossless: false },
-  0x0160: { name: 'WMA_V1', codec: 'wmav1', lossless: false },
-  0x0161: { name: 'WMA_V2', codec: 'wmav2', lossless: false }, // Windows Media Audio 2, 7, 8 and 9
-  0x0162: { name: 'WMA_PRO', codec: 'wmapro', lossless: false },
-  0x0163: { name: 'WMA_LOSSLESS', codec: 'wmalossless', lossless: true },
-  0x0240: { name: 'RAW_SPORT', lossless: false },
-  0x0241: { name: 'ESST_AC3', lossless: false },
-  0x1600: { name: 'MPEG_ADTS_AAC', codec: 'aac', lossless: false },
-  0x1602: { name: 'MPEG_LOAS', codec: 'aac_latm', lossless: false },
-  0x2000: { name: 'DVM', codec: 'ac3', lossless: false },
-  0x2001: { name: 'DTS2', codec: 'dts', lossless: false },
-  0xf1ac: { name: 'FLAC', codec: 'flac', lossless: true }
+  0x0001: { lossless: true }, // PCM
+  0x0002: { codec: 'adpcm_ms', lossless: false },
+  0x0003: { lossless: true }, // IEEE_FLOAT
+  0x0006: { codec: 'pcm_alaw', lossless: false },
+  0x0007: { codec: 'pcm_mulaw', lossless: false },
+  0x0009: { lossless: false }, // DRM
+  0x000a: { codec: 'wmavoice', lossless: false },
+  0x0011: { codec: 'adpcm_ima_wav', lossless: false },
+  0x0031: { codec: 'gsm_ms', lossless: false },
+  0x0050: { codec: 'mp2', lossless: false },
+  0x0055: { codec: 'mp3', lossless: false },
+  0x0092: { codec: 'ac3', lossless: false },
+  0x00ff: { codec: 'aac', lossless: false },
+  0x0160: { codec: 'wmav1', lossless: false },
+  0x0161: { codec: 'wmav2', lossless: false }, // Windows Media Audio 2, 7, 8 and 9
+  0x0162: { codec: 'wmapro', lossless: false },
+  0x0163: { codec: 'wmalossless', lossless: true },
+  0x0240: { lossless: false }, // RAW_SPORT
+  0x0241: { lossless: false }, // ESST_AC3
+  0x1600: { codec: 'aac', lossless: false },
+  0x1602: { codec: 'aac_latm', lossless: false },
+  0x2000: { codec: 'ac3', lossless: false },
+  0x2001: { codec: 'dts', lossless: false },
+  0xf1ac: { codec: 'flac', lossless: true }
 };
 
 const formatTagPcm = 0x0001;

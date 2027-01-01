@@ -42,7 +42,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
     ].map(({ file, frames }) => ({
       file,
       mimeType: 'audio/amr',
-      codec: 'AMR',
+      codec: 'amr_nb',
       sampleRate: 8000,
       duration: frames / 50,
       numberOfSamples: frames * 160,
@@ -51,7 +51,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
     {
       file: 'sine-1s.amr',
       mimeType: 'audio/amr',
-      codec: 'AMR',
+      codec: 'amr_nb',
       sampleRate: 8000,
       duration: 1.02,
       numberOfSamples: 8160,
@@ -60,7 +60,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
     {
       file: 'sine-1s.awb',
       mimeType: 'audio/amr-wb',
-      codec: 'AMR-WB',
+      codec: 'amr_wb',
       sampleRate: 16000,
       duration: 1,
       numberOfSamples: 16000,
@@ -70,7 +70,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
       // Discontinuous transmission: 28 speech, 4 SID and 19 NO_DATA frames
       file: 'dtx-1s.amr',
       mimeType: 'audio/amr',
-      codec: 'AMR',
+      codec: 'amr_nb',
       sampleRate: 8000,
       duration: 1.02,
       numberOfSamples: 8160,
@@ -85,8 +85,8 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
           const { format } = await parser.parse(path.join(amrSamplePath, sample.file), sample.mimeType, {
             duration: true
           });
-          expect(format.container, 'format.container').toBe(sample.codec);
-          expect(format.codec, 'format.codec').toBe(sample.codec);
+          expect(format.container, 'format.container').toBe(sample.codec === 'amr_wb' ? 'AMR-WB' : 'AMR');
+          expect(format.audioCodec?.name, 'format.audioCodec.name').toBe(sample.codec);
           expect(format.lossless, 'format.lossless').toBe(false);
           expect(format.sampleRate, 'format.sampleRate').toBe(sample.sampleRate);
           expect(format.numberOfChannels, 'format.numberOfChannels').toBe(1);
@@ -112,7 +112,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
       // A stream of a buffer has no path from which the size could be read
       const stream = new SourceStream(await readFile(path.join(amrSamplePath, 'sine-1s.amr')));
       const { format } = await mm.parseStream(stream, { mimeType: 'audio/amr' });
-      expect(format.codec, 'format.codec').toBe('AMR');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('amr_nb');
       expect(format.duration, 'format.duration').toBeUndefined();
     });
 
@@ -130,7 +130,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
   describe('multi-channel storage format', () => {
     it('counts the frame-blocks of an AMR file', async () => {
       const { format } = await parseSynthetic(Buffer.concat([multiChannelHeader('#!AMR_MC1.0\n', 2), frames(20)]));
-      expect(format.codec, 'format.codec').toBe('AMR');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('amr_nb');
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
       expect(format.duration!, 'format.duration').closeTo(0.2, 1e-9);
       expect(format.numberOfSamples, 'format.numberOfSamples').toBe(1600);
@@ -139,7 +139,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
     it('reads the channel count of an AMR-WB file, ignoring the reserved bits', async () => {
       const header = multiChannelHeader('#!AMR-WB_MC1.0\n', 0xfffffff3);
       const { format } = await parseSynthetic(Buffer.concat([header, Buffer.alloc(9 * 6, (9 << 3) | 0x04)]));
-      expect(format.codec, 'format.codec').toBe('AMR-WB');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('amr_wb');
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(3);
       expect(format.duration!, 'format.duration').closeTo(0.06, 1e-9);
     });
@@ -224,7 +224,7 @@ describe('Parse AMR (Adaptive Multi-Rate)', () => {
 
     it('reports no duration for a file with only a header', async () => {
       const { format } = await parseSynthetic(Buffer.from('#!AMR\n'));
-      expect(format.codec, 'format.codec').toBe('AMR');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('amr_nb');
       expect(format.duration, 'format.duration').toBeUndefined();
     });
   });

@@ -170,7 +170,7 @@ describe('Opus duration tail lookup', () => {
   it('preserves stream discovery and diagnostics when the first lacing table is truncated', async () => {
     const input = page(1, 0, 2, 0, identification()).subarray(0, PageHeader.len);
     const { format, quality } = await parseBuffer(input, 'audio/ogg', { duration: true });
-    expect(format.codec).toBeUndefined();
+    expect(format.audioCodec?.name).toBeUndefined();
     expect(quality.warnings).toStrictEqual([
       { message: 'End-of-stream reached before reaching last page in Ogg stream serial=1' }
     ]);

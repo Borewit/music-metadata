@@ -28,8 +28,6 @@ describe('Parse RIFF/AVI format', () => {
         id: 0,
         type: TrackType.video,
         codec: { name: 'mpeg4', id: 'FMP4' },
-        codecId: 'FMP4',
-        codecName: 'FMP4',
         duration: 2.1,
         video: { frameRate: 10, pixelWidth: 32, pixelHeight: 24 }
       },
@@ -37,8 +35,6 @@ describe('Parse RIFF/AVI format', () => {
         id: 1,
         type: TrackType.audio,
         codec: { name: 'mp3', id: '0x0055' },
-        codecId: '0x0055',
-        codecName: 'MPEGLAYER3',
         lossless: false,
         bitrate: 32000,
         duration: (79 * 32) / 1225,
@@ -47,7 +43,7 @@ describe('Parse RIFF/AVI format', () => {
     ]);
     expect(format.containerDuration).toBe(2.1);
     // The format describes the audio stream
-    expect(format.codec).toBe('MPEGLAYER3');
+    expect(format.audioCodec?.name).toBe('mp3');
     expect(format.sampleRate).toBe(22050);
     expect(format.numberOfChannels).toBe(1);
     expect(format.bitrate).toBe(32000);
@@ -64,7 +60,7 @@ describe('Parse RIFF/AVI format', () => {
     expect(format.hasVideo).toBe(true);
     expect(format.hasAudio).toBe(false);
     expect(format.trackInfo.length).toBe(1);
-    expect(format.trackInfo[0].codecId).toBe('MJPG');
+    expect(format.trackInfo[0].codec?.id).toBe('MJPG');
     expect(format.trackInfo[0].video?.frameRate).toBe(25);
     expect(format.duration).toBe(1.2);
     expect(format.containerDuration).toBe(1.2);
@@ -75,7 +71,7 @@ describe('Parse RIFF/AVI format', () => {
 
     expect(format.hasVideo).toBe(false);
     expect(format.hasAudio).toBe(true);
-    expect(format.codec).toBe('PCM');
+    expect(format.audioCodec?.name).toBe('pcm_s16le');
     expect(format.lossless).toBe(true);
     expect(format.bitsPerSample).toBe(16);
     expect(format.sampleRate).toBe(8000);
@@ -132,7 +128,7 @@ describe('Parse RIFF/AVI format', () => {
     file.writeUInt32LE(0, findChunk(file, 'strf') + 16);
 
     const { format } = await mm.parseBuffer(file);
-    expect(format.trackInfo[0]).not.toHaveProperty('codecId');
+    expect(format.trackInfo[0]).not.toHaveProperty('codec');
     expect(format.trackInfo[0].video?.pixelWidth).toBe(32);
   });
 

@@ -13,9 +13,9 @@ describe('Decode MP3/ID3v2.4', () => {
     expect(metadata.format.duration, 'format.format.duration').toBe(0.7836734693877551);
     expect(metadata.format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
     expect(metadata.format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
-    expect(metadata.format.codecProfile, 'format.codecProfile = CBR').toBe('CBR');
+    expect(metadata.format.audioCodec?.bitrateMode, 'format.audioCodec.bitrateMode = CBR').toBe('CBR');
     expect(metadata.format.container, 'format.container').toBe('MPEG');
-    expect(metadata.format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(metadata.format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
     expect(metadata.format.tool, 'format.tool').toBe('LAME 3.98r');
     expect(metadata.format.numberOfChannels, 'format.numberOfChannels = 2').toBe(2);
 
@@ -72,7 +72,7 @@ describe('Decode MP3/ID3v2.4', () => {
     const { format, common } = metadata;
 
     expect(format.container, 'format.container').toStrictEqual('MPEG');
-    expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('mp3');
     expect(common.playCounter, 'format.playCounter').toStrictEqual(48);
   });
 

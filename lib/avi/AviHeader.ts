@@ -95,17 +95,13 @@ function parseStream(data: Uint8Array, list: IChunk): { track: ITrackInfo; end?:
           track.video.pixelHeight = Math.abs(Token.INT32_LE.get(data, offset + 8));
           const compression = fourCc.get(data, offset + 16);
           if (/^[\x20-\x7e]{4}$/.test(compression)) {
-            track.codecId = compression;
-            track.codecName = compression.trim();
             const name = getVideoCodecByFourCc(compression);
             track.codec = { ...(name ? { name } : {}), id: compression };
           }
         } else if (track?.type === TrackType.audio && size >= waveFormatLength) {
           const format = new WaveChunk.Format({ chunkID: chunk.id, chunkSize: size }).get(data, offset);
-          track.codecId = WaveChunk.getWaveCodecId(format.wFormatTag);
-          track.codecName = WaveChunk.waveFormats[format.wFormatTag]?.name ?? `non-PCM (${format.wFormatTag})`;
           const name = WaveChunk.getWaveCodec(format.wFormatTag, format.wBitsPerSample);
-          track.codec = { ...(name ? { name } : {}), id: track.codecId };
+          track.codec = { ...(name ? { name } : {}), id: WaveChunk.getWaveCodecId(format.wFormatTag) };
           track.lossless = WaveChunk.isLosslessWaveFormat(format.wFormatTag);
           track.bitrate = format.nAvgBytesPerSec * 8;
           track.audio = { samplingFrequency: format.nSamplesPerSec, channels: format.nChannels };

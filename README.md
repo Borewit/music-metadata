@@ -714,8 +714,6 @@ Audio properties from `IFormat`; `?` marks optional fields:
 - `format.container?: string` Audio encoding format. e.g.: 'flac'
 - `format.audioCodec?: ICodec` [Codec](#codec) of the audio: that of the first audio track; in Matroska of the first enabled audio track, a default one first
 - `format.videoCodec?: ICodec` [Codec](#codec) of the video: that of the first video track
-- `format.codec?: string` Deprecated, use `format.audioCodec`. Codec name, a text which differs per container
-- `format.codecProfile?: string` Deprecated, use `profile`, `bitrateMode` and `vbrQuality` of `format.audioCodec`. Codec profile / settings
 - `format.tagTypes?: TagType[]` List of tagging formats found in parsed audio file
 - `format.duration?: number` Duration in seconds (existing audio/container summary; complete presentation duration for video-only files)
 - `format.bitrate?: number` Existing audio/container summary bitrate in bits per second
@@ -774,9 +772,6 @@ Per-track properties from `ITrack`:
 - `track.id?: number` Container track ID/number, or Ogg stream serial number; only meaningful within the file
 - `track.type?: TrackType` Track type (`audio`, `video`, `subtitle`, `metadata`, or other known types)
 - `track.codec?: ICodec` [Codec](#codec) of the track
-- `track.codecId?: string` Deprecated, use `track.codec.id`. Container-specific codec identifier, such as `mp4a`, `A_AAC`, or ASF audio format tag `0x0161`
-- `track.codecName?: string` Deprecated, use `track.codec.name`. Codec name
-- `track.codecProfile?: string` Deprecated, use `profile`, `bitrateMode` and `vbrQuality` of `track.codec`. Codec profile
 - `track.duration?: number` Track duration in seconds
 - `track.bitrate?: number` Encoded track bitrate in bits per second. For an Ogg Opus track, this
   includes the Ogg page framing of the stream (page headers and lacing tables)

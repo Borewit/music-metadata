@@ -813,8 +813,6 @@ export interface ICodec<C extends Codec = Codec> {
 
 /** Encoding properties with the same name and meaning in the summary of the file and in each track */
 export interface IStreamFormat {
-  /** @deprecated Use `profile`, `bitrateMode` and `vbrQuality` of the codec: `format.audioCodec` or `track.codec`. */
-  codecProfile?: string;
   /** Duration in seconds. */
   duration?: number;
   /** Bitrate in bits per second. */
@@ -837,13 +835,6 @@ export interface ITrackInfo extends IStreamFormat {
   type?: TrackType;
   /** Codec of the track; use `getCodecDisplayName` for a readable name. */
   codec?: ICodec;
-  /**
-   * Container-specific codec identifier, e.g. 'mp4a' or 'A_AAC'.
-   * @deprecated Use `codec.id`.
-   */
-  codecId?: string;
-  /** @deprecated Use `codec.name`, or `getCodecDisplayName(codec)` for a readable name. */
-  codecName?: string;
   /** Positive, finite encoded track bitrate in bits per second; omitted when unknown. */
   bitrate?: number;
   codecSettings?: string;
@@ -930,12 +921,6 @@ export interface IFormat extends Readonly<IStreamFormat> {
    * Encoder brand, e.g.: LAME3.99r
    */
   readonly tool?: string;
-
-  /**
-   * Encoder name / compressionType, e.g.: 'PCM', 'ITU-T G.711 mu-law'
-   * @deprecated Use `audioCodec`, and `getCodecDisplayName(audioCodec)` for a readable name.
-   */
-  readonly codec?: string;
 
   /**
    * Codec of the audio: that of the first audio track; in Matroska of the first enabled audio track, a default one first.

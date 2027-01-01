@@ -248,7 +248,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       const { common, format, quality } = await parseFile(path.join(samplePath, 'picard', 'home.wma'));
 
       expect(format.container, 'format.container').toBe('ASF/audio');
-      expect(format.codec, 'format.codec').toBe('Windows Media Audio V8');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('wmav2');
       expect(format.sampleRate, 'format.sampleRate').toBe(44100);
       expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['asf']);
@@ -264,7 +264,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
 
       function checkFormat(format) {
         expect(format.container, 'format.container').toBe('FLAC');
-        expect(format.codec, 'format.codec').toBe('FLAC');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('flac');
         expect(format.duration, 'format.duration = 2.123 seconds').toBe(2.1229931972789116);
         expect(format.sampleRate, 'format.sampleRate = 44100 samples/sec').toBe(44100);
         expect(format.bitsPerSample, 'format.bitsPerSample = 16 bits').toBe(16);
@@ -341,11 +341,11 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       function checkFormat(format) {
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3']);
         expect(format.container, 'format.container').toStrictEqual('MPEG');
-        expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('mp3');
         expect(format.duration, 'format.duration').toBe(2.1681632653061222);
         expect(format.sampleRate, 'format.sampleRate').toBe(44100);
         expect(format.numberOfChannels, 'format.numberOfChannels').toBe(2);
-        expect(format.codecProfile, 'format.codecProfile').toBe('V2');
+        expect(format.audioCodec?.vbrQuality, 'format.audioCodec').toBe(2);
         expect(format.tool, 'format.tool').toBe('LAME 3.99r');
       }
 
@@ -391,8 +391,8 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       function checkFormat(format: IFormat) {
         expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.4']);
         expect(format.container, 'format.container').toBe('MPEG');
-        expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
-        expect(format.codecProfile, 'format.codecProfile = V2').toBe('V2');
+        expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
+        expect(format.audioCodec?.vbrQuality, 'format.audioCodec.vbrQuality').toBe(2);
         expect(format.tool, 'format.tool').toBe('LAME 3.99r');
         expect(format.duration, 'format.duration').toBe(2.1681632653061222);
         expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
@@ -440,7 +440,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
     function checkFormat(format: IFormat) {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['iTunes']);
       expect(format.container, 'format.container').toBe('M4A/mp42/isom');
-      expect(format.codec, 'format.codec').toBe('ALAC');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('alac');
       expect(format.lossless, 'ALAC is a lossless format').toBe(true);
       expect(format.duration, 'format.duration').toBe(2.1229931972789116);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
@@ -470,7 +470,7 @@ describe("Parsing of metadata saved by 'Picard' in audio files", () => {
       expect(format.tagTypes, 'format.tagTypes = asf').toStrictEqual(['asf']);
       expect(format.bitrate, 'format.bitrate = 320000').toBe(320000);
       expect(format.container, 'format.container').toBe('ASF/audio');
-      expect(format.codec, 'format.codec').toBe('Windows Media Audio V8');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('wmav2');
       expect(format.duration, 'format.duration').closeTo(2.135, 1 / 10000);
       // TODO: ASF parsing does not expose sample rate, bit depth or channel count
       // for this fixture. Add assertions once those audio properties are available.

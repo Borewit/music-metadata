@@ -113,18 +113,11 @@ export class AsfParser extends BasicParser {
               : stream.streamType === 'binary'
                 ? TrackType.metadata
                 : undefined;
-      const codec = findCodecEntry(stream, this.codecs);
       const track: ITrackInfo = { id: stream.streamNumber, type };
       const extended = this.extendedStreams.get(stream.streamNumber);
       const trackCodec = getCodec(stream, this.codecs);
       if (trackCodec) {
         track.codec = trackCodec;
-      }
-      if (stream.codecId !== undefined) {
-        track.codecId = stream.codecId;
-      }
-      if (codec) {
-        track.codecName = codec.codecName;
       }
       if (stream.audio) {
         track.audio = stream.audio;
@@ -255,11 +248,6 @@ export class AsfParser extends BasicParser {
           for (const codec of codecs) {
             this.codecs.push(codec);
           }
-          const audioCodecs = codecs
-            .filter(codec => codec.type.audioCodec)
-            .map(codec => codec.codecName)
-            .join('/');
-          this.metadata.setFormat('codec', audioCodecs);
           break;
         }
 

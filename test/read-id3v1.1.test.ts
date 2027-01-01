@@ -11,7 +11,7 @@ describe('Parsing MPEG / ID3v1', () => {
     function checkFormat(format: mm.IFormat) {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v1']);
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
       expect(format.lossless, 'format.lossless').toBe(false);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
       expect(format.bitrate, 'format.bitrate = 160 kbit/sec').toBe(160000);
@@ -59,7 +59,7 @@ describe('Parsing MPEG / ID3v1', () => {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual([]);
       expect(format.duration, 'format.duration').toBe(2.088);
       expect(format.container, 'format.container').toBe('MPEG');
-      expect(format.codec, 'format.codec').toBe('MPEG 2 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
       expect(format.lossless, 'format.lossless').toBe(false);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(16000);
       expect(format.bitrate, 'format.bitrate = 128 kbit/sec').toBe(128000);
@@ -84,7 +84,7 @@ describe('Parsing MPEG / ID3v1', () => {
       expect(format.duration, 'format.duration (checked with foobar)').toBe(33.38448979591837);
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v1']);
       expect(format.container, 'format.container').toStrictEqual('MPEG');
-      expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('mp3');
       expect(format.lossless, 'format.lossless').toBe(false);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
       // t.strictEqual(format.bitrate, 128000, 'format.bitrate = 128 bit/sec');

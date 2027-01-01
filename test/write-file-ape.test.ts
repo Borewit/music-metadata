@@ -107,7 +107,7 @@ describe('APEv2 writing', () => {
       expect(updated.subarray(0, newTag.start)).toEqual(new Uint8Array(original.subarray(0, oldTag.start)));
       expect(original).toEqual(snapshot);
       expect(after.format.duration).toBe(before.format.duration);
-      expect(after.format.codec).toBe(before.format.codec);
+      expect(after.format.audioCodec?.name).toBe(before.format.audioCodec?.name);
       expect(after.common).toMatchObject({
         title: '日本語 🎵',
         artists: ['Artist A', 'Artist B'],

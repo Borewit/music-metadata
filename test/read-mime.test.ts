@@ -78,7 +78,7 @@ describe('MIME & extension mapping', () => {
     it('falls back on content detection when the extension is useless', async () => {
       const metadata = await mm.parseFile(path.join(samplePath, 'mp3', '1a643e9e0743dee8732554d0e870055a'));
       expect(metadata.format.container).toBe('MPEG');
-      expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+      expect(metadata.format.audioCodec?.name).toBe('mp3');
     });
 
     it('throws an error on an unrecognized MIME-type', async () => {

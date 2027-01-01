@@ -19,7 +19,7 @@ describe('Tags of MPEG audio', () => {
       expect(format.tagTypes, 'format.tagTypes').toStrictEqual(['ID3v2.3', 'ID3v2.4', 'ID3v1']);
       expect(format.duration, 'format.duration').toBe(expectedDuration);
       expect(format.container, 'format.container').toStrictEqual('MPEG');
-      expect(format.codec, 'format.codec').toStrictEqual('MPEG 1 Layer 3');
+      expect(format.audioCodec?.name, 'format.audioCodec.name').toStrictEqual('mp3');
       expect(format.lossless, 'format.lossless').toBe(false);
       expect(format.sampleRate, 'format.sampleRate = 44.1 kHz').toBe(44100);
       expect(format.bitrate, 'format.bitrate = 160 kbit/sec').toBe(320000);
@@ -151,7 +151,7 @@ describe('Tags of MP3 files', () => {
           });
           const readsApe = 'randomRead' in parser && parser.randomRead === true;
           expect(metadata.common.title).toBe('ReplayGain fallback tone');
-          expect(metadata.format.codec).toBe('MPEG 1 Layer 3');
+          expect(metadata.format.audioCodec?.name).toBe('mp3');
           expect(metadata.format.sampleRate).toBe(44100);
           expect(metadata.format.numberOfChannels).toBe(2);
           expect(metadata.format.numberOfSamples).toBe(14976);
@@ -202,7 +202,7 @@ describe('Tags of MP3 files', () => {
 
     const { format, common, quality } = await mm.parseFile(filePath);
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
     expect(common.title, 'common.title').toBe('Frankie And Johnny');
     expect(common.artist, 'common.artist').toBe('Sam Cooke');
     expect(common.album, 'common.album,').toBe('Greatest Hits');
@@ -220,7 +220,7 @@ describe('Tags of MP3 files', () => {
 
     const { format, common, quality } = await mm.parseFile(filePath, { duration: true });
     expect(format.container, 'format.container').toBe('MPEG');
-    expect(format.codec, 'format.codec').toBe('MPEG 1 Layer 3');
+    expect(format.audioCodec?.name, 'format.audioCodec.name').toBe('mp3');
 
     expect(common.title, 'common.title').toBe('Minnie & Me');
     expect(common.artist, 'common.artist').toBe('Alexander Hacke');
@@ -302,7 +302,7 @@ describe('Tags of MP3 files', () => {
     const { format, common } = await mm.parseFile(filePath, { includeChapters: true });
 
     expect(format.container).toBe('MPEG');
-    expect(format.codec).toBe('MPEG 2 Layer 3');
+    expect(format.audioCodec?.name).toBe('mp3');
     expect(common.artist, 'common.artist').toBe('Borewit');
 
     expect(format.chapters, 'format.chapters').toBeDefined();

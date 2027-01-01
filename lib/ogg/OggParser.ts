@@ -7,7 +7,7 @@ import { type INativeMetadataCollector, MetadataCollector } from '../common/Meta
 import { createAudioTrackInfo, normalizeBitrate } from '../common/TrackInfo.js';
 import { findLast } from '../common/Util.js';
 import { FieldDecodingError, makeUnexpectedFileContentError, UnexpectedFileContentError } from '../ParseError.js';
-import { type IOptions, TrackType } from '../type.js';
+import { type Codec, type IOptions, TrackType } from '../type.js';
 import { OggStreamMetadata } from './OggStreamMetadata.js';
 
 import type * as Ogg from './OggToken.js';
@@ -145,7 +145,7 @@ interface ILinkAudio {
   duration: number;
   numberOfSamples?: number;
   sampleRate?: number;
-  codec?: string;
+  codec?: Codec;
   /** Bytes the bitrate is calculated from */
   bytes: number;
   /** Bytes the bitrate of the track is calculated from */
@@ -231,7 +231,7 @@ export class OggParser extends BasicParser {
       total.numberOfSamples =
         link.codec === first.codec &&
         // Opus counts its samples at 48 kHz, whatever its sample rate
-        (link.codec === 'Opus' || link.sampleRate === first.sampleRate) &&
+        (link.codec === 'opus' || link.sampleRate === first.sampleRate) &&
         link.numberOfSamples !== undefined &&
         total.numberOfSamples !== undefined
           ? total.numberOfSamples + link.numberOfSamples
@@ -274,7 +274,8 @@ export class OggParser extends BasicParser {
   /** Timing and size of the audio, if the link holds a single audio stream and nothing else */
   private getLinkAudio(): ILinkAudio | undefined {
     const [stream, ...others] = this.streams.values();
-    const { duration, numberOfSamples, sampleRate, codec, hasAudio } = stream?.metadata.format ?? {};
+    const { duration, numberOfSamples, sampleRate, audioCodec, hasAudio } = stream?.metadata.format ?? {};
+    const codec = audioCodec?.name;
     if (others.length > 0 || !hasAudio || duration === undefined) {
       return undefined;
     }
@@ -286,7 +287,7 @@ export class OggParser extends BasicParser {
       sampleRate,
       codec,
       bytes,
-      trackBytes: codec === 'Opus' ? stream.pageBytes : bytes
+      trackBytes: codec === 'opus' ? stream.pageBytes : bytes
     };
   }
 
@@ -408,7 +409,7 @@ export class OggParser extends BasicParser {
         stream.sizeKnown &&
         (stream.pageConsumer?.constructor === VorbisStream ||
           stream.pageConsumer instanceof SpeexStream ||
-          stream.metadata.format.codec === 'FLAC')
+          stream.metadata.format.audioCodec?.name === 'flac')
       ) {
         // The identification header only holds a nominal bitrate, which Speex may leave out, and that of FLAC none
         stream.metadata.setFormat('bitrate', (stream.audioBytes * 8) / duration);
@@ -429,14 +430,13 @@ export class OggParser extends BasicParser {
           // A stream that sets the summary duration must also replace the previous stream's bitrate.
           stream.metadata.setFormat('bitrate', bitrate);
         }
-        if (format.codec === 'Opus' && track.audio) {
+        if (format.audioCodec?.name === 'opus' && track.audio) {
           track.audio.outputSamplingFrequency = 48000;
         }
         this.metadata.addStreamInfo(track);
       } else if (format.hasVideo) {
         const track = format.trackInfo[0] ?? {
           type: TrackType.video,
-          codecName: format.codec,
           ...(format.videoCodec ? { codec: format.videoCodec } : {})
         };
         track.id = stream.streamSerial;

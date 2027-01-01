@@ -76,8 +76,6 @@ interface IMetadataTag {
 interface IEncoder {
   /** Not set when unknown */
   lossy?: boolean;
-  /** Text of the deprecated `format.codec`; not set for audio that had none */
-  format?: string;
   /** Not set for uncompressed audio, of which the codec depends on the sample entry, and for captions */
   codec?: AudioCodec;
   /** Bits of a stored sample, when the sample entry gives another number */
@@ -88,8 +86,6 @@ interface IEncoder {
 
 interface ISoundSampleDescription {
   encoder?: IEncoder;
-  /** Text of the deprecated `format.codecProfile`: only set for xHE-AAC */
-  codecProfile?: string;
   /** Profile of the codec, named as FFmpeg does */
   profile?: string;
   dataFormat: string;
@@ -166,82 +162,67 @@ type ITrackChapter = IChapter & { timeScale: number };
 
 const encoderDict: { [dataFormatId: string]: IEncoder } = {
   MAC3: {
-    format: 'MACE 3:1',
     lossy: true,
     codec: 'mace3'
   },
   MAC6: {
-    format: 'MACE 6:1',
     lossy: true,
     codec: 'mace6'
   },
   // The sample entry of ADPCM, u-law and A-law has the 16 bits of a decoded sample: a stored sample has 4 or 8
   ima4: {
-    format: 'IMA 4:1',
     lossy: true,
     codec: 'adpcm_ima_qt',
     bitsPerSample: 4
   },
   ulaw: {
-    format: 'uLaw 2:1',
     lossy: true,
     codec: 'pcm_mulaw',
     bitsPerSample: 8
   },
   alaw: {
-    format: 'ALaw 2:1',
     lossy: true,
     codec: 'pcm_alaw',
     bitsPerSample: 8
   },
   agsm: {
-    format: 'GSM 06.10',
     lossy: true,
     codec: 'gsm'
   },
   Qclp: {
-    format: 'QUALCOMM PureVoice',
     lossy: true,
     codec: 'qcelp'
   },
   '.mp2': {
-    format: 'MPEG-1 layer 2',
     lossy: true,
     codec: 'mp2'
   },
   '.mp3': {
-    format: 'MPEG-1 layer 3',
     lossy: true,
     codec: 'mp3'
   },
   // 3GPP, named as the AMR parser does
   samr: {
-    format: 'AMR',
     lossy: true,
     codec: 'amr_nb'
   },
   sawb: {
-    format: 'AMR-WB',
     lossy: true,
     codec: 'amr_wb'
   },
   alac: {
-    format: 'ALAC',
     lossy: false,
     codec: 'alac'
   },
   'ac-3': {
-    format: 'AC-3',
     lossy: true,
     codec: 'ac3'
   },
   'ac-4': {
-    format: 'AC-4',
     lossy: true,
     codec: 'ac4'
   },
   'ec-3': {
-    format: 'E-AC-3',
     lossy: true,
     codec: 'eac3'
   },
@@ -264,41 +245,34 @@ const encoderDict: { [dataFormatId: string]: IEncoder } = {
     profile: 'DTS-HD MA'
   },
   fLaC: {
-    format: 'FLAC',
     lossy: false,
     codec: 'flac'
   },
   mlpa: {
-    format: 'Dolby TrueHD',
     lossy: false,
     codec: 'truehd'
   },
   Opus: {
-    format: 'Opus',
     lossy: true,
     codec: 'opus'
   },
   mp4a: {
-    format: 'MPEG-4/AAC',
     lossy: true,
     codec: 'aac'
   },
   mp4s: {
-    format: 'MP4S',
     lossy: true
   },
   // Closed Captioning Media, https://developer.apple.com/library/archive/documentation/QuickTime/QTFF/QTFFChap3/qtff3.html#//apple_ref/doc/uid/TP40000939-CH205-SW87
   c608: {
-    format: 'CEA-608',
     lossy: true
   },
   c708: {
-    format: 'CEA-708',
     lossy: true
   }
 };
 
-const pcmEncoder: IEncoder = { lossy: false, format: 'PCM' };
+const pcmEncoder: IEncoder = { lossy: false };
 
 /**
  * Uncompressed audio, with the number of bits per sample when the data format determines it.
@@ -501,8 +475,6 @@ function getWaveEncoder(dataFormat: string, sampleSize?: number): IEncoder | und
   return waveFormats[formatTag]
     ? {
         lossy: !isLosslessWaveFormat(formatTag),
-        // MP3 has the same name as in an MP4 file
-        format: formatTag === 0x55 ? 'MPEG-1 layer 3' : waveFormats[formatTag]?.name,
         codec: getWaveCodec(formatTag, sampleSize),
         bitsPerSample
       }
@@ -559,9 +531,9 @@ function getPcmCodecOfTrack({
 
 /**
  * Audio in an `mp4a` sample entry which is not AAC: without a codec when it has no name.
- * The deprecated `format.codec` and `lossless` are those of AAC, as before the codec got a name.
+ * It is reported as lossy, as AAC is.
  */
-const unnamedMp4a: IEncoder = { format: 'MPEG-4/AAC', lossy: true };
+const unnamedMp4a: IEncoder = { lossy: true };
 
 /**
  * Audio other than MPEG-4 within an `mp4a` sample entry, by its object type indication (ISO/IEC 14496-1).
@@ -569,15 +541,15 @@ const unnamedMp4a: IEncoder = { format: 'MPEG-4/AAC', lossy: true };
  * That of MPEG audio covers layers I to III, layer III is the one used in practice: https://www.w3.org/TR/webcodecs-mp3-codec-registration/
  */
 const objectTypeEncoders: { [objectTypeIndication: number]: IEncoder } = {
-  105: { lossy: true, format: 'MPEG-2 layer 3', codec: 'mp3' },
-  107: { lossy: true, format: 'MPEG-1 layer 3', codec: 'mp3' },
+  105: { lossy: true, codec: 'mp3' },
+  107: { lossy: true, codec: 'mp3' },
   165: { ...unnamedMp4a, codec: 'ac3' },
   166: { ...unnamedMp4a, codec: 'eac3' },
-  169: { lossy: true, format: 'DTS', codec: 'dts' },
+  169: { lossy: true, codec: 'dts' },
   173: { ...unnamedMp4a, codec: 'opus' },
   225: { ...unnamedMp4a, codec: 'qcelp' },
   // Not registered, FFmpeg writes it: https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/isom.c
-  221: { lossy: true, format: 'Vorbis', codec: 'vorbis' }
+  221: { lossy: true, codec: 'vorbis' }
 };
 
 /**
@@ -664,20 +636,11 @@ function getMpeg4Encoder(objectType: number): IEncoder | undefined {
     case 35:
       return { ...unnamedMp4a, codec: 'dst' };
     case 36:
-      return { codec: 'mp4als', format: 'MPEG-4/ALS', lossy: false };
+      return { codec: 'mp4als', lossy: false };
     default:
       return aacObjectTypes.has(objectType) ? undefined : unnamedMp4a;
   }
 }
-
-/** Text of the deprecated `track.codecName` for the video which had one: images, and video of `mp4v` */
-const legacyVideoCodecNames: Readonly<Record<string, string | undefined>> = {
-  mjpeg: 'JPEG',
-  png: 'PNG',
-  mpeg4: 'MPEG-4 Visual',
-  mpeg2video: 'MPEG-2 Video',
-  mpeg1video: 'MPEG-1 Video'
-};
 
 /** Subtitle codecs, by sample entry: https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/isom.c */
 const subtitleCodecs: Readonly<Record<string, SubtitleCodec | undefined>> = {
@@ -916,27 +879,6 @@ export class MP4Parser extends BasicParser {
     }
 
     // Post process metadata
-    const formatList: string[] = [];
-    this.tracks.forEach(track => {
-      const trackFormats: string[] = [];
-
-      // Sample descriptions are alternative encodings of one track, not separate tracks.
-      for (const ssd of track.soundSampleDescription) {
-        const encoderInfo = getEncoder(track, ssd);
-        if (encoderInfo?.format) {
-          trackFormats.push(encoderInfo.format);
-        }
-      }
-
-      if (trackFormats.length >= 1) {
-        formatList.push(trackFormats.join('/'));
-      }
-    });
-
-    if (formatList.length > 0) {
-      this.metadata.setFormat('codec', [...new Set(formatList)].join('+'));
-    }
-
     const audioTracks = [...this.tracks.values()].filter(isAudioTrack);
 
     // Both audio and video use the same sample tables and fragment timing.
@@ -946,7 +888,6 @@ export class MP4Parser extends BasicParser {
 
     for (const audioTrack of audioTracks) {
       const ssd = audioTrack.soundSampleDescription[0];
-      this.metadata.setFormat('codecProfile', ssd.codecProfile);
       if (audioTracks.length > 1 && !(ssd.description && audioTrack.media.header)) {
         this.metadata.setFormat('sampleRate', undefined);
         this.metadata.setFormat('bitsPerSample', undefined);
@@ -1798,13 +1739,6 @@ export class MP4Parser extends BasicParser {
             ? subtitleCodecs[ssd.dataFormat]
             : undefined;
       info.codec = name ? { name, id: ssd.dataFormat } : getAudioCodec(track, ssd);
-      info.codecId = ssd.dataFormat;
-      // Not part of format.codec, which names the audio
-      const videoCodecName =
-        info.type === TrackType.video && ['jpeg', 'png ', 'mp4v'].includes(ssd.dataFormat) && name
-          ? legacyVideoCodecNames[name]
-          : undefined;
-      info.codecName = encoder?.format ?? videoCodecName ?? `<${ssd.dataFormat}>`;
       if (info.type === TrackType.audio) {
         if (encoder?.lossy !== undefined) {
           info.lossless = !encoder.lossy;
@@ -2278,10 +2212,6 @@ export class MP4Parser extends BasicParser {
               audioConfig?.objectType === undefined ? audioConfig?.encoder : getMpeg4Encoder(audioConfig.objectType);
             if (audioConfig?.objectType !== undefined && !ssd.encoder) {
               ssd.profile = audioConfig.profile ?? getAacProfile(audioConfig.objectType);
-              // Escaped Audio Object Type 42 identifies USAC (xHE-AAC).
-              if (audioConfig.objectType === 42) {
-                ssd.codecProfile = 'xHE-AAC';
-              }
             }
             if (audioConfig?.channels) {
               ssd.description.numAudioChannels = audioConfig.channels;
