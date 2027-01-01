@@ -1,5 +1,6 @@
-import { combinedLrc, lrcLine } from '../../lrc/LrcText.js';
+import { combinedLrc, entriesArePartsOfLines, lrcLine, lyricsToLrc, trimLineBreaks } from '../../lrc/LrcText.js';
 import { parseLrc } from '../../lrc/LyricsParser.js';
+import { type ILyricsText, LyricsContentType, TimestampFormat } from '../../type.js';
 import { InvalidPatchError } from './errors.js';
 import type { LyricsEntry, LyricsPatch, SynchronizedLyricsText } from './types.js';
 
@@ -46,24 +47,49 @@ export function lyricsText(entry: NormalizedLyricsEntry): string {
   if (entry.text !== undefined) {
     return entry.text;
   }
-  return entry.syncText.map(line => line.text).join('\n');
+  const { syncText } = entry;
+  // ID3 SYLT can hold words, in which line breaks mark the lines
+  return entriesArePartsOfLines(entry)
+    ? trimLineBreaks(syncText.map(word => word.text).join(''))
+    : syncText.map(line => trimLineBreaks(line.text)).join('\n');
 }
 
-/** Serialize synchronized lyrics as LRC with millisecond timestamps, for Vorbis comments. */
+/**
+ * Serialize synchronized lyrics as LRC with millisecond timestamps, for Vorbis comments.
+ * Words, in which line breaks mark the lines, are written as enhanced LRC.
+ */
 export function vorbisLrc(entry: NormalizedLyricsEntry): string {
   if (entry.timeStampFormat !== 2) {
     throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
   }
-  const lines = entry.syncText.map(line => {
+  for (const line of entry.syncText) {
     if (line.timestamp === undefined) {
       throw new InvalidPatchError('Vorbis synchronized lyrics require millisecond timestamps');
     }
-    if (/[\r\n]/.test(line.text)) {
+    if (/[\r\n]/.test(trimLineBreaks(line.text))) {
       throw new InvalidPatchError('Vorbis synchronized lyrics line text must not contain CR or LF');
     }
-    return lrcLine(line.timestamp, line.text);
-  });
-  return combinedLrc(entry) ?? lines.join('\n');
+  }
+  const combined = combinedLrc(entry);
+  if (combined !== undefined) {
+    return combined;
+  }
+  if (!entry.syncText.some(line => /[\r\n]/.test(line.text))) {
+    return entry.syncText.map(line => lrcLine(line.timestamp as number, line.text)).join('\n');
+  }
+  const lrc = lyricsToLrc(
+    {
+      contentType: LyricsContentType.lyrics,
+      timeStampFormat: TimestampFormat.milliseconds,
+      syncText: entry.syncText as ILyricsText[],
+      ...(entry.text === undefined ? {} : { text: entry.text })
+    },
+    { wordTimes: true }
+  );
+  if (lrc === undefined) {
+    throw new InvalidPatchError('Vorbis synchronized lyrics cannot be written as LRC');
+  }
+  return lrc;
 }
 
 /**

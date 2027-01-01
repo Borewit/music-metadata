@@ -153,6 +153,16 @@ describe('write/core/lyrics', () => {
     it('returns empty string for empty syncText', () => {
       expect(lyricsText({ syncText: [] })).toBe('');
     });
+
+    it('joins words to lines, as line breaks mark them', () => {
+      const syncText = [{ text: 'One ' }, { text: 'two' }, { text: '\nThree ' }, { text: 'four\n' }];
+      expect(lyricsText({ syncText })).toBe('One two\nThree four');
+    });
+
+    it('gives no empty lines for lines which end with a line break', () => {
+      const syncText = [{ text: 'First whole line\n' }, { text: 'Second whole line\n' }];
+      expect(lyricsText({ syncText })).toBe('First whole line\nSecond whole line');
+    });
   });
 
   describe('combinedLrc', () => {
@@ -213,6 +223,24 @@ describe('write/core/lyrics', () => {
       expect(result).toBe('[01:01.234]First line\n[02:03.456]Second line');
     });
 
+    it('writes lines which end with a line break', () => {
+      const syncText = [
+        { text: 'First whole line\n', timestamp: 1000 },
+        { text: 'Second whole line\n', timestamp: 2000 }
+      ];
+      expect(vorbisLrc({ timeStampFormat: 2, syncText })).toBe(
+        '[00:01.000]First whole line\n[00:02.000]Second whole line'
+      );
+    });
+
+    it('throws for words with a time which LRC cannot hold', () => {
+      const syncText = [
+        { text: 'One ', timestamp: 1000 },
+        { text: 'two\n', timestamp: 60_000_000 }
+      ];
+      expect(() => vorbisLrc({ timeStampFormat: 2, syncText })).toThrow(InvalidPatchError);
+    });
+
     it('throws for non-millisecond format', () => {
       expect(() => vorbisLrc({ timeStampFormat: 1, syncText: [] })).toThrow(InvalidPatchError);
     });
@@ -222,13 +250,13 @@ describe('write/core/lyrics', () => {
     });
 
     it('throws for CR in line text', () => {
-      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\r', timestamp: 1000 }] })).toThrow(
+      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\rtext', timestamp: 1000 }] })).toThrow(
         InvalidPatchError
       );
     });
 
     it('throws for LF in line text', () => {
-      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\n', timestamp: 1000 }] })).toThrow(
+      expect(() => vorbisLrc({ timeStampFormat: 2, syncText: [{ text: 'line\ntext', timestamp: 1000 }] })).toThrow(
         InvalidPatchError
       );
     });

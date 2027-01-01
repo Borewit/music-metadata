@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   type ICommonTagsResult,
+  type ILyricsTag,
+  type ILyricsText,
   InvalidPatchError,
+  lrcToLyrics,
   parseBuffer,
   type TagPatch,
   updateBuffer,
@@ -597,6 +600,39 @@ describe('structured common values', () => {
     await expect(result).rejects.toBeInstanceOf(InvalidPatchError);
     await expect(result).rejects.toThrow('Vorbis synchronized lyrics line text must not contain CR or LF');
     expect(source).toEqual(original);
+  });
+  describe('lyrics with a time for each word, as read from ID3v2 SYLT', () => {
+    const lrc = '[00:01.000]<00:01.000>One <00:01.500>two\n[00:04.000]<00:04.000>Three <00:04.500>four';
+
+    async function readWordLyrics(): Promise<ILyricsTag> {
+      const mp3 = await updateBuffer(await readFile(path.join(samplePath, 'mp3', 'id3v2.4.mp3')), {
+        lyrics: [lrcToLyrics(lrc, { wordTimes: true })!]
+      });
+      const { common } = await parseBuffer(mp3, { mimeType: 'audio/mpeg' });
+      const lyrics = common.lyrics?.find(entry => entry.syncText.length > 0);
+      const words: ILyricsText[] | undefined = lyrics?.syncText;
+      expect(words?.map(word => word.text)).toStrictEqual(['One ', 'two', '\nThree ', 'four']);
+      return lyrics!;
+    }
+
+    it.each(['flac/flac.flac', 'ogg/generated-opus.opus'])('are written as enhanced LRC to %s', async sample => {
+      const output = await updateBuffer(await readFile(path.join(samplePath, sample)), {
+        lyrics: [await readWordLyrics()]
+      });
+      const { native } = await parseBuffer(output);
+      expect(native.vorbis).toContainEqual({ id: 'LYRICS', value: lrc });
+    });
+
+    it.each(['mp4/alac.m4a', 'ape/monkeysaudio.ape', 'asf/issue_57.wma'])(
+      'are written as lines of text to %s',
+      async sample => {
+        const output = await updateBuffer(await readFile(path.join(samplePath, sample)), {
+          lyrics: [await readWordLyrics()]
+        });
+        const { common } = await parseBuffer(output);
+        expect(common.lyrics?.map(entry => entry.text)).toStrictEqual(['One two\nThree four']);
+      }
+    );
   });
   it('normalizes aliases and retains partial number pairs', async () => {
     const output = await updateBuffer(makeFlac(), {

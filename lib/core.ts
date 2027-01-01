@@ -36,6 +36,7 @@ export {
   type IID3v24NativeTagMap,
   type IITunesNativeTagMap,
   type ILyricsTag,
+  type ILyricsText,
   type IMatroskaNativeTagMap,
   type IMetadataEvent,
   type IMetadataEventTag,
