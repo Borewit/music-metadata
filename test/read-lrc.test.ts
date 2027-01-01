@@ -527,8 +527,63 @@ describe('lyricsToLrc and lrcToLyrics', () => {
         { timestamp: 1000, text: 'One' },
         { timestamp: 1500, text: ' two' },
         { timestamp: 5000, text: '\nOne' },
-        { timestamp: 1500, text: ' two' }
+        { timestamp: 5500, text: ' two' }
       ]);
+    });
+
+    it.each([
+      {
+        name: 'moves the words to each time of a repeated line',
+        lrc: '[00:12.00][01:15.00]<00:12.00>One <00:12.50>two\n[00:20.00]Next',
+        expected: [
+          { timestamp: 12000, text: 'One ' },
+          { timestamp: 12500, text: 'two' },
+          { timestamp: 20000, text: '\nNext' },
+          { timestamp: 75000, text: '\nOne ' },
+          { timestamp: 75500, text: 'two' }
+        ]
+      },
+      {
+        name: 'takes the word times as those of the earliest time tag, also when that is not the first',
+        lrc: '[01:15.00][00:12.00]<00:12.00>One <00:12.50>two',
+        expected: [
+          { timestamp: 12000, text: 'One ' },
+          { timestamp: 12500, text: 'two' },
+          { timestamp: 75000, text: '\nOne ' },
+          { timestamp: 75500, text: 'two' }
+        ]
+      },
+      {
+        name: 'keeps the delay of a first word which starts after its line',
+        lrc: '[00:12.00][01:15.00]<00:12.30>One <00:12.50>two',
+        expected: [
+          { timestamp: 12300, text: 'One ' },
+          { timestamp: 12500, text: 'two' },
+          { timestamp: 75300, text: '\nOne ' },
+          { timestamp: 75500, text: 'two' }
+        ]
+      },
+      {
+        name: 'applies the offset after the words are moved',
+        lrc: '[offset:+1000]\n[00:00.50][00:05.00]<00:00.50>One <00:01.50>two',
+        expected: [
+          { timestamp: 0, text: 'One ' },
+          { timestamp: 500, text: 'two' },
+          { timestamp: 4000, text: '\nOne ' },
+          { timestamp: 5000, text: 'two' }
+        ]
+      },
+      {
+        name: 'keeps the word times of a line with a single time tag',
+        lrc: '[00:12.00]<00:13.00>One <00:13.50>two\n[00:20.00]Next',
+        expected: [
+          { timestamp: 13000, text: 'One ' },
+          { timestamp: 13500, text: 'two' },
+          { timestamp: 20000, text: '\nNext' }
+        ]
+      }
+    ])('$name', ({ lrc, expected }) => {
+      expect(lrcToLyrics(lrc, { wordTimes: true })?.syncText).toStrictEqual(expected);
     });
 
     it('counts the words towards the entry limit', () => {

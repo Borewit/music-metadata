@@ -16,8 +16,13 @@ const LINE_BREAK = /\r\n?|\n/;
 /** A line break at the start or the end of the text of an entry */
 const LINE_BREAK_AT_EDGE = /^[\r\n]|[\r\n]$/;
 
+/** The text of an entry without the line break at its start and its end, which marks a line */
+export function trimLineBreaks(text: string): string {
+  return text.replace(/^(?:\r\n?|\n)/, '').replace(/(?:\r\n?|\n)$/, '');
+}
+
 /** The fields of a lyrics entry which give its LRC text */
-interface ILrcEntry {
+export interface ILrcEntry {
   text?: string | undefined;
   contentType?: number | undefined;
   timeStampFormat?: number | undefined;
@@ -111,7 +116,7 @@ export function combinedLrc(entry: ILrcEntry): string | undefined {
  *
  * @param lyrics - Lyrics entry
  */
-function entriesArePartsOfLines({ text: lyricsText, syncText }: ILrcEntry): boolean {
+export function entriesArePartsOfLines({ text: lyricsText, syncText }: ILrcEntry): boolean {
   if (!syncText.some(entry => LINE_BREAK_AT_EDGE.test(entry.text))) {
     return false;
   }
@@ -159,10 +164,7 @@ export function lyricsToLrc(lyrics: ILyricsTag, options: ILrcOptions = {}): stri
   const joinEntries = entriesArePartsOfLines(lyrics);
   let startsLine = true;
   for (const line of syncText) {
-    const text = line.text
-      .replace(/^(?:\r\n?|\n)/, '')
-      .replace(/(?:\r\n?|\n)$/, '')
-      .replace(/\r\n?|\n/g, ' ');
+    const text = trimLineBreaks(line.text).replace(/\r\n?|\n/g, ' ');
     const time = line.timestamp;
     // LRC holds up to 999:59.999
     if (time === undefined || !Number.isInteger(time) || time < 0 || time > maxLrcTime) {

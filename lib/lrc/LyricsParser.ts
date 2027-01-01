@@ -148,7 +148,8 @@ function parseWords(text: string, maxWords: number): ILrcWord[] | undefined {
  * @param maxLines Maximum number of input lines, and of decoded entries
  * @param maxTextLength Maximum length of the decoded text; a line with several time tags is repeated in it
  * @param wordTimes Read the word time tags of enhanced LRC, like `<00:12.50>`: each word becomes an entry of `syncText`,
- *   and a line break at the start of an entry marks each following line; a single line ends with a line break
+ *   and a line break at the start of an entry marks each following line; a single line ends with a line break.
+ *   In a line with several time tags, the word times are those of the earliest one, and are moved for the others
  */
 export function parseLrc(
   lrcString: string,
@@ -205,6 +206,13 @@ export function parseLrc(
     let tagCount = 0;
     // The words are read once per line, whatever the number of time tags which repeat it
     const lineWords = wordTimes ? parseWords(source, maxLines - entryCount) : undefined;
+    // The word times are those of the earliest time of the line: a repetition moves them
+    let firstTime = Number.POSITIVE_INFINITY;
+    if (lineWords) {
+      for (const [, minutes, seconds, fraction] of match[1].matchAll(TIME_TAG_REGEX)) {
+        firstTime = Math.min(firstTime, tagTime(minutes, seconds, fraction));
+      }
+    }
     // Iterate lazily: the entry limit must hold before more decoded data is retained
     for (const [, minutes, seconds, fraction] of match[1].matchAll(TIME_TAG_REGEX)) {
       const lineTime = tagTime(minutes, seconds, fraction);
@@ -213,7 +221,10 @@ export function parseLrc(
         throw new LyricsContentError(`Line count ${entryCount} exceeds entry limit ${maxLines}`);
       }
       // Text before the first word time tag has the time of the line
-      const words = lineWords?.map(word => ({ timestamp: word.timestamp ?? lineTime, text: word.text }));
+      const words = lineWords?.map(({ timestamp, text }) => ({
+        timestamp: timestamp === undefined ? lineTime : timestamp + lineTime - firstTime,
+        text
+      }));
       const text = words ? words.map(word => word.text).join('') : source;
       addLine(text);
       // A line of words starts at its first word
