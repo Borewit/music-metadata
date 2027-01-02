@@ -99,8 +99,25 @@ Also reads [MusicBrainz](https://musicbrainz.org/) tags written by
 
 ## Online demos
 
-- [<img src="https://raw.githubusercontent.com/Borewit/audio-tag-analyzer-vite/master/public/favicon.svg" width="40" alt="Audio Tag Analyzer logo"> Audio Tag Analyzer](https://audio-tag-analyzer.netlify.app/) ([source code](https://github.com/Borewit/audio-tag-analyzer-vite))
-- [ICY Radio Stream Player](https://icy-radio-stream-player.netlify.app/)
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <a href="https://audio-tag-analyzer.netlify.app/"><img src="https://raw.githubusercontent.com/Borewit/audio-tag-analyzer-vite/master/public/favicon.svg" width="80" height="80" alt=""><br><b>Audio Tag Analyzer</b></a><br>
+      Explore your audio files<br>
+      <sub><a href="https://github.com/Borewit/audio-tag-analyzer-vite">Source code</a></sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="https://webamp.org/"><img src="https://raw.githubusercontent.com/captbaritone/webamp/c7a282c1fd0a7440d79efb39a598fd1445d9c536/packages/webamp-demo/images/manifest/icon.svg" width="80" height="80" alt=""><br><b>Webamp</b></a><br>
+      Winamp 2 in your browser<br>
+      <sub><a href="https://github.com/captbaritone/webamp">Source code</a></sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <a href="https://icy-radio-stream-player.netlify.app/"><img src="image/demo-icy-radio.svg" width="80" height="80" alt=""><br><b>ICY Radio Stream Player</b></a><br>
+      Radio with live track titles<br>
+      <sub><a href="https://github.com/Borewit/icy-radio-stream-player">Source code</a></sub>
+    </td>
+  </tr>
+</table>
 
 See [projects using music-metadata](https://github.com/Borewit/music-metadata/network/dependents).
 
